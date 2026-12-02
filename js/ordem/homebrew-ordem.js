@@ -74,12 +74,23 @@
      só os tipos que o motor de Ordem já soma (mesmo formato dos do livro). */
   var EFEITOS = [
     { chave: "defesa", rotulo: "Defesa", exemplo: "+2 em Defesa (como Patrulha)" },
+    { chave: "esquiva", rotulo: "Esquiva", exemplo: "+2 em Esquiva" },
+    { chave: "bloqueio", rotulo: "Bloqueio", exemplo: "+2 em Bloqueio" },
+    { chave: "deslocamento", rotulo: "Deslocamento (m)", exemplo: "+3 m de deslocamento", faixa: [-9, 18] },
+    { chave: "atributo", rotulo: "Atributo", exemplo: "+1 em Vigor", atributo: true, faixa: [-2, 2] },
     { chave: "pvFixo", rotulo: "PV (fixo)", exemplo: "+5 PV" },
     { chave: "peFixo", rotulo: "PE (fixo)", exemplo: "+2 PE" },
+    { chave: "sanFixo", rotulo: "SAN (fixo)", exemplo: "+4 SAN" },
     { chave: "pvPorNex", rotulo: "PV por marco", exemplo: "+1 PV a cada 5% de NEX (como Calejado)" },
     { chave: "sanPorNex", rotulo: "SAN por marco", exemplo: "+1 SAN a cada 5% de NEX (como Cicatrizes Psicológicas)" },
+    { chave: "limitePe", rotulo: "Limite de PE por rodada", exemplo: "+1 no limite de PE por rodada", faixa: [-2, 3] },
+    { chave: "resistenciaDano", rotulo: "Resistência a dano", exemplo: "Resistência 5 a dano de impacto", dano: true, faixa: [1, 20] },
     { chave: "bonusPericia", rotulo: "Bônus em perícia", exemplo: "+2 em Diplomacia", pericia: true },
   ];
+  /* Os tipos de dano da resistência: os do motor e os elementos. */
+  var DANOS = [["geral", "Todos os tipos de dano"], ["balistico", "Balístico"], ["impacto", "Impacto"], ["perfuracao", "Perfuração"], ["corte", "Corte"],
+    ["mental", "Mental"], ["paranormal", "Paranormal"], ["conhecimento", "Conhecimento"], ["energia", "Energia"], ["morte", "Morte"], ["sangue", "Sangue"], ["medo", "Medo"]];
+  var NOMES_ATRIBUTO = { agi: "Agilidade", "for": "Força", "int": "Intelecto", pre: "Presença", vig: "Vigor" };
 
   function recurso(b, padraoBase, atributos) {
     var x = obj(b);
@@ -97,14 +108,60 @@
   function efeitos(v) {
     var ok = EFEITOS.map(function (e) { return e.chave; });
     return lista(v).map(obj).filter(function (e) { return ok.indexOf(e.tipo) >= 0; }).map(function (e) {
-      var x = { tipo: e.tipo, valor: int(e.valor, -5, 10, 0) };
+      var spec = EFEITOS[ok.indexOf(e.tipo)];
+      var f = spec.faixa || [-5, 10];
+      var x = { tipo: e.tipo, valor: int(e.valor, f[0], f[1], 0) };
       if (e.tipo === "bonusPericia") x.pericias = pericias(e.pericias || (e.pericia ? [e.pericia] : []), 1);
+      /* Só os tipos novos ganham campos novos: os efeitos de antes ficam
+         iguais (e a chave versionada também). */
+      if (spec.atributo) x.atributo = ATRIBUTOS_REQ.indexOf(e.atributo) >= 0 ? e.atributo : "";
+      if (spec.dano) x.dano = DANOS.some(function (d) { return d[0] === e.dano; }) ? e.dano : "";
       return x;
-    }).filter(function (e) { return e.valor !== 0 && (e.tipo !== "bonusPericia" || e.pericias.length); }).slice(0, 4);
+    }).filter(function (e) {
+      return e.valor !== 0 && (e.tipo !== "bonusPericia" || e.pericias.length) && (e.tipo !== "atributo" || e.atributo) && (e.tipo !== "resistenciaDano" || e.dano);
+    }).slice(0, 4);
   }
+  /* Os efeitos que um item Homebrew pode ter: só os que a conta lê com
+     o inventário (Defesa, Esquiva, Bloqueio, deslocamento, resistência e
+     perícia). PV/PE/SAN e atributo são calculados sem o inventário e
+     ficam de fora — um item que os prometesse não mudaria nada. */
+  var EFEITOS_DE_ITEM = ["defesa", "esquiva", "bloqueio", "deslocamento", "resistenciaDano", "bonusPericia"];
+  function efeitosDeItem(v) {
+    return efeitos(v).filter(function (e) { return EFEITOS_DE_ITEM.indexOf(e.tipo) >= 0; });
+  }
+  /* As habilidades criadas à mão (ficha.habilidades) com efeitos de
+     Ordem, num índice que o bloco `ordem` guarda (`efeitosDeHabilidades`):
+     o motor calcula só com o bloco, e o índice é refeito da árvore a cada
+     leitura e a cada alteração (nunca editado à mão). */
+  function efeitosDaArvore(arvore) {
+    var saida = [];
+    (function andar(nos, prof) {
+      if (prof > 8) return;
+      lista(nos).forEach(function (no) {
+        if (!no || typeof no !== "object") return;
+        if (Array.isArray(no.filhos)) { andar(no.filhos, prof + 1); return; }
+        var efs = efeitos(no.efeitosOrdem);
+        if (efs.length && no.id) saida.push({ habilidade: texto(no.id, 80), nome: texto(no.nome, 120) || "Habilidade", efeitos: efs });
+      });
+    })(obj(arvore).filhos, 0);
+    return saida.slice(0, 40);
+  }
+  function normalizarIndiceDeHabilidades(v) {
+    return lista(v).map(obj).map(function (x) {
+      return { habilidade: texto(x.habilidade, 80), nome: texto(x.nome, 120) || "Habilidade", efeitos: efeitos(x.efeitos) };
+    }).filter(function (x) { return x.habilidade && x.efeitos.length; }).slice(0, 40);
+  }
+
   function textoEfeito(e) {
     var sinal = e.valor > 0 ? "+" + e.valor : String(e.valor);
     if (e.tipo === "defesa") return sinal + " em Defesa";
+    if (e.tipo === "esquiva") return sinal + " em Esquiva";
+    if (e.tipo === "bloqueio") return sinal + " em Bloqueio";
+    if (e.tipo === "deslocamento") return sinal + " m de deslocamento";
+    if (e.tipo === "atributo") return sinal + " em " + (NOMES_ATRIBUTO[e.atributo] || e.atributo);
+    if (e.tipo === "sanFixo") return sinal + " SAN";
+    if (e.tipo === "limitePe") return sinal + " no limite de PE por rodada";
+    if (e.tipo === "resistenciaDano") return "resistência " + e.valor + " a " + ((DANOS.filter(function (d) { return d[0] === e.dano; })[0] || [0, e.dano])[1]).toLowerCase();
     if (e.tipo === "pvFixo") return sinal + " PV";
     if (e.tipo === "peFixo") return sinal + " PE";
     if (e.tipo === "pvPorNex") return sinal + " PV a cada marco (5% de NEX)";
@@ -247,7 +304,9 @@
       nome: texto(b.nome, 60).trim() || "Poder de classe Homebrew",
       tipo: "classe",
       homebrew: true, homebrewId: texto(b.homebrewId, 80), fonte: "HOMEBREW", pagina: 0,
-      classe: classeHb ? "" : (OFICIAIS.indexOf(b.classe) >= 0 ? b.classe : "combatente"),
+      /* "geral": um poder geral (SaH p. 33), que cabe na vaga de poder de
+         QUALQUER classe — oficial ou Homebrew. */
+      classe: classeHb ? "" : (OFICIAIS.indexOf(b.classe) >= 0 || b.classe === "geral" ? b.classe : "combatente"),
       resumo: texto(b.resumo, 1200).trim(),
       requisitoAtributo: ATRIBUTOS_REQ.indexOf(ra.atributo) >= 0 ? { atributo: ra.atributo, valor: int(ra.valor, 1, 5, 2) } : null,
       requisitoPericia: C() && C().pericia(b.requisitoPericia) ? b.requisitoPericia : "",
@@ -269,8 +328,10 @@
     if (d.requisitoNex) reqs.push("NEX " + d.requisitoNex + "%");
     var linhas = [d.classeHomebrew
       ? "Poder de classe só da classe Homebrew " + d.classeHomebrewNome + " (em qualquer versão dela)."
-      : "Poder de classe do " + ((C() && C().classe(d.classe)) || { nome: d.classe }).nome + " (e das Classes Homebrew que usam os poderes dele ou que o escolherem)."];
-    linhas.push("Requisitos: " + (reqs.length ? reqs.join(", ") : "nenhum") + (d.repetivel ? " · pode ser escolhido várias vezes" : "") + " · Evolução Modular: " + d.grupoModular + ".");
+      : d.classe === "geral"
+        ? "Poder geral: entra na vaga de poder de qualquer classe (oficial ou Homebrew), como os gerais do Sobrevivendo ao Horror."
+        : "Poder de classe do " + ((C() && C().classe(d.classe)) || { nome: d.classe }).nome + " (e das Classes Homebrew que usam os poderes dele ou que o escolherem)."];
+    linhas.push("Requisitos: " + (reqs.length ? reqs.join(", ") : "nenhum") + (d.repetivel ? " · pode ser escolhido várias vezes" : "") + " · Evolução Modular: " + (d.classe === "geral" ? "geral (cabe nas duas)" : d.grupoModular) + ".");
     linhas.push(d.efeitos.length ? "Na conta da ficha: " + d.efeitos.map(textoEfeito).join(", ") + "." : (d.escolhaHb ? "Sem efeito fixo." : "Informativo: a ficha mostra o poder; o efeito é aplicado pela mesa."));
     if (d.escolhaHb) linhas.push("Escolha (na Progressão): " + textoEscolha(d.escolhaHb) + ".");
     return linhas;
@@ -603,7 +664,8 @@
     normalizarClasse: normalizarClasse, chaveDaClasse: chaveDaClasse, disponivelNoTrilho: disponivelNoTrilho, faltas: faltas,
     normalizarBloco: normalizarBloco, registrar: registrar, deRegistro: deRegistro, guardarNaFicha: guardarNaFicha,
     previa: previa, modeloDeOficial: modeloDeOficial, circulosPorNex: circulosPorNex, CIRCULOS_DO_OCULTISTA: CIRCULOS_DO_OCULTISTA,
-    NEX_TRILHA: NEX_TRILHA, EFEITOS: EFEITOS, MODOS_ESCOLHA: MODOS_ESCOLHA, escolhaDoPoder: escolhaDoPoder, textoEscolha: textoEscolha, normalizarOrigem: normalizarOrigem, normalizarTrilha: normalizarTrilha, normalizarPoder: normalizarPoder, previaPoder: previaPoder, normalizarPoderClasse: normalizarPoderClasse, previaPoderClasse: previaPoderClasse,
+    NEX_TRILHA: NEX_TRILHA, EFEITOS: EFEITOS, DANOS: DANOS, NOMES_ATRIBUTO: NOMES_ATRIBUTO, MODOS_ESCOLHA: MODOS_ESCOLHA, escolhaDoPoder: escolhaDoPoder, textoEscolha: textoEscolha, normalizarOrigem: normalizarOrigem, normalizarTrilha: normalizarTrilha, normalizarPoder: normalizarPoder, previaPoder: previaPoder, normalizarPoderClasse: normalizarPoderClasse, previaPoderClasse: previaPoderClasse,
+    normalizarEfeitos: efeitos, EFEITOS_DE_ITEM: EFEITOS_DE_ITEM, normalizarEfeitosDeItem: efeitosDeItem, efeitosDaArvore: efeitosDaArvore, normalizarIndiceDeHabilidades: normalizarIndiceDeHabilidades,
     textoEfeito: textoEfeito, previaOrigem: previaOrigem, previaTrilha: previaTrilha, embutir: embutir, tipoDaChave: tipoDaChave,
   };
 })(typeof window !== "undefined" ? window : globalThis);

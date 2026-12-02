@@ -183,16 +183,29 @@
       return el("button.filtro", { type: "button", texto: rotulo, "aria-pressed": String(ativo), onclick: aoClicar });
     }
 
-    var grupoFonte = el("div.filtros__grupo", { role: "group", "aria-label": "Livro" }, [
+    /* Só os livros e elementos que têm alguma opção nesta vaga (o filtro
+       escolhido continua à vista, para poder desmarcar). Com um só, o
+       grupo some: um filtro de uma opção é ruído. */
+    var fontesComConteudo = {}, elementosComConteudo = {};
+    candidatos.forEach(function (c) {
+      (C.fontesDe ? C.fontesDe(c.entrada) : [c.entrada.fonte]).forEach(function (k) { if (k) fontesComConteudo[k] = true; });
+      elementosComConteudo[c.entrada.elemento || "sem"] = true;
+    });
+    var livrosComConteudo = C.LIVROS.filter(function (l) {
+      return f.fonte === l.sigla || (fontesComConteudo[l.sigla] && (!C.fonteLiberada || C.fonteLiberada(l.sigla)));
+    });
+    var grupoFonte = livrosComConteudo.length > 1 || f.fonte ? el("div.filtros__grupo", { role: "group", "aria-label": "Livro" }, [
       botaoFiltro("Todos os livros", !f.fonte, function () { f.fonte = ""; sessao.pintar(); }),
-    ].concat(C.LIVROS.filter(function (l) { return !C.fonteLiberada || C.fonteLiberada(l.sigla) || f.fonte === l.sigla; }).map(function (l) {
+    ].concat(livrosComConteudo.map(function (l) {
       return botaoFiltro(l.curto, f.fonte === l.sigla, function () { f.fonte = l.sigla; sessao.pintar(); });
-    })));
+    }))) : null;
 
-    var grupoElemento = o.porElemento
+    var elementosVisiveis = [{ v: "conhecimento", r: "Conhecimento" }, { v: "energia", r: "Energia" },
+      { v: "morte", r: "Morte" }, { v: "sangue", r: "Sangue" }, { v: "sem", r: "Sem elemento fixo" }]
+      .filter(function (x) { return elementosComConteudo[x.v] || f.elemento === x.v; });
+    var grupoElemento = o.porElemento && (elementosVisiveis.length > 1 || f.elemento)
       ? el("div.filtros__grupo", { role: "group", "aria-label": "Elemento" },
-          [{ v: "", r: "Todos os elementos" }, { v: "conhecimento", r: "Conhecimento" }, { v: "energia", r: "Energia" },
-           { v: "morte", r: "Morte" }, { v: "sangue", r: "Sangue" }, { v: "sem", r: "Sem elemento fixo" }]
+          [{ v: "", r: "Todos os elementos" }].concat(elementosVisiveis)
             .map(function (x) {
               return botaoFiltro(x.r, f.elemento === x.v, function () { f.elemento = x.v; sessao.pintar(); });
             }))
@@ -801,6 +814,8 @@
       UI.avisoErro("Esta etapa não faz mais parte da progressão do personagem.");
       return null;
     }
+    /* Idade Variada: benefícios da origem e O Peso da Idade (ficha-idade.js). */
+    if (vaga.tipo === "idade") return global.RAMAFichaIdade ? global.RAMAFichaIdade.abrirDecisao(o, vaga) : null;
     if (vaga.tipo === "afinidade") return abrirAfinidade(o);
     if (vaga.tipo === "trilha") return abrirTrilha(o, vaga);
     if (vaga.tipo === "rituais") return abrirRituais(o, vaga);

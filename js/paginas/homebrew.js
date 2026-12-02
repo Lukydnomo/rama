@@ -560,6 +560,10 @@
     var origem = UI.campo({ rotulo: "Origem", valor: h.origem, limite: 60 });
     var texto = UI.campo({ rotulo: "Texto", tipo: "area", valor: h.texto, linhas: 6, limite: 8000 });
     var imgHab = campoImagem(registro, { sistema: "universal", grupo: "habilidade", subtipo: "habilidade" });
+    var efeitosOrdem = global.RAMAEditorDeEfeitosOrdem ? global.RAMAEditorDeEfeitosOrdem.bloco({
+      efeitos: h.efeitosOrdem || [], titulo: "Efeito na conta (fichas de Ordem Paranormal, opcional)",
+      ajuda: "Numa ficha de Ordem, entra nos números enquanto a habilidade estiver nela (com o nome dela como origem). Nas outras fichas, só o texto aparece.",
+    }) : null;
 
     var seletorVis = el("div.filtros__grupo", { role: "group", "aria-label": "Visibilidade" },
       [{ v: "privado", r: "Privada" }, { v: "publico", r: "Pública" }].map(function (op) {
@@ -584,6 +588,7 @@
         nome,
         UI.campoEtiqueta({ valor: etiqueta, aoMudar: function (v) { etiqueta = v; } }),
         origem, texto,
+        efeitosOrdem ? efeitosOrdem.el : null,
         el("label.r-marca", {}, [
           el("input", { type: "checkbox", checked: negrito,
             onchange: function (ev) { negrito = ev.target.checked; } }),
@@ -608,6 +613,7 @@
             var pronta = H.criarHabilidade({
               nome: valor, origem: origem.entrada.value.trim(),
               texto: texto.entrada.value, cor: cor, negrito: negrito, etiqueta: etiqueta,
+              efeitosOrdem: efeitosOrdem ? efeitosOrdem.valor() : (h.efeitosOrdem || []),
             });
             pronta.tipo = "habilidade";
             pronta.visibilidade = visibilidade;

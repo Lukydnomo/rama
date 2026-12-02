@@ -7,7 +7,8 @@
    A ORDEM DOS PASSOS É A DO LIVRO, E ISSO IMPORTA
    ---------------------------------------------------------------------
 
-     1. conceito    quem é essa pessoa — e o PERFIL: agente da Ordem,
+     1. conceito    quem é essa pessoa — a IDADE (e o interruptor das
+                    regras de idade, OPRPG p. 172-174) — e o PERFIL: agente da Ordem,
                     Mundano (NEX 0%, OPRPG p. 171) ou Sobrevivente
                     (estágios, SAH p. 30). O perfil vem antes dos
                     atributos porque muda a distribuição: 3 pontos em
@@ -118,6 +119,10 @@
          (sempre uma lista explícita na criação; vazia = só o livro
          básico). Vale para as escolhas desta criação e vai para a ficha. */
       suplementos: SUP ? SUP.ativos("ordem", Array.isArray(o.suplementos) ? o.suplementos : null) : [],
+      /* Personagens de Idade Variada (js/ordem/idade.js): a idade, opcional
+         enquanto informativa; com a regra ligada (d.opcionais.idadeVariada),
+         as decisões da faixa — benefícios da origem e desvantagens. */
+      idade: { anos: null, beneficiosOrigem: null, desvantagens: [] },
     };
 
     /* O que vale aqui: a seleção da criação ∩ o que a campanha escolhida
@@ -217,7 +222,7 @@
        1. CONCEITO — OPRPG p.14
        ================================================================= */
 
-    var campoNome, campoConceito, campoCampanha, campoNex, campoExposicao, campoEstagio;
+    var campoNome, campoConceito, campoCampanha, campoNex, campoExposicao, campoEstagio, campoIdade;
 
     function separaNivel() {
       return !!(OP && OP.ligada(d, "nexExperiencia"));
@@ -237,6 +242,34 @@
 
     function geracao() { return comum() ? C.GERACAO_ATRIBUTOS_COMUM : C.GERACAO_ATRIBUTOS; }
 
+    /* ---- Personagens de Idade Variada ---- */
+    function IDd() { return global.RAMAOrdemIdade || null; }
+    function idadeLigada() { return !!(OP && OP.ligada(d, "idadeVariada")); }
+    function faixaDoRascunho() { return IDd() ? IDd().faixaDe(d.idade.anos) : null; }
+    /* A faixa que mexe na criação agora: regra ligada, idade válida e
+       escopo mecânico (agente em Somente NEX ou Nível + NEX). */
+    function faixaQueVale() {
+      if (!IDd() || !idadeLigada() || comum() || porPatente()) return null;
+      return faixaDoRascunho();
+    }
+    function limiteDeBeneficios() { var f = faixaQueVale(); return f ? (f.beneficiosOrigem || 0) : 0; }
+    /* As perícias que a origem dá (fixas e escolhidas, sem repetição). */
+    function periciasDaOrigemDoRascunho() {
+      var org = C.origem(d.origem);
+      if (!org) return [];
+      return (org.pericias || []).concat(org.periciasAEscolher ? d.periciasDaOrigem : []).filter(function (k, i, l) { return !!k && l.indexOf(k) === i; });
+    }
+    /* As da origem que a escolha de benefícios deixou de fora. */
+    function periciasDaOrigemForaDosBeneficios() {
+      if (!limiteDeBeneficios()) return [];
+      var b = d.idade.beneficiosOrigem || { pericias: [], poder: false };
+      return periciasDaOrigemDoRascunho().filter(function (k) { return (b.pericias || []).indexOf(k) < 0; });
+    }
+    function geracaoPorAtributo() {
+      var f = faixaQueVale();
+      return IDd() ? IDd().geracaoDosAtributos(f ? f.chave : "", geracao()) : null;
+    }
+
     var PERFIS = [
       { chave: "agente", nome: "Agente da Ordem", texto: "Combatente, especialista ou ocultista, a partir de NEX 5%.", fonte: "Ordem Paranormal RPG, p. 22-35" },
       { chave: "mundano", nome: "Mundano", texto: "Uma pessoa comum, de NEX 0%, com Empenho. Vira agente ao treinar.", fonte: "Ordem Paranormal RPG, p. 171-172" },
@@ -250,6 +283,7 @@
       if (campoConceito) d.conceito = campoConceito.entrada.value.trim();
       if (campoCampanha) d.campanhaId = campoCampanha.entrada.value || "";
       if (campoEstagio) d.estagio = R.estagioValido(campoEstagio.entrada.value);
+      if (campoIdade && IDd()) d.idade.anos = IDd().anosValidos(campoIdade.entrada.value);
       aplicarSuplementos();
     }
 
@@ -292,6 +326,19 @@
       if (d.classe && d.periciasEscolhidas.length && d.periciasEscolhidas.length !== quantasLivres()) {
         lista.push("Perícias: " + d.periciasEscolhidas.length + " escolhida(s), e a classe dá " + quantasLivres() + ".");
       }
+      return lista.concat(ajustesDeIdade());
+    }
+
+    /* O que a idade (ou trocá-la) pede para revisar — nada é apagado. */
+    function ajustesDeIdade() {
+      var lista = [];
+      var s = saldoDeAtributos();
+      (s.acimaDoTeto || []).forEach(function (x) { lista.push("Atributos: " + x + "."); });
+      var lim = limiteDeBeneficios();
+      if (lim && d.origem) {
+        var c = IDd().conferirBeneficios(lim, periciasDaOrigemDoRascunho(), d.idade.beneficiosOrigem);
+        if (!d.idade.beneficiosOrigem || !c.ok) lista.push("Origem: " + (c.motivo || "escolha os benefícios da origem."));
+      }
       return lista;
     }
 
@@ -314,7 +361,7 @@
             el("span.criacao-opcao__fonte", { texto: pf.fonte + (fora ? " · suplemento desligado" : "") }),
           ]);
         })),
-        ajustes.length && (d.origem || d.periciasEscolhidas.length || somaDeAtributosMexida())
+        ajustes.length && (d.origem || d.periciasEscolhidas.length || somaDeAtributosMexida() || ajustesDeIdade().length)
           ? el("div.pilha--curta", { class: "pilha", role: "status" }, [
               el("p.t-mini.t-aviso", { texto: "Com este perfil, revise:" }),
               el("ul.bib-lista-textos", {}, ajustes.map(function (a) { return el("li.t-mini", { texto: a }); })),
@@ -353,7 +400,7 @@
     function formaIndisponivel(f) {
       if (!f.regra || !OP) return "";
       if (f.regra === "evolucaoPatentes" && comum()) return "Mundano e Sobrevivente não têm patente (Ordem Paranormal RPG, p. 171): escolha o perfil Agente para usar esta forma.";
-      var ordem = rascunhoParaRegras();
+      var ordem = rascunhoParaRegras({ semBonusIdade: true });
       ordem.opcionais = {};
       var problemas = OP.conflitos(ordem, f.regra, true).filter(function (p) { return p.tipo !== "incompativel"; });
       return problemas.map(function (p) { return p.texto; }).join(" ");
@@ -422,6 +469,77 @@
       ]);
     }
 
+    /* =================================================================
+       IDADE (na etapa Conceito) — Personagens de Idade Variada
+       -----------------------------------------------------------------
+       A idade em anos e o interruptor da regra opcional (a MESMA chave da
+       aba Regras da ficha). Vem antes das decisões que dependem dela:
+       atributos, benefícios da origem, Vivência, NEX/nível inicial.
+       Trocar a idade ou desligar não apaga nada: o que ficou fora dos
+       limites aparece para revisar.
+       ================================================================= */
+
+    function alternarIdade() {
+      guardarCamposDoConceito();
+      guardarParametrosDoConceito();
+      var ligar = !idadeLigada();
+      var ordem = rascunhoParaRegras({ semBonusIdade: true });
+      var r = OP.definir(ordem, "idadeVariada", ligar);
+      if (!r.ok) { UI.avisoErro((r.problemas || []).map(function (p) { return p.texto; }).join(" ") || "Não foi possível mudar a regra."); return; }
+      d.opcionais = ordem.opcionais || {};
+      pintarFocando("criacao-idade-regra");
+    }
+
+    function seletorDeIdade() {
+      var X = IDd();
+      if (!X) return null;
+      var ligada = idadeLigada();
+      campoIdade = UI.campo({
+        rotulo: "Idade (anos)", tipo: "numero", limite: 3,
+        valor: d.idade.anos === null || d.idade.anos === undefined ? "" : String(d.idade.anos),
+        ajuda: ligada ? "Com as regras de idade, a faixa decide benefícios e restrições (9 anos ou mais)." : "Opcional: sem as regras de idade, é só informação.",
+        aoMudar: function () { guardarCamposDoConceito(); guardarParametrosDoConceito(); pintarFocando(campoIdade.entrada.id); },
+      });
+      var interruptor = el("button.r-interruptor", {
+        type: "button", role: "switch", id: "criacao-idade-regra",
+        "aria-checked": String(ligada), class: ligada ? "r-interruptor--ligado" : "",
+        "aria-label": (ligada ? "Desligar" : "Ligar") + " as regras de idade",
+        onclick: alternarIdade,
+      }, [el("span.r-interruptor__bola", { "aria-hidden": "true" })]);
+      var f = faixaDoRascunho();
+      var info = [];
+      if (ligada) {
+        var esc = comum()
+          ? { mecanico: false, motivo: (d.perfil === "sobrevivente" ? "Sobrevivente" : "Mundano") + ": a idade é só informativa nesta implementação — nenhum modificador de idade é aplicado." }
+          : (porPatente() ? { mecanico: false, motivo: "Evolução por Patentes: a idade é só informativa nesta implementação — nenhum modificador de idade é aplicado." } : { mecanico: true });
+        if (!f) info.push(el("p.t-mini.t-aviso", { texto: d.idade.anos !== null && d.idade.anos !== undefined ? "Abaixo das faixas publicadas (9 anos): nenhum efeito de idade é inventado. Informe 9 anos ou mais, ou desligue as regras de idade." : "Informe a idade: com as regras ligadas, ela é obrigatória." }));
+        else if (!esc.mecanico) info.push(el("p.t-mini", { texto: f.nome + ". " + esc.motivo }));
+        else {
+          info.push(el("p.t-mini", {}, [el("strong", { texto: f.nome + " (" + f.de + (f.ate < 150 ? "–" + f.ate : "+") + " anos): " }),
+            el("span", { texto: f.tracos.map(function (t) { return t.nome + " — " + t.texto; }).join(" · ") })]));
+        }
+        var aj = ajustesDeIdade();
+        if (aj.length) info.push(el("ul.bib-lista-textos", { role: "status" }, aj.map(function (a) { return el("li.t-mini.t-aviso", { texto: a }); })));
+      } else if (f) {
+        info.push(el("p.t-mini", { texto: f.nome + " — só informativa enquanto as regras de idade estiverem desligadas." }));
+      }
+      return el("div.pilha--curta.criacao-idade", { class: "pilha" }, [
+        el("h4.t-secao", { texto: "Idade" }),
+        el("div.editar-grade", {}, [campoIdade,
+          el("div.r-campo", {}, [el("span.r-rotulo", { texto: "Aplicar regras de idade" }), el("div.faixa", {}, [interruptor,
+            el("span.t-mini", { texto: ligada ? "Ligadas" : "Desligadas" })])])]),
+        el("p.criacao-fonte", { texto: "Personagens de Idade Variada — Ordem Paranormal RPG, p. 172-174 (regra opcional, também na aba Regras da ficha)." }),
+      ].concat(info));
+    }
+
+    /* "NEX inicial 5% + 5% (Maduro) = 10%" quando há bônus inicial. */
+    function textoDoBonusDeIdade() {
+      var X = IDd();
+      if (!X || !faixaQueVale()) return "";
+      var b = X.resumoDoBonus(rascunhoParaRegras());
+      return b ? b.texto : "";
+    }
+
     function somaDeAtributosMexida() {
       return C.ATRIBUTOS.some(function (a) { return d.atributos[a.chave] !== 1; });
     }
@@ -488,10 +606,12 @@
         el("p", { texto: "Comece pelo que dá vontade de jogar. O resto se encaixa depois." }),
         campoNome,
         campoConceito,
+        seletorDeIdade(),
         seletorDeForma(),
         seletorDePerfil(),
         comum() && !separaNivel() ? el("p.t-mini", { texto: (d.perfil === "mundano" ? "O Mundano" : "O Sobrevivente") + " começa em NEX 0% — e o NEX não sobe até o treinamento que o torna agente." }) : null,
         el("div.editar-grade", {}, [campoCampanha, campoEstagio, campoNex, campoExposicao]),
+        textoDoBonusDeIdade() ? el("p.t-mini.criacao-idade-bonus", { role: "status", texto: textoDoBonusDeIdade() + " Os marcos e recursos do valor final entram na ficha." }) : null,
         SUP ? seletorDeSuplementos() : null,
       ]);
     }
@@ -543,6 +663,15 @@
 
       if (!d.nome) { campoNome.marcarErro("Informe um nome."); campoNome.entrada.focus(); return "O agente precisa de um nome."; }
       campoNome.marcarErro("");
+      if (campoIdade && IDd()) {
+        d.idade.anos = IDd().anosValidos(campoIdade.entrada.value);
+        if (idadeLigada() && !IDd().faixaDe(d.idade.anos)) {
+          campoIdade.marcarErro("Com as regras de idade, informe 9 anos ou mais.");
+          campoIdade.entrada.focus();
+          return "Informe a idade (9 anos ou mais) ou desligue as regras de idade.";
+        }
+        campoIdade.marcarErro("");
+      }
       return null;
     }
 
@@ -555,15 +684,24 @@
        inicial de cada atributo é 3."
        ================================================================= */
 
+    /* Com as regras de idade, cada atributo tem a própria base e teto
+       (Criança: Força e Vigor em 0, até 1; Adolescente: Força em 0, até
+       2). O zero obrigatório É a base — não é redução e não rende ponto. */
     function saldoDeAtributos() {
       var g = geracao();
+      var porA = geracaoPorAtributo();
+      var f = faixaQueVale();
       var gastos = 0;
       var reducoes = 0;
+      var acima = [];
 
       C.ATRIBUTOS.forEach(function (a) {
         var v = d.atributos[a.chave];
-        if (v < g.inicial) reducoes += (g.inicial - v);
-        else gastos += (v - g.inicial);
+        var base = porA ? porA[a.chave].base : g.inicial;
+        var teto = porA ? porA[a.chave].maximo : g.maximoInicial;
+        if (v < base) reducoes += (base - v);
+        else gastos += (v - base);
+        if (v > teto) acima.push(a.nome + " " + v + " passa do máximo inicial " + (porA && porA[a.chave].daIdade && f ? "de " + f.nome + " (" + teto + ")" : "(" + teto + ")"));
       });
 
       return {
@@ -571,6 +709,7 @@
         gastos: gastos,
         reducoes: reducoes,
         reducoesDemais: reducoes > g.reducoesPermitidas,
+        acimaDoTeto: acima,
       };
     }
 
@@ -593,32 +732,40 @@
 
         aviso.textContent = s.reducoesDemais
           ? "Só um atributo pode ir a 0 para dar um ponto extra. Os outros que estiverem em 0 não rendem ponto."
-          : "";
-        aviso.className = "t-mini " + (s.reducoesDemais ? "t-erro" : "");
+          : (s.acimaDoTeto.length ? s.acimaDoTeto.join("; ") + "." : "");
+        aviso.className = "t-mini " + (s.reducoesDemais || s.acimaDoTeto.length ? "t-erro" : "");
 
+        var porA = geracaoPorAtributo();
+        var fI = faixaQueVale();
         U.trocar(linhas, C.ATRIBUTOS.map(function (a) {
           var valor = d.atributos[a.chave];
+          var teto = porA ? porA[a.chave].maximo : g.maximoInicial;
+          var daIdade = !!(porA && porA[a.chave].daIdade && fI);
           return el("div.criacao-atributo", {}, [
             el("span.criacao-atributo__sigla", { texto: a.sigla }),
             el("span.criacao-atributo__nome", { texto: a.nome }),
             UI.passo({
-              valor: valor, minimo: 0, maximo: g.maximoInicial,
+              /* O valor acima do teto (veio de antes da idade) não é
+                 cortado sozinho: dá para baixar, e o aviso diz. */
+              valor: valor, minimo: 0, maximo: Math.max(teto, valor),
               rotulo: a.nome,
               aoMudar: function (v) { d.atributos[a.chave] = v; atualizar(); },
             }),
-            el("span.t-mini", { texto: valor === 0 ? "rola 2d20 e pega o pior" : valor + "d20" }),
+            el("span.t-mini", { texto: (valor === 0 ? "rola 2d20 e pega o pior" : valor + "d20") + (daIdade ? " · " + fI.nome + ": começa em " + porA[a.chave].base + ", até " + teto : "") + (valor > teto ? " · acima do máximo" : "") }),
           ]);
         }));
       }
 
       atualizar();
 
+      var fA = faixaQueVale();
       return el("div.pilha", {}, [
         el("p", {
           texto: "Todo atributo começa em 1. Você tem " + g.pontos + " pontos para distribuir, e o " +
                  "máximo inicial é " + g.maximoInicial + ". Baixar um atributo para 0 devolve 1 ponto — " +
                  "mas só um deles." + (comum() ? " Sem o treinamento de agente, são 3 pontos, não 4." : ""),
         }),
+        fA && fA.atributos ? el("p.t-mini", { texto: fA.nome + " (regras de idade): " + fA.tracos.filter(function (t) { return /^atributos/.test(t.chave); }).map(function (t) { return t.texto; }).join(" ") + " O zero obrigatório não conta como redução e não rende ponto extra." }) : null,
         resumo,
         linhas,
         aviso,
@@ -629,6 +776,7 @@
     function conferirAtributos() {
       var s = saldoDeAtributos();
       if (s.reducoesDemais) return "Só um atributo pode ir a 0 para render um ponto extra.";
+      if (s.acimaDoTeto.length) return s.acimaDoTeto[0] + ".";
       if (s.gastos > s.disponivel) return "Você gastou mais pontos do que tem.";
       if (s.gastos < s.disponivel) return "Ainda faltam pontos para distribuir.";
       return null;
@@ -724,7 +872,34 @@
         dica,
         lista,
         periciasAEscolherDaOrigem(),
+        beneficiosDaOrigemPorIdade(),
         referencia("Ordem Paranormal RPG, p. 16-21"),
+      ]);
+    }
+
+    /* Página em Branco (Criança: um benefício) e Anos de Formação
+       (Adolescente: dois) — a escolha controla perícias, poder e as
+       decisões que dependem dele. */
+    function beneficiosDaOrigemPorIdade() {
+      var lim = limiteDeBeneficios();
+      var org = C.origem(d.origem);
+      if (!lim || !org || !global.RAMAFichaIdade) return null;
+      if (!d.idade.beneficiosOrigem) d.idade.beneficiosOrigem = { pericias: [], poder: false };
+      var f = faixaQueVale();
+      var disp = periciasDaOrigemDoRascunho();
+      var c = IDd().conferirBeneficios(lim, disp, d.idade.beneficiosOrigem);
+      return el("div.pilha--curta", { class: "pilha" }, [
+        el("h4.t-secao", { texto: (f.chave === "crianca" ? "Página em Branco" : "Anos de Formação") + " — benefícios da origem" }),
+        el("p.t-mini", { texto: f.chave === "crianca" ? "Criança recebe só um benefício da origem: uma das perícias ou o poder." : "Adolescente recebe só dois benefícios da origem: as duas perícias, ou uma perícia e o poder." }),
+        global.RAMAFichaIdade.seletorDeBeneficios(org, disp, lim, d.idade.beneficiosOrigem, function () {
+          /* A perícia que voltou a vir da origem sai das escolhas livres;
+             a que deixou de vir pode ser escolhida na etapa Perícias. */
+          var veio = d.idade.beneficiosOrigem.pericias;
+          d.periciasEscolhidas = d.periciasEscolhidas.filter(function (x) { return veio.indexOf(x) < 0; });
+          pintar();
+        }),
+        el("p.t-mini" + (c.ok ? "" : ".t-aviso"), { role: "status", texto: c.ok ? "Benefícios escolhidos." : c.motivo }),
+        el("p.criacao-fonte", { texto: "Personagens de Idade Variada — Ordem Paranormal RPG, p. 172" }),
       ]);
     }
 
@@ -783,6 +958,8 @@
         onclick: function () {
           d.origem = escolhida ? "" : org.chave;
           d.periciasDaOrigem = [];
+          /* Os benefícios eram os da origem anterior. */
+          d.idade.beneficiosOrigem = null;
           pintar();
         },
       }, [
@@ -800,6 +977,11 @@
       var org = C.origem(d.origem);
       if (org && org.periciasAEscolher && d.periciasDaOrigem.length !== org.periciasAEscolher) {
         return "Escolha as " + org.periciasAEscolher + " perícias da origem.";
+      }
+      var lim = limiteDeBeneficios();
+      if (lim) {
+        var c = IDd().conferirBeneficios(lim, periciasDaOrigemDoRascunho(), d.idade.beneficiosOrigem);
+        if (!c.ok) return c.motivo;
       }
       return null;
     }
@@ -970,9 +1152,11 @@
       var org = C.origem(d.origem);
       var conjunto = {};
 
-      /* As fixas e as escolhidas, juntas (Profetizado tem as duas). */
+      /* As fixas e as escolhidas, juntas (Profetizado tem as duas). Com
+         as regras de idade, só as que vieram como benefício da origem. */
+      var fora = periciasDaOrigemForaDosBeneficios();
       ((org ? org.pericias : []).concat(org && org.periciasAEscolher ? d.periciasDaOrigem : [])).forEach(function (p) {
-        if (p) conjunto[p] = "Origem";
+        if (p && fora.indexOf(p) < 0) conjunto[p] = "Origem";
       });
 
       (C.classe(d.classe) ? periciasDeClasse().periciasFixas : []).forEach(function (p) {
@@ -1113,6 +1297,10 @@
       d.escolhas = ordem.escolhas || [];
       d.afinidade = ordem.afinidade || d.afinidade;
       d.trilha = ordem.trilha || "";
+      /* As decisões de idade feitas na revisão (O Peso da Idade, benefícios). */
+      var id = ordem.idade || {};
+      d.idade.desvantagens = (id.desvantagens || []).slice();
+      if (id.beneficiosOrigem) d.idade.beneficiosOrigem = JSON.parse(JSON.stringify(id.beneficiosOrigem));
     }
 
     /* Os rituais escolhidos aparecem na revisão como aparecerão na
@@ -1157,9 +1345,12 @@
           el("dt", { texto: "Origem" }), el("dd", { texto: org ? org.nome : "—" }),
           el("dt", { texto: "Classe" }), el("dd", { texto: cl ? previa.rotulo : "—" }),
           trilho.separado ? el("dt", { texto: "Nível de experiência" }) : el("dt", { texto: "NEX" }),
-          trilho.separado ? el("dd", { texto: String(trilho.comum ? 0 : d.nivel) }) : el("dd", { texto: (trilho.comum ? 0 : d.nex) + "%" }),
+          trilho.separado ? el("dd", { texto: String(trilho.comum ? 0 : rascunho.nivel) + textoDoBonusNaRevisao(rascunho) })
+            : el("dd", { texto: (trilho.comum ? 0 : rascunho.nex) + "%" + textoDoBonusNaRevisao(rascunho) }),
           trilho.separado ? el("dt", { texto: "NEX por exposição" }) : null,
-          trilho.separado ? el("dd", { texto: d.nex + "%" }) : null,
+          trilho.separado ? el("dd", { texto: rascunho.nex + "%" }) : null,
+          d.idade.anos !== null && d.idade.anos !== undefined ? el("dt", { texto: "Idade" }) : null,
+          d.idade.anos !== null && d.idade.anos !== undefined ? el("dd", { texto: IDd() ? IDd().resumo(rascunho) : d.idade.anos + " anos" }) : null,
           el("dt", { texto: "Atributos" }), el("dd", {
             texto: C.ATRIBUTOS.map(function (a) { return a.sigla + " " + d.atributos[a.chave]; }).join(" · "),
           }),
@@ -1194,6 +1385,11 @@
             ])
           : el("p.t-mini", { texto: "Nada pendente: a ficha nasce completa para este " + (trilho.comum && d.perfil === "sobrevivente" ? "estágio." : (trilho.separado ? "nível." : "NEX.")) }),
       ]);
+    }
+
+    function textoDoBonusNaRevisao(rascunho) {
+      var b = IDd() ? IDd().resumoDoBonus(rascunho) : null;
+      return b ? " (" + b.texto.replace(/\.$/, "") + ")" : "";
     }
 
     /* A forma de progressão escolhida na etapa Conceito, como resumo, com
@@ -1254,7 +1450,8 @@
                     !!(d.afinidade && (d.afinidade.elemento || d.afinidade.adiada));
       var mudancaDecidida = decidiu ? textoDaMudanca(r, ligar) : null;
 
-      var ordem = rascunhoParaRegras();
+      /* Os valores INFORMADOS: o bônus de idade nunca volta para o rascunho. */
+      var ordem = rascunhoParaRegras({ semBonusIdade: true });
       /* No rascunho, o nível parte sempre do NEX escolhido agora — não de
          uma vez anterior em que a regra foi ligada e desligada. */
       if (ligar && r.chave === "nexExperiencia") ordem.nivelDefinido = false;
@@ -1301,7 +1498,8 @@
        GRAVAR
        ================================================================= */
 
-    function rascunhoParaRegras() {
+    function rascunhoParaRegras(opcoesR) {
+      var semBonusIdade = !!(opcoesR && opcoesR.semBonusIdade);
       var ordem = R.fichaVazia();
       ordem.nex = d.nex;
       ordem.estagio = d.estagio;
@@ -1328,6 +1526,38 @@
       /* O que a origem treinou — é por isto que trocar a origem depois
          sabe o que tirar. */
       ordem.periciasDaOrigem = Object.keys(jaTem).filter(function (p) { return jaTem[p] === "Origem"; });
+
+      /* Personagens de Idade Variada: a idade, a procedência da criação
+         (faixa e perfil) e as decisões. As perícias da origem que a
+         escolha deixou de fora vão treinadas — como sem a regra — e
+         marcadas: enquanto a regra vale contam como destreinadas; desligar
+         devolve. O bônus de Maduro/Idoso entra aqui, uma vez, sobre o NEX
+         (ou nível) INFORMADO. */
+      var X = IDd();
+      var temAnos = d.idade.anos !== null && d.idade.anos !== undefined;
+      if (X && (temAnos || idadeLigada())) {
+        var id = {};
+        if (temAnos) id.anos = d.idade.anos;
+        var fx = idadeLigada() ? X.faixaDe(d.idade.anos) : null;
+        if (fx) {
+          id.faixaCriacao = fx.chave;
+          id.perfilCriacao = comum() ? d.perfil : "agente";
+          if ((d.idade.desvantagens || []).length) id.desvantagens = d.idade.desvantagens.slice();
+          var lim = fx.beneficiosOrigem && !comum() ? fx.beneficiosOrigem : 0;
+          if (lim && d.origem && d.idade.beneficiosOrigem) {
+            var disp = periciasDaOrigemDoRascunho();
+            id.beneficiosOrigem = { pericias: (d.idade.beneficiosOrigem.pericias || []).filter(function (k) { return disp.indexOf(k) >= 0; }), poder: !!d.idade.beneficiosOrigem.poder };
+            var daClasse = C.classe(d.classe) ? periciasDeClasse().periciasFixas : [];
+            var naoRec = disp.filter(function (k) {
+              return id.beneficiosOrigem.pericias.indexOf(k) < 0 && d.periciasEscolhidas.indexOf(k) < 0 && daClasse.indexOf(k) < 0 && d.escolhasDeClasse.indexOf(k) < 0;
+            });
+            naoRec.forEach(function (k) { ordem.pericias[k] = "treinado"; if (ordem.periciasDaOrigem.indexOf(k) < 0) ordem.periciasDaOrigem.push(k); });
+            if (naoRec.length) id.periciasNaoRecebidas = naoRec;
+          }
+        }
+        if (Object.keys(id).length) ordem.idade = id;
+        if (!semBonusIdade && ordem.idade) X.sincronizarBonus(ordem);
+      }
 
       return ordem;
     }

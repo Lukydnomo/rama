@@ -37,6 +37,13 @@
 (function (global) {
   "use strict";
 
+  /* Idade Variada: o poder da origem vale (Criança/Adolescente que não o
+     escolheram como benefício não o têm). */
+  function poderDaOrigemValendo(o) {
+    var ID = global.RAMAOrdemIdade;
+    return !(ID && !ID.recebePoderDeOrigem(o));
+  }
+
   var U = global.RAMAUtil;
   var UI = global.RAMAUI;
   var el = U.el;
@@ -432,7 +439,7 @@
     }
 
     /* Full Metal Jacket (Veterano de Conflito Armado). */
-    if ((p.chave === "luta" || p.chave === "pontaria") && C().origem && o.origem === "veteranoConflitoArmado") {
+    if ((p.chave === "luta" || p.chave === "pontaria") && C().origem && o.origem === "veteranoConflitoArmado" && poderDaOrigemValendo(o)) {
       fullMetalJacket(ctx, o, r, unico, function (novo, notas) { ultimo = novo; mostrar(novo, p.nome + " · Full Metal Jacket", notas); });
     }
     /* Dados de tática: +1d6 no teste. */
@@ -552,7 +559,7 @@
       acoes.push({ rotulo: rotulo, aoClicar: function (cartao, b) { if (usado) return; if (f() !== false) { usado = true; if (b) b.disabled = true; } } });
     }
 
-    if ((x.pericia === "luta" || x.pericia === "pontaria") && o.origem === "veteranoConflitoArmado") {
+    if ((x.pericia === "luta" || x.pericia === "pontaria") && o.origem === "veteranoConflitoArmado" && poderDaOrigemValendo(o)) {
       fullMetalJacket(ctx, o, r, unico, function (novo, ns) { estado.r = novo; estado.rotulos.push("Full Metal Jacket"); reexibir(ns[0]); });
     }
     if (x.distancia && tem(o, "tiroIntuitivo")) {

@@ -84,15 +84,21 @@
       /* De onde veio, quando veio de uma biblioteca. É rastro, não
          vínculo: editar o modelo depois NÃO muda esta cópia. */
       origemHabilidadeId: d.origemHabilidadeId || null,
-    }, d.etiqueta, d.adicionadoEm);
+    }, d.etiqueta, d.adicionadoEm, d.efeitosOrdem);
   }
 
   /* A etiqueta colorida só entra no objeto quando existe. Uma habilidade
      sem etiqueta continua exatamente como era antes da v2.6 — nenhum
      campo novo aparece numa ficha que não usou o recurso. */
-  function comEtiqueta(h, bruta, adicionadoEm) {
+  function comEtiqueta(h, bruta, adicionadoEm, efeitosOrdem) {
     var e = U.normalizarEtiqueta(bruta);
     if (e) h.etiqueta = e;
+    /* Efeitos na conta de uma ficha de Ordem (só quando há: uma habilidade
+       sem eles fica exatamente como antes). */
+    var HO = global.RAMAOrdemHomebrew;
+    var efs = HO && HO.normalizarEfeitos ? HO.normalizarEfeitos(efeitosOrdem)
+      : (Array.isArray(efeitosOrdem) ? JSON.parse(JSON.stringify(efeitosOrdem.slice(0, 4))) : []);
+    if (efs.length) h.efeitosOrdem = efs;
     return comCarimbo(h, adicionadoEm);
   }
 
@@ -177,7 +183,7 @@
       cor: corValida(bruto.cor),
       negrito: !!bruto.negrito,
       origemHabilidadeId: bruto.origemHabilidadeId || null,
-    }, bruto.etiqueta, bruto.adicionadoEm);
+    }, bruto.etiqueta, bruto.adicionadoEm, bruto.efeitosOrdem);
   }
 
   /* =================================================================

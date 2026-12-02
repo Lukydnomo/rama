@@ -269,10 +269,14 @@
         if (t2.dado) e.dado = "1d6";
         if (t2.grau) e.grau = "treinado";
         if (t2.pericias) e.pericias = [C().PERICIAS[0].chave];
+        if (t2.atributo) { e.atributo = "vig"; e.valor = 1; }
+        if (t2.dano) { e.dano = "impacto"; e.valor = 5; }
         if (t2.alvo) e.alvo = h.escolha ? "escolha" : "todas";
         if (v === "melhoraTreino") { e.alvo = (comTreino(h)[0] || {}).chave || ""; e.grau = "veterano"; e.custoExtra = 2; }
       })];
-      if (tipo.valor) campos.push(num(pref + "-v", "Valor", e.valor, function (v) { e.valor = v; }));
+      if (tipo.valor) campos.push(num(pref + "-v", e.tipo === "deslocamento" ? "Metros" : "Valor", e.valor, function (v) { e.valor = v; }));
+      if (tipo.atributo) campos.push(sel(pref + "-at", "Atributo", Object.keys(H().NOMES_ATRIBUTO).map(function (k) { return [k, H().NOMES_ATRIBUTO[k]]; }), e.atributo, function (v) { e.atributo = v; }));
+      if (tipo.dano) campos.push(sel(pref + "-dn", "Tipo de dano", H().DANOS, e.dano, function (v) { e.dano = v; }));
       if (tipo.dado) campos.push(sel(pref + "-d", "Dado", HC().DADOS.map(function (x) { return [x, x]; }), e.dado, function (v) { e.dado = v; }));
       if (tipo.grau) campos.push(sel(pref + "-g", "Grau", HC().GRAUS.map(function (x) { return [x, x.charAt(0).toUpperCase() + x.slice(1)]; }), e.grau, function (v) { e.grau = v; }));
       if (tipo.pericias) campos.push(sel(pref + "-p", "Perícia", C().PERICIAS.map(function (p) { return [p.chave, p.nome]; }), (e.pericias || [])[0], function (v) { e.pericias = [v]; }));

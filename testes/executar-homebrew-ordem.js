@@ -487,5 +487,107 @@ t.grupo("Poder de classe Homebrew · exclusivo de uma Classe Homebrew, e a class
   t.ok("e oferece o escolhido, junto do exclusivo", cands3.indexOf(livre.chave) >= 0 && cands3.indexOf(exc.chave) >= 0);
 }
 
+t.grupo("Efeitos na conta: Esquiva, Bloqueio, Deslocamento, Atributo, SAN, limite de PE e resistência");
+{
+  const orgX = H.normalizarOrigem({ nome: "Sonda", homebrewId: "sondaefeitos1", pericias: ["luta"], poder: "Sondagem",
+    efeitos: [{ tipo: "esquiva", valor: 2 }, { tipo: "bloqueio", valor: 3 }, { tipo: "atributo", atributo: "vig", valor: 1 }, { tipo: "sanFixo", valor: 4 }] });
+  const orgY = H.normalizarOrigem({ nome: "Sonda 2", homebrewId: "sondaefeitos2", pericias: ["luta"], poder: "Sondagem 2",
+    efeitos: [{ tipo: "deslocamento", valor: 3 }, { tipo: "limitePe", valor: 1 }, { tipo: "resistenciaDano", dano: "impacto", valor: 5 }] });
+  t.ok("normalizados com os campos próprios (atributo, tipo de dano)", orgX.efeitos[2].atributo === "vig" && orgY.efeitos[2].dano === "impacto");
+  t.ok("atributo sem atributo e resistência sem tipo saem", H.normalizarOrigem({ nome: "X", poder: "P", efeitos: [{ tipo: "atributo", valor: 1 }, { tipo: "resistenciaDano", valor: 5 }] }).efeitos.length === 0);
+  t.ok("os efeitos de antes não mudam (nem a chave da definição)", JSON.stringify(H.normalizarOrigem({ nome: "Y", poder: "P", efeitos: [{ tipo: "defesa", valor: 2 }] }).efeitos) === '[{"tipo":"defesa","valor":2}]');
+  C.registrarOrigemHomebrew(orgX); C.registrarOrigemHomebrew(orgY);
+  const fx = (org) => R.normalizar({ classe: "combatente", origem: org, nex: 10, atributos: { agi: 2, for: 2, int: 1, pre: 1, vig: 2 }, homebrew: { origens: { [orgX.chave]: copia(orgX), [orgY.chave]: copia(orgY) } } });
+  const a0 = fx("academico"), aX = fx(orgX.chave), aY = fx(orgY.chave);
+  const c0 = R.calcular(a0), cX = R.calcular(aX), cY = R.calcular(aY);
+  t.iguais("Esquiva +2, Bloqueio +3, SAN +4", [cX.esquiva.total - c0.esquiva.total, cX.bloqueio.total - c0.bloqueio.total, cX.san.total - c0.san.total], [2, 3, 4]);
+  t.ok("Vigor +1 no valor do atributo (e na composição, com a origem)", R.atributo(aX, "vig") === 3 && R.composicaoDoAtributo(aX, "vig").parcelas.some((p) => p.rotulo === "Sondagem" && p.valor === 1));
+  t.ok("  e o PV acompanha o Vigor", cX.pv.total > c0.pv.total);
+  t.iguais("Deslocamento +3 m, limite de PE +1", [cY.deslocamento.total - c0.deslocamento.total, cY.limitePe.total - c0.limitePe.total], [3, 1]);
+  t.ok("resistência 5 a impacto, com a origem", cY.resistencias.dano.some((d) => d.tipo === "impacto" && d.conta.total === 5));
+  t.ok("as parcelas citam a origem (Esquiva)", cX.esquiva.parcelas.some((p) => p.rotulo === "Sondagem" && p.valor === 2));
+  const trX = H.normalizarTrilha({ nome: "Trilha sonda", homebrewId: "trilhasonda1", classe: "combatente", poderes: [{ nex: 10, nome: "Ágil", efeitos: [{ tipo: "atributo", atributo: "agi", valor: 1 }, { tipo: "esquiva", valor: 1 }] }] });
+  t.ok("poder de trilha com Atributo e Esquiva: normalizado", trX.poderes[0].efeitos.length === 2 && trX.poderes[0].efeitos[0].atributo === "agi");
+}
+
+t.grupo("Habilidade criada à mão com efeitos na conta (ficha de Ordem)");
+{
+  const HB = G.RAMAHabilidades, A = G.RAMAHomebrewAdaptadores;
+  const nova = HB.criarHabilidade({ nome: "Pele de Ferro", texto: "Treino duro.", efeitosOrdem: [{ tipo: "esquiva", valor: 2 }, { tipo: "atributo", atributo: "vig", valor: 1 }, { tipo: "js", codigo: "x" }] });
+  t.ok("a habilidade guarda os efeitos válidos (o tipo desconhecido sai)", nova.efeitosOrdem.length === 2);
+  t.ok("habilidade sem efeito fica como antes (sem campo novo)", !("efeitosOrdem" in HB.criarHabilidade({ nome: "Só texto" })));
+  const base = { nome: "Agente sintética", tipoFicha: "ordem", ordem: { classe: "combatente", origem: "academico", nex: 10, atributos: { agi: 2, for: 2, int: 1, pre: 1, vig: 2 } } };
+  const sem = F.normalizarFicha(copia(base));
+  const com = F.normalizarFicha(Object.assign(copia(base), { habilidades: { filhos: [nova] } }));
+  t.ok("o índice entra no bloco ordem ao ler a ficha", com.ordem.efeitosDeHabilidades.length === 1 && com.ordem.efeitosDeHabilidades[0].nome === "Pele de Ferro" && !sem.ordem.efeitosDeHabilidades);
+  const cs = R.calcular(R.normalizar(sem.ordem)), cc = R.calcular(R.normalizar(com.ordem));
+  t.ok("Esquiva +2 e Vigor +1 na conta, com a habilidade como origem", cc.esquiva.total - cs.esquiva.total === 2 && R.atributo(R.normalizar(com.ordem), "vig") === 3 && cc.esquiva.parcelas.some((p) => p.rotulo === "Pele de Ferro"));
+  com.habilidades.filhos = [];
+  F.atualizarEfeitosDeHabilidades(com);
+  t.ok("tirar a habilidade tira o efeito (o índice é refeito)", !com.ordem.efeitosDeHabilidades && R.calcular(R.normalizar(com.ordem)).esquiva.total === cs.esquiva.total);
+  const comDeNovo = F.normalizarFicha(Object.assign(copia(base), { habilidades: { filhos: [nova] } }));
+  const voltou = V.importado(JSON.parse(JSON.stringify(V.exportar("personagem", comDeNovo))));
+  t.ok("exportar/importar: efeitos na habilidade e o índice refeito (ids novos)", voltou.ok && voltou.dados.habilidades.filhos[0].efeitosOrdem.length === 2 && voltou.dados.ordem.efeitosDeHabilidades[0].habilidade === voltou.dados.habilidades.filhos[0].id);
+  {
+    const mesmo = R.normalizar(copia(com.ordem.efeitosDeHabilidades ? com.ordem : F.normalizarFicha(Object.assign(copia(base), { habilidades: { filhos: [nova] } })).ordem));
+    const e1 = R.calcular(mesmo).esquiva.total;
+    delete mesmo.efeitosDeHabilidades;
+    t.ok("o cache da conta percebe a mudança do índice no mesmo objeto", R.calcular(mesmo).esquiva.total === e1 - 2);
+  }
+  t.ok("reler não duplica", R.calcular(R.normalizar(F.normalizarFicha(copia(comDeNovo)).ordem)).esquiva.total === cc.esquiva.total);
+
+  t.grupo("Poder de classe Homebrew geral");
+  const geral = H.normalizarPoderClasse({ nome: "Faro Treinado", homebrewId: "farogeral1", classe: "geral", resumo: "+2 em Percepção.", efeitos: [{ tipo: "bonusPericia", pericias: ["percepcao"], valor: 2 }] });
+  t.ok("a classe \"geral\" é aceita", geral.classe === "geral" && /geral/i.test(H.previaPoderClasse(geral)[0]));
+  G.RAMAOrdemPoderes.registrarPoderClasseHomebrew(geral);
+  const oOc = R.normalizar({ classe: "ocultista", origem: "academico", nex: 15, atributos: { agi: 1, for: 1, int: 3, pre: 2, vig: 2 } });
+  const cands = E.candidatosPoderClasse(oOc, "d3.poderClasse", {});
+  const doGeral = cands.filter((c) => c.entrada.chave === geral.chave)[0];
+  t.ok("aparece na vaga de poder do Ocultista, como geral", !!doGeral && doGeral.viaGeral);
+  const oComb = R.normalizar({ classe: "combatente", origem: "academico", nex: 15, atributos: { agi: 1, for: 2, int: 1, pre: 2, vig: 2 } });
+  t.ok("e na do Combatente também", E.candidatosPoderClasse(oComb, "d3.poderClasse", {}).some((c) => c.entrada.chave === geral.chave));
+  t.ok("na Evolução Modular, cabe nas duas (grupo geral)", G.RAMAOrdemPoderes.grupoModular(G.RAMAOrdemPoderes.poder(geral.chave)) === "geral");
+
+  t.grupo("Ritual com efeito na ficha ao usar");
+  const rit = F.normalizarRitual(F.criarRitual({ nome: "Pele Rubra", versoes: [{ nome: "Normal", modificadores: [{ alvo: "defesa", tipo: "bonus", valor: 5 }, { alvo: "inventado", tipo: "bonus", valor: 1 }] }, { nome: "Discente", modificadores: [{ alvo: "pericia:luta", tipo: "dados", valor: 1 }] }] }));
+  t.ok("as versões guardam os modificadores válidos (alvo desconhecido sai)", rit.versoes[0].modificadores.length === 1 && rit.versoes[1].modificadores[0].alvo === "pericia:luta");
+  t.ok("versão sem modificador fica como antes", !("modificadores" in F.normalizarRitual(F.criarRitual({ nome: "Comum" })).versoes[0]));
+
+  t.grupo("Item amaldiçoado Homebrew");
+  const g = A.guardar("ordem", "item", "amaldicoado", { nome: "Faixa Sintética", descricao: "Distorce o tempo.", valores: { elemento: "morte", categoria: 3, espacos: 1, vestimenta: true } });
+  t.ok("salvo como item amaldiçoado (grupo, marca, elemento, vestimenta)", g.ok && g.registro.ordem.grupo === "amaldicoado" && g.registro.ordem.amaldicoado === true && g.registro.ordem.elemento === "morte" && (g.registro.ordem.marcadores || []).indexOf("vestimenta") >= 0, JSON.stringify(g.ok ? g.registro.ordem : g));
+  const naFicha = F.normalizarFicha({ tipoFicha: "ordem", nome: "X", inventario: { itens: [g.registro] } }).inventario.itens[0];
+  t.ok("na ficha continua amaldiçoado, de categoria III", naFicha.ordem.amaldicoado === true && naFicha.ordem.categoria === 3);
+  t.iguais("na gaveta dos amaldiçoados oficiais (um filtro só)", naFicha.categoria, "Itens amaldiçoados");
+
+  t.grupo("Item Homebrew com efeito na conta");
+  const gE = A.guardar("ordem", "item", "amaldicoado", { nome: "Faixa Rubra", valores: { elemento: "sangue", categoria: 2, espacos: 1,
+    efeitos: [{ tipo: "defesa", valor: 2 }, { tipo: "bonusPericia", pericias: ["intimidacao"], valor: 3 }, { tipo: "pvFixo", valor: 10 }, { tipo: "atributo", atributo: "for", valor: 1 }] } });
+  t.ok("guarda só os efeitos que valem para item (PV e atributo saem)", gE.ok && gE.registro.ordem.efeitos.length === 2 && !gE.registro.ordem.efeitosEm, JSON.stringify(gE.ok ? gE.registro.ordem : gE));
+  t.ok("item sem efeito fica como antes (sem campo novo)", !("efeitos" in g.registro.ordem) && !("efeitosEm" in g.registro.ordem));
+  const fichaE = F.normalizarFicha({ tipoFicha: "ordem", nome: "Agente", ordem: { classe: "combatente", origem: "academico", nex: 10, atributos: { agi: 2, for: 2, int: 1, pre: 1, vig: 2 } }, inventario: { itens: [copia(gE.registro)] } });
+  const itE = fichaE.inventario.itens[0];
+  t.ok("na ficha o item guarda os efeitos", itE.ordem.efeitos.length === 2);
+  const oE = R.normalizar(fichaE.ordem);
+  const semUso = R.calcular(oE, fichaE.inventario), semItem = R.calcular(oE, { itens: [] });
+  t.iguais("guardado (fora de uso): não soma", semUso.defesa.total - semItem.defesa.total, 0);
+  itE.ordem.emUso = true;
+  const emUso = R.calcular(oE, fichaE.inventario);
+  t.iguais("em uso: +2 Defesa", emUso.defesa.total - semItem.defesa.total, 2);
+  t.ok("  com o nome do item como origem", emUso.defesa.parcelas.some((p) => p.rotulo === "Faixa Rubra" && p.valor === 2));
+  t.ok("o em uso sobrevive a reler a ficha", F.normalizarFicha(copia(fichaE)).inventario.itens[0].ordem.emUso === true);
+  const gI = A.guardar("ordem", "item", "geral", { nome: "Amuleto Sintético", valores: { categoria: 1, espacos: 1, efeitosEm: "inventario", efeitos: [{ tipo: "resistenciaDano", dano: "mental", valor: 5 }, { tipo: "deslocamento", valor: 3 }] } });
+  t.ok("no inventário: guarda efeitosEm", gI.ok && gI.registro.ordem.efeitosEm === "inventario");
+  const invI = F.normalizarFicha({ tipoFicha: "ordem", nome: "B", ordem: copia(fichaE.ordem), inventario: { itens: [copia(gI.registro)] } }).inventario;
+  const cI = R.calcular(oE, invI);
+  t.ok("vale só por estar no inventário (resistência mental 5, +3 m)", cI.resistencias.dano.some((d) => d.tipo === "mental" && d.conta.total === 5) && cI.deslocamento.total - semItem.deslocamento.total === 3);
+  const gP = A.guardar("ordem", "item", "protecao", { nome: "Colete Sintético", valores: { tipoProtecao: "leve", defesa: 2, categoria: 1, espacos: 2, efeitos: [{ tipo: "esquiva", valor: 1 }] } });
+  const invP = F.normalizarFicha({ tipoFicha: "ordem", nome: "C", ordem: copia(fichaE.ordem), inventario: { itens: [copia(gP.registro)] } }).inventario;
+  const pFora = R.calcular(oE, invP).esquiva.total;
+  invP.itens[0].ordem.emUso = true;
+  t.iguais("proteção: o efeito vale quando ela está em uso (+1 Esquiva além da Defesa)", R.calcular(oE, invP).esquiva.total - pFora, 3);
+  t.ok("munição e consumível não têm o campo", !A.especDoSubtipo || ["municao", "consumivel"].every((k) => !(A.especDoSubtipo("ordem", "item", k).campos || []).some((c) => c.chave === "efeitos")));
+}
+
 console.log(`\n${FORTE}${passaram} ok${FIM}, ${falharam ? VERMELHO : ""}${falharam} falha(s)${FIM}.`);
 if (falharam) Deno.exit(1);

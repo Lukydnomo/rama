@@ -343,6 +343,9 @@
             UI.painel("Recursos", painelRecursosCorpo(ctx, o, c), { classe: "ordem-painel-recursos" }),
             painelDefesa(ctx, o, c),
             painelResistencias(ctx, o, c),
+            /* Personagens de Idade Variada: ações assistidas (Tosse, Gota na
+               esquiva, Pulmão Ruim na investida) e lembretes. */
+            global.RAMAFichaIdade ? global.RAMAFichaIdade.painel(ctx, o) : null,
           ]),
           el("div.ordem-sessao__coluna.ordem-sessao__jogo", {}, [
             rolagemLivre(o),
@@ -793,6 +796,13 @@
     var orgDaFicha = C.origem(o.origem);
     if (orgDaFicha) {
       var regOrigem = (o.escolhas || []).filter(function (r) { return r.etapa === "b.origem." + orgDaFicha.chave; })[0];
+      /* Idade Variada: o poder não escolhido como benefício da origem
+         (Página em Branco, Anos de Formação) não vale. */
+      var IDo = global.RAMAOrdemIdade;
+      var semPoderPorIdade = IDo && !IDo.recebePoderDeOrigem(o)
+        ? (o.idade && o.idade.beneficiosOrigem ? "Idade (" + (IDo.faixaDaCriacao(o) || { nome: "" }).nome + "): o poder da origem não foi escolhido como benefício da origem — não vale enquanto a regra Personagens de Idade Variada estiver ligada."
+          : "Idade: escolha os benefícios da origem na aba Progressão — até lá, o poder da origem não vale.")
+        : "";
       var pendOrigem = est.pendencias.filter(function (p) { return p.id === "b.origem." + orgDaFicha.chave; })[0];
       var textoEscolha = "";
       if (orgDaFicha.escolha) {
@@ -810,8 +820,8 @@
         origem: "Origem · " + orgDaFicha.nome,
         automacao: orgDaFicha.automacao,
         referencia: C.referencia(orgDaFicha),
-        situacao: pendOrigem ? "incompleta" : "ok",
-        motivos: pendOrigem ? ["A escolha deste poder está pendente na aba Progressão."] : [],
+        situacao: semPoderPorIdade ? "suspensa" : (pendOrigem ? "incompleta" : "ok"),
+        motivos: semPoderPorIdade ? [semPoderPorIdade] : (pendOrigem ? ["A escolha deste poder está pendente na aba Progressão."] : []),
         temEfeitos: false,
       });
     }
@@ -1516,6 +1526,8 @@
       var rd = D.dependente({ expressao: expressao, sigla: a.sigla, nome: a.nome, bonus: 0, modificadores: mods7 });
       if (!rd || !rd.ok) { UI.avisoErro("Expressão de dado inválida para " + a.nome + "."); return; }
       rd.parcelas = rd.parcelas.slice(0, 1);
+      var ajI7 = global.RAMAFichaIdade ? global.RAMAFichaIdade.ajusteDoAtributo(o7, a.chave) : null;
+      if (ajI7) { rd.total += ajI7.valor; rd.parcelas.push({ rotulo: ajI7.rotulo, valor: ajI7.valor }); }
       var notas7 = global.RAMAFichaArquivo7.depoisDoTeste(ctx, rd, mods7);
       global.RAMARolagens.mostrar(Object.assign(rd, { tipo: "atributo", nome: a.nome }), { nome: a.nome, notas: notasDosDados(dadosDoTeste).concat(notas7), acoes: acoesDoAs11(ctx, o7, { nome: a.nome, chave: "" }, rd) });
       return;
@@ -1532,7 +1544,13 @@
       total: r.principal,
       parcelas: [],
     };
-    global.RAMARolagens.mostrar(resultado, { nome: a.nome, notas: notasDosDados(dadosDoTeste), acoes: acoesDoAs11(ctx, o7, { nome: a.nome, chave: "" }, resultado) });
+    /* Idade Variada: Rabugento (–5 em testes de Presença) entra no total;
+       Gota/Pulmão Ruim e Tosse ficam como ações. */
+    var FI = global.RAMAFichaIdade;
+    var ajI = FI ? FI.ajusteDoAtributo(o7, a.chave) : null;
+    if (ajI) { resultado.total += ajI.valor; resultado.parcelas.push({ rotulo: ajI.rotulo, valor: ajI.valor }); }
+    global.RAMARolagens.mostrar(resultado, { nome: a.nome, notas: notasDosDados(dadosDoTeste),
+      acoes: acoesDoAs11(ctx, o7, { nome: a.nome, chave: "" }, resultado).concat(FI ? FI.acoesNoAtributo(ctx, o7, a.chave, resultado, a.nome) : []) });
   }
   /* Arquivos Secretos 11: dados de caçada e Troca Tiro e Dá Porrada no
      resultado do teste. */
@@ -3461,8 +3479,10 @@
     var restr = restricoesDaPericia(ctx, p.chave);
     global.RAMARolagens.mostrar(Object.assign(r, { tipo: "pericia", nome: p.nome }), {
       nome: p.nome,
-      notas: notasDosDados(dados).concat(restr, notas5, notas7),
+      notas: notasDosDados(dados).concat(restr, notas5, notas7, global.RAMAFichaIdade ? global.RAMAFichaIdade.notasDoTeste(ctx, o, p, atributo) : []),
       acoes: [acaoDeEmpenho(ctx, o, p, r)].concat(global.RAMASecaoOrigens ? global.RAMASecaoOrigens.acoesNoTeste(ctx, o, p, r, dado, bonus, atributo) : [],
+        /* Idade Variada: Gota e Pulmão Ruim pelo atributo usado; Tosse. */
+        global.RAMAFichaIdade ? global.RAMAFichaIdade.acoesNoTeste(ctx, o, p, r, atributo) : [],
         global.RAMAFichaArquivo2 ? global.RAMAFichaArquivo2.acoesNoTeste(ctx, o, p, r, dado, bonus, atributo) : [],
         global.RAMAFichaArquivo3 ? global.RAMAFichaArquivo3.acoesNoTeste(ctx, o, p, r, dado, bonus, atributo) : [],
         global.RAMAFichaArquivo4 ? global.RAMAFichaArquivo4.acoesNoTeste(ctx, o, p, r, dado, bonus, atributo) : [],
@@ -4817,6 +4837,9 @@
       /* Arquivos Secretos 6: Evolução Modular — associar as escolhas e
          reclassificar os ambíguos. */
       global.RAMAFichaArquivo6 ? global.RAMAFichaArquivo6.corpoDaRegra(ctx, o, r) : null,
+      /* Personagens de Idade Variada: a idade (editável mesmo desligada),
+         a faixa, as desvantagens e o que vale (js/ordem/telas/ficha-idade.js). */
+      global.RAMAFichaIdade ? global.RAMAFichaIdade.corpoDaRegra(ctx, o, r) : null,
     ];
 
     if (bloqueada) {
@@ -4878,7 +4901,11 @@
      desligar devolve tudo como estava. O que muda está escrito no próprio
      cartão ("Ao ligar" / "Ao desligar"). */
   function alternarRegra(ctx, o, r, ligar) {
-    var resultado = OP.definir(o, r.chave, ligar);
+    /* Personagens de Idade Variada: o bônus inicial de Maduro/Idoso está
+       no NEX (ou no nível) gravado; trocar qualquer regra passa por aqui
+       para ele nunca somar duas vezes (js/ordem/idade.js). */
+    var IDr = global.RAMAOrdemIdade;
+    var resultado = IDr ? IDr.alternarRegra(o, r.chave, ligar, function () { return OP.definir(o, r.chave, ligar); }) : OP.definir(o, r.chave, ligar);
 
     if (!resultado.ok) {
       UI.avisoErro((resultado.problemas || []).map(function (p) { return p.texto; }).join(" ") ||
@@ -5324,6 +5351,11 @@
       as9 = { acoes: as9.acoes.concat(orgAtk.acoes), notas: as9.notas.concat(orgAtk.notas) };
       /* Habilidades características da classe Homebrew (Ataque Especial…). */
       if (global.RAMAFichaHabilidadesClasse) as9.acoes = as9.acoes.concat(global.RAMAFichaHabilidadesClasse.acoesNoAtaque(ctx, arma, r, critico));
+      /* Idade Variada: Pequeno (mãos), manobras e Gota/Pulmão Ruim. */
+      if (global.RAMAFichaIdade) {
+        as9.notas = as9.notas.concat(global.RAMAFichaIdade.notasDoAtaque(ctx, arma, ef));
+        as9.acoes = as9.acoes.concat(global.RAMAFichaIdade.acoesNoAtaque(ctx, arma, ef));
+      }
       global.RAMARolagens.mostrar(r, {
         nome: arma.nome + " · Ataque (" + ef.periciaNome + ")" + (m.modo === "rajada" ? " · rajada" : m.modo === "doisCanos" ? " · dois canos" : ""),
         critico: critico,

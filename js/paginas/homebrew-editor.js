@@ -157,6 +157,11 @@
       tocados: {},
     };
     if (reg && reg.modelo) Object.keys(reg.modelo.def || {}).forEach(function (k) { r.tocados[k] = true; });
+    /* Item enviado da ficha (sem modelo): o efeito na conta vem junto. */
+    if (reg && !reg.modelo && reg.ordem && Array.isArray(reg.ordem.efeitos) && reg.ordem.efeitos.length) {
+      r.valores.efeitos = JSON.parse(JSON.stringify(reg.ordem.efeitos));
+      r.valores.efeitosEm = reg.ordem.efeitosEm === "inventario" ? "inventario" : "uso";
+    }
     if (!subs.some(function (s) { return s.chave === r.subtipo; })) r.subtipo = subs[0].chave;
     /* Os padrões do subtipo entram uma vez, sem sobrescrever. */
     function aplicarPadroes() {
@@ -229,6 +234,16 @@
       } else if (c.tipo === "elemento") {
         var opsEl = (EL ? EL.paraSelecao() : []).concat([{ chave: "varia", nome: "Varia" }]);
         entrada = el("select.r-selecao", { id: id, onchange: function (ev) { ao(ev.target.value); } }, [el("option", { value: "", texto: "—" })].concat(opsEl.map(function (e) { return el("option", { value: e.chave, texto: e.nome + (e.oficial === false ? " (Homebrew)" : ""), selected: e.chave === v }); })));
+      } else if (c.tipo === "efeitosOrdem") {
+        /* Efeito na conta de um item de Ordem: o editor das habilidades,
+           só com os tipos que a conta lê com o inventário. */
+        var EDx = global.RAMAEditorDeEfeitosOrdem, HOx = global.RAMAOrdemHomebrew;
+        if (!EDx || !HOx) return null;
+        return el("div.hbe-largo", {}, [EDx.bloco({
+          efeitos: Array.isArray(v) ? v : [], titulo: c.rotulo, tipos: HOx.EFEITOS_DE_ITEM, normalizar: HOx.normalizarEfeitosDeItem,
+          ajuda: "Entra nos números da ficha de Ordem com o nome do item como origem: Defesa, Esquiva, Bloqueio, deslocamento, resistência ou perícia. PV, PE, SAN e atributos não mudam por item.",
+          aoMudar: function (l) { r.valores[c.chave] = l; r.tocados[c.chave] = true; mudou(); },
+        }).el]);
       } else if (c.tipo === "elementos") {
         var marcados = Array.isArray(v) ? v : [];
         var proprio = r.valores && r.valores.chave;

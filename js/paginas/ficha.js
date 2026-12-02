@@ -415,6 +415,9 @@
            veio do servidor (v2.44). */
         if (somenteLeitura()) { desfazerNaLeitura(); return; }
         estado.ficha.atualizadoEm = U.agoraISO();
+        /* Ordem: o índice das habilidades à mão com efeitos acompanha a
+           árvore (o motor calcula só com o bloco ordem). */
+        if (F.atualizarEfeitosDeHabilidades) F.atualizarEfeitosDeHabilidades(estado.ficha);
         if (estado.salvador) estado.salvador.alterou();
         avisarDemo("alterou", { aba: estado.aba });
         /* v9.13: o retrato em uso acompanha o estado (dano, cura, condição). */

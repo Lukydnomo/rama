@@ -110,7 +110,12 @@
     return false;
   }
   function comAfinidade(ordem, chave) { return aquisicoes(ordem, chave).some(function (a) { return a.afinidade; }); }
-  function temOrigem(ordem, chave) { return !!(ordem && ordem.origem === chave); }
+  /* Idade Variada: sem o poder da origem (benefício não escolhido por
+     Criança/Adolescente), o poder dela não vale. */
+  function temOrigem(ordem, chave) {
+    var ID = global.RAMAOrdemIdade;
+    return !!(ordem && ordem.origem === chave) && !(ID && !ID.recebePoderDeOrigem(ordem));
+  }
 
   /* =================================================================
      O TEMPO DO JOGO

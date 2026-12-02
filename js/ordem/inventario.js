@@ -202,6 +202,18 @@
       if (!copiaEl[dados.elemento] && b.elementosHomebrew && b.elementosHomebrew[dados.elemento]) copiaEl = { }, copiaEl[dados.elemento] = JSON.parse(JSON.stringify(b.elementosHomebrew[dados.elemento]));
       if (Object.keys(copiaEl).length) dados.elementosHomebrew = copiaEl;
     }
+    /* Efeito na conta de um item Homebrew (Defesa, Esquiva, Bloqueio,
+       deslocamento, resistência, perícia): em uso ou no inventário. Só
+       existe quando há. */
+    var HOi = global.RAMAOrdemHomebrew;
+    var efsItem = HOi && HOi.normalizarEfeitosDeItem ? HOi.normalizarEfeitosDeItem(b.efeitos)
+      : (Array.isArray(b.efeitos) ? JSON.parse(JSON.stringify(b.efeitos.slice(0, 4))) : []);
+    if (efsItem.length) {
+      dados.efeitos = efsItem;
+      if (b.efeitosEm === "inventario") dados.efeitosEm = "inventario";
+      /* Em uso (o botão Usar do item): é quando o efeito vale. */
+      else if (b.emUso === true) dados.emUso = true;
+    }
     var marcadores = (Array.isArray(b.marcadores) ? b.marcadores : []).filter(function (m, i, lista) {
       return MARCADORES.indexOf(m) >= 0 && lista.indexOf(m) === i;
     });

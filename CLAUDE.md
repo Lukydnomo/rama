@@ -84,7 +84,7 @@ versões já publicadas nunca mudam.
   `testes/executar-*.js` da área tocada; Ajuda e tutoriais:
   `deno run --allow-read testes/executar-ajuda.js`; exportação em PDF/PNG:
   `deno run --allow-read testes/executar-exportar.js`; habilidades de classe
-  Homebrew de Ordem: `deno run --allow-read testes/executar-habilidades-classe.js`); módulo compartilhado
+  Homebrew de Ordem: `deno run --allow-read testes/executar-habilidades-classe.js`; Personagens de Idade Variada (Ordem): `deno run --allow-read testes/executar-idade.js`); módulo compartilhado
   com o backend (perigos, hacking, viagens) mudou → `deno run --allow-read
   --allow-write testes/copiar-modulo-gs.js js/ordem/viagens.js backend/Ordem.gs`;
   o ambiente de testes em si:

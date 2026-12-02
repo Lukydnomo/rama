@@ -74,7 +74,10 @@
   function origensComPoder(o) {
     var lista = [];
     var propria = C().origem(o.origem);
-    if (propria) lista.push(propria);
+    /* Idade Variada: Criança/Adolescente sem o poder como benefício da
+       origem não usam o poder dela. */
+    var ID = global.RAMAOrdemIdade;
+    if (propria && !(ID && !ID.recebePoderDeOrigem(o))) lista.push(propria);
     var est = E() ? E().estado(o, null) : null;
     (est ? est.adquiridos : []).forEach(function (a) {
       if (a.tipo !== "origem" || a.valido === false) return;

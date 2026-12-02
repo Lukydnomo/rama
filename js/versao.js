@@ -119,6 +119,24 @@
 
   var CHANGELOG = [
     {
+      versao: "9.28",
+      codinome: "GRISALHO",
+      data: "02/12/2026",
+      mudancas: {
+        "Adicionado": [
+          "Personagens de Idade Variada (Ordem Paranormal RPG, p. 172-174), regra opcional de Ordem: idade e o interruptor “Aplicar regras de idade” na primeira etapa da criação e no cartão da regra na aba Regras. Criança, Adolescente, Jovem, Adulto, Maduro e Idoso com atributos, benefícios de origem, Vivência, NEX inicial (ou nível, com Nível + NEX), desvantagens de O Peso da Idade e Decrepitude; efeitos na conta com a origem à vista e ações assistidas para Gota, Pulmão Ruim e Tosse. Envelhecer em jogo e corrigir a idade da criação são diferentes, e nada soma duas vezes. Mundano, Sobrevivente e Evolução por Patentes: idade só informativa.",
+          "Efeito na conta em mais lugares de Ordem: tipos novos nos Homebrew (Esquiva, Bloqueio, deslocamento, atributo, SAN, limite de PE e resistência a dano), habilidades criadas à mão, rituais (“efeito na ficha ao usar”, aplicado pela aba Condições) e itens Homebrew (em uso ou no inventário, com o botão Usar).",
+          "Poder de classe Homebrew “geral” (qualquer classe) e o tipo Item amaldiçoado no Homebrew de Ordem.",
+        ],
+        "Alterado": [
+          "Os filtros de livro e de elemento da escolha de poderes mostram só o que tem opção naquela vaga.",
+        ],
+        "Técnico": [
+          "Só o site muda. js/ordem/idade.js, js/ordem/telas/ficha-idade.js e js/paginas/efeitos-ordem-editor.js (novos); a idade fica em ordem.idade (só quando há), com o bônus inicial aplicado sob procedência. Testes em testes/executar-idade.js.",
+        ],
+      },
+    },
+    {
       versao: "9.27",
       codinome: "MOLDE",
       data: "28/11/2026",

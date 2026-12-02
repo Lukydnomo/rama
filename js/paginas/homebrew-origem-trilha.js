@@ -101,9 +101,16 @@
       return el("fieldset.r-campo.hbo-efeitos", {}, [el("legend.r-rotulo", { texto: "Efeito na conta da ficha (opcional)" })].concat(dono.efeitos.map(function (ef, i) {
         var spec = H().EFEITOS.filter(function (e) { return e.chave === ef.tipo; })[0] || H().EFEITOS[0];
         return el("div.faixa.hbc-par", {}, [
-          sel(id + "-t" + i, "Efeito", tipos, ef.tipo, function (v) { ef.tipo = v; if (v === "bonusPericia" && !ef.pericias) ef.pericias = ["atletismo"]; }),
-          num(id + "-v" + i, "Valor", ef.valor, function (v) { ef.valor = v; }),
+          sel(id + "-t" + i, "Efeito", tipos, ef.tipo, function (v) {
+            ef.tipo = v;
+            if (v === "bonusPericia" && !ef.pericias) ef.pericias = ["atletismo"];
+            if (v === "atributo" && !ef.atributo) ef.atributo = "vig";
+            if (v === "resistenciaDano" && !ef.dano) { ef.dano = "impacto"; if (!(ef.valor > 0)) ef.valor = 5; }
+          }),
+          num(id + "-v" + i, ef.tipo === "deslocamento" ? "Metros" : "Valor", ef.valor, function (v) { ef.valor = v; }),
           spec.pericia ? sel(id + "-p" + i, "Perícia", pericias(), (ef.pericias || [])[0], function (v) { ef.pericias = [v]; }) : null,
+          spec.atributo ? sel(id + "-a" + i, "Atributo", Object.keys(H().NOMES_ATRIBUTO).map(function (k) { return [k, H().NOMES_ATRIBUTO[k]]; }), ef.atributo, function (v) { ef.atributo = v; }) : null,
+          spec.dano ? sel(id + "-d" + i, "Tipo de dano", H().DANOS, ef.dano, function (v) { ef.dano = v; }) : null,
           el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Remover", onclick: function () { dono.efeitos.splice(i, 1); mudou(true); } }),
         ]);
       })).concat([
@@ -130,11 +137,13 @@
     /* A classe: uma oficial ou uma Classe Homebrew sua, exclusiva (o id do registro). */
     function seletorClasse(id, oQue) {
       var opsCl = H().OFICIAIS.map(function (k) { return [k, C().classe(k).nome]; }).concat((classesHb || []).map(function (c) { return ["hb:" + c.homebrewId, c.nome + " (classe Homebrew — só ela)"]; }));
+      /* Poder de classe: também "geral", que serve a qualquer classe. */
+      if (tipo === "poderClasse") opsCl.unshift(["geral", "Poder geral (qualquer classe)"]);
       if (d.classeHomebrew && !(classesHb || []).some(function (c) { return c.homebrewId === d.classeHomebrew; })) opsCl.push(["hb:" + d.classeHomebrew, (d.classeHomebrewNome || "Classe Homebrew") + " (classe Homebrew — só ela)"]);
       return sel(id, "Classe", opsCl, d.classeHomebrew ? "hb:" + d.classeHomebrew : d.classe, function (v) {
         if (v.indexOf("hb:") === 0) { var cid = v.slice(3); var c = (classesHb || []).filter(function (x) { return x.homebrewId === cid; })[0]; d.classeHomebrew = cid; if (c) d.classeHomebrewNome = c.nome; }
         else { delete d.classeHomebrew; delete d.classeHomebrewNome; d.classe = v; }
-      }, d.classeHomebrew ? "Só essa classe Homebrew oferece " + oQue + " (em qualquer versão dela)." : (classesHb === null ? "Carregando as suas classes Homebrew…" : "Uma classe oficial (e as Classes Homebrew que a seguem) ou uma classe Homebrew sua, exclusiva."));
+      }, d.classeHomebrew ? "Só essa classe Homebrew oferece " + oQue + " (em qualquer versão dela)." : d.classe === "geral" ? "Um poder geral: a vaga de poder de qualquer classe o oferece (e ele cabe nas duas vagas da Evolução Modular)." : (classesHb === null ? "Carregando as suas classes Homebrew…" : "Uma classe oficial (e as Classes Homebrew que a seguem) ou uma classe Homebrew sua, exclusiva."));
     }
 
     /* ---------- 1. identidade ---------- */

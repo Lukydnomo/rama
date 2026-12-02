@@ -179,6 +179,20 @@ t.ok("os ganhos da transição citam as habilidades que chegam no 1º marco", C.
 C.registrarClasseHomebrew(dAntiga);
 t.ok("  e as só de texto de uma classe antiga continuam lá", C.TRANSICOES.mundano.classes[dAntiga.chave].habilidades.indexOf("Fúria") >= 0);
 
+t.grupo("Passivos novos nas habilidades de classe");
+{
+  const AGIL = { chave: "hagil0001", nome: "Reflexo Treinado", descricao: "", escolha: null,
+    estagios: [{ nex: 5, patente: 0, custo: 0, custoPatente: null, efeitos: [{ tipo: "esquiva", valor: 2 }, { tipo: "atributo", atributo: "agi", valor: 1 }, { tipo: "resistenciaDano", dano: "mental", valor: 3 }] }] };
+  const cl = H.normalizarClasse(Object.assign(copia(brutoSentinela), { homebrewId: "agil-sint", habilidadesCaracteristicas: [AGIL] }));
+  const cl0 = H.normalizarClasse(Object.assign(copia(brutoSentinela), { homebrewId: "agil-sint", habilidadesCaracteristicas: [Object.assign(copia(AGIL), { estagios: [{ nex: 5, patente: 0, custo: 0, efeitos: [] }] })] }));
+  const fz = (c) => R.normalizar({ classe: c.chave, origem: "academico", nex: 5, atributos: { agi: 2, for: 1, int: 1, pre: 2, vig: 2 }, homebrew: { classes: { [c.chave]: copia(c) } } });
+  const z1 = fz(cl), z0 = fz(cl0);
+  t.ok("Agilidade +1 no valor (e a Defesa acompanha)", R.atributo(z1, "agi") === 3 && R.calcular(z1).defesa.total === R.calcular(z0).defesa.total + 1);
+  t.ok("Esquiva +2 além da Defesa", R.calcular(z1).esquiva.total - R.calcular(z0).esquiva.total === 3);
+  t.ok("resistência 3 a dano mental", R.calcular(z1).resistencias.dano.some((d) => d.tipo === "mental" && d.conta.total === 3));
+  t.ok("reabrir não soma de novo", R.atributo(R.normalizar(copia(z1)), "agi") === 3);
+}
+
 t.grupo("Classes oficiais intactas");
 const combOficial = R.normalizar({ classe: "combatente", origem: "academico", nex: 25, atributos: { agi: 1, for: 2, int: 1, pre: 2, vig: 2 } });
 t.ok("Combatente oficial: nenhuma habilidade Homebrew, Ataque Especial como sempre", HC.ativas(combOficial, R.trilho(combOficial)).length === 0 && E.automaticas(combOficial).some((a) => a.id === "auto|ataqueEspecial"));

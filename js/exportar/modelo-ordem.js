@@ -145,6 +145,9 @@
     var opc = tentar(function () { return OP.REGRAS.filter(function (r) { return OP.ligada(o, r.chave); }).map(function (r) { return r.nome; }); }, []);
     if (opc.length) vm.extras.push({ titulo: "Regras opcionais ligadas", texto: opc.join(", ") });
     if (vm.formaProgressao) vm.extras.push({ titulo: "Forma de progressão", texto: vm.formaProgressao });
+    /* Personagens de Idade Variada: idade, faixa, se vale e o que muda. */
+    vm.idade = tentar(function () { return global.RAMAOrdemIdade ? global.RAMAOrdemIdade.resumo(o) : ""; }, "");
+    if (vm.idade) vm.extras.push({ titulo: "Idade", texto: vm.idade });
     var sup = suplementosDe(ficha);
     if (sup) vm.extras.push({ titulo: "Suplementos da ficha", texto: sup });
     if (vm.especialidades) vm.extras.push({ titulo: "Especialidades (Profissão)", texto: vm.especialidades });

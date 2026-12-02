@@ -660,6 +660,10 @@
     var lista = [];
 
     var origem = C.origem(ficha.origem);
+    /* Personagens de Idade Variada: Criança e Adolescente que não
+       escolheram o poder como benefício da origem não o recebem. */
+    var IDm = global.RAMAOrdemIdade;
+    if (IDm && !IDm.recebePoderDeOrigem(ficha)) origem = null;
     C.efeitosDaOrigem(origem).forEach(function (ef) {
       /* Efeito condicional (Antes só…, Revoltado, v5.1): só vale enquanto
          o estado da origem disser — e sai da conta quando deixa de dizer. */
@@ -713,7 +717,37 @@
       A9().efeitos(ficha, inventario).forEach(function (m) { lista.push(m); });
     }
 
+    /* Personagens de Idade Variada (OPRPG p. 172-174): os traços da faixa
+       atual e as desvantagens escolhidas, montados do zero (js/ordem/idade.js). */
+    if (IDm) IDm.modificadores(ficha).forEach(function (m) { lista.push(m); });
+
+    /* Itens Homebrew com efeito na conta: no inventário, ou só em uso
+       (proteção em uso, vestido ou empunhado). */
+    efeitosDeItensHomebrew(inventario).forEach(function (m) { lista.push(m); });
+
     return lista;
+  }
+
+  function itemEmUso(item, inventario) {
+    var d = item.ordem || {};
+    if (item.tipo === "armadura") {
+      var uso = protecaoEmUso(inventario);
+      return uso.item === item || uso.escudo === item;
+    }
+    return d.vestida === true || d.empunhada === true || d.emUso === true;
+  }
+  function efeitosDeItensHomebrew(inventario) {
+    var saida = [];
+    itensDe(inventario).forEach(function (item) {
+      var d = item.ordem;
+      if (!d || !Array.isArray(d.efeitos) || !d.efeitos.length) return;
+      var sempre = d.efeitosEm === "inventario";
+      if (!sempre && !itemEmUso(item, inventario)) return;
+      d.efeitos.forEach(function (ef) {
+        saida.push({ fonte: item.nome || "Item", detalhe: sempre ? "Item no inventário" : "Item em uso", efeito: Object.assign({}, ef), item: item.id });
+      });
+    });
+    return saida;
   }
 
   /* =================================================================
@@ -771,6 +805,7 @@
       ficha.bonusExtra, ficha.ajustes, ficha.periciasAjustes, ficha.sacrificios,
       Array.isArray(ficha.sacrificios) ? ficha.sacrificios.length : -1,
       ficha.barganhaInsana, ficha.estadoDasOrigens, ficha.arquivo5, ficha.arquivo6, ficha.arquivo7, ficha.arquivo9,
+      ficha.idade, ficha.idade ? JSON.stringify(ficha.idade) : "",
     ];
   }
 
@@ -827,6 +862,11 @@
   function composicaoDoAtributo(ficha, chave) {
     var c = conta();
     c.soma("Valor da ficha", atributoBase(ficha, chave), "criação e ajustes à mão");
+    var orgHb = C.origem(ficha && ficha.origem);
+    var IDa = global.RAMAOrdemIdade;
+    if (orgHb && orgHb.homebrew && !(IDa && !IDa.recebePoderDeOrigem(ficha))) (orgHb.efeitos || []).forEach(function (ef) {
+      if (ef.tipo === "atributo" && ef.atributo === chave) c.soma(orgHb.poder, ef.valor, "Origem: " + orgHb.nome);
+    });
     efeitosDaProgressao(ficha).forEach(function (ef) {
       if ((ef.tipo === "aumentoAtributo" || ef.tipo === "atributo") && ef.atributo === chave) {
         c.soma(ef.fonte, ef.valor, ef.detalhe);
@@ -1035,6 +1075,11 @@
     }
 
     if (qual === "san") {
+      /* SAN fixa (efeito de origem, trilha, poder ou habilidade Homebrew),
+         antes da metade do Cultista Arrependido. */
+      efeitosDoTipo(ficha, "sanFixo").forEach(function (m) {
+        c.soma(m.fonte, m.efeito.valor, m.detalhe);
+      });
       /* Transcender: "você recebe o poder escolhido, mas não ganha
          Sanidade neste aumento de NEX" (OPRPG p.26). */
       efeitosDoTipo(ficha, "sanPerdidaTranscender").forEach(function (m) {
@@ -1297,6 +1342,9 @@
     var c = conta();
     var fortitude = bonusDePericia(ficha, "fortitude", inventario, false);
     parcelasDaPericia(c, "Fortitude", fortitude);
+    /* Bônus de Bloqueio de efeito (Homebrew: origem, trilha, poder,
+       habilidade de classe). */
+    efeitosDoTipo(ficha, "bloqueio", inventario).forEach(function (m) { c.soma(m.fonte, m.efeito.valor, m.detalhe); });
     somarAjustes(c, ficha, "bloqueio");
     somarExtra(c, ficha, "bloqueio", "Bônus extra de Bloqueio");
     /* v9.21.2: o Bloqueio é RD — nunca negativo, mesmo com Fortitude −5.
@@ -1313,6 +1361,7 @@
     c.soma("Defesa final", def.total, "a Defesa inteira, já com os modificadores e o extra de Defesa");
     var reflexos = bonusDePericia(ficha, "reflexos", inventario, false);
     parcelasDaPericia(c, "Reflexos", reflexos);
+    efeitosDoTipo(ficha, "esquiva", inventario).forEach(function (m) { c.soma(m.fonte, m.efeito.valor, m.detalhe); });
     somarAjustes(c, ficha, "esquiva");
     somarExtra(c, ficha, "esquiva", "Bônus extra de Esquiva");
     c.defesa = def.total;
@@ -1341,7 +1390,11 @@
 
   function deslocamento(ficha, inventario) {
     var c = conta();
-    c.soma("Padrão", C.REGRAS.deslocamentoPadrao, "OPRPG p.36");
+    /* Tampinha (Criança, Personagens de Idade Variada): o deslocamento
+       da criança é 6 m — no lugar do padrão, não somado a ele. */
+    var baseIdade = global.RAMAOrdemIdade ? global.RAMAOrdemIdade.deslocamentoBase(ficha) : null;
+    if (baseIdade) c.soma(baseIdade.fonte, baseIdade.valor, baseIdade.detalhe);
+    else c.soma("Padrão", C.REGRAS.deslocamentoPadrao, "OPRPG p.36");
 
     efeitosDoTipo(ficha, "deslocamento", inventario).forEach(function (m) {
       c.soma(m.fonte, m.efeito.valor, m.detalhe);
@@ -2076,7 +2129,10 @@
 
   function grauBaseDaPericia(ficha, chave) {
     var g = ficha.pericias && ficha.pericias[chave];
-    return C.grau(g).chave;
+    var base = C.grau(g).chave;
+    /* Personagens de Idade Variada: a perícia da origem que Criança ou
+       Adolescente não escolheu conta como destreinada enquanto a regra vale. */
+    return global.RAMAOrdemIdade ? global.RAMAOrdemIdade.grauBase(ficha, chave, base) : base;
   }
 
   /* O grau que vale: o da ficha, subido pelas escolhas de progressão. */
@@ -2122,9 +2178,23 @@
     c.soma(g.nome, g.bonus, origemGrau);
 
     efeitosDoTipo(ficha, "bonusPericia", inventario).forEach(function (m) {
+      /* `soTeste`: vale em TESTES da perícia — o valor dela usado em
+         Bloqueio e Esquiva (teste === false) não muda (as desvantagens de
+         idade "–5 em testes de Fortitude/Reflexos"). */
+      if (m.efeito.soTeste && teste === false) return;
       /* `todas` (v5.1): todo teste de perícia. */
       if (m.efeito.todas || (m.efeito.pericias || []).indexOf(chave) >= 0) c.soma(m.fonte, m.efeito.valor, m.detalhe);
     });
+
+    /* Um modificador em testes "baseados em" um atributo, pelo atributo
+       que a perícia usa AGORA (Rabugento: –5 em perícias de Presença,
+       exceto Intimidação). Só em testes. */
+    if (teste !== false) {
+      efeitosDoTipo(ficha, "modTestesDoAtributo", inventario).forEach(function (m) {
+        if ((m.efeito.exceto || []).indexOf(chave) >= 0) return;
+        if (atributoDaPericia(ficha, chave) === m.efeito.atributo) c.soma(m.fonte, m.efeito.valor, siglaDe(m.efeito.atributo) + " · " + m.detalhe);
+      });
+    }
 
     efeitosDoTipo(ficha, "bonusPericiaAtributo", inventario).forEach(function (m) {
       if (m.efeito.pericia === chave) {
@@ -2530,7 +2600,7 @@
 
   var ROTULOS_DANO = {
     mental: "Dano mental", paranormal: "Dano paranormal", geral: "Todos os tipos de dano",
-    balistico: "Dano balístico", impacto: "Dano de impacto", perfuracao: "Dano de perfuração"
+    balistico: "Dano balístico", impacto: "Dano de impacto", perfuracao: "Dano de perfuração", corte: "Dano de corte"
   };
 
   function resistencias(ficha, inventario) {
@@ -3244,8 +3314,21 @@
       });
     });
 
+    /* Personagens de Idade Variada: só existe quando há algo — uma
+       ficha antiga continua sem o campo e mecanicamente igual. Sem o
+       módulo, passa como veio. */
+    var idade = global.RAMAOrdemIdade ? global.RAMAOrdemIdade.normalizar(b.idade)
+      : (b.idade && typeof b.idade === "object" ? JSON.parse(JSON.stringify(b.idade)) : null);
+    if (idade) ficha.idade = idade;
+
     ficha.temporariosDeCena = normalizarTemporariosDeCena(b.temporariosDeCena);
     ficha.camposPersonalizados = normalizarCamposPersonalizados(b.camposPersonalizados);
+    /* O índice das habilidades à mão com efeitos (refeito da árvore pela
+       ficha; ver RAMAFicha.atualizarEfeitosDeHabilidades). */
+    if (global.RAMAOrdemHomebrew && global.RAMAOrdemHomebrew.normalizarIndiceDeHabilidades) {
+      var idxHab = global.RAMAOrdemHomebrew.normalizarIndiceDeHabilidades(b.efeitosDeHabilidades);
+      if (idxHab.length) ficha.efeitosDeHabilidades = idxHab;
+    } else if (Array.isArray(b.efeitosDeHabilidades)) ficha.efeitosDeHabilidades = JSON.parse(JSON.stringify(b.efeitosDeHabilidades));
     ficha.inventarioGrade = global.RAMAOrdemGrade ? global.RAMAOrdemGrade.normalizarConfig(b.inventarioGrade)
       : (b.inventarioGrade && typeof b.inventarioGrade === "object" ? JSON.parse(JSON.stringify(b.inventarioGrade)) : { slotsExtras: [], colunas: {} });
     ficha.retencoes = normalizarRetencoes(b.retencoes);
@@ -3779,6 +3862,7 @@
   }
 
   global.RAMAOrdemRegras = {
+    itemEmUso: itemEmUso,
     normalizar: normalizar,
     normalizarCamposPersonalizados: normalizarCamposPersonalizados,
     gradeLigada: gradeLigada,

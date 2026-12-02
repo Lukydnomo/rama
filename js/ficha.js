@@ -772,6 +772,16 @@
       .filter(Boolean);
     if (rolagens.length) saida.rolagens = rolagens;
 
+    /* Efeito na ficha ao usar (Ordem): modificadores da lista fechada dos
+       efeitos da aba Condições ({ alvo, tipo, valor }). Só existe quando há;
+       aplicar o ritual pela aba Condições os leva para o efeito, com a
+       duração do ritual. */
+    var EFO = global.RAMAOrdemEfeitos;
+    var mods = (Array.isArray(v.modificadores) ? v.modificadores : []).slice(0, 8)
+      .map(function (m) { return EFO && EFO.normalizarModificador ? EFO.normalizarModificador(m) : (m && typeof m === "object" ? JSON.parse(JSON.stringify(m)) : null); })
+      .filter(Boolean);
+    if (mods.length) saida.modificadores = mods;
+
     return saida;
   }
 
@@ -1203,6 +1213,7 @@
        árvore vazia e abre normalmente — nenhuma migração manual, nenhum
        aviso, nenhuma célula editada à mão. */
     ficha.habilidades = global.RAMAHabilidades.normalizarArvore(b.habilidades);
+    atualizarEfeitosDeHabilidades(ficha);
 
     /* ---- rituais (schema 2) ----
        O schema gravado decide se os campos do ritual precisam migrar:
@@ -1219,6 +1230,17 @@
     if (sup) ficha.suplementos = sup;
 
     return ficha;
+  }
+
+  /* O índice das habilidades com efeitos de Ordem no bloco `ordem` (o
+     motor de Ordem calcula só com o bloco). Refeito da árvore; sem
+     nenhuma, o campo nem existe. */
+  function atualizarEfeitosDeHabilidades(ficha) {
+    var HO = global.RAMAOrdemHomebrew;
+    if (!ficha || !ficha.ordem || typeof ficha.ordem !== "object" || !HO || !HO.efeitosDaArvore) return;
+    var idx = HO.efeitosDaArvore(ficha.habilidades);
+    if (idx.length) ficha.ordem.efeitosDeHabilidades = idx;
+    else delete ficha.ordem.efeitosDeHabilidades;
   }
 
   /* A seleção de suplementos da ficha (v6.1): null quando ausente. Com o
@@ -1650,6 +1672,7 @@
   }
 
   global.RAMAFicha = {
+    atualizarEfeitosDeHabilidades: atualizarEfeitosDeHabilidades,
     MODULOS: MODULOS,
     normalizarModulos: normalizarModulos,
     MODOS_DE_PERICIA: MODOS_DE_PERICIA,

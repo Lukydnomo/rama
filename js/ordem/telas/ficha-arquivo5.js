@@ -35,6 +35,13 @@
 (function (global) {
   "use strict";
 
+  /* Idade Variada: o poder da origem vale (Criança/Adolescente que não o
+     escolheram como benefício não o têm). */
+  function poderDaOrigemValendo(o) {
+    var ID = global.RAMAOrdemIdade;
+    return !(ID && !ID.recebePoderDeOrigem(o));
+  }
+
   var U = global.RAMAUtil;
   var UI = global.RAMAUI;
   var el = U.el;
@@ -1247,7 +1254,7 @@
       unico(rotulo, function () { mostrarT(somarAoTeste(valor, nome), nome, [nota]); });
     };
 
-    if (o.origem === "funcionarioDeBeiraDeEstrada" && RESISTENCIAS.indexOf(p.chave) >= 0) {
+    if (o.origem === "funcionarioDeBeiraDeEstrada" && RESISTENCIAS.indexOf(p.chave) >= 0 && poderDaOrigemValendo(o)) {
       oferta("+2 contra efeito que tenta deixar inconsciente", 2, "Funcionário de Beira de Estrada", "Só contra efeitos que tentam deixar inconsciente (AS5 p. 54).");
     }
     if (p.chave === "vontade" && A5().recebidosValendo(o).some(function (x) { return x.tipo === "aura"; })) {

@@ -230,9 +230,12 @@
 
     function itemDeRitual(r, daFicha) {
       var id = daFicha ? (r.origemCatalogoId || (r.ordem && r.ordem.catalogo) || "") : r.id;
-      var estruturado = EF().ritualComEfeito(id);
+      var estruturado = EF().ritualComEfeito(id) || !!proprioDoRitual(r);
       var duracao = r.duracao || "";
       var dur = EF().duracaoDoRitual(duracao);
+      /* Ritual com efeito próprio e sem duração escrita: vale a cena (a
+         pessoa ajusta na revisão). Instantânea escrita continua bloqueada. */
+      if (!dur && !String(duracao).trim() && proprioDoRitual(r)) dur = { tipo: "cena" };
       return el("div.efeitos-item", { role: "listitem" }, [
         el("div.efeitos-item__topo", {}, [
           el("span.efeitos-item__nome", { texto: r.nome }),
@@ -297,6 +300,8 @@
             if (r.ritualId && EF().ritualComEfeito(r.ritualId)) {
               var rit = EF().ritualComEfeito(r.ritualId);
               r.modificadores = JSON.parse(JSON.stringify(rit.versoes[v] || rit.versoes.Normal || []));
+            } else if (r.proprios) {
+              r.modificadores = JSON.parse(JSON.stringify(r.proprios[v] || []));
             }
             desenhar();
           },
@@ -572,16 +577,26 @@
     };
   }
 
+  /* Os modificadores que o próprio ritual guarda por versão (Homebrew ou
+     editado na ficha): { nomeDaVersão: [mods] }, ou null. */
+  function proprioDoRitual(r) {
+    var m = {}, tem = false;
+    (r && r.versoes || []).forEach(function (v) { if (v && v.nome && Array.isArray(v.modificadores) && v.modificadores.length) { m[v.nome] = v.modificadores; tem = true; } });
+    return tem ? m : null;
+  }
+
   function rascunhoDeRitual(r, id, dur) {
     var rit = id ? EF().ritualComEfeito(id) : null;
+    var proprios = rit ? null : proprioDoRitual(r);
     var versoes = (r.versoes || []).map(function (v) { return v.nome; }).filter(Boolean);
     if (!versoes.length) versoes = ["Normal"];
     return {
       modelo: rit ? "ritual:" + id : "", ritualId: id, tipo: "efeito", nome: r.nome,
       descricao: U.texto(r.resumo || r.descricao || "").slice(0, 1000) + (rit && rit.nota ? " " + rit.nota : ""),
-      versao: "Normal", pagina: rit ? rit.pagina : 0,
+      versao: rit ? "Normal" : versoes[0], pagina: rit ? rit.pagina : 0,
       origem: { tipo: "ritual", nome: r.nome },
-      modificadores: rit ? JSON.parse(JSON.stringify(rit.versoes.Normal || [])) : [],
+      modificadores: rit ? JSON.parse(JSON.stringify(rit.versoes.Normal || [])) : (proprios ? JSON.parse(JSON.stringify(proprios[versoes[0]] || [])) : []),
+      proprios: proprios,
       restricoes: [],
       duracao: dur || { tipo: "cena" },
       versoes: versoes,

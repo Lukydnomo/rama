@@ -70,6 +70,7 @@ próprias do RAMA:
 | `js/paginas/ficha-rituais-biblioteca.js` | a janela "Da biblioteca" da aba Rituais — a mesma janela, presa a uma aquisição, na Progressão e em Aprender Ritual |
 | `js/ordem/regras.js` | todas as contas, com a composição de cada número |
 | `js/ordem/opcionais.js` | as regras opcionais, uma chave para cada |
+| `js/ordem/idade.js` | Personagens de Idade Variada: faixas, desvantagens, escopo, bônus inicial com procedência, benefícios de origem, Vivência e Decrepitude (tela em `js/ordem/telas/ficha-idade.js`) |
 | `js/ordem/condicoes.js` | morrendo, enlouquecendo, inconsciente, perturbado: a contagem de inícios de turno por cena e as ações com origem nos recursos (dano, cura, dano mental, gastar, recuperar) |
 | `js/ordem/efeitos.js` | a biblioteca de condições do livro, os efeitos de rituais, as aplicações (duração, turnos, repetição, imunidade) e o cálculo dos modificadores com as regras de acúmulo |
 | `js/ordem/consumo.js` | munição (carregada, reserva, recarga, rajada) e componentes ritualísticos, com o registro de consumo por id |
@@ -730,7 +731,7 @@ temáticas**, do registro único `OP.CATEGORIAS` (`js/ordem/opcionais.js`):
 
 | Categoria | Regras |
 |---|---|
-| Personagem e progressão | Aplicar regras de patente; NEX & Experiência; Jogando sem Sanidade; Evolução por Patentes |
+| Personagem e progressão | Aplicar regras de patente; NEX & Experiência; Jogando sem Sanidade; Evolução por Patentes; Personagens de Idade Variada |
 | Rituais e paranormal | Limite de rituais por aprendizado lento; Limite de rituais por aprendizado em campo; Conjuração Complexa; Controle de componentes ritualísticos; Reter Ritual; Transcender com Itens; Conjurando Rituais Desconhecidos; Desastres Paranormais |
 | Combate e sobrevivência | Ferimentos Debilitantes; Contagem de munição; Combate Narrativo |
 | Poderes e trilhas | Poderes de Intenção; Formas Supremas; Poderes de Sacrifício; Trilha Geral; Poderes de Transmissão |
@@ -1852,8 +1853,9 @@ Cada uma está na própria entrada, em `notas`, e aparece na janela como "Nota:"
 
 ## Regras opcionais
 
-Todas do **SAH**, capítulo 2, "Novas Regras Opcionais" (p.98-123). Começam
-**desativadas**, como manda o próprio livro.
+Do **SAH**, capítulo 2, "Novas Regras Opcionais" (p.98-123), e a de idade do
+livro básico (OPRPG p. 172-174). Começam **desativadas**, como manda o próprio
+livro.
 
 | regra | fonte | efeito na ficha | est. |
 |---|---|---|---|
@@ -1869,9 +1871,48 @@ Todas do **SAH**, capítulo 2, "Novas Regras Opcionais" (p.98-123). Começam
 | Conjurando Rituais Desconhecidos | SAH p.117 | aviso junto dos registros da aba Rituais; não muda conta nenhuma | **I** |
 | Desastres Paranormais | SAH p.117-118 | não afeta a ficha | **I** |
 | Combate Narrativo | SAH p.119-123 | não afeta a ficha | **I** |
+| Personagens de Idade Variada | OPRPG p.172-174 | faixas, desvantagens e bônus iniciais — ver [Personagens de Idade Variada](#personagens-de-idade-variada) | **P** |
 
 A chave "Aplicar regras de patente" **não** é uma destas regras: é configuração
 da ficha, e começa ligada.
+
+### Personagens de Idade Variada
+
+Regra opcional `idadeVariada` (OPRPG p. 172-174), em `js/ordem/idade.js`. A idade
+fica em `ordem.idade` (só existe quando há algo) e é editada na etapa Conceito da
+criação e no cartão da regra na aba Regras — editável mesmo desligada, quando é
+só informativa.
+
+- **Escopo:** agente com Somente NEX ou Nível + NEX (classes Homebrew de agente
+  incluídas). Mundano, Sobrevivente e Evolução por Patentes: só informativa.
+- **Faixas:** Criança 9–12, Adolescente 13–16, Jovem 17–24, Adulto 25–44, Maduro
+  45–64, Idoso 65+. Abaixo de 9 anos, nada é inventado. Não são cumulativas.
+- **Procedência:** `faixaCriacao`/`perfilCriacao` decidem os benefícios
+  iniciais (atributos, benefícios de origem, Vivência, NEX/nível); a faixa
+  ATUAL decide traços, desvantagens e Decrepitude.
+- **Bônus inicial** (Maduro +5% / Idoso +10%; com Nível + NEX, +1 / +2 níveis
+  sem exposição): o único efeito gravado no valor, com estado
+  (`bonusInicial: { modo, valor, delta, informado }`). `sincronizarBonus` tira o
+  aplicado e aplica o que vale — idempotente; trocar qualquer regra passa por
+  `alternarRegra`, que nunca soma duas vezes (religar, trocar a forma).
+- **Benefícios de origem** (Criança 1, Adolescente 2): o poder não escolhido
+  não vale (efeitos, vaga de opção, poderes de origem do AS5/AS9, cartão
+  "suspenso"); as perícias não escolhidas ficam gravadas treinadas e contam
+  como destreinadas enquanto a regra vale (`periciasNaoRecebidas`).
+- **Vivência:** vaga própria `i.vivencia` (tipo poder de classe). **O Peso da
+  Idade:** vaga `i.desvantagens` (tipo `idade`); valem as da faixa atual
+  (1/2/3), as escolhidas a mais ficam guardadas.
+- **Efeitos:** Defesa +2, resistência +5 (conta separada, nunca Bloqueio/Esquiva),
+  Furtividade +5, deslocamento 6 m (no lugar de 9), +5 PE (vale PD); desvantagens
+  "em testes" com `soTeste` (o valor de Bloqueio/Esquiva não muda), Rabugento
+  pelo atributo que a perícia usa (`modTestesDoAtributo`), Frágil/Melancólico
+  por degrau (`pvPorDegrau`/`pePorDegrau`). Gota, Pulmão Ruim e Tosse são ações
+  assistidas no resultado do teste (uma vez por resultado); manobras, Pequeno com
+  armas, Distraído, Sono Ruim e Teimoso são lembretes.
+- **Envelhecer × corrigir:** mudar de faixa numa ficha registrada pergunta.
+  Envelhecer guarda `historico` (Decrepitude só depois do degrau em que ficou
+  idoso) e não refaz bônus; corrigir troca a faixa da criação e ressincroniza.
+  Atributos nunca são redistribuídos.
 
 ### Evolução por Patentes (v6.13)
 

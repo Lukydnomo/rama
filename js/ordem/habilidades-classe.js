@@ -72,6 +72,13 @@
 
   var TIPOS = [
     { chave: "defesa", rotulo: "Defesa", grupo: "passivo", valor: [-5, 10] },
+    { chave: "esquiva", rotulo: "Esquiva", grupo: "passivo", valor: [-5, 10] },
+    { chave: "bloqueio", rotulo: "Bloqueio", grupo: "passivo", valor: [-5, 10] },
+    { chave: "deslocamento", rotulo: "Deslocamento (m)", grupo: "passivo", valor: [-9, 18] },
+    { chave: "atributo", rotulo: "Atributo", grupo: "passivo", valor: [-2, 2], atributo: true },
+    { chave: "sanFixo", rotulo: "SAN (fixo)", grupo: "passivo", valor: [-10, 30] },
+    { chave: "limitePe", rotulo: "Limite de PE por rodada", grupo: "passivo", valor: [-2, 3] },
+    { chave: "resistenciaDano", rotulo: "Resistência a dano", grupo: "passivo", valor: [1, 20], dano: true },
     { chave: "pvFixo", rotulo: "PV (fixo)", grupo: "passivo", valor: [-10, 30] },
     { chave: "peFixo", rotulo: "PE (fixo)", grupo: "passivo", valor: [-5, 10] },
     { chave: "pvPorNex", rotulo: "PV por marco", grupo: "passivo", valor: [-3, 5] },
@@ -111,6 +118,8 @@
     if (t.dado) { x.dado = DADOS.indexOf(String(e.dado)) >= 0 ? String(e.dado) : "1d6"; }
     if (t.grau) { x.grau = GRAUS.indexOf(e.grau) >= 0 ? e.grau : "treinado"; }
     if (t.pericias) { x.pericias = pericias(e.pericias || (e.pericia ? [e.pericia] : []), 1); if (!x.pericias.length) return null; }
+    if (t.atributo) { x.atributo = ["agi", "for", "int", "pre", "vig"].indexOf(e.atributo) >= 0 ? e.atributo : ""; if (!x.atributo) return null; }
+    if (t.dano) { var H = global.RAMAOrdemHomebrew; x.dano = H && H.DANOS.some(function (d) { return d[0] === e.dano; }) ? e.dano : ""; if (!x.dano) return null; }
     if (t.alvo) {
       x.alvo = ["escolha", "todas", "lista"].indexOf(e.alvo) >= 0 ? e.alvo : "todas";
       if (x.alvo === "lista") { x.pericias = pericias(e.pericias, 30); if (!x.pericias.length) x.alvo = "todas"; }
@@ -344,6 +353,8 @@
         }
         var x = { tipo: e.tipo, valor: e.valor, fonte: a.hab.nome, detalhe: detalhe, habilidadeClasse: a.hab.chave };
         if (e.pericias) x.pericias = e.pericias.slice();
+        if (e.atributo) x.atributo = e.atributo;
+        if (e.dano) x.dano = e.dano;
         saida.push(x);
       });
     });
@@ -429,6 +440,13 @@
     var s = e.valor > 0 ? "+" + e.valor : String(e.valor);
     switch (e.tipo) {
       case "defesa": return s + " em Defesa";
+      case "esquiva": return s + " em Esquiva";
+      case "bloqueio": return s + " em Bloqueio";
+      case "deslocamento": return s + " m de deslocamento";
+      case "atributo": return s + " em " + ({ agi: "Agilidade", "for": "Força", "int": "Intelecto", pre: "Presença", vig: "Vigor" })[e.atributo];
+      case "sanFixo": return s + " SAN";
+      case "limitePe": return s + " no limite de PE por rodada";
+      case "resistenciaDano": var H2 = global.RAMAOrdemHomebrew, d2 = H2 ? H2.DANOS.filter(function (d) { return d[0] === e.dano; })[0] : null; return "resistência " + e.valor + " a " + (d2 ? d2[1].toLowerCase() : e.dano);
       case "pvFixo": return s + " PV";
       case "peFixo": return s + " PE";
       case "pvPorNex": return s + " PV por marco";

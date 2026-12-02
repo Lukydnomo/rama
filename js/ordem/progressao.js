@@ -175,6 +175,13 @@
       rotulo: "Habilidade de trilha (elite)", verbo: "Escolher habilidade",
       explicacao: "Ao se tornar agente de elite, você recebe mais uma habilidade da trilha, à sua escolha entre a terceira e a quarta (Sobrevivendo ao Horror, p. 110-112).",
     },
+    /* Personagens de Idade Variada (js/ordem/idade.js): benefícios da
+       origem de Criança/Adolescente e O Peso da Idade. A decisão fica em
+       ordem.idade, não em `escolhas`. */
+    idade: {
+      rotulo: "Idade", verbo: "Decidir",
+      explicacao: "Uma decisão da regra Personagens de Idade Variada (Ordem Paranormal RPG, p. 172-174).",
+    },
     rituais: {
       rotulo: "Rituais", verbo: "Escolher rituais",
       explicacao: "Escolha os rituais que esta etapa concede. A biblioteca abre no contexto desta concessão.",
@@ -566,6 +573,10 @@
     }
 
     var origem = C.origem(ordem.origem);
+    /* Idade Variada: sem o poder da origem (Página em Branco, Anos de
+       Formação), a opção interna dele não é uma decisão a tomar. */
+    var IDv = global.RAMAOrdemIdade;
+    if (origem && IDv && !IDv.recebePoderDeOrigem(ordem)) origem = null;
     if (origem && (origem.escolha || (Array.isArray(origem.escolhas) && origem.escolhas.length))) {
       lista.push(vaga("b.origem." + origem.chave, "poderOrigem", {
         degrau: 1,
@@ -688,6 +699,11 @@
     }
 
     vagasDeRitual(ordem, t).forEach(function (v) { lista.push(v); });
+
+    /* Personagens de Idade Variada: Vivência (uma vaga de poder de classe
+       a mais, id próprio i.vivencia), os benefícios da origem e O Peso da
+       Idade. */
+    if (IDv) IDv.vagas(ordem, t).forEach(function (x) { lista.push(vaga(x.id, x.tipo, x.extra)); });
 
     /* A afinidade olha o NEX de EXPOSIÇÃO nos dois modos: com a regra
        separada, "o NEX continua sendo usado para afinidade elemental"
@@ -1065,11 +1081,22 @@
     C.ATRIBUTOS.forEach(function (a) {
       atributos[a.chave] = inteiro(ordem.atributos ? ordem.atributos[a.chave] : 1, 1);
     });
+    /* O efeito "Atributo" de uma origem Homebrew vale desde o início,
+       como parte do valor do atributo (as origens oficiais não têm). */
+    var orgHb = C.origem(ordem.origem);
+    var IDp = global.RAMAOrdemIdade;
+    if (orgHb && orgHb.homebrew && !(IDp && !IDp.recebePoderDeOrigem(ordem))) (orgHb.efeitos || []).forEach(function (ef) {
+      if (ef.tipo === "atributo" && atributos[ef.atributo] !== undefined) atributos[ef.atributo] += Number(ef.valor) || 0;
+    });
 
     var graus = {};
     var fontesGrau = {};
     C.PERICIAS.forEach(function (p) {
-      var g = GRAUS.indexOf(C.grau(ordem.pericias ? ordem.pericias[p.chave] : "").chave);
+      var gravado = C.grau(ordem.pericias ? ordem.pericias[p.chave] : "").chave;
+      /* Idade Variada: a perícia da origem que não foi escolhida conta
+         como destreinada enquanto a regra vale. */
+      if (IDp) gravado = IDp.grauBase(ordem, p.chave, gravado);
+      var g = GRAUS.indexOf(gravado);
       graus[p.chave] = g < 0 ? 0 : g;
       fontesGrau[p.chave] = [];
     });
@@ -1928,6 +1955,10 @@
           saida.problemas.push(nomeDoAtributo(r.valor) + " já está em " + percurso.atributos[r.valor] +
             " nesta etapa; este aumento não passa de " + tetoA + " (" + (v.fonteTexto || "OPRPG p.26") + ").");
         }
+        /* Decrepitude (Idoso, Idade Variada): Agilidade, Força e Vigor não
+           podem ser escolhidos no Aumento de Atributo recebido como idoso. */
+        var decr = global.RAMAOrdemIdade ? global.RAMAOrdemIdade.restricaoDeAtributo(ordem, v) : null;
+        if (decr && decr.atributos.indexOf(r.valor) >= 0) saida.problemas.push(decr.motivo);
         /* OPRPG p.15: "Caso seu Intelecto aumente, você aprende uma
            perícia adicional para cada ponto." */
         if (r.valor === "int") {
@@ -2490,6 +2521,12 @@
       ordem.importacao ? [ordem.importacao.marco, ordem.importacao.aquisicoes, ordem.importacao.reconstrucao || null] : null,
       /* As aquisições extras (v9.16). */
       ordem.extras || null,
+      /* Os efeitos das habilidades criadas à mão (índice refeito da
+         árvore de habilidades a cada alteração). */
+      ordem.efeitosDeHabilidades || null,
+      /* Personagens de Idade Variada: faixa, escolhas e procedência mudam
+         vagas (Vivência, Peso da Idade) e o que vale. */
+      ordem.idade || null,
       Object.keys(desativadasDe(ordem)).sort(),
       ordem.progressao ? ordem.progressao.length : 0,
       /* Em uso: um extra pode depender do item vestido (v9.16). */
@@ -3484,6 +3521,13 @@
         return;
       }
 
+      if (v.tipo === "idade") {
+        var IDs = global.RAMAOrdemIdade;
+        var sit = IDs ? IDs.situacaoDaVaga(ordem, v) : { completa: true };
+        if (!sit.completa) pendencias.push(Object.assign(pendencia(v, sit.invalida ? "invalida" : "aberta"), { faltam: sit.faltam || [], motivos: sit.motivos || [] }));
+        return;
+      }
+
       if (v.tipo === "afinidade") {
         var af = afinidadeDe(ordem);
         var escolhida = !!af.elemento && (af.elemento !== "outro" || !!af.nomeOutro.trim());
@@ -3593,7 +3637,20 @@
        passivos do estágio que vale agora (um estágio substitui o
        anterior). Montados do zero a cada leitura. */
     var HCe = global.RAMAOrdemHabilidadesClasse;
-    if (HCe) HCe.efeitosPassivos(ordem, t).forEach(function (ef) { efeitos.push(ef); });
+    /* As habilidades criadas à mão com efeitos (o índice que a ficha
+       mantém no bloco): valem enquanto a habilidade estiver na ficha. */
+    (Array.isArray(ordem.efeitosDeHabilidades) ? ordem.efeitosDeHabilidades : []).forEach(function (hx) {
+      (hx.efeitos || []).forEach(function (ef) {
+        var x = Object.assign({}, ef, { fonte: hx.nome, detalhe: "Habilidade da ficha", habilidadeManual: hx.habilidade });
+        if (x.tipo === "atributo" && percurso.atributos[x.atributo] !== undefined) percurso.atributos[x.atributo] += Number(x.valor) || 0;
+        efeitos.push(x);
+      });
+    });
+    if (HCe) HCe.efeitosPassivos(ordem, t).forEach(function (ef) {
+      /* Atributo: entra no valor do atributo, como os de poder. */
+      if (ef.tipo === "atributo") percurso.atributos[ef.atributo] = (percurso.atributos[ef.atributo] || 0) + ef.valor;
+      efeitos.push(ef);
+    });
 
     /* Toda pendência de ritual diz quantos a concessão permite, quantos
        já foram escolhidos e quantos faltam — é o que o cartão mostra. */
@@ -4690,15 +4747,18 @@
     /* v9.16: reconstruindo uma etapa do retrato, o valor importado já
        contém o aumento que veio aqui — a conta é a de antes dele. */
     var hist = !!(contexto && contexto.semImportadas);
+    var decr = global.RAMAOrdemIdade ? global.RAMAOrdemIdade.restricaoDeAtributo(ordem, c.vaga) : null;
     return C.ATRIBUTOS.map(function (a) {
       var atual = c.percurso.atributos[a.chave] || 0;
       var antes = hist ? Math.max(0, atual - 1) : atual;
+      var motivos = antes < teto ? [] : [a.nome + " já está em " + atual + ". O aumento de atributo não passa de " + teto + "."];
+      if (decr && decr.atributos.indexOf(a.chave) >= 0) motivos.push(decr.motivo);
       return {
         atributo: a,
         atual: antes,
         novo: antes + 1,
-        disponivel: antes < teto,
-        motivos: antes < teto ? [] : [a.nome + " já está em " + atual + ". O aumento de atributo não passa de " + teto + "."],
+        disponivel: !motivos.length,
+        motivos: motivos,
       };
     });
   }

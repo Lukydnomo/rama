@@ -329,6 +329,9 @@
       /* Arquivos Secretos 1: item que virou mundano, tatuagem, maldição
          reproduzida (js/ordem/telas/ficha-maldicoes.js). */
       if (global.RAMAMaldicoesDaFicha) linhas = linhas.concat(global.RAMAMaldicoesDaFicha.observacoes(ctx, item));
+      linhas = linhas.concat(linhasDeEfeitoHomebrew(ctx, item));
+      /* Idade Variada: Pequeno com a arma (o item nunca é apagado). */
+      if (global.RAMAFichaIdade) linhas = linhas.concat(global.RAMAFichaIdade.linhasDoItem(ctx, item));
       if (global.RAMAFichaArquivo2) linhas = linhas.concat(global.RAMAFichaArquivo2.observacoesDoItem(ctx, item));
       if (global.RAMAFichaArquivo4) linhas = linhas.concat(global.RAMAFichaArquivo4.observacoesDoItem(ctx, item));
       if (global.RAMAFichaArquivo5) linhas = linhas.concat(global.RAMAFichaArquivo5.observacoesDoItem(ctx, item));
@@ -356,6 +359,33 @@
       saida.push(el("dd", { texto: par[1] }));
       return saida;
     }, []));
+  }
+
+  /* Item Homebrew de Ordem com efeito na conta: o que soma e se vale
+     agora; o botão Usar liga e desliga (a proteção usa o próprio). */
+  function efeitosHomebrewDe(item) {
+    var d = item && item.ordem;
+    return d && Array.isArray(d.efeitos) && d.efeitos.length ? d.efeitos : null;
+  }
+  function linhasDeEfeitoHomebrew(ctx, item) {
+    var efs = efeitosHomebrewDe(item), HO = global.RAMAOrdemHomebrew, R = global.RAMAOrdemRegras;
+    if (!efs || !HO) return [];
+    var texto = efs.map(HO.textoEfeito).filter(Boolean).join("; ");
+    var sempre = item.ordem.efeitosEm === "inventario";
+    var valendo = sempre || (R && R.itemEmUso ? R.itemEmUso(item, ctx.ficha.inventario) : false);
+    return [["Efeito na conta", texto + (sempre ? " — vale enquanto estiver no inventário." : (valendo ? " — valendo (em uso)." : " — só em uso; use o item para somar."))]];
+  }
+  function opcaoDeUsoHomebrew(ctx, item) {
+    var efs = efeitosHomebrewDe(item);
+    if (!efs || item.ordem.efeitosEm === "inventario" || item.tipo === "armadura") return [];
+    var d = item.ordem;
+    var usando = d.emUso === true || d.vestida === true || d.empunhada === true;
+    return [{ rotulo: usando ? "Tirar de uso " + (item.nome || "o item") : "Usar " + (item.nome || "o item") + " (efeito na conta)", aoClicar: function () {
+      if (usando) { delete d.emUso; delete d.vestida; delete d.empunhada; }
+      else d.emUso = true;
+      ctx.alterou();
+      ctx.redesenhar();
+    } }];
   }
 
   function opcoesDoItem(ctx, item, visiveis) {
@@ -393,7 +423,7 @@
           ctx.alterou();
           ctx.redesenhar();
         } },
-    ].concat(modificar, perfilDe(ctx) && global.RAMAMaldicoesDaFicha ? global.RAMAMaldicoesDaFicha.opcoes(ctx, item) : [],
+    ].concat(perfilDe(ctx) ? opcaoDeUsoHomebrew(ctx, item) : [], modificar, perfilDe(ctx) && global.RAMAMaldicoesDaFicha ? global.RAMAMaldicoesDaFicha.opcoes(ctx, item) : [],
       perfilDe(ctx) && global.RAMAFichaArquivo2 ? global.RAMAFichaArquivo2.opcoesDoItem(ctx, item) : [],
       perfilDe(ctx) && global.RAMAFichaArquivo3 ? global.RAMAFichaArquivo3.opcoesDoItem(ctx, item) : [],
       perfilDe(ctx) && global.RAMAFichaArquivo4 ? global.RAMAFichaArquivo4.opcoesDoItem(ctx, item) : [],

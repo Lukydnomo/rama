@@ -113,6 +113,34 @@
       ],
     },
 
+    /* Personagens de Idade Variada (OPRPG p. 172-174): a idade em anos e
+       a faixa decidem benefícios e restrições. As regras estão em
+       js/ordem/idade.js; a idade fica em ordem.idade e é editada no
+       cartão desta regra e na primeira etapa da criação. */
+    {
+      chave: "idadeVariada",
+      nome: "Personagens de Idade Variada",
+      resumo: "A idade do personagem (Criança a Idoso) muda a criação e a ficha.",
+      fonte: OPRPG, pagina: 172,
+      afetaFicha: true,
+      automacao: "parcial",
+      efeito:
+        "Criança (9–12): Força e Vigor começam em 0 (até 1), deslocamento 6 m, tamanho Pequeno, um benefício da origem, " +
+        "+2 Defesa e +5 em testes de resistência. Adolescente (13–16): Força começa em 0 (até 2), dois benefícios da origem, +5 PE. " +
+        "Jovem (17–24): criação normal. Adulto (25–44): Vivência (um poder de classe a mais) e uma desvantagem. " +
+        "Maduro (45–64): NEX inicial +5% e duas desvantagens. Idoso (65+): NEX inicial +10%, três desvantagens e Decrepitude. " +
+        "Com Nível + NEX, os bônus iniciais viram +1 e +2 níveis, sem exposição. Mundano, Sobrevivente e Evolução por " +
+        "Patentes: a idade é só informativa.",
+      parametros: [],
+      depende: [],
+      incompativel: [],
+      consequencias: [
+        "A idade passa a valer pela faixa: benefícios, restrições e desvantagens de idade entram nas contas da ficha.",
+        "Os bônus iniciais (NEX ou nível, Vivência, benefícios de origem) valem uma vez, pela faixa da criação; envelhecer em jogo só traz desvantagens novas.",
+        "Desligar não apaga a idade nem as escolhas: elas voltam a valer ao religar, sem conceder nada duas vezes.",
+      ],
+    },
+
     /* Até a v2.18 esta chave só escondia a Sanidade. O livro faz outra
        coisa: junta Sanidade e PE num recurso só, pontos de determinação
        (SAH p.104-105). A chave continua a mesma, e ligar ou desligar
@@ -674,7 +702,7 @@
 
   var CATEGORIAS = [
     { chave: "personagem", nome: "Personagem e progressão",
-      regras: ["patente", "nexExperiencia", "semSanidade", "evolucaoPatentes"] },
+      regras: ["patente", "nexExperiencia", "semSanidade", "evolucaoPatentes", "idadeVariada"] },
     { chave: "rituais", nome: "Rituais e paranormal",
       regras: ["limitesCompreensao", "aprendizadoEmCampo", "conjuracaoComplexa", "controleComponentes", "reterRitual",
         "transcenderComItens", "rituaisDesconhecidos", "desastresParanormais"] },
@@ -802,6 +830,10 @@
       return ["Esta regra não muda nenhum campo nem nenhuma conta da ficha. " +
               "Ligá-la serve para a mesa registrar que a usa."];
     }
+
+    /* Personagens de Idade Variada: a simulação desta ficha (js/ordem/idade.js). */
+    var ID = global.RAMAOrdemIdade;
+    if (chave === "idadeVariada" && ID && ID.consequencias) return ID.consequencias(ficha, ligar);
 
     var texto = r.consequencias.slice();
 

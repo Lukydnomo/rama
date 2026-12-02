@@ -74,6 +74,7 @@
       if (c.tipo === "dado") { var t = texto(v, 40).trim(); if (t && dadoOk(t)) saida[c.chave] = t; return; }
       if (c.tipo === "cor") { if (/^#[0-9a-fA-F]{6}$/.test(String(v || ""))) saida[c.chave] = String(v).toLowerCase(); return; }
       if (c.tipo === "elemento") { var EL = global.RAMAOrdemElementos; if (v && (EL ? EL.aceito(v) || v === "varia" : true)) saida[c.chave] = String(v); return; }
+      if (c.tipo === "efeitosOrdem") { var HO = global.RAMAOrdemHomebrew; var efs = HO && HO.normalizarEfeitosDeItem ? HO.normalizarEfeitosDeItem(v) : []; if (efs.length) saida[c.chave] = efs; return; }
       if (c.tipo === "elementos") { var EL2 = global.RAMAOrdemElementos; var l = lista(v).map(String).filter(function (k, i, ll) { return (EL2 ? EL2.aceito(k) : true) && ll.indexOf(k) === i; }).slice(0, 10); if (l.length) saida[c.chave] = l; return; }
       var s = texto(v, c.tipo === "area" ? (c.limite || 4000) : (c.limite || 120)).trim();
       if (s) saida[c.chave] = s;
@@ -94,6 +95,13 @@
   /* =================================================================
      OS SISTEMAS
      ================================================================= */
+  /* Efeito na conta de um item Homebrew de Ordem: a lista fechada dos
+     efeitos que a conta lê com o inventário (RAMAOrdemHomebrew.
+     EFEITOS_DE_ITEM) e quando valem. */
+  var EFEITOS_ITEM_ORDEM = [
+    campo("efeitos", "Efeito na conta da ficha (opcional)", "efeitosOrdem"),
+    sel("efeitosEm", "O efeito vale", [["uso", "Em uso (vestido, empunhado ou proteção em uso)"], ["inventario", "Enquanto estiver no inventário"]], { padrao: "uso" }),
+  ];
   var COMUM_ITEM_DESC = campo("descricao", "Descrição", "area", { limite: 2000 });
 
   var ORDEM = {
@@ -136,11 +144,19 @@
         { chave: "acessorio", rotulo: "Acessório", campos: [sel("categoria", "Categoria", [[0, "0"], [1, "I"], [2, "II"], [3, "III"], [4, "IV"]], { padrao: 1 }), campo("espacos", "Espaços", "numero", { min: 0, max: 99, padrao: 1 })] },
         { chave: "consumivel", rotulo: "Consumível", campos: [campo("quantidade", "Quantidade", "numero", { min: 1, max: 999, padrao: 1 }), sel("categoria", "Categoria", [[0, "0"], [1, "I"], [2, "II"]], { padrao: 0 }), campo("espacos", "Espaços", "numero", { min: 0, max: 99, padrao: 1 })] },
         { chave: "paranormal", rotulo: "Item paranormal", campos: [campo("elemento", "Elemento", "elemento", { ajuda: "Os oficiais e os seus elementos Homebrew de Ordem." }), sel("categoria", "Categoria", [[0, "0"], [1, "I"], [2, "II"], [3, "III"], [4, "IV"]], { padrao: 2 }), campo("espacos", "Espaços", "numero", { min: 0, max: 99, padrao: 1 })] },
+        /* Item amaldiçoado (OPRPG p. 144; os dos Arquivos Secretos, como as
+           Faixas da Vidência): lista à parte dos paranormais no livro. */
+        { chave: "amaldicoado", rotulo: "Item amaldiçoado", campos: [campo("elemento", "Elemento", "elemento", { ajuda: "Os oficiais e os seus elementos Homebrew de Ordem." }), sel("categoria", "Categoria", [[0, "0"], [1, "I"], [2, "II"], [3, "III"], [4, "IV"]], { padrao: 2 }), campo("espacos", "Espaços", "numero", { min: 0, max: 99, padrao: 1 })], avancado: [campo("vestimenta", "É vestimenta (usa-se vestido)", "booleano")] },
         { chave: "mochila", rotulo: "Mochila / recipiente", campos: [campo("capacidade", "Aumenta a carga em", "numero", { min: 0, max: 50, padrao: 2, unidade: "espaços" }), sel("categoria", "Categoria", [[0, "0"], [1, "I"], [2, "II"]], { padrao: 1 })] },
         { chave: "outro", rotulo: "Outro (narrativo)", campos: [] },
       ],
     },
   };
+  /* Os itens de Ordem que se usam (não munição nem consumível) aceitam o
+     efeito na conta. */
+  ORDEM.item.subtipos.forEach(function (st) {
+    if (st.chave !== "municao" && st.chave !== "consumivel") st.campos = st.campos.concat(EFEITOS_ITEM_ORDEM);
+  });
 
   var UNIVERSAL = {
     id: "universal",
@@ -611,17 +627,24 @@
       if (tipo === "mochila") dados.reducaoPeso = v.reducaoPeso || 0;
       if (subtipo !== "equipamento" && !dados.categoria) dados.categoria = ({ consumivel: "Consumível", ferramenta: "Ferramenta", acessorio: "Acessório", outro: "Outro" })[subtipo] || "";
     } else {
-      var grupo = { arma: "arma", protecao: "protecao", municao: "municao", paranormal: "paranormal" }[subtipo] || "geral";
+      var grupo = { arma: "arma", protecao: "protecao", municao: "municao", paranormal: "paranormal", amaldicoado: "amaldicoado" }[subtipo] || "geral";
       var ordem = { categoria: v.categoria || 0, espacos: v.espacos === undefined ? (tipo === "mochila" ? 0 : 1) : v.espacos, quantidade: v.quantidade || 1, grupo: grupo, capacidade: v.capacidade || 0 };
       if (tipo === "arma") {
         dados.dano = v.dano || ""; dados.critico = v.critico || 20; dados.multiplicador = v.multiplicador || 2;
         ordem.arma = { proficiencia: v.proficiencia, tipo: v.tipoArma, empunhadura: v.empunhadura, alcance: v.alcance || undefined, tipoDano: v.tipoDano, municao: v.municao, bonusAtaque: v.bonusAtaque, agil: v.agil === true };
       }
       if (tipo === "armadura") { dados.defesa = v.defesa || 0; ordem.protecao = { tipo: v.tipoProtecao || "leve" }; if (v.rd) ordem.rd = v.rd; }
-      if (subtipo === "paranormal" && v.elemento) ordem.elemento = v.elemento;
+      if ((subtipo === "paranormal" || subtipo === "amaldicoado") && v.elemento) ordem.elemento = v.elemento;
+      if (subtipo === "amaldicoado") { ordem.amaldicoado = true; if (v.vestimenta) ordem.marcadores = ["vestimenta"]; }
       if (subtipo === "acessorio") ordem.marcadores = ["acessorio"];
+      /* Efeito na conta (só quando há): vale em uso ou no inventário. */
+      if (Array.isArray(v.efeitos) && v.efeitos.length) {
+        ordem.efeitos = JSON.parse(JSON.stringify(v.efeitos));
+        if (v.efeitosEm === "inventario") ordem.efeitosEm = "inventario";
+      }
       dados.ordem = ordem;
-      dados.categoria = ({ municao: "Munição", acessorio: "Acessório", consumivel: "Consumível", paranormal: "Paranormal", outro: "Outro" })[subtipo] || "";
+      dados.categoria = ({ municao: "Munição", acessorio: "Acessório", consumivel: "Consumível", paranormal: "Paranormal", amaldicoado: "Itens amaldiçoados", outro: "Outro" })[subtipo] || "";
+      /* O amaldiçoado usa a gaveta dos oficiais (RAMAOrdemItens.GAVETA_DA_ABA): um filtro só no inventário. */
     }
     var it = F ? F.criarItem(tipo, dados) : Object.assign({ tipo: tipo }, dados);
     delete it.id;

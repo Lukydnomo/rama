@@ -669,7 +669,9 @@
      mesmo dano, em vez de virar outra.
      ================================================================= */
 
-  function editorDeVersoes(ritual) {
+  function editorDeVersoes(ritual, comOrdem) {
+    var EFO = comOrdem ? global.RAMAOrdemEfeitos : null;
+    var JE = global.RAMAJanelaDeEfeitos;
     /* Cópia de trabalho: mexer aqui não mexe no ritual. As rolagens que
        não são dano (cura, PV temporários, dado de auxílio) vêm do
        catálogo e são PRESERVADAS: o editor as mostra e não as perde. */
@@ -678,6 +680,7 @@
         id: v.id, nome: v.nome, dano: v.dano, danoExtra: v.danoExtra || "",
         custo: v.custo ? String(v.custo) : "", requisito: v.requisito || "", alteracoes: v.alteracoes || "",
         rolagens: v.rolagens ? JSON.parse(JSON.stringify(v.rolagens)) : null,
+        modificadores: v.modificadores ? JSON.parse(JSON.stringify(v.modificadores)) : [],
       };
     });
     if (!trabalho.length) trabalho = [{ id: U.uuid(), nome: F.NOME_VERSAO_PADRAO, dano: "" }];
@@ -774,11 +777,41 @@
           el("div.versao", {}, [nome, dano, danoExtra, el("div.versao__acao", {}, [remover])]),
           el("div.editar-grade", {}, [custo, requisito]),
           alteracoes,
+          EFO ? editorDeModificadores(v) : null,
           rolagens.length ? el("p.t-mini", { texto: "Outras rolagens desta versão (preservadas): " + rolagens.join("; ") + "." }) : null,
         ]);
       }));
 
       acrescentar.disabled = trabalho.length >= F.MAX_VERSOES_RITUAL;
+    }
+
+    /* Efeito na ficha ao usar esta versão (Ordem): a lista fechada dos
+       efeitos da aba Condições. Aplicar o ritual por lá traz estes
+       modificadores, com a duração do ritual. */
+    function editorDeModificadores(v) {
+      v.modificadores = Array.isArray(v.modificadores) ? v.modificadores : [];
+      var caixa = el("fieldset.r-campo.ritual-mods");
+      var alvos = EFO.ALVOS.map(function (a) { return [a.chave, a.nome]; })
+        .concat((global.RAMAOrdemCatalogo ? global.RAMAOrdemCatalogo.PERICIAS : []).map(function (p) { return ["pericia:" + p.chave, "Perícia: " + p.nome]; }));
+      function tiposDe(alvo) { var d = EFO.ALVOS.filter(function (a) { return a.chave === alvo; })[0]; return d ? d.tipos : ["bonus", "dados"]; }
+      var ROT = { bonus: "Bônus", dados: "Dados", deslocamento: "Metros" };
+      function desenharMods() {
+        U.trocar(caixa, [el("legend.r-rotulo", { texto: "Efeito na ficha ao usar (opcional)" })].concat(v.modificadores.map(function (m, j) {
+          var sAlvo = el("select.r-selecao", { "aria-label": "Modificador " + (j + 1) + ": no quê", onchange: function (ev) { m.alvo = ev.target.value; var t = tiposDe(m.alvo); if (t.indexOf(m.tipo) < 0) m.tipo = t[0]; desenharMods(); } },
+            alvos.map(function (a) { return el("option", { value: a[0], texto: a[1], selected: a[0] === m.alvo }); }));
+          var sTipo = el("select.r-selecao", { "aria-label": "Modificador " + (j + 1) + ": tipo", onchange: function (ev) { m.tipo = ev.target.value; } },
+            tiposDe(m.alvo).map(function (t) { return el("option", { value: t, texto: ROT[t], selected: t === m.tipo }); }));
+          var valor = el("input.r-entrada.r-entrada--numero", { inputmode: "numeric", maxlength: 4, "aria-label": "Modificador " + (j + 1) + ": valor", value: String(m.valor === undefined ? "" : m.valor),
+            oninput: function (ev) { m.valor = Number(String(ev.target.value).replace(",", ".").replace("−", "-")) || 0; } });
+          return el("div.faixa.ritual-mod", {}, [sAlvo, sTipo, valor,
+            el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Remover", onclick: function () { v.modificadores.splice(j, 1); desenharMods(); } })]);
+        })).concat([
+          v.modificadores.length < 8 ? el("button.r-botao.r-botao--mini", { type: "button", texto: "+ Modificador", onclick: function () { v.modificadores.push({ alvo: "defesa", tipo: "bonus", valor: 2 }); desenharMods(); } }) : null,
+          el("p.r-ajuda", { texto: "Na ficha, Condições → aplicar efeito → Efeito de ritual: o ritual aparece com estes modificadores e a duração dele, só enquanto o efeito durar. Ex.: +5 na Defesa, +1 dado em Luta." }),
+        ]));
+      }
+      desenharMods();
+      return caixa;
     }
 
     pintar();
@@ -840,6 +873,8 @@
           if (U.aparar(v.requisito)) saida.requisito = v.requisito;
           if (U.aparar(v.alteracoes)) saida.alteracoes = v.alteracoes;
           if (v.rolagens && v.rolagens.length) saida.rolagens = v.rolagens;
+          var mods = (v.modificadores || []).map(function (m) { return EFO ? EFO.normalizarModificador(m) : m; }).filter(Boolean);
+          if (mods.length) saida.modificadores = mods;
           return saida;
         });
       },
@@ -1215,7 +1250,7 @@
 
     var curtos = F.CAMPOS_RITUAL.filter(function (c) { return c !== F.CAMPO_LONGO_RITUAL; });
     var ordem = o.comOrdem ? camposDeOrdem(atual) : null;
-    var versoes = editorDeVersoes(atual);
+    var versoes = editorDeVersoes(atual, !!o.comOrdem);
 
     return {
       elementos: [

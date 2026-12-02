@@ -577,6 +577,9 @@
       el("span", { texto: "Texto em negrito" }),
     ]);
 
+    /* Ficha de Ordem: os efeitos na conta (Defesa, atributo, Esquiva…). */
+    var blocoEfeitos = o.comEfeitosOrdem && global.RAMAEditorDeEfeitosOrdem ? global.RAMAEditorDeEfeitosOrdem.bloco({ efeitos: atual.efeitosOrdem || [] }) : null;
+
     var salvando = false;
 
     UI.modal({
@@ -587,6 +590,7 @@
         campoEtiqueta,
         origem,
         texto,
+        blocoEfeitos ? blocoEfeitos.el : null,
         marcaNegrito,
         seletorCor,
         el("p.t-mini", {
@@ -613,6 +617,7 @@
                 cor: cor,
                 negrito: negrito,
                 etiqueta: etiqueta,
+                efeitosOrdem: blocoEfeitos ? blocoEfeitos.valor() : (atual.efeitosOrdem || []),
               }, fechar);
             } finally {
               salvando = false;
@@ -641,6 +646,7 @@
     editorDeHabilidade({
       titulo: criando ? "Nova habilidade" : "Editar habilidade",
       atual: atual,
+      comEfeitosOrdem: !!(global.RAMAFicha && global.RAMAFicha.ehDeOrdem(ctx.ficha)),
       depois: [marcaBiblioteca],
       rotuloSalvar: criando ? "Criar" : "Salvar",
       aoSalvar: async function (dados, fechar) {

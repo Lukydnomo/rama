@@ -972,6 +972,14 @@ segredo nenhum — ele os lê das Script Properties. Publicá-lo não expõe nad
 
 ### Atualizar o backend
 
+**v9.28 — GRISALHO:** Personagens de Idade Variada em Ordem (criação e
+ficha), efeito na conta em habilidades à mão, rituais e itens Homebrew, mais
+tipos de efeito nos Homebrew, poder de classe geral, item amaldiçoado e
+filtros de livro só com conteúdo. **Só o site muda** — nenhum `.gs`, nenhuma
+versão nova da implantação.
+
+**Idade Variada** — `deno run --allow-read testes/executar-idade.js`.
+
 **v9.27 — MOLDE:** habilidades características nas classes Homebrew de Ordem
 (etapa Habilidades no editor: concedidas nos marcos sem vaga de poder, com
 escolha, melhorias, custos e efeitos que a ficha aplica; predefinições das
@@ -2371,7 +2379,7 @@ Três números diferentes, que não se misturam:
 
 | | Onde | O que é |
 |---|---|---|
-| versão do aplicativo | `js/versao.js` | o que a pessoa vê: v9.27 |
+| versão do aplicativo | `js/versao.js` | o que a pessoa vê: v9.28 |
 | `schemaVersion` | `js/ficha.js` | o formato da FICHA |
 | `versaoFormato` | `js/config.js` | o formato dos arquivos de importação |
 

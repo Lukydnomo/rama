@@ -2165,6 +2165,7 @@
   var PODERES_CLASSE_HOMEBREW = {};
   function poderesClasseHomebrew() { return Object.keys(PODERES_CLASSE_HOMEBREW).map(function (k) { return PODERES_CLASSE_HOMEBREW[k]; }); }
   function poderHomebrewServe(p, chaveClasse) {
+    if (p.tipo === "geral") return true;
     var CAT = global.RAMAOrdemCatalogo;
     var hb = CAT && CAT.classe ? CAT.classe(chaveClasse) : null;
     if (p.classeHomebrew) return !!(hb && hb.homebrew && hb.homebrewId === p.classeHomebrew);
@@ -2187,8 +2188,9 @@
     if (d.requisitoAtributo && d.requisitoAtributo.atributo) reqs.push(req.atr(d.requisitoAtributo.atributo, d.requisitoAtributo.valor));
     if (d.requisitoPericia) reqs.push(req.trein(d.requisitoPericia));
     if (d.requisitoNex) reqs.push(req.nex(d.requisitoNex));
+    var geral = d.classe === "geral" && !d.classeHomebrew;
     var e = entrada(Object.assign({
-      chave: d.chave, nome: d.nome, tipo: "classe", classes: d.classe ? [d.classe] : [],
+      chave: d.chave, nome: d.nome, tipo: geral ? "geral" : "classe", classes: d.classe && !geral ? [d.classe] : [],
       fonte: "HOMEBREW", pagina: 0, resumo: d.resumo || "", requisitos: reqs,
       repetivel: !!d.repetivel, efeitos: efs, automacao: efs.length ? "calculo" : "informacao",
     }, extra));
