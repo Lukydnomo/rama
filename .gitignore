@@ -22,3 +22,5 @@ senhas.txt
 Thumbs.db
 js/config.js
 testes/dados-locais/
+
+testes\__pycache__\*
