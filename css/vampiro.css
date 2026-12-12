@@ -54,10 +54,27 @@
 }
 .vamp-ponto--cheio { background: var(--cor-texto); border-color: var(--cor-texto); }
 
-.vamp-pontos--editavel .vamp-ponto { cursor: pointer; width: 1.1rem; height: 1.1rem; }
-.vamp-pontos--editavel .vamp-ponto:hover { border-color: var(--cor-foco); }
-.vamp-pontos--editavel .vamp-ponto:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+/* O ponto editável: o círculo continua do tamanho de antes, mas o botão
+   em volta dele é o alvo (28 px; 36 px no toque), encostado no vizinho —
+   tocar entre dois pontos acerta um deles, nunca o vazio. */
+.vamp-pontos--editavel { gap: 0; }
+.vamp-pontos--editavel .vamp-ponto {
+  cursor: pointer;
+  width: 28px; height: 28px;
+  display: inline-grid; place-items: center;
+  border: 0; border-radius: 0; background: transparent;
+}
+.vamp-pontos--editavel .vamp-ponto::before {
+  content: ""; width: 1.1rem; height: 1.1rem; box-sizing: border-box;
+  border: 1.5px solid var(--cor-traco-forte); border-radius: 50%;
+}
+.vamp-pontos--editavel .vamp-ponto--cheio::before { background: var(--cor-texto); border-color: var(--cor-texto); }
+.vamp-pontos--editavel .vamp-ponto:hover::before { border-color: var(--cor-foco); }
+.vamp-pontos--editavel .vamp-ponto:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -2px; }
 .vamp-pontos--editavel .vamp-ponto:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (pointer: coarse) {
+  .vamp-pontos--editavel .vamp-ponto { width: 36px; height: 36px; }
+}
 
 /* ---------- trilhas ---------- */
 
@@ -169,6 +186,12 @@
   padding: 2px 0;
   border-bottom: 1px solid var(--cor-traco-fraca);
 }
+/* Numa coluna larga o nome ia para um canto e os pontos para o outro: o
+   olho perdia a linha. Ali, os pontos vêm logo depois do nome. */
+@media (min-width: 721px) {
+  .vamp-linha { justify-content: flex-start; }
+  .vamp-linha > .vamp-linha__nome { flex: 0 1 10em; }
+}
 .vamp-linha--zero .vamp-linha__nome { color: var(--cor-texto-2); }
 .vamp-linha__nome { min-width: 0; text-align: left; }
 .vamp-linha__esp { flex-basis: 100%; font-size: var(--texto-mini); color: var(--cor-texto-2); font-style: italic; }
@@ -176,6 +199,15 @@
 button.vamp-linha__nome { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 button.vamp-linha__nome:hover { color: var(--cor-link); }
 button.vamp-linha__nome:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+/* No toque, o nome que rola o teste ocupa a linha até os pontos, na altura
+   do alvo de toque (tinha 19 px). */
+@media (pointer: coarse) {
+  button.vamp-linha__nome { flex: 1 1 auto; min-height: var(--alvo-toque); }
+  /* A linha tem a altura do alvo e nada além: sem o respiro em cima e
+     embaixo, as 36 linhas da aba Personagem somam ~180 px a menos, e o
+     alvo continua inteiro. O traço vira sombra (não soma altura). */
+  .vamp-linha:has(> button.vamp-linha__nome) { padding-block: 0; row-gap: 0; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--cor-traco-fraca); }
+}
 
 /* =================================================================
    DISCIPLINAS, VANTAGENS, CRENÇAS
@@ -271,6 +303,15 @@ button.vamp-dado:focus-visible { outline: 3px solid var(--cor-foco); outline-off
 
 .vamp-criar-janela .r-modal__corpo { display: flex; flex-direction: column; gap: var(--e3); }
 .vamp-criar__topo { display: flex; gap: var(--e3); align-items: flex-start; min-width: 0; }
+/* A navegação compacta (.criacao-nav) só no celular, no lugar da trilha. */
+.vamp-criar__topo > .vamp-criar__nav { display: none; }
+@media (max-width: 560px) {
+  .vamp-criar__topo > .vamp-criar__trilha { display: none; }
+  /* Sem a trilha, a capa e a navegação cabem numa linha (vence a coluna
+     do bloco "CELULAR", mais abaixo). */
+  .vamp-criar-janela .vamp-criar__topo { flex-direction: row; align-items: center; }
+  .vamp-criar__topo > .vamp-criar__nav { display: flex; flex: 1 1 auto; min-width: 0; }
+}
 .vamp-criar__trilha {
   list-style: none;
   margin: 0;
@@ -349,6 +390,21 @@ button.vamp-dado:focus-visible { outline: 3px solid var(--cor-foco); outline-off
    ================================================================= */
 
 .vamp-cronica { min-width: 0; }
+/* "+ Novo PN", "+ Nova relação"…: o formulário de criar fica recolhido
+   sob o que já existe; o resumo é ação de texto com a altura do alvo de
+   toque. */
+.vamp-novo > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo-toque);
+  cursor: pointer;
+  color: var(--cor-texto-2);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+.vamp-novo > summary:hover { color: var(--cor-texto); }
+.vamp-novo[open] > summary { margin-bottom: var(--e2); }
 .vamp-mapa { margin: 0; padding-left: var(--e3); display: flex; flex-direction: column; gap: var(--e2); }
 .vamp-mapa ul { margin: var(--e1) 0 0; padding-left: var(--e4); display: flex; flex-direction: column; gap: var(--e1); }
 .vamp-mapa li { overflow-wrap: break-word; }

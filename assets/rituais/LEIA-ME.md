@@ -7,7 +7,7 @@ trocar pela arte de cada ritual sem mexer no código.
 
 | Arquivo          | Formato                                        | Onde aparece |
 |------------------|------------------------------------------------|--------------|
-| `simbolo.webp`   | quadrado, **100 × 100 ou 1000 × 1000 px**, fundo transparente (WebP sem perda) | miniatura ao lado do nome (biblioteca de rituais, aba Rituais da ficha, Homebrew) e o símbolo maior junto aos dados de conjuração, na consulta aberta |
+| `simbolo.webp`   | quadrado, **de 100 × 100 a 1000 × 1000 px**, fundo transparente, desenho ocupando a imagem (WebP sem perda) | miniatura ao lado do nome (biblioteca de rituais, aba Rituais da ficha, Homebrew) e o símbolo maior junto aos dados de conjuração, na consulta aberta |
 | `provisorio.webp` | o mesmo formato                                | ritual sem vínculo com o catálogo (criado do zero) e qualquer símbolo que não carregar |
 
 ## Onde fica cada ritual
@@ -34,10 +34,14 @@ em `js/ordem/rituais-dados.js` (campo `id`).
 
 Recomendações:
 
-- **Quadrado com fundo transparente, em 100 × 100 ou 1000 × 1000 px** (WebP; PNG é convertido). Os
+- **Quadrado com fundo transparente, de 100 × 100 a 1000 × 1000 px** (WebP; PNG é convertido). Os
   provisórios são 100 × 100; 1000 × 1000 serve para arte em alta resolução. A
   tela reduz os dois sem recortar nem deformar, e só baixa a imagem quando ela
   aparece. O teste `testes/executar-simbolos-rituais.js` acusa outros tamanhos.
+- **Sem margem transparente sobrando**: a tela mostra a imagem inteira, então um
+  desenho que ocupa metade dela aparece na metade do tamanho. Para recortar a
+  margem sem mexer no desenho: `python testes/aparar-simbolos.py --aplicar` (sem
+  `--aplicar`, só mede).
 - O símbolo é mostrado sobre uma **placa escura**, igual nos temas claro e
   escuro: prefira traço claro ou colorido.
 - Use apenas imagens que você tem direito de publicar: tudo nesta pasta vai para
@@ -74,12 +78,13 @@ soltar um PNG com o nome certo e depois rodar, na raiz do projeto:
 
 ```bash
 python testes/otimizar-imagens.py --aplicar assets/rituais
+python testes/aparar-simbolos.py --aplicar
 deno run --allow-read --allow-write testes/gerar-mapa-imagens.js
 ```
 
 O primeiro converte para WebP quando compensa (símbolos: WebP sem perda, idêntico pixel a pixel) e apaga o PNG
-trocado; o segundo atualiza o mapa das imagens que continuam em PNG, para o site
+trocado; o segundo recorta a margem transparente que sobrar; o terceiro atualiza o mapa das imagens que continuam em PNG, para o site
 pedir cada uma pelo caminho certo na primeira tentativa. Se você já tiver um
-WebP, salve direto com o nome em `.webp` e rode só o segundo. Nunca deixe o
+WebP, salve direto com o nome em `.webp` e rode só os dois últimos. Nunca deixe o
 `.webp` e o `.png` do mesmo arquivo juntos: vale o `.webp`.
 

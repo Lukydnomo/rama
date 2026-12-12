@@ -1,0 +1,27 @@
+/* =====================================================================
+   R.A.M.A. — Modern20 · progressão personalizada
+   ---------------------------------------------------------------------
+   As mesmas distinções do Legacy (forma e texto das etiquetas), com os
+   cartões, raios e números da interface: o valor de cada eixo grande e
+   comparável, a barra do contador com cantos, os blocos do editor como
+   cartões.
+   ===================================================================== */
+
+:where(:root[data-interface="modern20"]) {
+  & .prog-eixo-cartao, & .prog-item, & .prog-cartao, & .prog-bloco, & .prog-escolher, & .prog-previsto, & .prog-alternativa, & .prog-grupo--dentro {
+    border-radius: var(--m20-raio-cartao);
+    border-color: var(--m20-borda);
+  }
+  & .prog-eixo-cartao { background: var(--cor-superficie); }
+  & .prog-eixo-cartao--disponivel { border-color: var(--cor-traco-forte); box-shadow: 0 0 0 1px var(--cor-traco-forte); }
+  & .prog-numero { font-size: calc(28px * var(--escala)); font-weight: 750; letter-spacing: -0.01em; font-feature-settings: "tnum"; }
+  & .prog-barra { border-radius: 999px; border-color: var(--m20-borda); height: 20px; }
+  & .prog-barra__cheio { border-radius: 999px; opacity: 0.35; transition: width var(--m20-mov-estado) var(--m20-curva-mover); }
+  & .prog-barra__texto { line-height: 18px; font-size: var(--m20-texto-sobre); }
+  & .prog-etiqueta { border-radius: 999px; padding: 1px 8px; font-size: var(--m20-texto-sobre); letter-spacing: var(--m20-espaco-sobre); }
+  & .prog-ganho { border-radius: 0 var(--m20-raio-controle) var(--m20-raio-controle) 0; }
+  & .prog-passo { border-left-color: var(--m20-borda); }
+  & .prog-item--pendente { border-left: 3px solid var(--cor-aviso); }
+  & .prog-previsto > p { font-feature-settings: "tnum"; }
+  & .prog-secao > summary { font-size: var(--m20-texto-apoio); }
+}

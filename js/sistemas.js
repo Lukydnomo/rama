@@ -315,6 +315,9 @@
           { chave: "inventario",   rotulo: "Inventário",  secao: "RAMASecaoInventario" },
           { chave: "anotacoes",    rotulo: "Anotações",   secao: "RAMASecaoAnotacoes", independente: true },
           { chave: "aliados",      rotulo: "Aliados",     secao: "RAMASecaoAliados" },
+          /* Módulo opcional (schema 41): só aparece quando ligado em
+             Configurar módulos. */
+          { chave: "progressao",   rotulo: "Progressão",  secao: "RAMASecaoProgressao" },
         ],
       },
       campanha: {

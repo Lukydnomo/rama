@@ -45,11 +45,16 @@
     var alvo = el("div.pilha.gob-covil", {}, [UI.carregando("Abrindo o Covil", { forma: "mesa", recursos: 2 })]);
     var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, ocupado: false, personagens: [] };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerGoblins(ctx.campanhaId, { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.rev)) return;
       receber(r);
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     function receber(r) {
       mem.rev = U.inteiro(r.rev, 0);
@@ -68,7 +73,13 @@
 
     /* Uma ação no Covil: cópia → regra → gravação → momentos. */
     async function operar(fn, opcoes) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (mem.ocupado) return false;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return false;
+      var envio = U.prepararEnvio(alvo);
       var o = opcoes || {};
       var copia = MS().normalizar(U.copiar(mem.estado));
       var r = fn(copia) || { ok: true };
@@ -78,16 +89,22 @@
       try {
         var g = await global.RAMAApi.salvarGoblins(ctx.campanhaId, mem.rev, id, copia);
         if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) { receber(g); pintar(); UI.avisoAtencao("O Covil mudou em outra janela (um ataque de jogador, talvez). A tela foi atualizada: confira e refaça."); return false; }
+          if (g.erro === "conflito" && g.dados) { if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar); UI.avisoAtencao("O Covil mudou em outra janela (um ataque de jogador, talvez). A tela foi atualizada: confira e refaça."); return false; }
           UI.avisoDeFalha(g, "gravação do Covil");
           return false;
         }
-        receber(g);
+        /* Confirmado: revisão, estado e envio valem desde já — uma leitura
+           antiga que chegue enquanto os momentos vão às fichas não volta a
+           tela; a releitura de depois dos efeitos (operarFichas) já parte
+           do envio confirmado. A confirmação atrasada não volta uma leitura
+           mais nova já aceita. */
+        if (leituras.gravou(g.rev)) receber(g);
+        U.confirmarEnvio(envio);
         var momentos = (r.eventos || []).filter(function (e) { return e.tipo === "momento"; }).map(function (e) { return { tipo: e.momento, personagemId: e.personagemId || "" }; });
         if (o.momentos) momentos = momentos.concat(o.momentos);
         if (momentos.length && mem.personagens.length) await operarFichas({ tipo: "momentos", momentos: momentos });
         narrarMesa(r.eventos || []);
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return r;
       } finally { mem.ocupado = false; }
     }
@@ -117,6 +134,9 @@
     }
 
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":covil:" + (mem.mestre ? "mestre" : "jogador"));
       var y = global.scrollY;
       U.trocar(alvo, mem.mestre ? vistaDoMestre(mem.estado) : vistaDoJogador(mem.vista));
       if (alvo.isConnected) global.scrollTo(0, y);
@@ -163,6 +183,13 @@
 
     function painelRegras(e) {
       var rg = U.copiar(e.regras);
+      /* As regras opcionais são preparação da campanha, não ação da
+         sessão: ficam recolhidas, com quantas estão ligadas no resumo, e o
+         dia e o combate sobem (entrega em desenvolvimento). O título do
+         resumo não muda com a contagem: aberto, continua aberto depois de
+         salvar. */
+      var ligadas = ["vozGoblin", "deuRuim", "niveisEpicos", "explosoesManuais"].filter(function (k) { return e.regras[k]; }).length +
+        Object.keys(C().ADAPTACOES).filter(function (k) { return e.regras.adaptacoes[k]; }).length;
       return UI.painel("Regras e tempo", [
         el("p", { texto: "Dia " + e.dia }),
         el("div.faixa", {}, [
@@ -170,13 +197,18 @@
           mini("Novo dia sem descanso", function () { operar(function (x) { MS().novoDia(x); return { ok: true, eventos: [] }; }, { momentos: [{ tipo: "novoDia", descansou: false }] }); }, { classe: "r-botao--fantasma" }),
           T().regra("ferimentos"),
         ]),
-        el("fieldset.gob-flags", {}, [el("legend", { texto: "Regras opcionais e adaptações da campanha" }),
-          marca("Voz Goblin", rg.vozGoblin, function (v) { rg.vozGoblin = v; }), marca("Mas deu ruim…", rg.deuRuim, function (v) { rg.deuRuim = v; }),
-          marca("Níveis Épicos", rg.niveisEpicos, function (v) { rg.niveisEpicos = v; }), marca("Explosões uma a uma", rg.explosoesManuais, function (v) { rg.explosoesManuais = v; }),
-        ].concat(Object.keys(C().ADAPTACOES).map(function (k) { return marca(C().ADAPTACOES[k].nome, rg.adaptacoes[k], function (v) { rg.adaptacoes[k] = v; }); }))),
-        el("div.faixa", {}, [
-          mini("Salvar e aplicar às fichas", function () { operar(function (x) { x.regras = rg; MS().registrar(x, "Regras da campanha atualizadas"); return { ok: true }; }).then(function (r) { if (r) operarFichas({ tipo: "regras", regras: rg }); }); }),
-          linha("Desligar não apaga os dados de nenhuma adaptação nas fichas."),
+        el("details.gob-regras-opcionais", {}, [
+          el("summary", {}, ["Regras opcionais e adaptações", el("span.gob-regras-opcionais__n", { texto: " · " + (ligadas ? ligadas + " ligada(s)" : "nenhuma ligada") })]),
+          /* data-persistido: as caixas mostram as regras guardadas (gravadas
+             pelo botão), não um formulário que zera ao mandar. */
+          el("fieldset.gob-flags", { dataset: { persistido: "regras" } }, [el("legend", { texto: "Regras opcionais e adaptações da campanha" }),
+            marca("Voz Goblin", rg.vozGoblin, function (v) { rg.vozGoblin = v; }), marca("Mas deu ruim…", rg.deuRuim, function (v) { rg.deuRuim = v; }),
+            marca("Níveis Épicos", rg.niveisEpicos, function (v) { rg.niveisEpicos = v; }), marca("Explosões uma a uma", rg.explosoesManuais, function (v) { rg.explosoesManuais = v; }),
+          ].concat(Object.keys(C().ADAPTACOES).map(function (k) { return marca(C().ADAPTACOES[k].nome, rg.adaptacoes[k], function (v) { rg.adaptacoes[k] = v; }); }))),
+          el("div.faixa", {}, [
+            mini("Salvar e aplicar às fichas", function () { operar(function (x) { x.regras = rg; MS().registrar(x, "Regras da campanha atualizadas"); return { ok: true }; }).then(function (r) { if (r) operarFichas({ tipo: "regras", regras: rg }); }); }),
+            linha("Marcar não muda nada até salvar. Desligar não apaga os dados de nenhuma adaptação nas fichas."),
+          ]),
         ]),
       ]);
     }
@@ -482,7 +514,7 @@
 
     function notas(e) {
       var t = campo("Só o mestre vê", e.notas, { tipo: "area", linhas: 4, limite: 8000 });
-      return el("div.pilha.pilha--curta", {}, [t, mini("Salvar notas", function () { var v = t.entrada.value; operar(function (x) { x.notas = v; return { ok: true }; }); })]);
+      return el("div.pilha.pilha--curta", { dataset: { persistido: "notas" } }, [t, mini("Salvar notas", function () { var v = t.entrada.value; operar(function (x) { x.notas = v; return { ok: true }; }); })]);
     }
 
     function registro(e) {

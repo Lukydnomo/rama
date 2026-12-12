@@ -761,7 +761,7 @@
 
   function ativarInvento(ctx, o, org, e, ritual, dt) {
     var chave = "profissao";
-    var bonus = R().bonusDePericia(o, chave, ctx.ficha.inventario);
+    var bonus = R().rolarConta(R().bonusDePericia(o, chave, ctx.ficha.inventario));
     var r = D().dependente({ expressao: R().dadoDePericia(o, chave), sigla: "", nome: "Profissão (engenheiro)", bonus: bonus.total, modificadores: [] });
     if (!r || !r.ok) return;
     var passou = r.total >= dt;
@@ -822,7 +822,9 @@
      (fichas antigas: as da origem no catálogo). Trocar mostra o que sai
      e o que entra, deixa escolher as livres e as trocas por repetição —
      "se receber uma perícia que já havia recebido, escolha outra" — e só
-     muda a ficha ao confirmar. As escolhas do poder antigo ficam
+     muda a ficha ao confirmar. O que a classe ou uma escolha livre também
+     dá continua treinado. Escolher mais, menos ou fora da lista é exceção:
+     a janela avisa, e a ficha registra (js/ordem/revisao.js). As escolhas do poder antigo ficam
      guardadas, sem efeito, e voltam se a origem voltar.
      ================================================================= */
 
@@ -832,9 +834,14 @@
     var antigas = (o.periciasDaOrigem && o.periciasDaOrigem.length) ? o.periciasDaOrigem.slice() : (atual ? atual.pericias.slice() : []);
     var nova = null;
     var busca = "";
+    var livro = "";
     var tirar = {};
     antigas.forEach(function (k) { tirar[k] = true; });
     var escolhidas = [];
+    var RV = global.RAMAOrdemRevisao;
+    var deOnde = RV.procedencia(o);
+    /* Treinada também por outra fonte: sair da origem não destreina. */
+    function deOutraFonte(k) { return deOnde.classe.indexOf(k) >= 0 ? "da classe" : (deOnde.livres.indexOf(k) >= 0 ? "das escolhas livres" : ""); }
     var corpo = el("div.pilha");
     var m = UI.modal({
       titulo: "Trocar origem",
@@ -849,7 +856,7 @@
 
     function treinadasDepois() {
       var mapa = {};
-      Object.keys(o.pericias || {}).forEach(function (k) { if (!tirar[k] || o.pericias[k] !== "treinado") mapa[k] = true; });
+      Object.keys(o.pericias || {}).forEach(function (k) { if (!tirar[k] || o.pericias[k] !== "treinado" || deOutraFonte(k)) mapa[k] = true; });
       return mapa;
     }
 
@@ -862,19 +869,47 @@
       return { fixas: fixas, repetidas: repetidas, livres: livres, jaTem: jaTem };
     }
 
+    /* As perícias como ficariam: a mesma conta que a ficha faz depois. */
+    function periciasDepois(pl) {
+      return {
+        origem: pl.fixas.concat(escolhidas),
+        classe: deOnde.classe,
+        livres: deOnde.livres.concat(antigas.filter(function (k) { return !tirar[k] && !deOutraFonte(k); })),
+      };
+    }
+    function foraDasRegras(pl) {
+      var ja = {};
+      RV.divergenciasDePericias(o, deOnde).forEach(function (d) { ja[d.codigo] = d.escolhido; });
+      return RV.divergenciasDePericias(o, periciasDepois(pl), nova).filter(function (d) { return ja[d.codigo] !== d.escolhido; });
+    }
+
     function pintar() {
       var termo = U.chaveDeBusca(busca);
-      var lista = (C().origensDisponiveis ? C().origensDisponiveis() : C().ORIGENS).filter(function (org) {
+      var ES = global.RAMAOrdemEscolhas;
+      var origens = (C().origensDisponiveis ? C().origensDisponiveis() : C().ORIGENS).filter(function (org) {
         /* Suplemento desligado (v6.1): não entra como origem nova; a
            atual continua na lista. */
         if (C().fonteLiberada && !C().fonteLiberada(org) && org !== nova && org.chave !== ctx.ficha.ordem.origem) return false;
+        return true;
+      });
+      livro = C().livroDoFiltro(origens, livro);
+      var achadas = origens.filter(function (org) {
         return !termo || U.chaveDeBusca(org.nome + " " + org.poder).indexOf(termo) >= 0;
       });
+      var lista = achadas.filter(function (org) { return C().noLivro(org, livro); });
+      var escolhida = nova || atual;
       var pl = plano();
       var partes = [
         el("p.t-mini", { texto: "Trocar a origem troca o poder que aparece em Habilidades e os efeitos dele. As perícias abaixo só mudam ao confirmar." }),
         el("input.r-entrada", { type: "search", placeholder: "Buscar por origem ou poder", "aria-label": "Buscar origem", value: busca,
           oninput: function (ev) { busca = ev.target.value; pintar(); var c = corpo.querySelector("input[type=search]"); if (c) { c.focus(); c.setSelectionRange(busca.length, busca.length); } } }),
+        ES.seletorDeLivro({
+          entradas: origens, valor: livro, todos: "Todas",
+          contar: function (v) { return achadas.filter(function (org) { return C().noLivro(org, v); }).length; },
+          aoMudar: function (v) { livro = v; pintar(); ES.focarFiltroDeLivro(corpo); },
+        }),
+        escolhida && lista.indexOf(escolhida) < 0 ? ES.escolhaForaDaLista(escolhida) : null,
+        lista.length ? null : el("p.t-mini", { role: "status", texto: "Nenhuma origem corresponde à busca neste filtro." }),
         el("div.criacao-lista.origem-lista", {}, lista.map(function (org) {
           var marcada = nova === org;
           return el("button.criacao-opcao", {
@@ -892,6 +927,8 @@
       if (antigas.length) {
         partes.push(el("h4.t-secao", { texto: "Perícias da origem atual" }));
         partes.push(el("div.faixa", {}, antigas.map(function (k) {
+          var outra = deOutraFonte(k);
+          if (outra) return el("span.t-mini", { texto: (C().pericia(k) || {}).nome + " continua treinada: também vem " + outra + "." });
           var caixa = el("input", { type: "checkbox", checked: !!tirar[k], onchange: function (ev) { tirar[k] = ev.target.checked; pintar(); } });
           return el("label.r-marca", {}, [caixa, el("span", { texto: "Deixar de ser treinado em " + (C().pericia(k) || {}).nome })]);
         })));
@@ -900,20 +937,23 @@
         partes.push(el("h4.t-secao", { texto: "Perícias de " + nova.nome }));
         partes.push(el("p.t-mini", { texto: "Treinadas: " + (pl.fixas.map(function (k) { return C().nomeComEspecialidade(nova, k); }).join(", ") || "—") +
           (nova.periciasObservacao ? " — " + nova.periciasObservacao : "") }));
-        if (pl.repetidas.length) partes.push(el("p.t-mini.t-aviso", { texto: "Já treinada(s): " + pl.repetidas.map(function (k) { return (C().pericia(k) || {}).nome; }).join(", ") + ". Escolha outra no lugar (OPRPG p. 22)." }));
-        if (pl.livres) {
-          partes.push(el("p.t-mini", { texto: "Escolha " + pl.livres + ": " + escolhidas.length + " escolhida(s)." }));
+        if (pl.repetidas.length) partes.push(el("p.t-mini.t-aviso", { texto: "Já treinada(s): " + pl.repetidas.map(function (k) { return (C().pericia(k) || {}).nome; }).join(", ") + ". Você pode escolher outra no lugar (OPRPG p. 22)." }));
+        if (pl.livres || escolhidas.length) {
+          partes.push(el("p.t-mini", { texto: (nova.periciasAEscolher ? "Escolha " : "Pode escolher ") + pl.livres + ": " + escolhidas.length + " escolhida(s)." }));
           partes.push(el("div.criacao-pericias", {}, C().PERICIAS.map(function (p) {
             /* Ferido por Ritual (AS1 p. 43): a escolhida sai de uma lista
                curta — a não ser que uma fixa repetida libere outra qualquer. */
             var foraDaLista = !!(nova.periciasOpcoes && !pl.repetidas.length && nova.periciasOpcoes.indexOf(p.chave) < 0);
-            var bloqueada = pl.jaTem[p.chave] || pl.fixas.indexOf(p.chave) >= 0 || foraDaLista;
+            var bloqueada = pl.jaTem[p.chave] || pl.fixas.indexOf(p.chave) >= 0;
             var marcada = escolhidas.indexOf(p.chave) >= 0;
+            var motivo = bloqueada ? "" : (foraDaLista ? "fora da lista da origem" : (!marcada && escolhidas.length >= pl.livres ? "a mais" : ""));
             return el("button.criacao-pericia", {
-              type: "button", disabled: bloqueada, "aria-pressed": String(marcada), class: marcada ? "criacao-pericia--marcada" : "",
+              type: "button", disabled: bloqueada, "aria-pressed": String(marcada),
+              class: marcada ? "criacao-pericia--marcada" : (motivo ? "criacao-pericia--fora" : ""),
+              title: motivo ? "Fora das regras: " + motivo + "." : "",
               onclick: function () {
                 if (marcada) escolhidas.splice(escolhidas.indexOf(p.chave), 1);
-                else if (escolhidas.length < pl.livres) escolhidas.push(p.chave);
+                else escolhidas.push(p.chave);
                 pintar();
               },
             }, [el("span.criacao-pericia__nome", { texto: p.nome })]);
@@ -921,18 +961,20 @@
         }
         partes.push(el("p.t-mini", { texto: "As escolhas do poder de " + (atual ? atual.nome : "antes") + " ficam guardadas, sem efeito; as do novo poder aparecem em “Falta decidir”." }));
       }
+      var fora = pl ? foraDasRegras(pl) : [];
+      if (fora.length) partes.push(el("div.ram-aviso", { role: "status" }, [
+        el("p", { texto: "Fora das regras. Vale mesmo assim se você confirmar, e fica registrado nas Anotações." }),
+        el("ul.revisao-lista", {}, fora.map(global.RAMAFichaRevisao.linhaDeDivergencia)),
+      ]));
       U.trocar(corpo, partes);
-      confirmarBotao.disabled = !pl || escolhidas.length !== pl.livres;
+      confirmarBotao.disabled = !pl;
+      confirmarBotao.textContent = fora.length ? "Confirmar mesmo assim" : "Confirmar";
     }
 
     function confirmar(fechar) {
       var pl = plano();
-      if (!pl || escolhidas.length !== pl.livres) return;
-      if (!o.pericias) o.pericias = {};
-      antigas.forEach(function (k) { if (tirar[k] && o.pericias[k] === "treinado") delete o.pericias[k]; });
-      var novas = pl.fixas.filter(function (k) { return pl.repetidas.indexOf(k) < 0; }).concat(escolhidas);
-      novas.forEach(function (k) { if (!o.pericias[k]) o.pericias[k] = "treinado"; });
-      o.periciasDaOrigem = pl.fixas.concat(escolhidas).filter(function (k, i, l) { return l.indexOf(k) === i; });
+      if (!pl) return;
+      RV.aplicarPericias(o, periciasDepois(pl));
       o.origem = nova.chave;
       /* v9.9: Origem Homebrew — a ficha guarda a sua cópia. */
       if (nova.homebrew && global.RAMAOrdemHomebrew) global.RAMAOrdemHomebrew.embutir(o, nova.chave);

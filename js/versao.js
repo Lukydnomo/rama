@@ -50,9 +50,11 @@
    minúsculas coladas ao segundo bloco.
 
      MAJOR    (X+1).0   uma transformação importante na experiência
-                        central do R.A.M.A.
-     MINOR    X.(Y+1)   funcionalidades novas ou uma evolução relevante
-                        dos fluxos existentes. Sai a letra.
+                        central do R.A.M.A., pela profundidade, pelo
+                        alcance e pela mudança nos fluxos principais.
+     MINOR    X.(Y+1)   funcionalidades novas ou evoluções compatíveis
+                        dos fluxos existentes — uma entrega pode reunir
+                        várias delas e continuar minor. Sai a letra.
      REVISÃO  X.Y + a   correções, refinamentos e ajustes localizados:
                         10.2 → 10.2a → 10.2b … 10.2z → 10.2aa → 10.2ab.
 
@@ -74,6 +76,25 @@
        sem uma mudança isolada desse tamanho;
      · dezenas de correções localizadas, que preservam fluxos e
        capacidades, continuam revisão — volume não promove.
+
+   CONTAR EVOLUÇÕES. Uma evolução é uma capacidade ou melhoria
+   independente que quem usa percebe. As partes de uma mesma
+   funcionalidade contam juntas: eixos, experiência, escolhas, descrições
+   e histórico de um sistema de progressão novo são UMA evolução. Pedidos,
+   prompts, arquivos, commits, telas ou sistemas tocados não são
+   evoluções — dividir um trabalho em oito pedidos não muda a classe.
+   Primeiro agrupar, depois avaliar.
+
+   O LIMIAR DE CINCO. Se a entrega reúne pelo menos cinco evoluções
+   independentes que, sozinhas, justificariam minor, quem fecha REAVALIA
+   explicitamente se o impacto conjunto chega a major — e escreve a
+   conclusão. O limiar pede análise, não promove: cinco melhorias
+   compatíveis e localizadas (filtros, atalhos, consultas) continuam
+   minor quando não transformam a experiência central. E o contrário:
+   uma reformulação integrada dos fluxos principais (criar e usar as
+   fichas, por exemplo) pode ser major com menos de cinco evoluções.
+   Conta só o resultado efetivo desde a última versão pública, dentro da
+   entrega que fecha; não há contador acumulado entre versões publicadas.
    Pesa: a diferença percebida por quem usa antes e depois; a abrangência
    sobre áreas e jornadas; a profundidade nos fluxos existentes; as
    capacidades novas que as partes formam juntas; as consequências para
@@ -106,18 +127,65 @@
    não se repete. Os temas são os do R.A.M.A.: arquivo, registro,
    ramificação, nó, linha, rede, multiverso, anomalia — nunca os do
    projeto que serviu de referência.
+
+   NOTA DO DEV (`notaDev`, opcional): um recado da pessoa para aquela
+   versão, fora de `mudancas`. Só entra quando o fechamento traz um
+   comentário ("Fecha a versão com comentário "…""), com o texto literal
+   (parágrafos separados por linha em branco). Fechamento sem comentário
+   não tem o campo, e a nota de uma versão nunca passa para a seguinte.
+   A tela mostra como texto simples; ausente ou só espaços, não aparece.
    ===================================================================== */
 
 (function (global) {
   "use strict";
 
-  /* Ordem de exibição das categorias. Categoria vazia não aparece. */
+  /* Ordem de exibição das categorias. Categoria vazia não aparece.
+     Tudo do console administrativo vai SÓ em "Técnico", inclusive o que é
+     novo ou corrigido: quem usa o R.A.M.A. normalmente não tem acesso a ele. */
   var CATEGORIAS = [
     "Adicionado", "Alterado", "Melhorado", "Corrigido",
     "Removido", "Visual", "Conteúdo", "Performance", "Técnico",
   ];
 
   var CHANGELOG = [
+    {
+      versao: "10.0",
+      codinome: "TRILHA",
+      data: "12/12/2026",
+      notaDev: "Desculpem pela demora! Quis caprichar nesta atualização e acabei levando mais tempo do que planejava. Obrigado pela paciência!\n\nNa semana que vem, não teremos atualização. Na semana seguinte, volto a todo vapor.",
+      mudancas: {
+        "Adicionado": [
+          "Progressão personalizada na ficha Universal (módulo opcional, em Configurar módulos): eixos com etapas e ganhos repetidos, contadores de experiência ou de saldo, melhorias compradas, escolhas entre alternativas e distribuição de pontos, requisitos E/OU. Tudo passa por uma conferência antes de valer (situação atual → resultado previsto) e fica num histórico com autor e data, onde cada aquisição pode ser desfeita com a prévia do que volta. Os modelos vão para a biblioteca e para o Homebrew (tipo novo “Modelo de progressão”). Duas abas ou dois aparelhos comprando ao mesmo tempo não cobram duas vezes nem aplicam oferta que mudou: a compra é conferida de novo, e um número digitado à mão continua valendo como total.",
+          "Ficha Universal com regras de teste completas: “Como os dados contam” em todo atributo, referências `@FOR`, `rolar(@FOR)` e `ultimo(@FOR)` com seletor, descrição das perícias, subperícias (herdar, somar ou substituir), duplicar perícia e o “Avançado…”: regras SE / SENÃO SE / SENÃO em blocos, campos auxiliares e padrões compartilhados. Os ataques oferecem as subperícias.",
+          "Campos personalizados da Universal com os tipos da ficha de Ordem: rolagem por fórmula, rolável, contador, recurso com barra, anotação e marcador.",
+          "Ordem Paranormal: regras da mesa sobre valores calculados — somar, multiplicar ou trocar por fórmula PV/PE/SAN/PD, Defesa, perícias, armas, DTs, carga e resistências, na ordem da lista e com prévia contra os personagens da campanha. Recalcular nunca reaplica, e aumentar um máximo não devolve o que foi gasto.",
+          "Ordem Paranormal: “Fora das regras” vira aviso com o esperado, o escolhido e a página, e “Confirmar mesmo assim” (criação, Progressão, rituais, troca de origem, idade, carga e companheiro). Revisão de graus, atributos e perícias da criação no modo Edição, e Registros do sistema nas Anotações: o que diverge agora e um histórico que não se edita nem se apaga.",
+          "Ordem Paranormal: modificador “Rolagem” nos efeitos (dano, ataque, testes, Defesa…), a cada uso ou uma vez ao aplicar; Amaldiçoar Arma ligado a uma arma ou pacote de munição, com a regra da mesa Fixo ou Dinâmico para o elemento; Ninja Urbano; filtro “Classificação” na biblioteca de armas; biblioteca de suplementos com grupos, busca e interruptor por categoria.",
+          "Cursos na Ajuda, com avanço guardado na conta: Universal (um capítulo essencial e quatro avançados), Ordem Paranormal e BRUTAL em capítulos, com práticas nos controles reais da ficha. Pausar, recarregar ou trocar de aparelho continua de onde parou.",
+          "Tutorial inicial refeito em doze etapas curtas, uma tarefa por etapa, com um assistente ao lado do painel que nunca cobre os controles.",
+          "Nota do dev: um recado opcional por versão, mostrado no aviso de atualização e no cartão da versão no histórico.",
+        ],
+        "Alterado": [
+          "Revisão de interface em todo o R.A.M.A., no Legacy e no Modern20: Personagens e Campanhas em listas de linhas com o nome inteiro; criação com trilha de etapas clicável, avisos junto do botão e a Revisão de Ordem como dossiê em faixas; fichas dos oito sistemas com hierarquia mais clara e menos rolagem no celular; campanha sem a descrição repetida em todas as abas e com a aba aberta sempre à vista; Home, Perfil, Ajuda, entrada e suporte reorganizados; o histórico de versões agrupado por série.",
+          "Catálogo, Homebrew e bibliotecas das fichas: lista única com resumo da mecânica, contagem com os filtros que valem e “Limpar”; salvar no Homebrew e voltar pelo navegador mantêm busca, filtros e posição.",
+          "Em Ordem, “Todos” e “Todos os livros” reúnem só o conteúdo oficial; o Homebrew é uma opção à parte, e a escolha atual que ficou de fora aparece identificada.",
+          "Na criação de Ordem com regras de idade, o atributo que ninguém mexeu acompanha a base da idade.",
+        ],
+        "Melhorado": [
+          "Marcar, desmarcar ou abrir algo numa lista mantém a página, a janela e as listas no ponto em que estavam, com o foco no controle usado. Fechar uma janela devolve a de baixo como estava.",
+          "Campanhas: o rascunho de uma ferramenta sobrevive à sincronização e a revisões feitas por outra conta, e a confirmação que chega atrasada não apaga o que foi digitado depois.",
+          "Símbolos de 19 rituais oficiais sem a margem transparente que os deixava pequenos.",
+        ],
+        "Corrigido": [
+          "O menu principal se ajusta ao girar o celular.",
+          "Regerar as fichas de exemplo da Ajuda preserva a data de criação.",
+        ],
+        "Técnico": [
+          "Backend muda: atualize Codigo.gs, Dados.gs, Ordem.gs e Campanhas.gs, acrescente Admin.gs (novo), rode setupRama() (cria TUTORIAIS_PROGRESSO) e crie uma nova versão da implantação. Console administrativo, para a conta autorizada: senha própria nas propriedades RAMA_ADMIN_LOGIN e RAMA_ADMIN_SENHA e configurarAdministrador() (cria ADMIN_OPERACOES e ADMIN_AUDITORIA), com comandos de contas, códigos, diagnóstico, manutenção, restauração de ficha e auditoria; passo a passo no README.",
+          "Schema da ficha 41 (o bloco `progressao` da Universal é opcional), sem conversão destrutiva. Temas de dados com acesso público ou privado (todos privados por enquanto). Módulos novos: js/progressao.js, js/testes-universais.js, js/ordem/mesa-regras.js, js/ordem/revisao.js, js/registros.js, js/ajuda/curso.js e js/admin/. Testes em testes/executar-progressao.js, executar-testes-universais.js, executar-mesa-regras.js, executar-revisoes.js, executar-rolagens-efeitos.js, executar-admin.js e executar-tutorial-*.js.",
+        ],
+      },
+    },
     {
       versao: "9.28",
       codinome: "GRISALHO",
@@ -3273,6 +3341,15 @@
   /* "marco" para toda major, "destaque" para a minor marcada, null para
      o resto. O campo só vale numa minor; fora dela é ignorado aqui (e
      recusado pelos testes). */
+  /* O texto da Nota do dev do registro, ou null quando não há (campo
+     ausente, que não é texto, vazio ou só com espaços). Sem as linhas em
+     branco das pontas; o miolo fica como foi escrito. */
+  function notaDev(registro) {
+    var n = registro && registro.notaDev;
+    if (typeof n !== "string" || !n.trim()) return null;
+    return n.replace(/^\s*\n/, "").replace(/\s+$/, "");
+  }
+
   function destaque(registro) {
     var t = tipo(registro);
     if (t === "major") return "marco";
@@ -3284,6 +3361,7 @@
     categorias: CATEGORIAS,
     tipo: tipo,
     destaque: destaque,
+    notaDev: notaDev,
     comparar: comparar,
     valida: valida,
     partes: partes,

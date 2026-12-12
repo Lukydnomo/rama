@@ -228,7 +228,6 @@
     border-radius: var(--m20-raio-cartao);
     background: var(--fundo-superficie);
     padding: var(--e4) var(--e5) var(--e5);
-    box-shadow: var(--m20-sombra-1);
   }
   & .r-painel:not(details) {
     display: grid;
@@ -617,6 +616,9 @@
   }
   & .r-etiqueta--aviso { background: var(--m20-aviso-suave); }
   & .r-etiqueta--para { background: var(--m20-destaque-suave); }
+  /* A etiqueta forte tem o fundo da seleção: o texto é o da seleção (a
+     cor de .r-etiqueta acima deixava o papel "Mestre" claro sobre claro). */
+  & .r-etiqueta--forte { color: var(--cor-selecao-texto); }
 
   /* =================================================================
      AVATAR — a foto mantém as cores; o círculo ganha só um contorno leve
@@ -778,13 +780,10 @@
      ================================================================= */
 
   & .tipo-ficha {
-    gap: var(--e2);
-    padding: var(--e4);
     border-radius: var(--m20-raio-cartao);
     transition: border-color var(--tempo-seco) var(--curva), box-shadow var(--tempo-seco) var(--curva);
   }
-  & .tipo-ficha:hover,
-  & .tipo-ficha:focus-visible {
+  & .tipo-ficha:hover {
     border-color: var(--cor-traco-media);
     background: var(--fundo-superficie);
     box-shadow: var(--m20-sombra-2);
@@ -796,7 +795,7 @@
     text-transform: none;
   }
   & .tipo-ficha__resumo { line-height: 1.5; }
-  & .tipo-ficha__lista { padding-left: var(--e4); list-style: disc; gap: 3px; }
+  & .tipo-ficha__lista { list-style: disc; }
 
   /* A escolha do sistema da campanha (v4.0). */
   & .escolha-sistema__opcao {
@@ -818,16 +817,18 @@
   }
   & .capa-sistema--sem-capa { background: var(--m20-realce-forte); }
 
-  /* Suplementos (v6.1): os mesmos volumes, com canto e sombra suaves. */
-  & .tipo-ficha--escolhido { border-color: var(--cor-foco); box-shadow: inset 0 0 0 1px var(--cor-foco), var(--m20-sombra-1); }
-  & .tipos-ficha__suplementos { border-radius: var(--m20-raio-cartao); border-color: var(--cor-traco-media); box-shadow: var(--m20-sombra-2); }
-  & .suplemento { border-radius: var(--m20-raio-cartao); border-color: var(--m20-borda); }
-  & .suplemento--ligado { border-color: var(--cor-foco); background: var(--m20-selecao-suave); box-shadow: var(--m20-sombra-1); }
+  /* Suplementos: as mesmas linhas, com canto suave. */
+  & .suplementos__grupo,
+  & .suplementos__basico { border-radius: var(--m20-raio-cartao); border-color: var(--m20-borda); overflow: hidden; }
+  & .suplemento { border-color: var(--m20-borda); }
+  & .suplementos__grupo-cabeca { background: var(--m20-realce); }
+  & .suplementos__grupo-nome { font-weight: 650; }
   & .suplemento__trilho { border-radius: 999px; border-color: var(--m20-borda-controle); }
   & .suplemento__botao { border-radius: 50%; }
+  & .suplemento__switch[aria-checked="mixed"] .suplemento__botao { border-radius: 2px; }
   & .suplementos-em-uso { border-radius: var(--m20-raio-controle); background: var(--m20-aviso-suave); }
   & .tipo-ficha:hover .capa-sistema,
-  & .tipo-ficha:focus-visible .capa-sistema { box-shadow: 1px 0 0 color-mix(in srgb, var(--cor-texto) 10%, transparent), var(--m20-sombra-2); }
+  & .tipo-ficha:focus-within .capa-sistema { box-shadow: 1px 0 0 color-mix(in srgb, var(--cor-texto) 10%, transparent), var(--m20-sombra-2); }
   /* As fichas de criatura por sistema (v6.7): as mesmas peças, com canto e sombra suaves. */
   & .ficha-destaque { border-radius: var(--m20-raio-controle); border-color: var(--m20-borda); background: var(--fundo-superficie); }
   & .ficha-destaque__rotulo { letter-spacing: 0; text-transform: none; }
@@ -1022,7 +1023,53 @@
     background: var(--m20-selecao-suave);
     font-weight: 650;
   }
+  & .criacao-trilha__passo::before,
+  & .criacao-trilha__ir::before { font-feature-settings: "tnum"; }
+  & .criacao-trilha__ir { padding: 3px var(--e2); border-radius: var(--m20-raio-controle); }
+  & .criacao-trilha__ir:hover { background: var(--m20-realce); }
+  & .criacao-nav__atual { font-size: var(--m20-texto-apoio); letter-spacing: 0; text-transform: none; font-weight: 550; }
   & .criacao-atributo__sigla { letter-spacing: var(--m20-espaco-sobre); }
+
+  /* A Revisão da criação */
+  & .criacao-revisao__secao,
+  & .criacao-revisao__item { border-top-color: var(--m20-borda-controle); }
+  & .criacao-revisao__identidade,
+  & .criacao-revisao__conferencia { border-radius: var(--m20-raio-cartao); border-color: var(--m20-borda-controle); }
+  & .criacao-revisao__identidade { background: var(--m20-realce); }
+  & .criacao-revisao__subtitulo,
+  & .criacao-revisao__item dt { letter-spacing: 0; text-transform: none; font-weight: 600; }
+  & .criacao-revisao__nome { font-weight: 700; letter-spacing: -0.01em; }
+  & .criacao-revisao__indicador { border-radius: var(--m20-raio-controle); border-color: var(--m20-borda-controle); background: var(--m20-realce); }
+  & .criacao-revisao__indicadores--atributos .criacao-revisao__indicador { border-radius: 0; background: none; }
+  & .criacao-revisao .criacao-revisao__fora,
+  & .criacao-revisao .criacao-revisao__falta { border-radius: 0 var(--m20-raio-controle) var(--m20-raio-controle) 0; background: var(--m20-realce); }
+  & .criacao-revisao__acao,
+  & .criacao-revisao__alterar { min-height: var(--alvo-toque); border-color: transparent; background: transparent; box-shadow: none; text-decoration-color: var(--m20-borda-controle); }
+  & .criacao-revisao__acao:hover:not(:disabled),
+  & .criacao-revisao__alterar:hover:not(:disabled) { background: var(--m20-realce); border-color: transparent; text-decoration-color: currentColor; }
+  & .criacao-janela .r-modal__rodape .criacao-rodape__cancelar { box-shadow: none; }
+  & .r-ajuda-recolhida > summary { text-decoration-style: solid; text-decoration-color: var(--m20-borda-controle); }
+  & .criacao-revisao__siglas dt { font-family: inherit; font-weight: 650; letter-spacing: var(--m20-espaco-sobre); }
+  & .criacao-janela .r-modal__rodape .criacao-rodape__cancelar:hover:not(:disabled) { border-color: transparent; }
+  & .criacao-revisao__indicadores--atributos .criacao-revisao__indicador + .criacao-revisao__indicador { border-left-color: var(--m20-borda-controle); }
+  & .criacao-revisao__numero { font-weight: 650; }
+  & .criacao-revisao__rotulo { letter-spacing: 0; }
+  & .criacao-revisao__rotulo abbr { letter-spacing: var(--m20-espaco-sobre); }
+  & .criacao-revisao__lista li { border-left: none; padding-left: 0; }
+  & .criacao-revisao__lista li::before { content: "·"; margin-right: var(--e1); color: var(--cor-texto-3); }
+  & .criacao-revisao__estado { border-radius: var(--m20-raio-controle); background: var(--m20-realce); }
+  & .criacao-volta { border-radius: var(--m20-raio-cartao); border-style: solid; border-color: var(--m20-borda-controle); background: var(--m20-selecao-suave); }
+
+  /* Regras da mesa (Ordem I) */
+  & .mesa-alvo { border-radius: var(--m20-raio-cartao); border-color: var(--m20-borda-controle); }
+  & .mesa-alvo__valor,
+  & .mesa-passo__op,
+  & .mesa-modo__valor { font-weight: 650; }
+  & .mesa-passo { border-left-width: 2px; }
+  & .mesa-previa__linha { border-bottom-color: var(--m20-borda); }
+  & .mesa-modo { border-radius: var(--m20-raio-controle); border-color: var(--m20-borda-controle); transition: border-color var(--tempo-seco) var(--curva), background var(--tempo-seco) var(--curva); }
+  & .mesa-modo:has(input:checked) { background: var(--m20-selecao-suave); }
+  & .mesa-editor__problemas { border-radius: 0 var(--m20-raio-controle) var(--m20-raio-controle) 0; background: var(--m20-realce); }
 
   & .criacao-opcao,
   & .criacao-pericia {
@@ -1067,8 +1114,12 @@
   & .biblioteca-origem:hover { background: var(--m20-realce); }
   & .biblioteca-origem[aria-pressed="true"] { font-weight: 650; }
 
-  & .bib-item { border-radius: var(--m20-raio-controle); }
-  & .bib-item__abrir { border-radius: calc(var(--m20-raio-controle) - 1px); }
+  & .catalogo-limpar,
+  & .bib-criatura__acoes--linha .r-botao { min-height: var(--alvo-toque); }
+  & .bib-item { border-radius: 0; border-color: var(--m20-borda); }
+  & .bib-item:first-child { border-top-left-radius: var(--m20-raio-controle); border-top-right-radius: var(--m20-raio-controle); }
+  & .bib-item:last-of-type { border-bottom-left-radius: var(--m20-raio-controle); border-bottom-right-radius: var(--m20-raio-controle); }
+  & .bib-item:has(> .bib-item__topo > .bib-item__abrir[aria-expanded="true"]) > .bib-item__topo { background: var(--m20-realce); }
   & .bib-item__abrir:hover { background: var(--m20-realce); }
   & .bib-item__nome { font-weight: 650; }
   & .bib-item__dados { font-feature-settings: "tnum"; }
@@ -1212,7 +1263,7 @@
   & .cris-secoes__botao--atual { border-color: var(--m20-realce); background: var(--m20-selecao-suave); }
   & .cris-passos__numero { border-radius: 50%; }
   & .cris-progresso progress { border-radius: 999px; overflow: hidden; }
-  & .cris-entrada { border-color: var(--m20-borda); border-left-width: 4px; border-radius: var(--m20-raio-cartao); box-shadow: var(--m20-sombra-1); }
+  & .cris-entrada { border-color: var(--m20-borda); border-left-width: 4px; border-radius: var(--m20-raio-cartao); }
   & .cris-estado { padding: 0 8px; border-radius: 999px; }
   & .cris-lado__rotulo { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--m20-texto-apoio); }
   & .cris-destino { border-radius: var(--m20-raio-controle); border-color: var(--m20-borda-controle); background: var(--m20-controle); }
@@ -1466,6 +1517,12 @@
     & .r-botao--ocupado::after { animation: none; }
     & .r-interruptor:active:not(:disabled) .r-interruptor__bola { scale: 1; }
   }
+
+  /* Exceções e revisões de Ordem I */
+  & .criacao-pericia--fora, & .escolha-cartao--fora, & .escolha-botao--fora { border-style: dashed; border-color: var(--cor-aviso); }
+  & .revisao-barra, & .revisao-fora { border-radius: var(--m20-raio-cartao); }
+  & .revisao-ficha { border-radius: 999px; border-color: var(--m20-borda-controle); padding-inline: var(--e3); }
+  & .revisao-ficha:hover { background: var(--m20-realce); }
 }
 
 /* ---------- movimento ---------- */

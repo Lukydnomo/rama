@@ -38,7 +38,7 @@
     OBLIVIO: { livro: "Oblívio — livro de regras", edicao: "" },
     V5: { livro: "Vampiro: A Máscara — manual básico", edicao: "5ª edição (V5)" },
     GOBLINS: { livro: "Malditos Goblins", edicao: "3ª edição digital" },
-    BRUTAL: { livro: "BRUTAL: Corte Rápido", edicao: "Fast Play" },
+    BRUTAL: { livro: "BRUTAL — Corte Rápido", edicao: "Fast Play" },
     T20: { livro: "Tormenta20 — Jogo do Ano", edicao: "2ª edição, 2ª impressão (2023)" },
     MELHOR_AMIGO: { livro: "Melhor Amigo da Ordem", edicao: "suplemento de fã de @_Lesm0_", fa: true },
     AS3: { livro: "Ordem Paranormal — Arquivos Secretos 3", edicao: "v1.0" },
@@ -49,12 +49,12 @@
   function de(livro, extra) { return Object.assign({}, L[livro], extra || {}); }
 
   var AREAS = [
-    { chave: "primeiros-passos", nome: "Primeiros passos" },
-    { chave: "personagens", nome: "Personagens e fichas" },
-    { chave: "campanhas", nome: "Campanhas" },
-    { chave: "catalogo", nome: "Catálogo" },
-    { chave: "homebrew", nome: "Homebrew" },
-    { chave: "perfil", nome: "Perfil e personalização" },
+    { chave: "primeiros-passos", nome: "Primeiros passos", resumo: "Conhecer o R.A.M.A. e chegar à primeira sessão." },
+    { chave: "personagens", nome: "Personagens e fichas", resumo: "Criar, jogar, organizar e compartilhar." },
+    { chave: "campanhas", nome: "Campanhas", resumo: "Reunir a mesa e conduzir as cenas." },
+    { chave: "catalogo", nome: "Catálogo", resumo: "Ler o conteúdo de cada sistema." },
+    { chave: "homebrew", nome: "Homebrew", resumo: "Criar e dividir o seu conteúdo." },
+    { chave: "perfil", nome: "Perfil e personalização", resumo: "Conta, aparência e dados." },
     { chave: "sistemas", nome: "Tutoriais por sistema" },
     { chave: "faq", nome: "Perguntas frequentes" },
   ];
@@ -123,7 +123,7 @@
       termos: ["tutorial", "refazer", "repetir", "revisar", "aprender de novo"],
       acoes: [{ rotulo: "Refazer tutorial inicial", href: "ficha/?tutorial=inicial&revisao=1", principal: true }],
       blocos: [
-        { texto: ["O tutorial começa do zero, com uma ficha Universal de exemplo nova. Você pode encerrá-lo a qualquer momento pelo botão Encerrar; a conclusão que você já tem continua valendo, e nada do que for praticado é gravado nas suas fichas, campanhas ou Homebrew."], fonte: RAMA },
+        { texto: ["O tutorial começa do zero, com uma ficha Universal de exemplo nova, e você pratica nos controles de verdade: modos, recursos, rolagem, habilidades, itens, acesso e aparência. Se uma tentativa não der certo, o assistente explica e você tenta de novo, sem perder nada.", "Dá para encerrar a qualquer momento. A conclusão que você já tem continua valendo, e nada do que for praticado é gravado nas suas fichas, campanhas ou Homebrew."], fonte: RAMA },
       ], relacionados: ["primeiros-passos"] },
 
     /* ================= PERSONAGENS E FICHAS ================= */
@@ -146,8 +146,8 @@
       blocos: [
         { titulo: "Importar", passos: [
           "Abra Perfil → Importações.",
-          "Importar ficha do RAMA: escolha o arquivo .json exportado; a ficha vira um personagem novo seu.",
-          "Importar ficha do CRIS (Ordem Paranormal): cole o link público da ficha e revise seção por seção antes de criar.",
+          "Ficha do R.A.M.A. → Escolher arquivo: o .json exportado vira um personagem novo seu.",
+          "Ficha do CRIS (Ordem Paranormal) → Colar link: o link público da ficha, revisada seção por seção antes de criar.",
           "Nada é gravado antes de você conferir a prévia, e nenhuma ficha existente é sobrescrita.",
         ], fonte: RAMA },
         { titulo: "Exportar", texto: ["Na ficha, Opções da ficha (⋯) → Exportar ficha baixa ou copia o arquivo .json. É também a saída de segurança quando o servidor recusa uma gravação.", "Na mesma janela, Baixar PDF e Baixar PNG geram a ficha no modelo visual do sistema (Ordem, Vampiro, Tormenta20…), pronta para imprimir: o PDF é um arquivo com todas as páginas, o PNG baixa uma imagem por página. Sai o que está na tela, mesmo antes de salvar; o que não cabe vai para páginas de continuação. O nome do arquivo leva o personagem, o sistema, a data e os códigos Agente e Registro. PDF e PNG não voltam para o R.A.M.A. — para importar, use o .json."], fonte: RAMA },
@@ -225,7 +225,29 @@
           "A ficha Universal não impõe regra: você monta a ficha do jeito do livro que a mesa usa. No modo Edição, Configurar módulos liga e desliga seções (Perícias, Rituais, Inventário, Aliados…).",
           "Atributos, perícias e status são criados, renomeados e apagados no modo Edição. Cada atributo tem valor e dado (um atributo 2 pode rolar 3d20); cada perícia usa um atributo, um bônus e, se quiser, dados extras ou uma fórmula própria.",
         ], fonte: RAMA },
-      ], relacionados: ["tutorial-universal", "ficha-modos"] },
+      ], relacionados: ["tutorial-universal", "ficha-modos", "universal-testes"] },
+
+    { id: "universal-testes", area: "personagens", sistema: "universal", titulo: "Perícias da ficha Universal: subperícias, fórmulas e regras",
+      resumo: "Do jeito simples (atributo e bônus) até regras SE / SENÃO, que são opcionais.",
+      termos: ["perícia", "subperícia", "fórmula", "rolar", "último resultado", "regra", "bloco", "se senão", "condição", "padrão", "duplicar perícia", "especialização", "treinamento"],
+      blocos: [
+        { texto: ["Para uma perícia funcionar basta escolher o atributo e, se quiser, o bônus. O resto é opcional. Com uma descrição, aparece um “?” ao lado dela no modo Normal: ele mostra o texto e como a perícia rola, sem rolar nada."], fonte: RAMA },
+        { titulo: "Subperícias", passos: [
+          "No modo Edição, use + Subperícia na perícia principal.",
+          "Cada parte (atributo, bônus, dados extras, rolagem) pode herdar da principal, somar ao dela ou usar só a da subperícia.",
+          "Mudar a principal muda o que está herdado; o que foi personalizado fica.",
+        ], fonte: RAMA },
+        { titulo: "Citar atributos numa fórmula", lista: [
+          "@FOR: o valor de Força. Nunca rola.",
+          "rolar(@FOR): uma rolagem nova de Força, com a contagem dela.",
+          "ultimo(@FOR): o último resultado de Força desde que a ficha foi aberta, sem rolar de novo.",
+          "@ATRIBUTO: o atributo vinculado à perícia.",
+        ], fonte: RAMA },
+        { titulo: "Regras, campos e padrões (Avançado…)", texto: [
+          "Em Avançado… você cria campos com os nomes da sua mesa e regras em blocos: SE uma condição vale, acontece algo; SENÃO SE outra vale, outra coisa; SENÃO, o resto. Só um bloco de cada regra roda, e a regra só vale depois de ativada.",
+          "Um padrão guarda fórmula, bônus, dados e regras para várias perícias. Vinculada, a perícia acompanha as mudanças do padrão; copiada, fica independente.",
+        ], fonte: RAMA },
+      ], relacionados: ["universal-configurar", "tutorial-universal"] },
 
     { id: "compartilhar-ficha", area: "personagens", titulo: "Compartilhar uma ficha (Leitor e Editor)",
       resumo: "Dar acesso a outra conta para ler ou editar uma ficha sua.",
@@ -279,6 +301,35 @@
         ], fonte: RAMA },
         { texto: ["A grade principal tem 2 × B células (B é o limite normal sem as mochilas) e cada mochila que dá +C vira uma grade de C células. O material não traz número de página."], fonte: de("EXTRA", { secao: "regra Inventário em grade" }) },
       ], relacionados: ["inventario", "regras-opcionais"] },
+
+    { id: "efeitos-rolagem", area: "personagens", sistema: "ordem", titulo: "Efeitos com rolagem e Amaldiçoar Arma (Ordem Paranormal)",
+      resumo: "Somar dados como +1d6 ao dano, a um teste ou à Defesa enquanto um efeito durar.",
+      termos: ["efeito", "modificador", "rolagem", "1d6", "dano extra", "amaldiçoar arma", "munição", "a cada uso", "elemento fixo", "elemento dinâmico"],
+      blocos: [
+        { passos: [
+          "No painel Condições e efeitos, adicione um Efeito da mesa (ou edite um efeito já aplicado).",
+          "Em Modificadores, escolha onde ele vale e o tipo Rolagem, e escreva a expressão, como 1d6.",
+          "Escolha a frequência: A cada uso sorteia de novo em cada rolagem; Uma vez, ao aplicar guarda o resultado até o efeito acabar.",
+        ], fonte: RAMA },
+        { texto: ["Pelo livro, Amaldiçoar Arma vale para uma arma corpo a corpo ou um pacote de munição: escolha qual ao usar o ritual. Se a mesa não conta munição, escolha direto a arma à distância. Os outros itens não mudam, e encerrar o efeito não altera a arma."], fonte: de("OPRPG", { paginas: "p. 124" }) },
+        { texto: ["Pelo livro, o elemento de Amaldiçoar Arma é escolhido ao aprender. Se a sua mesa escolhe a cada conjuração, abra a aba Regras da ficha, em Rituais e paranormal, e troque “Amaldiçoar Arma: elemento” de Fixo para Dinâmico: a janela Usar ritual passa a pedir o elemento."], fonte: RAMA },
+      ], relacionados: ["rolagens", "adicionar-ritual"] },
+
+    { id: "fora-das-regras", area: "personagens", sistema: "ordem", titulo: "Fora das regras: exceções da mesa e histórico (Ordem Paranormal)",
+      resumo: "Passar de um limite do livro, revisar a criação e mudar o grau de uma perícia, com tudo registrado.",
+      termos: ["fora das regras", "exceção", "revisar perícias", "trocar perícia", "grau manual", "histórico", "registros do sistema", "ponto a mais", "requisito", "mesmo assim"],
+      blocos: [
+        { texto: [
+          "A ficha avisa quando uma escolha foge do livro, mostra o esperado e deixa seguir em “Confirmar mesmo assim”. A escolha passa a valer nos cálculos. O NEX continua até 99% e o nível até 20.",
+        ], fonte: RAMA },
+        { lista: [
+          "Grau de perícia e atributos: modo Edição, mude os valores e confirme em “Revisar e confirmar”.",
+          "Perícias da criação: modo Edição, aba Progressão → Escolhas feitas → Revisar. Também na aba Perícias.",
+          "Desfazer: “Voltar ao cálculo” (ou ↺ ao lado do grau) devolve o valor das regras.",
+          "Aumento depois de uma revisão: parte do grau revisado.",
+          "Anotações → Registros do sistema: o que está fora das regras agora e o histórico, que ninguém edita nem apaga.",
+        ], fonte: RAMA },
+      ] },
 
     { id: "limite-de-dados", area: "personagens", sistema: "ordem", titulo: "Limite de Dados (Ordem Paranormal)",
       resumo: "No máximo cinco d20 por teste, com os atributos altos valendo inteiros no resto da ficha.",
@@ -466,8 +517,8 @@
       termos: ["aparência", "tema", "modern20", "legacy", "escuro", "claro", "densidade", "compacta", "tamanho", "letra", "cores", "personalizar"],
       blocos: [
         { texto: [
-          "Perfil → Aparência → Personalizar aparência: estilo da interface (Legacy ou Modern20), tema (do aparelho, claro, escuro ou personalizado) e o efeito de tela antiga. Essas escolhas são da conta e seguem você em qualquer aparelho.",
-          "Em Neste aparelho ficam Tamanho da interface e Densidade (Confortável ou Compacta): valem só neste navegador.",
+          "Perfil → Aparência → Personalizar aparência: estilo da interface (Legacy ou Modern20), tema (do aparelho, claro, escuro ou personalizado) e o efeito de tela antiga. A prévia aparece na hora e Cancelar volta ao que está em uso. Tema e estilo, salvos, seguem você em qualquer aparelho; o efeito de tela antiga fica guardado neste navegador e só aparece no Legacy.",
+          "Em Só neste navegador ficam Tamanho da interface e Densidade (Confortável ou Compacta). Outro aparelho guarda as próprias escolhas.",
           "Cada ficha pode ter tema próprio pelo lápis ao lado de Normal e Edição.",
         ], fonte: RAMA },
       ], relacionados: ["perfil-conta"] },
@@ -477,7 +528,7 @@
       termos: ["perfil", "nome", "avatar", "foto de perfil", "senha", "código", "tema de dados", "sair", "encerrar sessão"],
       blocos: [
         { texto: [
-          "Perfil → Conta: Editar nome, avatar e Encerrar sessão. Perfil → Temas de dados: os temas desbloqueados e Resgatar código.",
+          "Perfil → Conta: Editar nome, avatar e Encerrar sessão. Perfil → Temas de dados: os temas públicos, os desbloqueados por código e Resgatar código.",
           "A senha é gerida por quem administra o R.A.M.A.; para trocá-la, fale com a administração (Feedback, no menu do agente).",
         ], fonte: RAMA },
       ], relacionados: ["personalizar-aparencia", "faq-feedback"] },
@@ -501,7 +552,7 @@
           "O botão Edição não aparece e há “Somente leitura”: a ficha foi compartilhada com você como Leitor. Peça ao dono para mudar para Editor (Compartilhar…).",
           "Os campos da estrutura estão travados: a ficha está no modo Normal. Clique em Edição no topo.",
           "Apareceu aviso de acesso perdido: o dono removeu o compartilhamento ou tirou a ficha da campanha. O que estava na tela não é gravado; exporte se precisar.",
-          "É a ficha de demonstração do tutorial: nada é gravado nela, de propósito.",
+          "É a ficha de exemplo de um tutorial: ela não entra nas suas fichas. Os tutoriais em capítulos guardam o exercício, para você continuar depois.",
         ], fonte: RAMA },
       ], relacionados: ["compartilhar-ficha", "ficha-modos"] },
 
@@ -549,19 +600,33 @@
 
     /* ================= TUTORIAIS POR SISTEMA ================= */
     { id: "tutorial-universal", area: "sistemas", sistema: "universal", tipo: "tutorial", titulo: "Tutorial: Universal",
-      resumo: "O modelo flexível: configure atributos, perícias, status e seções do seu jeito.",
-      termos: ["universal", "ficha livre", "configurável", "qualquer rpg"],
-      acoes: [{ rotulo: "Abrir percurso com ficha de exemplo", href: "ficha/?demo=universal", principal: true }],
+      resumo: "Um curso prático em capítulos: montar a ficha, rolar e, se quiser, fórmulas, subperícias, regras e padrões.",
+      termos: ["universal", "ficha livre", "configurável", "qualquer rpg", "capítulos", "continuar tutorial", "recomeçar"],
+      acoes: [{ rotulo: "Abrir o tutorial", href: "ficha/?demo=universal", principal: true }],
+      capitulos: "universal",
       blocos: [
-        { texto: ["A ficha Universal não impõe regra. O percurso mostra Configurar módulos, como criar um atributo e uma perícia e como renomear um status — o que você usa para montar a ficha do livro da sua mesa."], fonte: RAMA },
-      ], relacionados: ["universal-configurar"] },
+        { texto: ["A ficha Universal não impõe regra: você monta nela o jogo da sua mesa. O tutorial ensina isso numa ficha de exercício, com os controles de verdade. Os nomes e números do exercício são só um exemplo."], fonte: RAMA },
+        { titulo: "Como o avanço é guardado", lista: [
+          "O exercício e as etapas feitas ficam salvos na sua conta. Dá para pausar, recarregar ou continuar em outro aparelho.",
+          "Sem conexão, tudo fica neste aparelho e sobe quando a internet voltar. O painel diz qual é o caso.",
+          "A ficha de exercício não vira personagem, não entra em campanha e não manda rolagem para mesa nenhuma.",
+          "Recomeçar um capítulo não apaga os outros nem a conclusão já registrada.",
+        ], fonte: RAMA },
+      ], relacionados: ["universal-configurar", "universal-testes"] },
 
     { id: "tutorial-ordem", area: "sistemas", sistema: "ordem", tipo: "tutorial", titulo: "Tutorial: Ordem Paranormal",
-      resumo: "NEX, classe e trilha, PV/PE/Sanidade calculados, perícias com grau, progressão e regras opcionais.",
-      termos: ["ordem paranormal", "ordem", "nex", "trilha", "classe", "sanidade", "pe", "op"],
-      acoes: [{ rotulo: "Abrir percurso com ficha de exemplo", href: "ficha/?demo=ordem", principal: true }],
+      resumo: "Um curso prático em capítulos: usar a ficha em sessão e, se quiser, criação, progressão, rituais e regras.",
+      termos: ["ordem paranormal", "ordem", "nex", "trilha", "classe", "sanidade", "pe", "op", "capítulos", "continuar tutorial", "recomeçar"],
+      acoes: [{ rotulo: "Abrir o tutorial", href: "ficha/?demo=ordem", principal: true }],
+      capitulos: "ordem",
       blocos: [
-        { texto: ["O que muda em relação aos controles comuns: os números da Geral são calculados (passe o mouse ou toque para ver a composição), a aba Perícias rola com o grau de treinamento, a Progressão guarda cada escolha de NEX e a aba Regras liga as regras opcionais."], fonte: RAMA },
+        { texto: ["O tutorial ensina a usar a ficha de Ordem Paranormal, com os controles de verdade em fichas de exercício. Para aprender o jogo, leia o livro: aqui as regras aparecem só onde a ficha as usa."], fonte: RAMA },
+        { titulo: "Como o avanço é guardado", lista: [
+          "O exercício e as etapas feitas ficam salvos na sua conta. Dá para pausar, recarregar ou continuar em outro aparelho.",
+          "Alguns capítulos trocam de personagem. O exercício anterior fica guardado e volta com a etapa dele.",
+          "Nada do exercício vira personagem, plano de evolução ou Homebrew seu, nem manda rolagem para mesa nenhuma.",
+          "Recomeçar um capítulo não apaga os outros nem a conclusão já registrada.",
+        ], fonte: RAMA },
         { texto: ["Trilha em NEX 10%, poderes da trilha em 40%, 65% e 99%; graus de treinamento veterano a partir de NEX 35% e expert a partir de 70%."], fonte: de("OPRPG", { paginas: "p. 24, 26, 28, 30, 33 e 34" }) },
         { texto: ["Em NEX 50% o personagem se conecta a um elemento; a afinidade se desenvolve na primeira vez que transcender depois."], fonte: de("OPRPG", { paginas: "p. 110 e 114" }) },
       ], relacionados: ["companheiro-animal", "inventario-grade", "regras-opcionais"] },
@@ -608,13 +673,25 @@
       ], relacionados: ["faq-sistemas"] },
 
     { id: "tutorial-brutal", area: "sistemas", sistema: "brutal", tipo: "tutorial", titulo: "Tutorial: BRUTAL (Corte Rápido)",
-      resumo: "Pilha Comum, Pilha de Fuga, Pontos de Tensão e a Diretora.",
-      termos: ["brutal", "corte rápido", "slasher", "pilha", "pontos de tensão", "diretora", "assassino", "sobrevivente"],
-      acoes: [{ rotulo: "Abrir percurso com ficha de exemplo", href: "ficha/?demo=brutal", principal: true }],
+      resumo: "Um curso prático em capítulos: jogar com a Sobrevivente e, se quiser, criação, testes, Apegos, Encontro e a Mesa da Diretora.",
+      termos: ["brutal", "corte rápido", "slasher", "pilha", "pontos de tensão", "diretora", "assassino", "sobrevivente", "encontro", "fuga", "capítulos", "continuar tutorial", "recomeçar"],
+      acoes: [{ rotulo: "Abrir o tutorial", href: "ficha/?demo=brutal", principal: true }],
+      capitulos: "brutal",
       blocos: [
-        { texto: ["O que muda: em vez de atributos somados, a Sobrevivente tem pilhas de dados; testar gasta dados da pilha, e o que falha é sacrificado (antes do Encontro) ou descartado (no Encontro). Vantagens custam Pontos de Tensão. Quem conduz é a Diretora."], fonte: RAMA },
-        { texto: ["Cenas Livre e Suspense: dados que falham são sacrificados."], fonte: de("BRUTAL", { paginas: "p. 4" }) },
-        { texto: ["Cena de Encontro: dados que falham são descartados; Ações de Encontro."], fonte: de("BRUTAL", { paginas: "p. 21–22" }) },
+        { texto: ["O tutorial ensina a ficha e a Mesa de BRUTAL com os controles de verdade, numa Sobrevivente de exercício e num Thriller fictício. Para aprender o jogo, leia o Corte Rápido: aqui as regras aparecem só onde a tela as usa."], fonte: RAMA },
+        { titulo: "Como o avanço é guardado", lista: [
+          "O exercício e as etapas feitas ficam salvos na sua conta, inclusive um teste esperando decisão, com as mesmas faces. Dá para pausar, recarregar ou continuar em outro aparelho.",
+          "Sem conexão, tudo fica neste aparelho e sobe quando a internet voltar. O painel diz qual é o caso.",
+          "Nada do exercício vira personagem, campanha ou Homebrew seu, nem manda rolagem para mesa nenhuma. Revelar o Desejo Obscuro ali muda só a ficha de exercício.",
+          "Os capítulos de Encontro e da Mesa da Diretora usam um Thriller fictício. Ver como Diretora ou como Sobrevivente é simulação: a sua conta continua com as mesmas permissões.",
+          "Recomeçar um capítulo não apaga os outros, a conclusão já registrada, nem os cursos de outros sistemas.",
+        ], fonte: RAMA },
+        { texto: ["Testar arrisca dados da Pilha Comum: o sucesso vem em 4 ou mais, e um Estilo da Sobrevivente tira 1 da Dificuldade. Os dados que falham saem da pilha: nas cenas Livre e Suspense são sacrificados (vão para a Pilha da Diretora); no Teste de Susto, descartados. Os que dão sucesso continuam com ela. Ao pedir um teste, a Diretora pode escolher outro destino para as falhas."], fonte: de("BRUTAL", { paginas: "p. 4 e 6" }) },
+        { texto: ["Teste Complexo: exatamente 2 sucessos. Um falha, dois superam, três falham."], fonte: de("BRUTAL", { paginas: "p. 4" }) },
+        { texto: ["Dados Marcadores (Ferida e condições) não são pilhas: não rolam e não contam na Pilha Comum."], fonte: de("BRUTAL", { paginas: "p. 3" }) },
+        { texto: ["Apegos: Item Icônico e Relação Afetiva rendem +2 Pontos de Tensão, uma vez por sessão; o Desejo Obscuro, +3, uma vez só. Vantagens custam Pontos de Tensão, voltam pela recarga e valem só fora do Encontro."], fonte: de("BRUTAL", { paginas: "p. 7, 8 e 21" }) },
+        { texto: ["Encontro: Iniciativa pelo Arquétipo, com o Assassino por último; uma Ação de Encontro por vez; as falhas são descartadas; completar a Pilha de Fuga é escapar."], fonte: de("BRUTAL", { paginas: "p. 21–23" }) },
+        { texto: ["Onde o Corte Rápido não traz número (o tamanho da Pilha de Fuga, o custo de Tratar Feridas, a recarga de Planejar Fuga), a Diretora decide nas Lacunas da Mesa. O R.A.M.A. não inventa custos: até lá, o que depende do número fica indisponível, com o motivo."], fonte: { interpretacao: true, livro: "Leitura do RAMA para as lacunas do Corte Rápido" } },
       ], relacionados: ["faq-sistemas"] },
 
     { id: "tutorial-tormenta20", area: "sistemas", sistema: "tormenta20", tipo: "tutorial", titulo: "Tutorial: Tormenta20 (Jogo do Ano)",
@@ -696,6 +773,38 @@
     return achados.slice(0, o.limite || 12).map(function (x) { return x.artigo; });
   }
 
+  /* Os capítulos dos tutoriais que têm capítulos. As etapas moram em
+     js/ajuda/tutorial-<sistema>.js, e o teste confere a contagem de
+     `praticas`. `antes`: o capítulo que convém fazer primeiro. */
+  var CAPITULOS = {
+    universal: [
+      { id: "essencial", praticas: 12, nome: "Montar e usar a ficha", resumo: "Atributos, recursos, perícias, ataques e anotações. Sem fórmulas." },
+      { id: "formulas", praticas: 5, antes: "essencial", avancado: true, nome: "Fórmulas e referências", resumo: "Contas próprias e os três jeitos de citar um atributo." },
+      { id: "subpericias", praticas: 6, antes: "essencial", avancado: true, nome: "Subperícias", resumo: "Um ramo que herda da perícia principal e muda só o que precisar." },
+      { id: "regras", praticas: 5, antes: "essencial", avancado: true, nome: "Regras em blocos", resumo: "SE, SENÃO SE e SENÃO montados pelos controles, sem escrever código." },
+      { id: "padroes", praticas: 4, antes: "essencial", avancado: true, nome: "Padrões", resumo: "Uma configuração para várias perícias, vinculada ou copiada." },
+    ],
+    ordem: [
+      { id: "sessao", praticas: 17, nome: "Usar a ficha em sessão", resumo: "Recursos, perícias, ataques, condições e onde ficam as pendências." },
+      { id: "criacao", praticas: 9, avancado: true, nome: "Criar um personagem", resumo: "O assistente de criação inteiro, sem criar personagem na conta." },
+      { id: "progressao", praticas: 7, antes: "sessao", avancado: true, nome: "Progressão e evolução", resumo: "Pendências, poderes, aumento de NEX e o planejador Ramificação." },
+      { id: "formas", praticas: 5, antes: "progressao", avancado: true, nome: "Outras formas de progressão", resumo: "Nível + NEX, Patentes, Mundano e Sobrevivente." },
+      { id: "rituais", praticas: 7, antes: "sessao", avancado: true, nome: "Rituais e efeitos", resumo: "Aprender, conjurar e aplicar um efeito numa arma só." },
+      { id: "regras", praticas: 8, antes: "sessao", avancado: true, nome: "Suplementos, regras e exceções", resumo: "Livros, regras opcionais, idade e o que fica registrado." },
+      { id: "grade", praticas: 5, antes: "sessao", avancado: true, nome: "Inventário em grade", resumo: "Encaixar, girar, vestir e segurar." },
+      { id: "aliados", praticas: 3, antes: "sessao", avancado: true, nome: "Aliados e companheiro animal", resumo: "A diferença entre os dois e uma ficha de companheiro." },
+      { id: "classes", praticas: 3, antes: "progressao", avancado: true, nome: "Particularidades das classes", resumo: "Uma habilidade de combatente, uma de especialista e uma de ocultista." },
+    ],
+    brutal: [
+      { id: "sobrevivente", praticas: 9, nome: "Jogar com a Sobrevivente", resumo: "Tabuleiro, pilhas, testes, Susto, Apegos e Vantagens, no treino da ficha." },
+      { id: "criacao", praticas: 5, avancado: true, nome: "Criação e identidade", resumo: "A criação de verdade, terminando numa ficha de exercício." },
+      { id: "testes", praticas: 5, antes: "sobrevivente", avancado: true, nome: "Testes, Recursos e Habilidades", resumo: "Comum, Complexo e Susto; Estilos, Recursos e um resultado que espera decisão." },
+      { id: "apegos", praticas: 5, antes: "sobrevivente", avancado: true, nome: "Apegos, Tensão e Vantagens", resumo: "Recargas por sessão, por Encontro e de uso único; efeitos pendentes." },
+      { id: "encontro", praticas: 6, antes: "sobrevivente", avancado: true, nome: "Encontro, cooperação e Fuga", resumo: "Num Thriller fictício: a vez, as Ações de Encontro e a Pilha de Fuga." },
+      { id: "diretora", praticas: 8, avancado: true, nome: "Mesa da Diretora (simulação)", resumo: "Assassino, testes pedidos, Encontro e lacunas, trocando de perspectiva." },
+    ],
+  };
+
   function artigo(id) { return ARTIGOS.filter(function (a) { return a.id === id; })[0] || null; }
 
   /* A linha da fonte de um bloco, em texto. */
@@ -708,7 +817,7 @@
   }
 
   global.RAMAAjuda = {
-    ARTIGOS: ARTIGOS, AREAS: AREAS, SISTEMAS: SISTEMAS,
-    artigo: artigo, buscar: buscar, textoDaFonte: textoDaFonte, chave: chave,
+    ARTIGOS: ARTIGOS, AREAS: AREAS, SISTEMAS: SISTEMAS, CAPITULOS: CAPITULOS,
+    artigo: artigo, buscar: buscar, fonte: de, textoDaFonte: textoDaFonte, chave: chave,
   };
 })(typeof window !== "undefined" ? window : globalThis);

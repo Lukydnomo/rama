@@ -148,7 +148,7 @@ const avisar = (...a) => terminal.log(...a);
 /* O núcleo é obrigatório; os arquivos de sistema e os opcionais, não —
    um backend de versão anterior (para comparar) não os tem. */
 const NUCLEO = ["Dados.gs", "Codigo.gs", "Campanhas.gs"];
-for (const arq of NUCLEO.concat(["Sistemas.gs", "Ordem.gs", "Universal.gs", "Oblivio.gs", "Vampiro.gs", "Goblins.gs", "Brutal.gs", "Tormenta20Dados.gs", "Tormenta20.gs", "Ordem2.gs", "Ordem2Pacotes.local.gs", "Cris.gs", "Feedback.gs", "HomebrewPacotes.gs"])) {
+for (const arq of NUCLEO.concat(["Sistemas.gs", "Ordem.gs", "Universal.gs", "Oblivio.gs", "Vampiro.gs", "Goblins.gs", "Brutal.gs", "Tormenta20Dados.gs", "Tormenta20.gs", "Ordem2.gs", "Ordem2Pacotes.local.gs", "Cris.gs", "Feedback.gs", "HomebrewPacotes.gs", "Admin.gs"])) {
   try {
     (0, eval)(await Deno.readTextFile(new URL(arq, urlDaPasta(PASTA_BACKEND))));
   } catch (e) {
@@ -220,6 +220,21 @@ function entrarComo(nome) {
   return true;
 }
 
+/* O console administrativo fica com a "dona". A senha é sorteada a cada
+   partida e aparece só em /__testes: nenhuma mora nos arquivos. */
+let senhaDoConsole = "";
+function prepararConsole() {
+  senhaDoConsole = "teste-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => "abcdefghjkmnpqrstvwxyz23456789"[n % 30]).join("");
+  ambiente.propriedades.set("RAMA_ADMIN_LOGIN", "dona");
+  ambiente.propriedades.set("RAMA_ADMIN_SENHA", senhaDoConsole);
+  try { configurarAdministrador(); }
+  catch (e) {
+    senhaDoConsole = "";
+    ambiente.propriedades.delete("RAMA_ADMIN_LOGIN");
+    ambiente.propriedades.delete("RAMA_ADMIN_SENHA");
+  }
+}
+
 function semear() {
   ambiente.propriedades.set("RAMA_ITERACOES", "50");
   setupRama();
@@ -251,6 +266,7 @@ function semear() {
   }
   ids = { ordem, universal, campanha };
   for (const nome of JA_FIZERAM_O_TUTORIAL) como(nome)({ acao: "concluir_tutorial" });
+  prepararConsole();
   criadoEm = new Date().toISOString();
 }
 
@@ -362,6 +378,7 @@ function aplicarEstado(e) {
     }
   }
   if (semSessao.length) avisar("Aviso: não foi possível entrar como " + semSessao.join(", ") + " com a senha de teste (ela foi trocada?). Use o formulário de login para essas contas.");
+  prepararConsole();
 }
 
 async function lerArquivo(caminho) {
@@ -626,6 +643,7 @@ function paginaDeTestes() {
     "button{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid #844;background:#2a1414;color:#f3c4c4;cursor:pointer}small{color:#888}</style>" +
     "<main><h1>R.A.M.A. — testes locais</h1><p>Escolha uma conta fictícia para entrar. Senha de todas, no formulário comum: <code>" + SENHA + "</code>.</p>" +
     '<nav class="contas">' + botoes + "</nav>" +
+    (senhaDoConsole ? '<p>Console administrativo (conta <b>dona</b>, menu do agente): a senha administrativa desta partida é <code>' + escapar(senhaDoConsole) + "</code>.</p>" : "") +
     "<p><small>" + guarda + " Mudou um arquivo do site? Atualize a página. Mudou um <code>.gs</code>? Feche e abra o servidor — os dados continuam.</small></p>" +
     '<p><a href="/" style="color:#e6c35c">Entrar pelo formulário</a></p>' +
     '<details><summary><small>Tutorial inicial por conta</small></summary><ul style="font-size:13px;color:#bbb">' + tutorial + "</ul></details><hr style=\"border-color:#333\">" +

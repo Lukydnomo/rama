@@ -47,7 +47,7 @@
     ocupacao: "Ocupações", descritor: "Descritores", arquetipo: "Arquétipos", estilo: "Estilos", papel: "Papéis",
     motivacao: "Motivações", mazela: "Mazelas", fardo: "Fardos", cla: "Clãs", predador: "Predadores", disciplina: "Disciplinas",
     vantagem: "Vantagens", perfil: "Perfis", conhecimento: "Fichas de Conhecimento", assassino: "Assassinos", ameaca: "Ameaças",
-    apavoro: "Apavoros", pokepraga: "PokéPragas", receita: "Receitas",
+    apavoro: "Apavoros", pokepraga: "PokéPragas", receita: "Receitas", progressao: "Modelos de progressão",
   };
   function tiposDoFiltro() {
     var A = AD();
@@ -91,6 +91,7 @@
   var falha = null;
   var contagens = {};      // escopo → total da última carga
   var pedido = 0;          // só a resposta do último pedido desenha
+  var escopoNaTela = "";   // a área cuja lista está desenhada agora
 
   global.RAMAApp.iniciar("homebrew", async function () {
     painel = U.$("#painel-homebrew");
@@ -106,23 +107,40 @@
   });
 
   async function carregar() {
-    if (escopo === "pacotes") { ++pedido; estado = "pronto"; desenhar(); return; }
+    if (escopo === "pacotes") { ++pedido; estado = "pronto"; escopoNaTela = "pacotes"; desenhar(); return; }
     var meu = ++pedido;
-    estado = "carregando";
-    desenhar();
+    /* Recarga da mesma área (depois de salvar, duplicar ou excluir): a
+       lista fica à vista até a resposta e a rolagem volta ao lugar. Trocar
+       de área (inclusive a ida a Minhas criações depois de criar) começa do
+       topo, com o carregamento. */
+    var recarga = estado === "pronto" && escopoNaTela === escopo && registros.length > 0;
+    var rolagem = recarga ? window.scrollY : 0;
+    if (!recarga) { estado = "carregando"; desenhar(); }
 
     /* Públicas: as suas que estão públicas e as que outras contas
        publicaram, em duas seções (o servidor manda as suas privadas
        também em "todos"; elas ficam de fora). */
     var r = await global.RAMAApi.listarHomebrew({ escopo: escopo === "publicos" ? "todos" : escopo });
     if (meu !== pedido) return;
-    if (!r.ok) { estado = "erro"; falha = r; desenhar(); return; }
+    if (!r.ok) { estado = "erro"; falha = r; escopoNaTela = ""; desenhar(); return; }
 
     registros = r.dados || [];
     if (escopo === "publicos") registros = registros.filter(function (x) { return x.meu === false || x.visibilidade === "publico"; });
     contagens[escopo] = registros.length;
     estado = "pronto";
+    escopoNaTela = escopo;
+    /* Lido na resposta: a janela de edição já fechou e devolveu o foco ao
+       menu da linha, que o redesenho vai substituir. */
+    var focoAntes = recarga && document.activeElement && painel.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
     desenhar();
+    if (recarga) {
+      window.scrollTo(0, rolagem);
+      /* O foco volta ao mesmo controle da linha (o menu ou o nome). */
+      if (focoAntes && (!document.activeElement || document.activeElement === document.body)) {
+        var mesmo = Array.prototype.filter.call(painel.querySelectorAll("[aria-label]"), function (x) { return x.getAttribute("aria-label") === focoAntes; })[0];
+        if (mesmo) mesmo.focus({ preventScroll: true });
+      }
+    }
   }
 
   /* =================================================================
@@ -419,9 +437,18 @@
         ]);
   }
 
+  /* O resumo não repete o que a linha do tipo já diz ("Arma · Ordem
+     Paranormal" seguido de "Arma", ou o sistema da criatura de novo). */
+  function semRepetir(resumo, ditos) {
+    var vistos = ditos.map(function (x) { return U.chaveDeBusca(x); });
+    return String(resumo || "").split(" · ").filter(function (p) { return p && vistos.indexOf(U.chaveDeBusca(p)) < 0; }).join(" · ");
+  }
+
   function linha(registro) {
     var meu = registro.meu !== false;
-    var resumo = resumoDe(registro);
+    var sistemaVisivel = sistemaDoRegistro(registro) !== "universal" || registro.modelo;
+    var tipoLinha = rotuloDe(registro) + (sistemaVisivel ? " · " + nomeDoSistema(sistemaDoRegistro(registro)) : "");
+    var resumo = semRepetir(resumoDe(registro), [rotuloDe(registro), sistemaVisivel ? nomeDoSistema(sistemaDoRegistro(registro)) : ""]);
     var marcas = [
       registro.visibilidade === "publico" && meu ? el("span.r-etiqueta", { texto: "Pública" }) : null,
       !meu ? el("span.r-etiqueta.r-etiqueta--para", { texto: "De outra conta" }) : null,
@@ -447,7 +474,7 @@
           onclick: function () { consultar(registro); },
         }),
         el("p.hb-linha__meta", {}, [
-          el("span.hb-linha__tipo", { texto: rotuloDe(registro) + (sistemaDoRegistro(registro) !== "universal" || registro.modelo ? " · " + nomeDoSistema(sistemaDoRegistro(registro)) : "") }),
+          el("span.hb-linha__tipo", { texto: tipoLinha }),
           resumo ? el("span.hb-linha__resumo", { texto: resumo }) : null,
         ]),
       ]),
@@ -895,6 +922,11 @@
       return;
     }
     var sisHb = registro && registro.modelo ? registro.modelo.sistema : "";
+    /* Schema 41: o modelo de progressão da Universal. */
+    if (sisHb === "universal" && stHb === "progressao" && global.RAMAHomebrewProgressao) {
+      global.RAMAHomebrewProgressao.editor({ registro: registro, aoSalvar: carregar });
+      return;
+    }
     if (sisHb === "ordem2" && (stHb === "perfil" || stHb === "ocupacao") && global.RAMAHomebrewOrdem2) {
       global.RAMAHomebrewOrdem2[stHb]({ registro: registro, aoSalvar: carregar });
       return;

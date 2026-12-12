@@ -364,7 +364,7 @@
               global.RAMAHomebrewImagem && e.temImagem ? global.RAMAHomebrewImagem.miniatura(Object.assign({}, e.dados || {}, { tipo: e.tipo, nome: e.nome }),
                 { fonte: { pacote: { id: p.id, codigo: codigos[p.id] }, entradaId: e.id }, classe: "pc-entrada__imagem" }) : null,
               el(p.meu ? "span.pc-entrada__nome" : "label.pc-entrada__nome", p.meu ? { texto: e.nome } : { for: id, texto: e.nome }),
-              el("span.t-mini.pc-entrada__resumo", { texto: resumoDaEntrada(e) }),
+              el("span.t-mini.pc-entrada__resumo", { texto: resumoDaEntrada(e, p.sistema) }),
               e.importada ? el("span.r-etiqueta", { texto: "Já na sua biblioteca" }) : null,
               p.meu && e.origemMudou ? el("span.r-etiqueta.t-aviso", { texto: "Original mudou" }) : null,
               p.meu && !e.origemExiste ? el("span.r-etiqueta", { texto: "Original apagado" }) : null,
@@ -440,10 +440,12 @@
     return janela;
   }
 
-  function resumoDaEntrada(e) {
+  /* O sistema da criatura só aparece quando difere do pacote (num pacote
+     de Ordem, "Criatura · Ordem Paranormal" em toda linha não diz nada). */
+  function resumoDaEntrada(e, sistemaDoPacote) {
     var d = e.dados || {};
     var t = P().tipo(e.tipo).um;
-    if (e.tipo === "criatura") return t + " · " + P().nomeDoSistema(P().sistemaNativo(d));
+    if (e.tipo === "criatura") { var sc = P().sistemaNativo(d); return t + (sc && sc === sistemaDoPacote ? "" : " · " + P().nomeDoSistema(sc)); }
     if (e.tipo === "arma") return t + (d.dano ? " · dano " + d.dano : "");
     if (e.tipo === "armadura") return t + (d.defesa ? " · Defesa " + d.defesa : "");
     if (e.tipo === "ritual") return t + [d.circulo, d.elemento].filter(Boolean).map(function (x) { return " · " + x; }).join("");
@@ -713,7 +715,7 @@
             var e = porEntrada[id];
             return el("li.pc-entrada", {}, [
               el("span.pc-entrada__nome", { texto: e.nome }),
-              el("span.t-mini", { texto: resumoDaEntrada(e) }),
+              el("span.t-mini", { texto: resumoDaEntrada(e, r.sistema) }),
               e.origemMudou ? el("label.r-marca.pc-atualizar", {}, [el("input", { type: "checkbox", checked: !!r.atualizar[id], onchange: function (ev) { if (ev.target.checked) r.atualizar[id] = true; else delete r.atualizar[id]; mudou(); } }), el("span", { texto: "Atualizar pela criação original" })]) : null,
               !e.origemExiste ? el("span.t-mini", { texto: "Original apagado: fica a cópia de " + U.dataCurta(e.copiadoEm) + "." }) : null,
               el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Remover", "aria-label": "Remover " + e.nome + " do pacote", onclick: function () { r.manter = r.manter.filter(function (x) { return x !== id; }); delete r.atualizar[id]; mudou(); } }),

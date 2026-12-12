@@ -106,7 +106,8 @@
 .perfil-emuso { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--e2); }
 .perfil-emuso > div { display: flex; flex-direction: column; gap: 2px; padding: var(--e2); border: 1px solid var(--cor-traco-fraca); }
 .perfil-emuso dt { font-size: var(--texto-mini); color: var(--cor-texto-2); text-transform: uppercase; letter-spacing: var(--espaco-letra); }
-.perfil-emuso dd { margin: 0; overflow-wrap: break-word; }
+.perfil-emuso dd { margin: 0; overflow-wrap: break-word; display: flex; flex-direction: column; gap: 2px; }
+.perfil-emuso__onde { font-size: var(--texto-mini); color: var(--cor-texto-3); }
 .perfil-opcoes__topo { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e2); flex-wrap: wrap; }
 .perfil-opcoes__atual { font-size: var(--texto-mini); color: var(--cor-texto-2); }
 .perfil-opcao[aria-pressed="true"]::before { content: "✓ "; }
@@ -119,6 +120,9 @@
   background: var(--fundo-superficie);
 }
 .perfil-destaque__textos { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; flex: 1 1 16rem; }
+.perfil-colecao { display: flex; flex-direction: column; gap: var(--e2); }
+.perfil-colecao__grupo { margin: var(--e2) 0 0; font-size: var(--texto-mini); font-weight: 700; color: var(--cor-texto-2); text-transform: uppercase; letter-spacing: var(--espaco-letra-titulo); }
+.perfil-colecao__grupo:first-child { margin-top: 0; }
 .perfil-temas { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--e2); align-items: start; }
 .perfil-tema { border: var(--borda) solid var(--cor-traco-media); background: var(--fundo-pagina); min-width: 0; }
 .perfil-tema__cabeca {
@@ -130,6 +134,7 @@
 .perfil-tema__cabeca:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -2px; }
 .perfil-tema__miniatura { flex: none; display: inline-grid; place-items: center; }
 .perfil-tema__nome { flex: 1; min-width: 0; overflow-wrap: break-word; font-weight: 700; }
+.perfil-tema__origem { display: block; font-size: var(--texto-mini); font-weight: 400; color: var(--cor-texto-2); }
 .perfil-tema__seta { color: var(--cor-texto-2); transition: transform var(--tempo-curto) var(--curva); }
 .perfil-tema__cabeca[aria-expanded="true"] .perfil-tema__seta { transform: rotate(90deg); }
 .perfil-tema__detalhe { display: flex; flex-direction: column; gap: var(--e2); padding: 0 var(--e2) var(--e2); }
@@ -158,7 +163,7 @@
 .perfil-import__textos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .perfil-import__titulo { margin: 0; font-size: var(--texto-base); }
 .perfil-import__textos p { margin: 0; }
-.perfil-import__tipo { font-size: var(--texto-mini); color: var(--cor-texto-2); width: max-content; border-bottom: 1px dotted var(--cor-traco-media); }
+.perfil-import__tipo { font-size: var(--texto-mini); color: var(--cor-texto-2); width: max-content; max-width: 100%; overflow-wrap: break-word; border-bottom: 1px dotted var(--cor-traco-media); }
 
 /* ----------------------------------------------------------- celular */
 @media (max-width: 760px) {

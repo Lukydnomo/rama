@@ -498,7 +498,7 @@
          o selo não vira ritual da ficha. */
       var cat = RT() && RT().catalogoPronto ? RT().catalogoPronto() : null;
       var mod = d.selo.ritualId && cat && cat.porId ? cat.porId[d.selo.ritualId] : null;
-      var pf = mod && RT().paraFicha ? RT().paraFicha(mod) : null;
+      var pf = mod && RT().paraFicha ? RT().paraFicha(mod, { escolha: d.selo.elemento || undefined, semEscolha: true }) : null;
       ritual = pf && pf.ok ? Object.assign({ id: "selo-" + item.id }, pf.dados)
         : { id: "selo-" + item.id, nome: d.selo.ritual, ordem: { circulo: d.selo.circulo, elemento: d.selo.elemento, custo: d.selo.custo }, versoes: [{ nome: "Normal" }] };
     }
@@ -1136,7 +1136,7 @@
           if (!quem) { UI.avisoAtencao("Diga de quem."); return; }
           if (A5().portadores(o, "transmissaoDeRitual").map(function (n) { return n.toLowerCase(); }).indexOf(quem.toLowerCase()) < 0) { UI.avisoAtencao(quem + " não está entre os portadores deste poder."); return; }
           var mod = cabem.filter(function (r) { return r.id === escolha; })[0];
-          var pf = RT().paraFicha ? RT().paraFicha(mod) : null;
+          var pf = RT().paraFicha ? RT().paraFicha(mod, { semEscolha: true }) : null;
           var retrato = pf && pf.ok ? pf.dados : { nome: mod.nome };
           if (!gastar(ctx, 3)) return;
           var r = A5().usarEmprestimo(o, "ritual", { de: quem, ritual: retrato });
@@ -1457,7 +1457,7 @@
   function atacarComSkate(ctx, item) {
     var o = ordemDe(ctx);
     var dado = R().dadoDePericia(o, "luta", { ataque: "corpo" });
-    var bonus = R().bonusDePericia(o, "luta", ctx.ficha.inventario, { ataque: "corpo" });
+    var bonus = R().rolarConta(R().bonusDePericia(o, "luta", ctx.ficha.inventario, { ataque: "corpo" }));
     var r = D().dependente({ expressao: dado, sigla: "", nome: "Skate Caótico", bonus: bonus.total, modificadores: [] });
     if (!r || !r.ok) return;
     var forca = R().atributo(o, "for");

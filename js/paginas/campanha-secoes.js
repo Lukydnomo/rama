@@ -263,7 +263,7 @@
 
   global.RAMACampanhaDocumentos = {
     aba: function (ctx) {
-      var lista = el("div.pilha--curta", { class: "pilha" }, [UI.carregando("Consultando documentos", { forma: "lista", retrato: "quadrado", linhas: 1, tamanho: "curto" })]);
+      var lista = el("div.pilha--curta.documentos-lista", { class: "pilha" }, [UI.carregando("Consultando documentos", { forma: "lista", retrato: "quadrado", linhas: 1, tamanho: "curto" })]);
 
       /* id → { chave, cartao }: os cartões na tela. Um documento que não
          mudou continua com o MESMO cartão — aberto ou fechado como
@@ -396,13 +396,29 @@
 
     return UI.recolhivel({
       titulo: d.nome,
-      extra: ctx.ehMestre()
-        ? ((d.visiveis || []).length ? (d.visiveis || []).length + " com acesso" : "só você")
-        : "",
+      extra: ctx.ehMestre() ? quemVeDocumento(ctx, d.visiveis || []) : "",
       aberto: !!o.aberto,
       conteudo: [corpo],
       acoes: acoes,
     });
+  }
+
+  /* Quem recebe o documento, pelo nome (entrega em desenvolvimento): "2
+     com acesso" não dizia se a carta tinha ido para a pessoa certa. A
+     mesa inteira é dita como tal; nenhum marcado é só o mestre. */
+  function quemVeDocumento(ctx, visiveis) {
+    if (!visiveis.length) return "só você";
+    var eu = global.RAMAAuth.agente();
+    var outros = ctx.membros.filter(function (m) { return m.id !== (eu && eu.id) && m.papel !== "mestre"; });
+    var nomes = visiveis.map(function (id) {
+      var m = ctx.membros.filter(function (x) { return x.id === id; })[0];
+      return m ? m.nome : null;
+    }).filter(Boolean);
+    var fora = visiveis.length - nomes.length;
+    if (outros.length > 1 && !fora && outros.every(function (m) { return visiveis.indexOf(m.id) >= 0; })) return "toda a mesa";
+    var texto = nomes.length > 3 ? nomes.slice(0, 3).join(", ") + " e mais " + (nomes.length - 3) : nomes.join(", ");
+    if (fora) texto += (texto ? " · " : "") + fora + " fora da mesa";
+    return "para " + texto;
   }
 
   function editarDocumento(ctx, documento, recarregar) {

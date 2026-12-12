@@ -2,11 +2,12 @@
    R.A.M.A. — Malditos Goblins (v6.0) · Modern20
    ---------------------------------------------------------------------
    As MESMAS classes de css/goblins.css na linguagem Modern20: canto
-   leve, traço discreto, sombra só no que flutua. Estado continua com
+   leve, traço discreto, sombra só no que sai do plano. Estado continua com
    texto e forma — "/" e "✖" nas caixas, "★" e "✦" nos dados.
    ===================================================================== */
 
 :where(:root[data-interface="modern20"]) {
+  & .gob-regras-opcionais > summary { text-decoration-style: solid; text-decoration-color: var(--m20-borda-controle); }
 
   & .gob-atr,
   & .gob-atributo,
@@ -45,6 +46,6 @@
 
   & .gob-pendencias { background: var(--m20-aviso-suave); border-style: solid; }
 
-  & .gob-participante--vez { box-shadow: var(--m20-sombra-1); }
+  & .gob-participante--vez { box-shadow: inset 0 0 0 1px var(--cor-texto); }
   & .gob-participante--goblin { box-shadow: inset 3px 0 0 var(--cor-ok); border-left-width: 1px; }
 }

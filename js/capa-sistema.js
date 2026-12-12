@@ -46,7 +46,8 @@
         })
       : el("span.capa-sistema__lombada", {}, [
           el("span.capa-sistema__inicial", { texto: String(base.curto || base.nome || "?").charAt(0) }),
-          el("span.capa-sistema__titulo", { texto: base.curto || base.nome || "" }),
+          /* Nome longo (Universal) diminui a letra em vez de virar "UNIVER…". */
+          el("span.capa-sistema__titulo", { class: String(base.curto || base.nome || "").length > 7 ? "capa-sistema__titulo--longo" : "", texto: base.curto || base.nome || "" }),
         ]);
     return el("span.capa-sistema", atributos, [miolo]);
   }

@@ -32,7 +32,10 @@
   function R() { return global.RAMAOrdemRegras; }
   function C() { return global.RAMAOrdemCatalogo; }
   function ES() { return global.RAMAOrdemEscolhas; }
-  function API() { return global.RAMAApi; }
+  /* O tutorial guarda os planos do exercício com ele: { lerPlanosEvolucao,
+     salvarPlanosEvolucao }, com as mesmas respostas. Ver usarArmazem. */
+  var armazem = null;
+  function API() { return armazem || global.RAMAApi; }
   function RT() { return global.RAMAOrdemRituais; }
 
   function copiar(v) { return JSON.parse(JSON.stringify(v)); }
@@ -772,6 +775,9 @@
     aoMudarOrdem: aoMudarOrdem,
     aoAbrir: aoAbrir,
     aplicarAgora: aplicarAgora,
+    /* Outro lugar para os planos; null volta ao servidor. O que já tinha
+       sido lido vale para o lugar anterior. */
+    usarArmazem: function (a) { armazem = a || null; Object.keys(cache).forEach(function (k) { delete cache[k]; }); },
     _cache: cache,
   };
 })(window);

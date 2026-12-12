@@ -46,11 +46,16 @@
     var alvo = el("div.pilha.vg", {}, [UI.carregando("Consultando as viagens", { forma: "lista", retrato: false, etiquetas: 2, linhas: 2, tamanho: "medio" })]);
     var memoria = { mestre: ctx.ehMestre(), estado: null, vista: null, vinculados: {}, personagens: [], meus: [], veiculosOperacionais: {}, rev: 0, ocupado: false, abertos: {} };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerViagens(ctx.campanhaId, { segundoPlano: !!segundoPlano, incluirVeiculos: ctx.ehMestre() });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.rev)) return;
       receber(r);
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     function receber(r) {
       var d = r.dados || {};
@@ -68,7 +73,13 @@
 
     /* Uma operação no servidor. O texto do resultado vira aviso. */
     async function operar(op, sucesso) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (memoria.ocupado) return null;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return null;
+      var envio = U.prepararEnvio(alvo);
       memoria.ocupado = true;
       try {
         var r = await global.RAMAApi.operarViagem(ctx.campanhaId, opId(), op);
@@ -78,11 +89,13 @@
           else UI.avisoDeFalha(r, "operação da viagem");
           return null;
         }
-        receber(r);
+        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
+        if (leituras.gravou(r.rev)) receber(r);
+        U.confirmarEnvio(envio);
         var res = r.resultado || {};
         if (res.texto) UI.aviso(res.texto, { duracao: 9000 });
         if (sucesso) sucesso(res.resultado || {}, res);
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return r;
       } finally {
         memoria.ocupado = false;
@@ -90,6 +103,9 @@
     }
 
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":viagens:" + (memoria.mestre ? "mestre" : "jogador"));
       var foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.foco : "";
       U.trocar(alvo, memoria.mestre ? vistaDoMestre(memoria.estado) : vistaDoJogador(memoria.vista));
       if (foco) { var f = alvo.querySelector('[data-foco="' + foco + '"]'); if (f) f.focus(); }
@@ -143,7 +159,7 @@
           return linha(nome(pid) + " comeu " + (item ? item.nome : ja.item) + (ja.valor ? " (" + ja.valor + ")" : "") + ".");
         }
         var escolha = V().CARDAPIO[0].chave;
-        return el("div.faixa", {}, [
+        return el("div.faixa", { dataset: { registro: "cardapio:" + pid } }, [
           el("span.t-mini", { texto: nome(pid) + ":" }),
           selecao(V().CARDAPIO.map(function (c) { return { valor: c.chave, rotulo: c.nome + " — " + c.efeito }; }), escolha, function (x) { escolha = x; }, "Prato de " + nome(pid)),
           mini("Alimentar-se", function () { operar({ tipo: "sonnenblume", personagemId: pid, item: escolha }); }),

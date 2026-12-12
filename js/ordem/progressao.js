@@ -924,11 +924,12 @@
       valor: c.valor,
       opcoes: c.opcoes,
       nome: descrever(ordem, { tipo: v.tipo, valor: c.valor, opcoes: c.opcoes, etapa: v.id }),
-      ignorarRequisitos: false,
+      ignorarRequisitos: c.ignorarRequisitos === true,
       registradoEm: agora(),
     });
 
     if (existente) {
+      esquecerAbsorvidos(ordem, v.id, existente, registro);
       /* Os duplicados da mesma vaga — dois aparelhos que resolveram a
          mesma coisa ao mesmo tempo — somem aqui, porque quem registra
          agora está decidindo a vaga inteira. */
@@ -942,7 +943,138 @@
   }
 
   function remover(ordem, idRegistro) {
+    var sai = (ordem.escolhas || []).filter(function (r) { return r.id === idRegistro; })[0];
+    if (sai) esquecerAbsorvidos(ordem, sai.etapa, sai, null);
     ordem.escolhas = (ordem.escolhas || []).filter(function (r) { return r.id !== idRegistro; });
+  }
+
+  /* =================================================================
+     GRAUS REVISADOS (a revisão manual de uma perícia)
+     -----------------------------------------------------------------
+     A mesa muda o grau de uma perícia e ele vira o NOVO PONTO DE PARTIDA:
+
+       ordem.grausRevisados = {
+         atletismo: { grau: "treinado", etapa: "NEX 40%",
+                      absorvidos: { "d7.grauTreinamento": "grau" } }
+       }
+
+     `absorvidos` são as fontes que já tinham agido sobre a perícia no
+     momento da revisão — cada uma pelo id estável da vaga, do extra ou da
+     habilidade. Elas não sobem o grau de novo quando a ficha é
+     recalculada; qualquer fonte que venha DEPOIS sobe a partir do grau
+     revisado. "bonus": a fonte não treinou, deu o bônus de quem já era
+     treinado — e continua dando.
+
+     Remover a revisão devolve o cálculo de sempre: nada do que a
+     progressão registrou é tocado por ela.
+     ================================================================= */
+
+  function revisadosDe(ordem) {
+    var g = ordem && ordem.grausRevisados;
+    return g && typeof g === "object" && !Array.isArray(g) ? g : {};
+  }
+
+  function normalizarRevisados(bruto) {
+    var saida = {}, algum = false;
+    var b = bruto && typeof bruto === "object" && !Array.isArray(bruto) ? bruto : {};
+    Object.keys(b).forEach(function (k) {
+      var x = b[k];
+      if (!C.pericia(k) || !x || typeof x !== "object" || GRAUS.indexOf(x.grau) < 0) return;
+      var abs = {};
+      Object.keys(x.absorvidos && typeof x.absorvidos === "object" ? x.absorvidos : {}).slice(0, 200).forEach(function (f) {
+        if (/^[A-Za-z0-9._:~-]{1,100}$/.test(f)) abs[f] = x.absorvidos[f] === "bonus" ? "bonus" : "grau";
+      });
+      saida[k] = { grau: x.grau, etapa: String(x.etapa || "").replace(/[\u0000-\u001F]/g, " ").slice(0, 60), absorvidos: abs };
+      algum = true;
+    });
+    return algum ? saida : null;
+  }
+
+  /* A mesma ficha sem as revisões de grau: o cálculo pelas regras. */
+  function ordemOficial(ordem) {
+    var copia = Object.assign({}, ordem);
+    delete copia.grausRevisados;
+    return copia;
+  }
+  function grausOficiais(ordem, contexto) {
+    if (!Object.keys(revisadosDe(ordem)).length) return estado(ordem, contexto).graus;
+    return percorrer(ordemOficial(ordem), contexto, null).graus;
+  }
+
+  /* Revisa o grau. Escolher o grau que as regras já dão é voltar ao
+     cálculo automático. Devolve { antes, depois, oficial, automatico }. */
+  function revisarGrau(ordem, chave, grau, contexto) {
+    if (!C.pericia(chave) || GRAUS.indexOf(grau) < 0) return null;
+    var est = percorrer(ordem, contexto, null);
+    var oficial = Object.keys(revisadosDe(ordem)).length ? percorrer(ordemOficial(ordem), contexto, null).graus[chave] : est.graus[chave];
+    var antes = est.graus[chave];
+    var novos = Object.assign({}, revisadosDe(ordem));
+    if (grau === oficial) delete novos[chave];
+    else {
+      var abs = Object.assign({}, novos[chave] ? novos[chave].absorvidos : {}, est.tentativasDeGrau[chave] || {});
+      novos[chave] = { grau: grau, etapa: est.trilho.rotulo, absorvidos: abs };
+    }
+    if (Object.keys(novos).length) ordem.grausRevisados = novos; else delete ordem.grausRevisados;
+    return { antes: antes, depois: grau, oficial: oficial, automatico: grau === oficial };
+  }
+
+  function restaurarGrau(ordem, chave) {
+    if (!revisadosDe(ordem)[chave]) return false;
+    var novos = Object.assign({}, revisadosDe(ordem));
+    delete novos[chave];
+    if (Object.keys(novos).length) ordem.grausRevisados = novos; else delete ordem.grausRevisados;
+    return true;
+  }
+
+  /* A fonte deste momento do percurso já contava quando a perícia foi
+     revisada? */
+  function absorvida(percurso, chave) {
+    var r = percurso.revisados && percurso.revisados[chave];
+    return r && r.absorvidos ? (r.absorvidos[percurso.fonteId] || "") : "";
+  }
+  function anotarTentativa(percurso, chave, tipo) {
+    if (!percurso.tentativas || !percurso.fonteId) return;
+    var t = percurso.tentativas[chave] || (percurso.tentativas[chave] = {});
+    if (t[percurso.fonteId] !== "grau") t[percurso.fonteId] = tipo;
+  }
+
+  /* Uma escolha trocada ou removida que deixou de citar a perícia larga o
+     que tinha sido absorvido: se a mesma etapa voltar a subir essa perícia,
+     é uma decisão nova, e vale. Recalcular — ou refazer a escolha
+     mantendo a perícia — não devolve nada. */
+  function esquecerAbsorvidos(ordem, etapa, antes, depois) {
+    var rev = revisadosDe(ordem);
+    var chaves = Object.keys(rev).filter(function (k) { return rev[k].absorvidos && rev[k].absorvidos[etapa]; });
+    if (!chaves.length) return;
+    var citadas = depois ? chavesDaEscolha(depois).pericias : [];
+    var citadasAntes = antes ? chavesDaEscolha(antes).pericias : [];
+    var novos = Object.assign({}, rev);
+    chaves.forEach(function (k) {
+      var mesma = depois && String(depois.valor || "") === String((antes || {}).valor || "");
+      if (citadas.indexOf(k) >= 0 || (mesma && citadasAntes.indexOf(k) < 0)) return;
+      var abs = Object.assign({}, novos[k].absorvidos);
+      delete abs[etapa];
+      novos[k] = Object.assign({}, novos[k], { absorvidos: abs });
+    });
+    ordem.grausRevisados = novos;
+  }
+
+  /* A reconstrução de um histórico importado mexe na BASE (o retrato).
+     Ela corre sem as revisões — senão a conta da base fecharia com o grau
+     errado —, e a etapa reconstruída conta como ganho anterior a elas. */
+  function foraDasRevisoes(ordem, fonte, fn) {
+    var rev = ordem.grausRevisados;
+    if (!rev) return fn();
+    delete ordem.grausRevisados;
+    try { return fn(); } finally {
+      var novos = {};
+      Object.keys(rev).forEach(function (k) {
+        var abs = Object.assign({}, rev[k].absorvidos);
+        if (fonte) abs[fonte] = "grau";
+        novos[k] = Object.assign({}, rev[k], { absorvidos: abs });
+      });
+      ordem.grausRevisados = novos;
+    }
   }
 
   function definirIgnorarRequisitos(ordem, idRegistro, ignorar) {
@@ -1091,7 +1223,14 @@
 
     var graus = {};
     var fontesGrau = {};
+    var revisados = revisadosDe(ordem);
     C.PERICIAS.forEach(function (p) {
+      var rv = revisados[p.chave];
+      if (rv && GRAUS.indexOf(rv.grau) >= 0) {
+        graus[p.chave] = GRAUS.indexOf(rv.grau);
+        fontesGrau[p.chave] = [{ de: rv.grau, para: rv.grau, fonte: "Ajuste da mesa", detalhe: (C.grau(rv.grau).nome) + (rv.etapa ? " em " + rv.etapa : ""), revisao: true }];
+        return;
+      }
       var gravado = C.grau(ordem.pericias ? ordem.pericias[p.chave] : "").chave;
       /* Idade Variada: a perícia da origem que não foi escolhida conta
          como destreinada enquanto a regra vale. */
@@ -1105,6 +1244,11 @@
       atributos: atributos,
       graus: graus,
       fontesGrau: fontesGrau,
+      /* Graus revisados: a fonte em andamento e quais já tentaram subir
+         cada perícia (o que uma revisão nova precisa absorver). */
+      revisados: revisados,
+      fonteId: "",
+      tentativas: {},
       adquiridos: [],
       afinidadeAtiva: false,
       /* ritualId → id da concessão que já o reivindicou. Um ritual da
@@ -1158,6 +1302,8 @@
       atributos: Object.assign({}, p.atributos),
       graus: Object.assign({}, p.graus),
       fontesGrau: JSON.parse(JSON.stringify(p.fontesGrau)),
+      revisados: p.revisados,
+      fonteId: p.fonteId,
       adquiridos: p.adquiridos.slice(),
       afinidadeAtiva: p.afinidadeAtiva,
       rituaisUsados: Object.assign({}, p.rituaisUsados),
@@ -1550,7 +1696,7 @@
           }
           /* "Se receber uma perícia que já havia recebido, escolha outra"
              (OPRPG p. 22). */
-          if (op.modo === "treinar" && (percurso.graus[valor] || 0) >= 1) saida.problemas.push(op.rotulo + ": " + nomeDaPericia(valor) + " já é treinada — escolha outra.");
+          if (op.modo === "treinar" && (percurso.graus[valor] || 0) >= 1 && !absorvida(percurso, valor)) saida.problemas.push(op.rotulo + ": " + nomeDaPericia(valor) + " já é treinada — escolha outra.");
           if (op.modo === "treinada" && (percurso.graus[valor] || 0) < 1) saida.problemas.push(op.rotulo + ": " + nomeDaPericia(valor) + " não é treinada.");
           break;
         }
@@ -1560,6 +1706,9 @@
           if (unicas.length !== lista.length) saida.problemas.push(op.rotulo + ": a mesma perícia foi escolhida duas vezes.");
           unicas.forEach(function (k) {
             if (!C.pericia(k)) { saida.problemas.push("Perícia desconhecida: " + k + "."); return; }
+            /* Já contava quando a perícia foi revisada: o ganho está
+               absorvido, e a conferência dele foi feita na época. */
+            if (absorvida(percurso, k)) return;
             if (op.modo === "treinamento") {
               var motivo = motivoParaSubir(percurso.graus[k] || 0, etapa, k, true);
               if (motivo) saida.problemas.push(motivo);
@@ -1829,10 +1978,9 @@
     if (!valor || !valor.valor) return { faltam: ["Poder de outra classe"], problemas: [], filhos: [] };
     var e = P.poder(valor.valor);
     if (!e) return { faltam: [], problemas: ["Poder desconhecido: " + valor.valor + "."], filhos: [] };
-    if (!ehDeOutraClasse(e, ordem.classe)) {
-      return { faltam: [], problemas: [e.nome + " pertence à sua classe (ou a todas) e não pode ser escolhido aqui."], filhos: [] };
-    }
-    return avaliarPoder(e, valor.opcoes || {}, percurso, etapa, ordem, contexto, prof);
+    var av = avaliarPoder(e, valor.opcoes || {}, percurso, etapa, ordem, contexto, prof);
+    if (!ehDeOutraClasse(e, ordem.classe)) av.problemas.unshift(e.nome + " pertence à sua classe (ou a todas) e não pode ser escolhido aqui.");
+    return av;
   }
 
   /* Dominar Habilidade Ritualística (AS2 p. 75): uma habilidade de trilha
@@ -1860,11 +2008,11 @@
     if (!valor || !valor.valor) return { faltam: [op.rotulo || "Habilidade de trilha"], problemas: [], filhos: [] };
     var h = P.poder(valor.valor);
     var motivos = motivosDaHabilidadeDeTrilha(h, op.classe || ordem.classe, percurso, etapa, ordem);
-    if (motivos.length) return { faltam: [], problemas: motivos, filhos: [] };
+    if (!h) return { faltam: [], problemas: motivos, filhos: [] };
     var sub = avaliarOpcoes(h.opcoes, valor.opcoes || {}, percurso, etapa, ordem, contexto, prof);
     return {
       faltam: sub.faltam,
-      problemas: sub.problemas,
+      problemas: motivos.concat(sub.problemas),
       filhos: [{ entrada: h, opcoes: valor.opcoes || {}, afinidade: false }].concat(sub.filhos),
     };
   }
@@ -1876,8 +2024,9 @@
     C.trilhasDaClasse(alvo, ordem).forEach(function (tr) {
       P.habilidadesDaTrilha(tr.chave).forEach(function (h) {
         var motivos = c ? motivosDaHabilidadeDeTrilha(h, alvo, c.percurso, c.etapa, ordem) : [];
-        if (C.fonteLiberada && !C.fonteLiberada(h.fonte ? h : tr)) motivos = motivos.concat([C.motivoDaFonte(h.fonte ? h : tr)]);
-        lista.push({ habilidade: h, trilha: tr, disponivel: !motivos.length, motivos: motivos });
+        var desligada = !!C.fonteLiberada && !C.fonteLiberada(h.fonte ? h : tr);
+        if (desligada) motivos = motivos.concat([C.motivoDaFonte(h.fonte ? h : tr)]);
+        lista.push({ habilidade: h, trilha: tr, disponivel: !motivos.length, bloqueado: desligada, motivos: motivos });
       });
     });
     return lista;
@@ -1964,7 +2113,7 @@
         if (r.valor === "int") {
           if (!o.pericia) saida.faltam.push("Perícia treinada pelo ponto de Intelecto");
           else if (!C.pericia(o.pericia)) saida.problemas.push("Perícia desconhecida.");
-          else if ((percurso.graus[o.pericia] || 0) >= 1) saida.problemas.push(nomeDaPericia(o.pericia) + " já é treinada nesta etapa.");
+          else if ((percurso.graus[o.pericia] || 0) >= 1 && !absorvida(percurso, o.pericia)) saida.problemas.push(nomeDaPericia(o.pericia) + " já é treinada nesta etapa.");
         }
         break;
       }
@@ -1978,6 +2127,7 @@
         if (unicas.length !== lista.length) saida.problemas.push("A mesma perícia foi escolhida duas vezes.");
         unicas.forEach(function (k) {
           if (!C.pericia(k)) { saida.problemas.push("Perícia desconhecida."); return; }
+          if (absorvida(percurso, k)) return;
           var m = motivoParaSubir(percurso.graus[k] || 0, etapa, k, false);
           if (m) saida.problemas.push(m);
         });
@@ -2004,7 +2154,7 @@
         if (!r.valor) { saida.faltam.push(v.soTranscender ? "Transcender" : "Poder"); break; }
         var e = P.poder(r.valor);
         if (!e || (e.tipo !== "classe" && e.tipo !== "geral")) { saida.problemas.push("Poder desconhecido: " + (r.nome || r.valor) + "."); break; }
-        if (!P.pertenceAClasse(e, ordem.classe)) { saida.problemas.push(e.nome + " não é um poder da sua classe."); break; }
+        if (!P.pertenceAClasse(e, ordem.classe)) saida.problemas.push(e.nome + " não é um poder da sua classe.");
         var mg = motivoDoGrupo(e, v, ordem);
         if (mg) saida.problemas.push(mg);
         if (v.soTranscender && e.chave !== "transcender") {
@@ -2402,6 +2552,8 @@
   }
 
   function subirGrau(percurso, chave, para, fonte, detalhe) {
+    anotarTentativa(percurso, chave, "grau");
+    if (absorvida(percurso, chave)) return;
     var atual = percurso.graus[chave] || 0;
     if (para <= atual) return;
     percurso.graus[chave] = Math.min(3, para);
@@ -2437,14 +2589,22 @@
       case "treinarOuBonus": {
         var k = ef.pericia || o[ef.opcao];
         if (!k || !C.pericia(k)) return;
-        if ((percurso.graus[k] || 0) === 0) subirGrau(percurso, k, 1, fonte, detalhe);
-        else efeitos.push({ tipo: "bonusPericia", pericias: [k], valor: ef.bonus, fonte: fonte, detalhe: detalhe + " · já era treinado" });
+        var jaContada = absorvida(percurso, k);
+        if (jaContada === "grau") { anotarTentativa(percurso, k, "grau"); return; }
+        if (!jaContada && (percurso.graus[k] || 0) === 0) { subirGrau(percurso, k, 1, fonte, detalhe); return; }
+        anotarTentativa(percurso, k, "bonus");
+        efeitos.push({ tipo: "bonusPericia", pericias: [k], valor: ef.bonus, fonte: fonte, detalhe: detalhe + " · já era treinado" });
         return;
       }
 
       /* CQB (AS9 p. 40): treina a primeira da lista que não for
          treinada; já treinado em todas, +bonus em todas. */
       case "treinarCascata": {
+        /* Já treinou uma delas antes de uma revisão: não treina outra. */
+        if ((ef.pericias || []).some(function (k) { return absorvida(percurso, k) === "grau"; })) {
+          (ef.pericias || []).forEach(function (k) { if (absorvida(percurso, k) === "grau") anotarTentativa(percurso, k, "grau"); });
+          return;
+        }
         var livre = (ef.pericias || []).filter(function (k) { return C.pericia(k) && (percurso.graus[k] || 0) === 0; })[0];
         if (livre) subirGrau(percurso, livre, 1, fonte, detalhe);
         else efeitos.push({ tipo: "bonusPericia", pericias: (ef.pericias || []).slice(), valor: ef.bonus || 2, fonte: fonte, detalhe: detalhe + " · já era treinado em todas" });
@@ -2521,6 +2681,8 @@
       ordem.importacao ? [ordem.importacao.marco, ordem.importacao.aquisicoes, ordem.importacao.reconstrucao || null] : null,
       /* As aquisições extras (v9.16). */
       ordem.extras || null,
+      /* A revisão manual dos graus e as exceções aceitas fora dos registros. */
+      ordem.grausRevisados || null, ordem.excecoes || null,
       /* Os efeitos das habilidades criadas à mão (índice refeito da
          árvore de habilidades a cada alteração). */
       ordem.efeitosDeHabilidades || null,
@@ -2592,6 +2754,7 @@
       ordem.prestigio, ordem.importacao, ordem.personalizacoes, ordem.excluidas, ordem.extras,
       Array.isArray(ordem.extras) ? ordem.extras.length : -1,
       Array.isArray(ordem.progressao) ? ordem.progressao.length : -1,
+      ordem.grausRevisados, ordem.excecoes,
     ];
   }
 
@@ -2979,6 +3142,9 @@
      aquisições importadas que esta escolha passa a representar (saem da
      conta como importadas — uma fonte mecânica só). */
   function reconstruirVaga(ordem, idVaga, candidato, info, contexto) {
+    return foraDasRevisoes(ordem, idVaga, function () { return reconstruirVagaNaBase(ordem, idVaga, candidato, info, contexto); });
+  }
+  function reconstruirVagaNaBase(ordem, idVaga, candidato, info, contexto) {
     var v = vagaDoHistorico(ordem, idVaga);
     if (!v) return { ok: false, motivo: "Esta etapa não faz parte do histórico importado desta ficha." };
     var i = info || {};
@@ -3008,6 +3174,9 @@
      que a reconstrução tirou, e as aquisições importadas que ela
      representava voltam a valer. */
   function desfazerReconstrucao(ordem, idVaga, contexto, opcoes) {
+    return foraDasRevisoes(ordem, "", function () { return desfazerReconstrucaoNaBase(ordem, idVaga, contexto, opcoes); });
+  }
+  function desfazerReconstrucaoNaBase(ordem, idVaga, contexto, opcoes) {
     var rec = reconstrucaoDe(ordem);
     var reg = (ordem.escolhas || []).filter(function (r) { return r.etapa === idVaga; })[0];
     if (reg) remover(ordem, reg.id);
@@ -3314,11 +3483,15 @@
      o retrato já continha o que ele dá, então a base devolve — como na
      etapa reconstruída — e o valor final não muda. */
   function converterEmExtra(ordem, bruto, contexto) {
-    var alvo = valoresFinais(ordem, contexto);
-    var x = gravarExtra(ordem, bruto);
-    if (!x) return { ok: false, motivo: "Extra inválido." };
-    var res = ordem.importacao ? absorver(ordem, "extra." + x.ref, alvo, contexto) : { movido: {}, diferencas: [], avaliacao: null };
-    return { ok: true, extra: x, movido: res.movido, diferencas: res.diferencas, avaliacao: res.avaliacao };
+    var b = Object.assign({}, bruto || {});
+    if (!b.ref) b.ref = novaRef();
+    return foraDasRevisoes(ordem, "extra." + b.ref, function () {
+      var alvo = valoresFinais(ordem, contexto);
+      var x = gravarExtra(ordem, b);
+      if (!x) return { ok: false, motivo: "Extra inválido." };
+      var res = ordem.importacao ? absorver(ordem, "extra." + x.ref, alvo, contexto) : { movido: {}, diferencas: [], avaliacao: null };
+      return { ok: true, extra: x, movido: res.movido, diferencas: res.diferencas, avaliacao: res.avaliacao };
+    });
   }
 
   function removerExtra(ordem, ref) {
@@ -3365,6 +3538,35 @@
     var x = gravarExtra(copia, bruto);
     var est = percorrer(copia, contexto, null);
     return { extra: x, estado: est, avaliacao: x ? (est.extras.filter(function (y) { return y.ref === x.ref; })[0] || null) : null };
+  }
+
+  /* As exceções da mesa que não moram num registro: `trilha` (a chave da
+     trilha aceita sem o requisito) e `carga` (passar da carga máxima). */
+  function definirExcecao(ordem, chave, valor) {
+    var ex = Object.assign({}, ordem.excecoes);
+    if (valor) ex[chave] = valor; else delete ex[chave];
+    if (Object.keys(ex).length) ordem.excecoes = ex; else delete ordem.excecoes;
+  }
+
+  function trilhaAceita(ordem, chave) {
+    return !!(ordem.excecoes && ordem.excecoes.trilha && ordem.excecoes.trilha === chave);
+  }
+
+  /* O que é regra do RPG — e a mesa pode contrariar — e o que é integridade
+     da ficha: uma referência que não existe, um ritual preso a duas
+     aquisições, uma escolha repetida. Estes nunca são aceitos como exceção. */
+  var TECNICO = /desconhecid|inválid|não está mais (na|no) |aninhadas demais|não faz(em)? mais parte|não tem poderes catalogados|já (é o ritual de|ocupa) outra|escolhid[ao] duas vezes|é o mesmo que|não é um ritual conhecido|está no grimório|efeitos só para os elementos/i;
+  function ehProblemaTecnico(textoDoProblema) { return TECNICO.test(String(textoDoProblema || "")); }
+  function ehFaltaDeQuantidade(textoDaFalta) { return /: faltam \d+/.test(String(textoDaFalta || "")); }
+
+  /* Uma avaliação que só não passa por causa das regras: pode ser aceita
+     como exceção da mesa. Devolve as divergências, ou null. */
+  function divergenciasAceitaveis(avaliacao) {
+    var a = avaliacao || {};
+    var faltam = a.faltam || [], motivos = a.motivos || [];
+    if (!faltam.every(ehFaltaDeQuantidade) || motivos.some(ehProblemaTecnico)) return null;
+    var todas = motivos.concat(faltam);
+    return todas.length ? todas : null;
   }
 
   function percorrer(ordem, contexto, pararEm, parada) {
@@ -3439,10 +3641,16 @@
 
     var trilhaOk = true;
     var motivoTrilha = "";
+    var trilhaMantida = null;
 
     eventos.forEach(function (ev) {
       if (pararEm && ev.vaga && ev.vaga.id === pararEm && !antes) antes = copiarPercurso(percurso);
       if (parada && !percursoNoDegrau && ev.ordem > limiteDaParada) percursoNoDegrau = copiarPercurso(percurso);
+
+      percurso.fonteId = ev.extra ? "extra." + ev.extra.ref
+        : ev.sobreviventeAuto ? "s." + ev.sobreviventeAuto.chave
+        : ev.trilhaAuto ? "t." + ev.trilhaAuto.chave
+        : ev.vaga ? ev.vaga.id : "";
 
       if (ev.extra) {
         var avx = avaliarExtra(ev.extra, percurso, ordem, contexto, t);
@@ -3513,6 +3721,11 @@
         var falhas = (trilhaEscolhida.requisitos || []).map(function (r) {
           return requisito(r, percurso, etapaTrilha, {}, ordem);
         }).filter(function (r) { return !r.ok; });
+        /* A mesa aceitou a trilha sem o requisito (revisao.js). */
+        if (falhas.length && trilhaAceita(ordem, trilhaEscolhida.chave)) {
+          trilhaMantida = falhas.map(function (f) { return f.falta; });
+          return;
+        }
         if (falhas.length) {
           trilhaOk = false;
           motivoTrilha = "Requisito da trilha " + trilhaEscolhida.nome + ": " + falhas.map(function (f) { return f.falta; }).join("; ") + ".";
@@ -3570,10 +3783,16 @@
 
       if (v.tipo === "opcoesBeneficio" && !trilhaOk) aval.problemas.unshift(motivoTrilha);
 
-      var completo = !aval.faltam.length;
       /* "Manter mesmo assim" é decisão da mesa: a escolha completa vale
-         apesar dos problemas, que continuam listados. */
-      var mantida = r.ignorarRequisitos && completo && aval.problemas.length > 0;
+         apesar dos problemas, que continuam listados. A mesa também pode
+         aceitar MENOS escolhas do que o previsto: a falta de quantidade
+         deixa de ser pendência e entra na lista do que contraria a regra. */
+      var aceitouMenos = r.ignorarRequisitos && v.tipo !== "rituais" && aval.faltam.length > 0 && aval.faltam.every(ehFaltaDeQuantidade);
+      if (aceitouMenos) { aval.problemas = aval.problemas.concat(aval.faltam); aval.faltam = []; }
+      var completo = !aval.faltam.length;
+      /* Uma concessão de rituais entrega o que já foi escolhido: a exceção
+         vale nela pela metade, e o que falta continua pendente. */
+      var mantida = r.ignorarRequisitos && (completo || v.tipo === "rituais") && aval.problemas.length > 0;
       var valido = !aval.problemas.length || mantida;
 
       avaliacoes[r.id] = { valido: valido, completo: completo, motivos: aval.problemas, faltam: aval.faltam, vaga: v, mantidaPelaMesa: mantida };
@@ -3703,6 +3922,8 @@
       atributos: percurso.atributos,
       graus: mapaDeGraus(percurso.graus),
       fontesGrau: percurso.fontesGrau,
+      tentativasDeGrau: percurso.tentativas,
+      trilhaMantida: trilhaMantida,
       adquiridos: percurso.adquiridos,
       efeitos: efeitos,
       avaliacoes: avaliacoes,
@@ -4307,7 +4528,8 @@
           vinculos.push(vinculoDeRitual(r));
         });
         if (faltou) return falhaDeGravacao("Um dos rituais escolhidos não existe na ficha.");
-        definirRituais(copia, op.vaga, vinculos);
+        var regR = definirRituais(copia, op.vaga, vinculos);
+        if (regR && op.aceita) definirIgnorarRequisitos(copia, regR.id, true);
         return { ok: true, vaga: op.vaga };
       }
       case "escolha": {
@@ -4418,6 +4640,8 @@
 
     ordem.escolhas = copia.escolhas;
     ordem.registrosDeRitual = copia.registrosDeRitual;
+    /* Trocar a escolha pode ter largado o que uma revisão de grau absorveu. */
+    if (copia.grausRevisados) ordem.grausRevisados = copia.grausRevisados;
     /* v9.25: a cópia de um elemento Homebrew escolhido vem junto. */
     if (copia.homebrew) ordem.homebrew = copia.homebrew;
     entram.forEach(function (r) {
@@ -4587,12 +4811,15 @@
     var motivos = reqs.filter(function (r) { return !r.ok; }).map(function (r) { return "Requisito: " + r.falta + "."; });
     if (!repOk) motivos.push(rep.texto);
     /* Suplemento desligado: fica à vista, mas não entra como escolha nova. */
-    if (C.fonteLiberada && !C.fonteLiberada(e)) motivos.push(C.motivoDaFonte(e));
+    var desligado = !!C.fonteLiberada && !C.fonteLiberada(e);
+    if (desligado) motivos.push(C.motivoDaFonte(e));
     return {
       entrada: e,
       requisitos: reqs,
       repeticao: rep,
       disponivel: !motivos.length,
+      /* Sem acesso ao conteúdo não há exceção a aceitar; o resto é regra. */
+      bloqueado: desligado,
       motivos: motivos,
     };
   }
@@ -4604,11 +4831,15 @@
     var mx = /^extra:([A-Za-z0-9_.:-]+?)@(\d*)$/.exec(String(idVaga || ""));
     if (mx) {
       var cx = contextoDoExtra(ordem, mx[1], contexto, mx[2] === "" ? null : { degrau: parseInt(mx[2], 10) });
+      cx.percurso.fonteId = "extra." + mx[1];
       return { vaga: vaga(idVaga, "extra", { rotulo: "Aquisição extra", degrau: cx.etapa.degrau, rotuloEtapa: cx.etapa.rotulo }), percurso: cx.percurso, etapa: cx.etapa };
     }
     var v = vagas(ordem).filter(function (x) { return x.id === idVaga; })[0] || null;
     if (!v) return null;
     var p = estadoAntes(ordem, idVaga, contexto) || novoPercurso(ordem);
+    /* É desta etapa que a lista fala: um ganho dela já absorvido por uma
+       revisão de grau aparece como escolhido, sem subir de novo. */
+    p.fonteId = idVaga;
     /* v9.16: reconstruindo uma etapa do retrato, os poderes importados
        ("etapa desconhecida") não entram na conta da lista — o poder que
        a pessoa está ligando à etapa não pode barrar a si mesmo. */
@@ -4735,8 +4966,9 @@
         return c ? requisito(r, c.percurso, c.etapa, {}, ordem) : { ok: true, texto: "", falta: "" };
       });
       var motivos = reqs.filter(function (r) { return !r.ok; }).map(function (r) { return "Requisito: " + r.falta + "."; });
-      if (C.fonteLiberada && !C.fonteLiberada(tr)) motivos.push(C.motivoDaFonte(tr));
-      return { trilha: tr, requisitos: reqs, disponivel: !motivos.length, motivos: motivos, primeira: P.primeiraDaTrilha(tr.chave) };
+      var desligado = !!C.fonteLiberada && !C.fonteLiberada(tr);
+      if (desligado) motivos.push(C.motivoDaFonte(tr));
+      return { trilha: tr, requisitos: reqs, disponivel: !motivos.length, bloqueado: desligado, motivos: motivos, primeira: P.primeiraDaTrilha(tr.chave) };
     });
   }
 
@@ -4758,6 +4990,7 @@
         atual: antes,
         novo: antes + 1,
         disponivel: !motivos.length,
+        bloqueado: atual >= R().ATRIBUTO_MAXIMO,
         motivos: motivos,
       };
     });
@@ -4782,6 +5015,10 @@
       var atual = p.graus[pe.chave] || 0;
       if (hist && atual > 0) atual--;
       var motivo = "";
+      /* Esta etapa já contava quando a perícia foi revisada pela mesa. */
+      if (absorvida(p, pe.chave)) {
+        return { pericia: pe, grau: GRAUS[atual], novoGrau: "", disponivel: true, motivos: [], absorvida: true };
+      }
       if (f.exceto && f.exceto.indexOf(pe.chave) >= 0) motivo = pe.nome + " não pode ser escolhida aqui.";
       else if (modo === "grau") motivo = motivoParaSubir(atual, etapa, pe.chave, false);
       else if (modo === "treinamento") motivo = motivoParaSubir(atual, etapa, pe.chave, true);
@@ -4798,6 +5035,8 @@
         grau: GRAUS[atual],
         novoGrau: (modo === "grau" || modo === "treinamento" || modo === "treinar") && !motivo ? GRAUS[Math.min(3, atual + 1)] : "",
         disponivel: !motivo,
+        /* Não existe grau acima de expert, nem como treinar o já treinado. */
+        bloqueado: !!motivo && (modo === "treinar" ? atual >= 1 : (modo === "grau" || modo === "treinamento") && atual >= 3),
         motivos: motivo ? [motivo] : [],
       };
     });
@@ -5102,6 +5341,9 @@
     registrar: registrar,
     remover: remover,
     definirIgnorarRequisitos: definirIgnorarRequisitos,
+    normalizarRevisados: normalizarRevisados,
+    revisarGrau: revisarGrau, restaurarGrau: restaurarGrau, grausOficiais: grausOficiais,
+    divergenciasAceitaveis: divergenciasAceitaveis, definirExcecao: definirExcecao, ehProblemaTecnico: ehProblemaTecnico,
     descrever: descrever,
     nomeDoPoder: nomeDoPoder,
 

@@ -84,13 +84,20 @@
      CARTÃO DE PODER
      ================================================================= */
 
-  function cartaoDePoder(cand, escolhido, aoEscolher, classe, permitirIndisponivel) {
+  /* O que as regras recusam a mesa pode aceitar: a opção diz o motivo, pode
+     ser escolhida e a confirmação avisa. Bloqueado é só o que não tem como
+     valer — conteúdo sem acesso, ou um valor que não existe. */
+  function motivoVisivel(cand) {
+    return (cand.bloqueado ? "Indisponível. " : "Fora das regras. ") + cand.motivos.join(" ");
+  }
+
+  function cartaoDePoder(cand, escolhido, aoEscolher, classe) {
     var e = cand.entrada;
     var indisponivel = !cand.disponivel;
 
     var marcas = [
       el("span.etiqueta", { texto: rotuloTipoPoder(e, classe) }),
-      el("span.etiqueta", { texto: ROTULO_FONTE[e.fonte] || e.fonte }),
+      el("span.etiqueta", { texto: C.ehHomebrew(e) ? "Homebrew" : ROTULO_FONTE[e.fonte] || e.fonte }),
       etiquetaAutomacao(e.automacao),
     ];
     if (cand.segundaComAfinidade) marcas.push(el("span.etiqueta.etiqueta--calculo", { texto: "2ª escolha: afinidade" }));
@@ -100,12 +107,12 @@
 
     return el("button.criacao-opcao.escolha-cartao", {
       type: "button",
-      class: (escolhido ? "criacao-opcao--escolhida " : "") + (indisponivel ? "escolha-cartao--indisponivel" : ""),
+      class: (escolhido ? "criacao-opcao--escolhida " : "") + (indisponivel ? (cand.bloqueado ? "escolha-cartao--indisponivel" : "escolha-cartao--fora") : ""),
       "aria-pressed": String(!!escolhido),
-      "aria-disabled": indisponivel ? "true" : null,
-      "aria-label": e.nome + (indisponivel ? ", indisponível: " + cand.motivos.join(" ") : "") + ". " + e.resumo,
+      "aria-disabled": cand.bloqueado ? "true" : null,
+      "aria-label": e.nome + (indisponivel ? ", " + motivoVisivel(cand) : "") + ". " + e.resumo,
       onclick: function () {
-        if (indisponivel && !permitirIndisponivel) {
+        if (cand.bloqueado) {
           UI.avisoAtencao(e.nome + ": " + cand.motivos.join(" "));
           return;
         }
@@ -125,9 +132,67 @@
             ]);
           }))
         : null,
-      indisponivel ? el("span.escolha-motivo", { texto: "Indisponível. " + cand.motivos.join(" ") }) : null,
+      indisponivel ? el("span.escolha-motivo", { texto: motivoVisivel(cand) }) : null,
       e.nota ? el("span.criacao-opcao__fonte", { texto: e.nota }) : null,
       el("span.criacao-opcao__fonte", { texto: P.referencia(e, classe) }),
+    ]);
+  }
+
+  /* =================================================================
+     FILTRO DE LIVRO
+     -----------------------------------------------------------------
+     O mesmo seletor suspenso em todas as listas de escolha: "Todos" é só
+     o oficial, e o Homebrew é uma opção à parte (C.noLivro).
+       entradas    tudo o que a lista pode oferecer, sem a busca
+       valor       o filtro atual ("" é Todos)
+       contar      opcional: o número ao lado de cada opção
+       semLivros   só separa oficial e Homebrew
+     Sem nada a separar, devolve null.
+     ================================================================= */
+
+  function seletorDeLivro(o) {
+    var valor = C.livroDoFiltro(o.entradas, o.valor);
+    var livros = o.semLivros ? [] : C.livrosDoFiltro(o.entradas);
+    var opcoes = [];
+    if (!o.entradas.every(C.ehHomebrew)) opcoes.push({ v: "", r: o.todos || "Todos os livros" });
+    if (livros.length > 1) livros.forEach(function (l) { opcoes.push({ v: l.sigla, r: l.curto }); });
+    if (o.entradas.some(C.ehHomebrew)) opcoes.push({ v: C.LIVRO_HOMEBREW, r: "Homebrew" });
+    if (opcoes.length < 2) return null;
+    return el("label.ordenacao", {}, [
+      el("span.ordenacao__rotulo", { texto: o.rotulo || "Livro" }),
+      el("select.r-selecao", {
+        "aria-label": o.rotulo || "Livro", dataset: { foco: "filtro-livro" },
+        onchange: function (ev) { o.aoMudar(ev.target.value); },
+      }, opcoes.map(function (x) {
+        return el("option", { value: x.v, texto: x.r + (o.contar ? " (" + o.contar(x.v) + ")" : ""), selected: x.v === valor });
+      })),
+    ]);
+  }
+
+  /* Depois de redesenhar, o foco volta para o seletor. */
+  function focarFiltroDeLivro(raiz) {
+    var s = raiz && raiz.querySelector('[data-foco="filtro-livro"]');
+    if (s) s.focus();
+  }
+
+  /* A escolha que o filtro ou a busca escondeu continua escolhida — e
+     identificada, fora dos resultados. */
+  function escolhaForaDaLista(entrada, nome) {
+    return el("p.t-mini", { role: "status", texto: "Escolha atual: " + (nome || entrada.nome) + (C.ehHomebrew(entrada) ? " (Homebrew)" : "") + " — fora da lista mostrada, continua escolhida." });
+  }
+
+  /* Uma lista de trilhas (ou habilidades delas) separada em oficial e
+     Homebrew. `filtros` guarda a opção entre um desenho e outro. */
+  function listaComHomebrew(filtros, chave, itens, trilhaDe, escolhido, cartao, aoMudar) {
+    var entradas = itens.map(trilhaDe);
+    var livro = C.livroDoFiltro(entradas, filtros[chave]);
+    var visiveis = itens.filter(function (c) { return C.noLivro(trilhaDe(c), livro); });
+    var fora = itens.filter(function (c) { return escolhido(c) && visiveis.indexOf(c) < 0; })[0];
+    return el("div.pilha--curta", { class: "pilha" }, [
+      seletorDeLivro({ entradas: entradas, valor: livro, todos: "Todas", rotulo: "Trilhas", semLivros: true,
+        aoMudar: function (v) { filtros[chave] = v; aoMudar(); } }),
+      fora ? escolhaForaDaLista(trilhaDe(fora), fora.habilidade ? fora.habilidade.nome : "") : null,
+      el("div.criacao-lista.escolha-lista", {}, visiveis.map(cartao)),
     ]);
   }
 
@@ -143,32 +208,40 @@
     var f = sessao.filtros[chaveFiltro] || (sessao.filtros[chaveFiltro] = { busca: "", fonte: "", elemento: "", soDisponiveis: false });
 
     var lista = el("div.criacao-lista.escolha-lista", { role: "list" });
+    var foraDaLista = el("div");
+
+    /* O livro decide primeiro o que está em jogo: sem escolher Homebrew,
+       ele não entra na busca, na contagem nem nos outros filtros. */
+    var entradas = candidatos.map(function (c) { return c.entrada; });
+    f.fonte = C.livroDoFiltro(entradas, f.fonte);
+    var noFiltro = candidatos.filter(function (c) { return C.noLivro(c.entrada, f.fonte); });
 
     function pintarLista() {
       var termo = U.chaveDeBusca(f.busca);
-      var visiveis = candidatos.filter(function (c) {
+      var visiveis = noFiltro.filter(function (c) {
         var e = c.entrada;
         if (termo && U.chaveDeBusca(e.nome + " " + e.resumo).indexOf(termo) < 0) return false;
-        if (f.fonte && (C.fontesDe ? C.fontesDe(e) : [e.fonte]).indexOf(f.fonte) < 0) return false;
         if (f.elemento && (e.elemento || "sem") !== f.elemento) return false;
         if (f.soDisponiveis && !c.disponivel) return false;
         return true;
       }).sort(function (a, b) {
-        if (a.entrada.chave === valorAtual) return -1;
-        if (b.entrada.chave === valorAtual) return 1;
+        /* A escolhida fica onde está: levá-la ao topo tirava a lista do
+           lugar em que a pessoa estava procurando. */
         if (a.disponivel !== b.disponivel) return a.disponivel ? -1 : 1;
         return a.entrada.nome.localeCompare(b.entrada.nome, "pt-BR");
       });
 
-      var disponiveis = candidatos.filter(function (c) { return c.disponivel; }).length;
+      var disponiveis = noFiltro.filter(function (c) { return c.disponivel; }).length;
 
       U.trocar(lista, visiveis.length
         ? visiveis.map(function (c) {
-            return el("div", { role: "listitem" }, [cartaoDePoder(c, c.entrada.chave === valorAtual, aoEscolher, sessao.ordem.classe, !!o.permitirIndisponivel)]);
+            return el("div", { role: "listitem" }, [cartaoDePoder(c, c.entrada.chave === valorAtual, aoEscolher, sessao.ordem.classe)]);
           })
         : el("p.t-mini", { texto: "Nada corresponde aos filtros." }));
 
-      contagem.textContent = visiveis.length + " mostrado(s) · " + disponiveis + " disponível(is) de " + candidatos.length;
+      contagem.textContent = visiveis.length + " mostrado(s) · " + disponiveis + " dentro das regras, de " + noFiltro.length;
+      var atual = candidatos.filter(function (c) { return c.entrada.chave === valorAtual; })[0];
+      U.trocar(foraDaLista, atual && visiveis.indexOf(atual) < 0 ? escolhaForaDaLista(atual.entrada) : null);
     }
 
     var contagem = el("p.t-mini", { "aria-live": "polite" });
@@ -186,19 +259,13 @@
     /* Só os livros e elementos que têm alguma opção nesta vaga (o filtro
        escolhido continua à vista, para poder desmarcar). Com um só, o
        grupo some: um filtro de uma opção é ruído. */
-    var fontesComConteudo = {}, elementosComConteudo = {};
-    candidatos.forEach(function (c) {
-      (C.fontesDe ? C.fontesDe(c.entrada) : [c.entrada.fonte]).forEach(function (k) { if (k) fontesComConteudo[k] = true; });
-      elementosComConteudo[c.entrada.elemento || "sem"] = true;
-    });
-    var livrosComConteudo = C.LIVROS.filter(function (l) {
-      return f.fonte === l.sigla || (fontesComConteudo[l.sigla] && (!C.fonteLiberada || C.fonteLiberada(l.sigla)));
-    });
-    var grupoFonte = livrosComConteudo.length > 1 || f.fonte ? el("div.filtros__grupo", { role: "group", "aria-label": "Livro" }, [
-      botaoFiltro("Todos os livros", !f.fonte, function () { f.fonte = ""; sessao.pintar(); }),
-    ].concat(livrosComConteudo.map(function (l) {
-      return botaoFiltro(l.curto, f.fonte === l.sigla, function () { f.fonte = l.sigla; sessao.pintar(); });
-    }))) : null;
+    var elementosComConteudo = {};
+    noFiltro.forEach(function (c) { elementosComConteudo[c.entrada.elemento || "sem"] = true; });
+    var grupoFonte = seletorDeLivro({ entradas: entradas, valor: f.fonte, aoMudar: function (v) {
+      f.fonte = v;
+      sessao.pintar();
+      focarFiltroDeLivro(sessao.raiz);
+    } });
 
     var elementosVisiveis = [{ v: "conhecimento", r: "Conhecimento" }, { v: "energia", r: "Energia" },
       { v: "morte", r: "Morte" }, { v: "sangue", r: "Sangue" }, { v: "sem", r: "Sem elemento fixo" }]
@@ -213,7 +280,7 @@
 
     var soDisponiveis = el("label.r-marca", {}, [
       el("input", { type: "checkbox", checked: f.soDisponiveis, onchange: function (ev) { f.soDisponiveis = ev.target.checked; pintarLista(); } }),
-      el("span", { texto: "Só as disponíveis" }),
+      el("span", { texto: "Só as que cumprem as regras" }),
     ]);
 
     pintarLista();
@@ -227,6 +294,7 @@
       el("div.filtros", {}, [grupoFonte, grupoElemento]),
       soDisponiveis,
       contagem,
+      foraDaLista,
       lista,
     ]);
   }
@@ -235,22 +303,22 @@
      GRADES DE PERÍCIA, ATRIBUTO E ELEMENTO
      ================================================================= */
 
-  function gradeDePericias(candidatos, selecionadas, maximo, aoAlternar) {
+  /* `umaSo`: escolher outra troca a marcada. */
+  function gradeDePericias(candidatos, selecionadas, maximo, aoAlternar, umaSo) {
     return el("div.criacao-pericias", { role: "group" }, candidatos.map(function (c) {
       var marcada = selecionadas.indexOf(c.pericia.chave) >= 0;
-      var cheia = !marcada && maximo && selecionadas.length >= maximo;
-      var bloqueada = !c.disponivel && !marcada;
-      var motivo = bloqueada ? c.motivos.join(" ") : (cheia ? "Já há " + maximo + " escolhida(s)." : "");
+      var amais = !marcada && !umaSo && maximo && selecionadas.length >= maximo;
+      var bloqueada = !!c.bloqueado && !marcada;
+      var motivo = !c.disponivel ? c.motivos.join(" ") : (amais ? "A mais: são " + maximo + " pelas regras." : "");
       return el("button.criacao-pericia", {
         type: "button",
         "aria-pressed": String(marcada),
-        "aria-disabled": (bloqueada || cheia) ? "true" : null,
+        "aria-disabled": bloqueada ? "true" : null,
         "aria-label": c.pericia.nome + ", " + c.grau + (c.novoGrau && c.novoGrau !== c.grau ? " para " + c.novoGrau : "") + (motivo ? ". " + motivo : ""),
-        class: (marcada ? "criacao-pericia--marcada " : "") + ((bloqueada || cheia) ? "criacao-pericia--bloqueada" : ""),
+        class: (marcada ? "criacao-pericia--marcada " : "") + (bloqueada ? "criacao-pericia--bloqueada" : (motivo ? "criacao-pericia--fora" : "")),
         title: motivo,
         onclick: function () {
           if (bloqueada) { UI.avisoAtencao(motivo); return; }
-          if (cheia) { UI.avisoAtencao(motivo + " Desmarque uma antes."); return; }
           aoAlternar(c.pericia.chave);
         },
       }, [
@@ -267,15 +335,11 @@
     return el("div.faixa.escolha-botoes", { role: "group" }, itens.map(function (x) {
       return el("button.r-botao.r-botao--mini", {
         type: "button",
-        class: atual === x.valor ? "r-botao--principal" : "r-botao--fantasma",
+        class: (atual === x.valor ? "r-botao--principal" : "r-botao--fantasma") + (x.motivo ? " escolha-botao--fora" : ""),
         "aria-pressed": String(atual === x.valor),
-        "aria-disabled": x.motivo ? "true" : null,
-        title: x.motivo || x.ajuda || "",
+        title: x.motivo ? "Fora das regras. " + x.motivo : (x.ajuda || ""),
         texto: x.rotulo,
-        onclick: function () {
-          if (x.motivo) { UI.avisoAtencao(x.motivo); return; }
-          aoEscolher(x.valor);
-        },
+        onclick: function () { aoEscolher(x.valor); },
       });
     }));
   }
@@ -381,7 +445,7 @@
         return gradeDePericias(cands, atual ? [atual] : [], 1, function (k) {
           valores[op.chave] = atual === k ? "" : k;
           sessao.pintar();
-        });
+        }, true);
       }
 
       case "pericias": {
@@ -700,13 +764,13 @@
         var tr = subT && subT.valor ? C.trilha(subT.valor) : null;
         var primeira = tr ? P.primeiraDaTrilha(tr.chave) : null;
         return el("div.pilha", {}, [
-          el("div.criacao-lista.escolha-lista", {}, trilhas.map(function (c) {
+          listaComHomebrew(sessao.filtros, caminho + ".livro", trilhas, function (c) { return c.trilha; }, function (c) { return !!subT && subT.valor === c.trilha.chave; }, function (c) {
             var h = c.primeira;
             return cartaoDeTrilha(c, subT && subT.valor === c.trilha.chave, function () {
               valores[op.chave] = { valor: c.trilha.chave, opcoes: {} };
               sessao.pintar();
             }, h ? "Primeiro poder: " + h.nome + " — " + h.resumo : "", ordem.classe);
-          })),
+          }, sessao.pintar),
           primeira && primeira.opcoes.length && prof < 3
             ? el("div.escolha-aninhada", {}, [
                 el("p.t-secao", { texto: "Opções de " + primeira.nome }),
@@ -723,20 +787,21 @@
         var candH = E.candidatosHabilidadeDeTrilha(ordem, vagaId, contexto, op.classe);
         var escolhidaH = subH && subH.valor ? P.poder(subH.valor) : null;
         return el("div.pilha", {}, [
-          el("div.criacao-lista.escolha-lista", {}, candH.map(function (c) {
+          listaComHomebrew(sessao.filtros, caminho + ".livro", candH, function (c) { return c.trilha; }, function (c) { return !!subH && subH.valor === c.habilidade.chave; }, function (c) {
             var h = c.habilidade;
             var marcada = !!(subH && subH.valor === h.chave);
             return el("button.criacao-opcao", {
               type: "button", "aria-pressed": String(marcada),
-              class: (marcada ? "criacao-opcao--escolhida " : "") + (c.disponivel ? "" : "criacao-opcao--indisponivel"),
-              onclick: function () { valores[op.chave] = { valor: h.chave, opcoes: {} }; sessao.pintar(); },
+              class: (marcada ? "criacao-opcao--escolhida " : "") + (c.disponivel ? "" : (c.bloqueado ? "escolha-cartao--indisponivel" : "escolha-cartao--fora")),
+              "aria-disabled": c.bloqueado ? "true" : null,
+              onclick: function () { if (c.bloqueado) { UI.avisoAtencao(h.nome + ": " + c.motivos.join(" ")); return; } valores[op.chave] = { valor: h.chave, opcoes: {} }; sessao.pintar(); },
             }, [
               el("span.criacao-opcao__nome", { texto: h.nome + " · " + c.trilha.nome + " · NEX " + h.nex + "%" }),
               el("span.criacao-opcao__texto", { texto: h.resumo }),
-              c.disponivel ? null : el("span.criacao-opcao__fonte.t-aviso", { texto: c.motivos.join(" ") }),
+              c.disponivel ? null : el("span.criacao-opcao__fonte.t-aviso", { texto: motivoVisivel(c) }),
               el("span.criacao-opcao__fonte", { texto: P.referencia(h) }),
             ]);
-          })),
+          }, sessao.pintar),
           escolhidaH && escolhidaH.opcoes.length && prof < 3
             ? el("div.escolha-aninhada", {}, [
                 el("p.t-secao", { texto: "Opções de " + escolhidaH.nome }),
@@ -776,17 +841,17 @@
     var tr = Object.assign({}, c.trilha, { nome: C.nomeDaTrilha(c.trilha, classe || c.trilha.classe) });
     return el("button.criacao-opcao.escolha-cartao", {
       type: "button",
-      class: (escolhida ? "criacao-opcao--escolhida " : "") + (c.disponivel ? "" : "escolha-cartao--indisponivel"),
+      class: (escolhida ? "criacao-opcao--escolhida " : "") + (c.disponivel ? "" : (c.bloqueado ? "escolha-cartao--indisponivel" : "escolha-cartao--fora")),
       "aria-pressed": String(!!escolhida),
-      "aria-disabled": c.disponivel ? null : "true",
-      "aria-label": tr.nome + (c.disponivel ? "" : ", indisponível: " + c.motivos.join(" ")) + ". " + tr.resumo,
+      "aria-disabled": c.bloqueado ? "true" : null,
+      "aria-label": tr.nome + (c.disponivel ? "" : ", " + motivoVisivel(c)) + ". " + tr.resumo,
       onclick: function () {
-        if (!c.disponivel) { UI.avisoAtencao(tr.nome + ": " + c.motivos.join(" ")); return; }
+        if (c.bloqueado) { UI.avisoAtencao(tr.nome + ": " + c.motivos.join(" ")); return; }
         aoEscolher();
       },
     }, [
       el("span.criacao-opcao__nome", { texto: tr.nome }),
-      el("span.escolha-marcas", {}, [el("span.etiqueta", { texto: ROTULO_FONTE[tr.fonte || "OPRPG"] })]),
+      el("span.escolha-marcas", {}, [el("span.etiqueta", { texto: C.ehHomebrew(tr) ? "Homebrew" : ROTULO_FONTE[tr.fonte || "OPRPG"] })]),
       el("span.criacao-opcao__texto", { texto: tr.resumo }),
       extra ? el("span.criacao-opcao__texto", { texto: extra }) : null,
       tr.especial ? el("span.criacao-opcao__texto", { texto: "Especial: " + tr.especial }) : null,
@@ -796,7 +861,7 @@
           }))
         : null,
       tr.requisitoNota ? el("span.criacao-opcao__fonte", { texto: tr.requisitoNota }) : null,
-      c.disponivel ? null : el("span.escolha-motivo", { texto: "Indisponível. " + c.motivos.join(" ") }),
+      c.disponivel ? null : el("span.escolha-motivo", { texto: motivoVisivel(c) }),
       el("span.criacao-opcao__fonte", { texto: C.referencia(tr) }),
     ]);
   }
@@ -856,7 +921,7 @@
     /* v9.25: os elementos Homebrew da biblioteca entram nas opções de
        elemento (uma consulta; a janela repinta quando chegar). */
     var HOb = global.RAMAOrdemHomebrew;
-    var quantosHb = function () { var ELq = global.RAMAOrdemElementos, POq = global.RAMAOrdemPoderes; return (ELq ? ELq.paraSelecao().filter(function (e) { return !e.oficial; }).length : 0) + (POq && POq.paranormaisDisponiveis ? POq.paranormaisDisponiveis().length : 0); };
+    var quantosHb = function () { var ELq = global.RAMAOrdemElementos, POq = global.RAMAOrdemPoderes; return (ELq ? ELq.paraSelecao().filter(function (e) { return !e.oficial; }).length : 0) + (POq && POq.paranormaisDisponiveis ? POq.paranormaisDisponiveis().length : 0) + (POq && POq.poderesClasseHomebrew ? POq.poderesClasseHomebrew().length : 0); };
     var hbAntes = quantosHb();
     if (HOb && HOb.carregarBiblioteca) HOb.carregarBiblioteca().then(function () { if (corpo.isConnected && quantosHb() > hbAntes) pintar(); }, function () {});
 
@@ -872,11 +937,8 @@
     var botao = m.janela.querySelector(".r-modal__rodape .r-botao--principal");
 
     function pintar() {
-      /* Redesenhar preserva a rolagem da janela: escolher um poder no
-         meio da lista não pode jogar a pessoa de volta ao topo. */
-      var rolagem = m.corpo.scrollTop;
+      /* U.trocar mantém a janela e as listas de dentro no lugar. */
       U.trocar(corpo, desenhar());
-      m.corpo.scrollTop = rolagem;
       atualizarStatus();
     }
 
@@ -979,12 +1041,12 @@
             var marcado = candidato.valor === c.atributo.chave;
             return el("button.criacao-opcao.escolha-cartao", {
               type: "button",
-              class: (marcado ? "criacao-opcao--escolhida " : "") + (c.disponivel ? "" : "escolha-cartao--indisponivel"),
+              class: (marcado ? "criacao-opcao--escolhida " : "") + (c.disponivel ? "" : (c.bloqueado ? "escolha-cartao--indisponivel" : "escolha-cartao--fora")),
               "aria-pressed": String(marcado),
-              "aria-disabled": c.disponivel ? null : "true",
-              "aria-label": c.atributo.nome + ", de " + c.atual + " para " + c.novo + (c.disponivel ? "" : ", indisponível: " + c.motivos.join(" ")),
+              "aria-disabled": c.bloqueado ? "true" : null,
+              "aria-label": c.atributo.nome + ", de " + c.atual + " para " + c.novo + (c.disponivel ? "" : ", " + motivoVisivel(c)),
               onclick: function () {
-                if (!c.disponivel) { UI.avisoAtencao(c.motivos.join(" ")); return; }
+                if (c.bloqueado) { UI.avisoAtencao(c.motivos.join(" ")); return; }
                 candidato.valor = c.atributo.chave;
                 if (c.atributo.chave !== "int") candidato.opcoes = {};
                 pintar();
@@ -992,7 +1054,7 @@
             }, [
               el("span.criacao-opcao__nome", { texto: c.atributo.nome }),
               el("span.escolha-atributo__valor", { texto: c.atual + " → " + c.novo }),
-              c.disponivel ? null : el("span.escolha-motivo", { texto: c.motivos.join(" ") }),
+              c.disponivel ? null : el("span.escolha-motivo", { texto: motivoVisivel(c) }),
             ]);
           })));
           if (candidato.valor === "int") {
@@ -1003,7 +1065,7 @@
                 candidato.opcoes.pericia ? [candidato.opcoes.pericia] : [], 1, function (k) {
                   candidato.opcoes.pericia = candidato.opcoes.pericia === k ? "" : k;
                   pintar();
-                }),
+                }, true),
             ]));
           }
           partes.push(el("p.criacao-fonte", { texto: vaga.fonteTexto || "Ordem Paranormal RPG, p. 26" }));
@@ -1134,11 +1196,27 @@
       return partes;
     }
 
-    function simularNaSessao() {
-      if (!historica) return E.simular(ordem, vaga, candidato, sessao.contexto);
+    function simular(cand) {
+      if (!historica) return E.simular(ordem, vaga, cand, sessao.contexto);
       var copia = JSON.parse(JSON.stringify(ordem));
-      var rs = E.reconstruirVaga(copia, vaga.id, candidato, { aquisicoes: importadasDoCandidato(copia), simulacao: true }, sessao.contexto);
+      var rs = E.reconstruirVaga(copia, vaga.id, cand, { aquisicoes: importadasDoCandidato(copia), simulacao: true }, sessao.contexto);
       return { avaliacao: rs.ok && rs.avaliacao ? rs.avaliacao : { completo: false, valido: false, faltam: [], motivos: [rs.motivo || "Não foi possível conferir."] }, diferencas: rs.diferencas || [] };
+    }
+    /* Passa pelas regras, ou só não passa por causa delas? No segundo caso a
+       escolha pode ser confirmada como exceção da mesa (`excecao`), e vale de
+       verdade: é o ignorarRequisitos que a Progressão já conhece. */
+    function simularNaSessao() {
+      candidato.ignorarRequisitos = false;
+      var sim = simular(candidato);
+      var a = sim.avaliacao;
+      if (a.completo && a.valido) return { sim: sim, pronto: true, excecao: null };
+      var algo = !!candidato.valor || Object.keys(candidato.opcoes || {}).some(function (k) { var v = candidato.opcoes[k]; return Array.isArray(v) ? v.length > 0 : !!v; });
+      var fora = algo ? E.divergenciasAceitaveis(a) : null;
+      if (!fora) return { sim: sim, pronto: false, excecao: null };
+      var aceito = simular(Object.assign({}, candidato, { ignorarRequisitos: true }));
+      if (!aceito.avaliacao.completo || !aceito.avaliacao.valido) return { sim: sim, pronto: false, excecao: null };
+      candidato.ignorarRequisitos = true;
+      return { sim: aceito, pronto: true, excecao: fora };
     }
     /* Os poderes importados ("etapa desconhecida") que esta escolha
        representa: saem da conta como importados — uma fonte só. */
@@ -1158,16 +1236,25 @@
     }
 
     function atualizarStatus() {
-      var sim = simularNaSessao();
+      var res = simularNaSessao();
+      var sim = res.sim;
       var a = sim.avaliacao;
-      var pronto = a.completo && a.valido;
+      var pronto = res.pronto;
       botao.disabled = !pronto;
+      botao.textContent = res.excecao ? "Confirmar mesmo assim" : (existente ? "Trocar escolha" : "Confirmar");
 
       var linhas = [];
-      if (a.faltam && a.faltam.length) {
+      if (res.excecao) {
+        linhas.push(el("div.revisao-fora", {}, [
+          el("strong.t-mini.t-aviso", { texto: "Fora das regras" }),
+          el("p.t-mini", { texto: res.excecao.map(function (x) { return /[.!?]$/.test(x) ? x : x + "."; }).join(" ") }),
+          el("p.t-mini", { texto: "Vale mesmo assim se você confirmar, e fica registrado nas Anotações." }),
+        ]));
+      }
+      if (!res.excecao && a.faltam && a.faltam.length) {
         linhas.push(el("p.t-mini.t-aviso", { texto: "Falta: " + a.faltam.join("; ") + "." }));
       }
-      if (a.motivos && a.motivos.length) {
+      if (!res.excecao && a.motivos && a.motivos.length) {
         linhas.push(el("p.t-mini.t-erro", { texto: a.motivos.join(" ") }));
       }
       if (historica) {
@@ -1209,8 +1296,7 @@
        ritual sem aquisição, nem poder sem o ritual. */
     function confirmar(fechar) {
       if (gravando) return;
-      var sim = simularNaSessao();
-      if (!sim.avaliacao.completo || !sim.avaliacao.valido) { atualizarStatus(); return; }
+      if (!simularNaSessao().pronto) { atualizarStatus(); return; }
       if (historica) {
         var rs = E.reconstruirVaga(ordem, vaga.id, candidato, { aquisicoes: importadasDoCandidato(ordem), procedencia: "reconstrucao" }, sessao.contexto);
         if (!rs.ok) { U.trocar(status, [el("p.t-mini.t-erro", { role: "alert", texto: "Não foi gravado: " + rs.motivo })]); return; }
@@ -1272,6 +1358,7 @@
     var ordem = o.ordem;
     var escolhida = ordem.trilha;
     var anterior = ordem.trilha;
+    var filtros = {};
 
     var corpo = el("div.pilha");
     var status = el("div.escolha-status", { "aria-live": "polite" });
@@ -1291,14 +1378,19 @@
       var cands = E.candidatosTrilha(ordem, vaga.id, o.contexto, false);
       U.trocar(corpo, [
         el("p", { texto: vaga.explicacao }),
-        el("div.criacao-lista.escolha-lista", {}, cands.map(function (c) {
+        listaComHomebrew(filtros, "livro", cands, function (c) { return c.trilha; }, function (c) { return c.trilha.chave === escolhida; }, function (c) {
           var poderes = P.habilidadesDaTrilha(c.trilha.chave).map(function (h) { return "NEX " + h.nex + "% " + h.nome; }).join(" · ");
           return cartaoDeTrilha(c, escolhida === c.trilha.chave, function () { escolhida = c.trilha.chave; pintar(); }, poderes, ordem.classe);
-        })),
+        }, function () { pintar(); focarFiltroDeLivro(corpo); }),
       ]);
       var cand = cands.filter(function (c) { return c.trilha.chave === escolhida; })[0];
-      botao.disabled = !cand || !cand.disponivel || escolhida === anterior;
+      var fora = !!cand && !cand.disponivel;
+      botao.disabled = !cand || !!cand.bloqueado || escolhida === anterior;
+      botao.textContent = fora ? "Confirmar mesmo assim" : (anterior ? "Trocar trilha" : "Confirmar");
       var linhas = [];
+      if (fora && !cand.bloqueado && escolhida !== anterior) {
+        linhas.push(el("p.t-mini.t-aviso", { texto: "Fora das regras. " + cand.motivos.join(" ") + " Vale mesmo assim se você confirmar, e fica registrado nas Anotações." }));
+      }
       if (anterior && escolhida && escolhida !== anterior) {
         linhas.push(el("p.t-mini.t-aviso", {
           texto: "Trocar de trilha tira os poderes de " + C.trilha(anterior).nome + " e dá os de " + C.trilha(escolhida).nome +
@@ -1310,7 +1402,10 @@
 
     function confirmar(fechar) {
       if (!escolhida) return;
+      var cand = E.candidatosTrilha(ordem, vaga.id, o.contexto, false).filter(function (c) { return c.trilha.chave === escolhida; })[0];
+      if (!cand || cand.bloqueado) return;
       ordem.trilha = escolhida;
+      E.definirExcecao(ordem, "trilha", cand.disponivel ? "" : escolhida);
       /* v9.9: Trilha Homebrew — a ficha guarda a sua cópia. */
       if (global.RAMAOrdemHomebrew) global.RAMAOrdemHomebrew.embutir(ordem, escolhida);
       fechar();
@@ -1551,7 +1646,7 @@
     var ordem = o.ordem;
     var R = global.RAMAOrdemRegras;
     var existente = o.ref ? ((ordem.extras || []).filter(function (x) { return x.ref === o.ref; })[0] || null) : null;
-    var x = existente ? copiar(existente) : { ref: "x" + String(U.uuid()).replace(/[^A-Za-z0-9]/g, "").slice(0, 20), tipo: "poder", chave: "", opcoes: {}, procedencia: "", quando: null, depende: null, excecao: null };
+    var x = existente ? copiar(existente) : { ref: "x" + String(U.uuid()).replace(/[^A-Za-z0-9]/g, "").slice(0, 20), tipo: "poder", chave: o.chave && P.poder(o.chave) ? o.chave : "", opcoes: {}, procedencia: "", quando: null, depende: null, excecao: o.excecao || null };
     var corpo = el("div.pilha.escolha-corpo");
     var status = el("div.escolha-status", { "aria-live": "polite" });
     var t = R.trilho(ordem);
@@ -1573,10 +1668,8 @@
     var botao = m.janela.querySelector(".r-modal__rodape .r-botao--principal");
 
     function pintar() {
-      var rolagem = m.corpo.scrollTop;
       sessao.vaga = vagaDaSessao();
       U.trocar(corpo, desenhar());
-      m.corpo.scrollTop = rolagem;
       atualizarStatus();
     }
 
@@ -1602,15 +1695,11 @@
       if (x.tipo === "poder") {
         var e = x.chave ? P.poder(x.chave) : null;
         sessao.entradaAtual = e;
-        /* Um extra pode ficar fora de um requisito — como exceção da mesa,
-           com motivo: por isso o poder indisponível também pode ser
-           escolhido aqui (o motivo continua à vista e a confirmação pede
-           a exceção). */
         partes.push(seletorDePoder(sessao, "raiz", E.candidatosExtra(ordem, x.ref, sessao.contexto, x.quando), x.chave, function (k) {
           if (x.chave === k) return;
           x.chave = k; x.opcoes = {};
           pintar();
-        }, { permitirIndisponivel: true }));
+        }));
         if (e && e.opcoes.length) {
           partes.push(el("div.escolha-aninhada", {}, [el("p.t-secao", { texto: "Opções de " + e.nome }), painelDeOpcoes(sessao, e.opcoes, x.opcoes, "raiz", 0)]));
         }
@@ -1651,26 +1740,48 @@
         atv.addEventListener("change", function () { x.depende.ativa = atv.checked; atualizarStatus(); });
         partes.push(campo("extra-cond", "Condição", txC), el("label.cris-check", { for: "extra-ativa" }, [atv, el("span", { texto: " A condição vale agora" })]));
       }
-      var exc = el("input", { type: "checkbox", id: "extra-exc", checked: !!x.excecao });
-      var motivo = el("input.r-entrada", { type: "text", id: "extra-excm", maxlength: "300", value: x.excecao ? x.excecao.motivo : "", placeholder: "Motivo (obrigatório)" });
-      exc.addEventListener("change", function () { x.excecao = exc.checked ? { motivo: motivo.value } : null; pintar(); });
-      motivo.addEventListener("input", function () { if (x.excecao) x.excecao.motivo = motivo.value; atualizarStatus(); });
-      partes.push(el("label.cris-check", { for: "extra-exc" }, [exc, el("span", { texto: " Exceção a requisitos, decidida pela mesa (não é o mesmo que uma concessão extra)" })]));
-      if (x.excecao) partes.push(campo("extra-excm", "Motivo da exceção", motivo));
       return partes;
     }
 
-    function atualizarStatus() {
+    /* Fora dos requisitos, o extra vale como exceção da mesa. O motivo é
+       opcional; uma exceção que já existia continua, mesmo se agora os
+       requisitos são cumpridos. */
+    var motivo = el("input.r-entrada", { type: "text", id: "extra-excm", maxlength: "300", value: x.excecao ? x.excecao.motivo : "", placeholder: "O que a mesa combinou" });
+    var campoDaExcecao = campo("extra-excm", "Motivo da exceção (opcional)", motivo);
+    function excecaoDoExtra() { return { motivo: U.aparar(motivo.value, 300) || "Aceito pela mesa sem cumprir os requisitos" }; }
+    function semExcecao() { var b = brutoDoExtra(); b.excecao = null; return b; }
+    function brutoDoExtra() {
       var bruto = copiar(x);
-      if (bruto.excecao && !U.aparar(bruto.excecao.motivo || "")) bruto.excecao = null;
       if (bruto.depende && bruto.depende.tipo === "condicao" && !U.aparar(bruto.depende.texto || "")) bruto.depende = null;
-      var sim = E.simularExtra(ordem, bruto, sessao.contexto);
+      return bruto;
+    }
+    /* { sim, pronto, excecao }: excecao = as regras que ele contraria. */
+    function situacaoDoExtra() {
+      var sim = E.simularExtra(ordem, semExcecao(), sessao.contexto);
+      var a = sim.avaliacao;
+      if (a && a.completo && a.valido) return { sim: sim, pronto: true, excecao: null };
+      var fora = a && a.completo ? E.divergenciasAceitaveis(a) : null;
+      if (!fora) return { sim: sim, pronto: false, excecao: null };
+      var b = brutoDoExtra();
+      b.excecao = excecaoDoExtra();
+      var aceito = E.simularExtra(ordem, b, sessao.contexto);
+      return aceito.avaliacao && aceito.avaliacao.valido ? { sim: aceito, pronto: true, excecao: fora } : { sim: sim, pronto: false, excecao: null };
+    }
+
+    function atualizarStatus() {
+      var res = situacaoDoExtra();
+      var sim = res.sim;
       var a = sim.avaliacao;
       var linhas = [];
-      var pronto = !!(a && a.completo && a.valido);
-      if (x.excecao && !U.aparar(x.excecao.motivo || "")) { pronto = false; linhas.push(el("p.t-mini.t-aviso", { texto: "A exceção a requisitos precisa de um motivo." })); }
-      if (a && a.faltam.length) linhas.push(el("p.t-mini.t-aviso", { texto: "Falta: " + a.faltam.join("; ") + "." }));
-      if (a && a.motivos.length) linhas.push(el("p.t-mini.t-erro", { texto: a.motivos.join(" ") + (a.mantidaPorExcecao ? " Mantida pela exceção registrada." : " Um extra não fica válido só por ser extra: para manter, registre a exceção com o motivo.") }));
+      var pronto = res.pronto;
+      botao.textContent = res.excecao ? (existente ? "Salvar mesmo assim" : "Registrar mesmo assim") : (existente ? "Salvar" : "Registrar extra");
+      if (res.excecao) linhas.push(el("div.revisao-fora", {}, [
+        el("strong.t-mini.t-aviso", { texto: "Fora das regras" }),
+        el("p.t-mini", { texto: res.excecao.join(" ") + " Vale mesmo assim se você confirmar." }),
+        campoDaExcecao,
+      ]));
+      if (a && !res.excecao && a.faltam.length) linhas.push(el("p.t-mini.t-aviso", { texto: "Falta: " + a.faltam.join("; ") + "." }));
+      if (a && !res.excecao && a.motivos.length) linhas.push(el("p.t-mini.t-erro", { texto: a.motivos.join(" ") }));
       if (a && a.suspenso) linhas.push(el("p.t-mini.t-aviso", { texto: a.dependencia + " Fica registrado, sem efeito, até voltar a valer." }));
       if (pronto) linhas.push(el("p.t-mini", { texto: "Pronto: " + (sim.extra ? sim.extra.nome : "") + " — " + (a.etapa && a.etapa.conhecida ? a.etapa.rotulo : "etapa desconhecida") + "." }));
       botao.disabled = !pronto;
@@ -1678,9 +1789,11 @@
     }
 
     function confirmar(fechar) {
-      var bruto = copiar(x);
+      var res = situacaoDoExtra();
+      if (!res.pronto) { atualizarStatus(); return; }
+      var bruto = brutoDoExtra();
       bruto.procedencia = U.aparar(bruto.procedencia || "", 200);
-      if (bruto.depende && bruto.depende.tipo === "condicao" && !U.aparar(bruto.depende.texto || "")) bruto.depende = null;
+      if (res.excecao) bruto.excecao = excecaoDoExtra();
       var gravado = E.gravarExtra(ordem, bruto);
       if (!gravado) return;
       fechar();
@@ -1692,6 +1805,9 @@
   }
 
   global.RAMAOrdemEscolhas = {
+    seletorDeLivro: seletorDeLivro,
+    focarFiltroDeLivro: focarFiltroDeLivro,
+    escolhaForaDaLista: escolhaForaDaLista,
     abrirExtra: abrirExtra,
     abrir: abrir,
     abrirAfinidade: abrirAfinidade,

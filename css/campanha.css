@@ -152,9 +152,10 @@
   line-height: 1.3;
   letter-spacing: var(--espaco-letra);
   color: var(--cor-texto);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  /* Nome e resumo inteiros (entrega em desenvolvimento): quebram a linha
+     em vez de terminar em reticências — "Guerreiro 1 · níve…" e "Braço
+     d…" escondiam justamente o que o mestre veio consultar. */
+  overflow-wrap: break-word;
 }
 
 .mesa-cartao__linha {
@@ -162,9 +163,7 @@
   font-family: var(--fonte-mini);
   font-size: var(--texto-mini);
   color: var(--cor-texto-3);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 .mesa-cartao__progressao { color: var(--cor-texto-2); }
 
@@ -408,6 +407,24 @@ button.mesa-recurso__valor { cursor: text; }
    ===================================================================== */
 
 .documento__imagem img { max-width: 100%; height: auto; }
+/* Dentro da campanha, o título de um recolhível (documento, combate,
+   referência) quebra a linha em vez de cortar o nome — como na ficha. */
+#painel-campanha .recolhivel__topo > .recolhivel__titulo { white-space: normal; overflow-wrap: break-word; }
+
+/* Um formulário marcado só para os rascunhos (data-formulario, ver
+   U.manterRascunhos): sem caixa própria, o layout é o de antes. */
+.formulario-contido { display: contents; }
+
+/* Quem recebe o documento (nomes): cede largura ao título e quebra a
+   linha no celular, em vez de espremer o nome do documento. */
+.documentos-lista .recolhivel__extra {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: right;
+}
 
 /* =====================================================================
    CAPA DA CAMPANHA (Visão geral)
@@ -472,9 +489,8 @@ button.mesa-recurso__valor { cursor: text; }
   color: var(--cor-texto);
   letter-spacing: var(--espaco-letra-titulo);
   text-transform: uppercase;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  /* O nome inteiro: quebra a linha em vez de terminar em reticências. */
+  overflow-wrap: break-word;
 }
 
 .campanha-capa__trilha {
@@ -495,22 +511,64 @@ button.mesa-recurso__valor { cursor: text; }
 
 .campanha-capa--vazia { border-style: dashed; }
 
+/* Sem capa, uma linha: o convite e o botão (entrega em desenvolvimento).
+   A faixa 3:1 vazia media mais de 400 px na tela larga. */
 .campanha-capa__vazio {
-  aspect-ratio: 3 / 1;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: var(--e2);
-  padding: var(--e4);
-  text-align: center;
+  justify-content: space-between;
+  gap: var(--e2) var(--e3);
+  padding: var(--e2) var(--e3);
 }
+.campanha-capa__vazio > p { margin: 0; }
+
+/* Configurações: cada botão de salvar diz, ao lado, o que ele grava. */
+.config-salvar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e3);
+}
+.config-salvar > .r-botao { flex: 0 0 auto; }
+.config-salvar > p { margin: 0; flex: 1 1 16rem; min-width: 0; }
+
+/* A troca de sistema, recolhida: o resumo é uma ação de texto com a
+   altura do alvo de toque (como .r-ajuda-recolhida, mas na cor do texto
+   — é uma ação, não uma ajuda). */
+.config-trocar-sistema > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo-toque);
+  cursor: pointer;
+  color: var(--cor-texto-2);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+.config-trocar-sistema > summary:hover { color: var(--cor-texto); }
+.config-trocar-sistema > summary:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.config-trocar-sistema[open] > summary { margin-bottom: var(--e2); }
+
+/* A descrição da campanha, inteira, na Visão geral. */
+.campanha-descricao {
+  margin: 0;
+  max-width: 72ch;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--cor-texto-2);
+}
+
+/* A tira de abas da campanha rola de lado quando não cabe: a borda
+   esmaece do lado em que há mais abas (data-mais, js/paginas/campanha.js). */
+#campanha-abas[data-mais="dir"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+#campanha-abas[data-mais="esq"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); }
+#campanha-abas[data-mais="ambos"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
 
 @media (max-width: 640px) {
   .campanha-capa__nome { font-size: var(--texto-medio); }
   .campanha-capa__legenda { padding: var(--e3) var(--e3) var(--e2); }
   .campanha-capa__acoes { position: static; padding: var(--e2); justify-content: flex-end; }
-  .campanha-capa__vazio { aspect-ratio: auto; min-height: 140px; }
 }
 
 /* O enquadramento da capa mora no editor compartilhado (v2.27):
@@ -630,6 +688,25 @@ button.mesa-recurso__valor { cursor: text; }
   background: var(--fundo-superficie);
 }
 
+/* Em cima da ficha consultada: só consulta, e de quem é a vez. O traço
+   tracejado é o mesmo da linha selecionada; a vez tem o traço cheio. */
+.combate-consulta {
+  flex: none;
+  margin: 0;
+  padding: var(--e2) var(--e3);
+  border-bottom: var(--borda) solid var(--cor-traco-fraca);
+  border-left: 3px dashed var(--cor-traco-media);
+  font-size: var(--texto-mini);
+  color: var(--cor-texto-2);
+  overflow-wrap: break-word;
+}
+.combate-consulta--vez { border-left-style: solid; border-left-color: var(--cor-traco-forte); }
+.combate-consulta { display: flex; flex-direction: column; gap: 2px; }
+.combate-consulta__quem { color: var(--cor-texto); font-size: var(--texto-base); }
+/* Na gaveta o corpo não tem margem: a nota entra no recuo da ficha, e o
+   espaço até ela fica no de um bloco (o vão do corpo menos a margem). */
+.r-modal--gaveta .combate-consulta { margin: var(--e3) var(--e3) calc(var(--e3) - var(--e4)); border-bottom: 0; }
+
 .combate__painel-vazio {
   margin: auto;
   padding: var(--e5);
@@ -747,13 +824,13 @@ button.mesa-recurso__valor { cursor: text; }
 }
 
 .combate-linha__id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.combate-linha__cabeca { display: flex; align-items: center; gap: var(--e2); min-width: 0; }
+/* O nome inteiro: no estreito ou com o texto ampliado ele quebra a linha
+   (e a etiqueta do tipo desce), em vez de virar "Aberração de C…". */
+.combate-linha__cabeca { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--e2); min-width: 0; }
 
 .combate-linha__nome {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
   color: var(--cor-texto);
   background: none;
   border: 0;
@@ -887,6 +964,19 @@ button.combate-linha__nome[aria-pressed="true"] { text-decoration-color: var(--c
 .combate-condicao__conta { font-variant-numeric: tabular-nums; text-transform: none; }
 
 /* ---------- Hexatombe (v2.30) ---------- */
+/* Intenções do Hexatombe: estado e ação na linha; o texto longo no
+   recolhível. */
+.hx-intencoes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.hx-intencao { display: flex; flex-direction: column; gap: var(--e1); padding: var(--e2) 0; border-bottom: var(--borda) solid var(--cor-traco-fraca); }
+.hx-intencao:last-child { border-bottom: 0; }
+.hx-intencao[data-estado="bloqueada"] .hx-intencao__nome { color: var(--cor-texto-2); }
+.hx-intencao__topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e1) var(--e2); }
+.hx-intencao__nome { overflow-wrap: break-word; min-width: 0; }
+.hx-intencao__estado { margin: 0; }
+.hx-intencao__mais > summary { min-height: var(--alvo-toque); display: flex; align-items: center; cursor: pointer; font-size: var(--texto-mini); color: var(--cor-texto-2); }
+.hx-intencao__mais > summary:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.hx-intencao__mais > p { margin: 0 0 var(--e1); }
+
 .hx-participante {
   justify-content: space-between;
   flex-wrap: nowrap;

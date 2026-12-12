@@ -37,10 +37,15 @@
     var alvo = el("div.pilha.t20-mesa", {}, [UI.carregando("Abrindo a mesa", { forma: "mesa", recursos: 2 })]);
     var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, ocupado: false, personagens: [], tesouroAtual: null, distribuicao: null, filtro: { busca: "", ndMax: "" } };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerTormenta20(ctx.campanhaId, { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      receber(r); pintar();
+      if (!leituras.aceitar(vez, r.rev)) return;
+      receber(r); if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     function receber(r) {
       mem.rev = U.inteiro(r.rev, 0);
@@ -57,7 +62,13 @@
 
     /* Uma mudança na mesa: cópia → regra → gravação (rev + opId). */
     async function operar(fn) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (mem.ocupado) return false;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return false;
+      var envio = U.prepararEnvio(alvo);
       var copia = MS().normalizar(U.copiar(mem.estado));
       var r = fn(copia) || { ok: true };
       if (r.ok === false) { UI.avisoAtencao(r.motivo || "Não deu para aplicar."); return false; }
@@ -65,12 +76,14 @@
       try {
         var g = await global.RAMAApi.salvarTormenta20(ctx.campanhaId, mem.rev, opId("t20m"), copia);
         if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) { receber(g); pintar(); UI.avisoAtencao("A mesa mudou em outra janela (um ataque de jogador, talvez). A tela foi atualizada: confira e refaça."); return false; }
+          if (g.erro === "conflito" && g.dados) { if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar); UI.avisoAtencao("A mesa mudou em outra janela (um ataque de jogador, talvez). A tela foi atualizada: confira e refaça."); return false; }
           UI.avisoDeFalha(g, "gravação da mesa"); return false;
         }
-        receber(g);
+        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
+        if (leituras.gravou(g.rev)) receber(g);
+        U.confirmarEnvio(envio);
         if (r.eventos && r.eventos.length) narrar(r.eventos);
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return r;
       } finally { mem.ocupado = false; }
     }
@@ -102,6 +115,9 @@
       if (f.length) UI.aviso(f.slice(0, 4).join(" · "), { duracao: 9000 });
     }
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":mesaT20:" + (mem.mestre ? "mestre" : "jogador"));
       var y = global.scrollY;
       U.trocar(alvo, mem.mestre ? vistaDoMestre(mem.estado) : vistaDoJogador(mem.vista));
       if (alvo.isConnected) global.scrollTo(0, y);
@@ -150,7 +166,9 @@
     }
     function painelMesa(e) {
       return UI.painel("Mesa · dia " + e.dia + " · cena " + e.cena, [
-        el("div.faixa", {}, [
+        /* Sem campos (data-formulario): "Novo dia" não manda as regras
+           opcionais logo abaixo, que gravam sozinhas. */
+        el("div.faixa", { dataset: { formulario: "dia-e-cena" } }, [
           mini("Novo dia", function () { operar(function (x) { return MS().novoDia(x); }); }),
           mini("Fim de cena (fichas)", function () { operarFichas({ tipo: "fimDeCena" }); }, { dica: "Condições e efeitos de cena terminam em todas as fichas; usos por cena voltam" }),
         ]),
@@ -422,8 +440,13 @@
     function painelPersonagens(e) {
       if (!mem.personagens.length) return UI.painel("Personagens", [linha("Nenhuma ficha de Tormenta20 vinculada à campanha.")]);
       return UI.painel("Personagens", [
-        el("ul.t20-lista", {}, mem.personagens.map(function (p) { var r = p.resumo || {}; return el("li", {}, [el("strong", { texto: p.nome }), el("span.t-mini", { texto: " " + [r.raca, r.classes, r.nivel ? "nível " + r.nivel : "", r.pv ? "PV " + r.pv.atual + "/" + r.pv.max : "", r.pm ? "PM " + r.pm.atual + "/" + r.pm.max : "", r.defesa ? "Defesa " + r.defesa : "", (r.condicoes || []).map(nomeCond).join(", "), r.sangrando ? "SANGRANDO" : ""].filter(Boolean).join(" · ") }),
-          mini("Dano", function () { dialogoDanoPC(p); }), mini("Condição", function () { dialogoCondicaoPC([p.id]); }, { classe: "r-botao--fantasma" }), r.sangrando ? mini("Teste de sangramento", function () { operarFichas({ tipo: "sangramento", personagem: p.id }).then(function (x) { if (x.ok && x.dados) UI.aviso(p.nome + ": " + (x.dados.resultado.estabilizou ? "estabilizou" : "perdeu " + x.dados.resultado.perda + " PV")); }); }) : null]); })),
+        /* Cada personagem numa linha: quem é e como está à esquerda; as
+           ações dele juntas à direita (embaixo, no celular) — antes os
+           botões grudavam no fim do texto e quebravam um a um. */
+        el("ul.t20-lista.t20-pcs", {}, mem.personagens.map(function (p) { var r = p.resumo || {}; return el("li.t20-pc", {}, [
+          el("div.t20-pc__quem", {}, [el("strong", { texto: p.nome }), el("span.t-mini", { texto: " " + [r.raca, r.classes, r.nivel ? "nível " + r.nivel : "", r.pv ? "PV " + r.pv.atual + "/" + r.pv.max : "", r.pm ? "PM " + r.pm.atual + "/" + r.pm.max : "", r.defesa ? "Defesa " + r.defesa : "", (r.condicoes || []).map(nomeCond).join(", "), r.sangrando ? "SANGRANDO" : ""].filter(Boolean).join(" · ") })]),
+          el("div.t20-pc__acoes", {}, [mini("Dano", function () { dialogoDanoPC(p); }), mini("Condição", function () { dialogoCondicaoPC([p.id]); }, { classe: "r-botao--fantasma" }), r.sangrando ? mini("Teste de sangramento", function () { operarFichas({ tipo: "sangramento", personagem: p.id }).then(function (x) { if (x.ok && x.dados) UI.aviso(p.nome + ": " + (x.dados.resultado.estabilizou ? "estabilizou" : "perdeu " + x.dados.resultado.perda + " PV")); }); }) : null]),
+        ]); })),
         el("div.faixa", {}, [mini("Descanso do grupo", function () { dialogoDescanso(); }), mini("Condição no grupo", function () { dialogoCondicaoPC(mem.personagens.map(function (p) { return p.id; })); }, { classe: "r-botao--fantasma" })]),
       ]);
     }
@@ -461,7 +484,7 @@
       var acao = selecao("Ação", (def.acoes || []).map(function (a, i) { return { valor: String(i), rotulo: a.n + (a.pericia ? " (" + a.pericia + (a.cd ? " CD " + a.cd : "") + ")" : "") }; }), "0");
       var total = numero("Total do teste"), nat = numero("d20 natural");
       var res = MS().resultadoDoPerigo(e, p.id);
-      return el("div.t20-perigo", {}, [
+      return el("div.t20-perigo", { dataset: { registro: "perigo:" + (p.id || p.perigoId) } }, [
         el("strong", { texto: def.nome + " · rodada " + p.rodada + (def.rodadas ? " de " + def.rodadas : "") }), el("p.t-mini", { texto: def.objetivo + " " + (def.efeito || "") }),
         el("p", { texto: "Sucessos: " + (Object.keys(p.sucessos).map(function (k) { var x = pc(k); return (x ? x.nome : k) + " " + p.sucessos[k]; }).join(", ") || "nenhum") + " · falhas: " + p.falhas }),
         el("div.faixa", {}, [quem, acao, total, nat, mini("Registrar teste", function () {

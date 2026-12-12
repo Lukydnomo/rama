@@ -240,9 +240,9 @@
     var entrada = el("input.r-entrada.rolagem-livre__entrada", {
       id: id, type: "text", autocomplete: "off", spellcheck: "false",
       maxlength: global.RAMADados ? global.RAMADados.MAX_FORMULA : 200,
-      placeholder: "1d20+5, 4d6d1, 3d6!, 10d6>>4, 6#4d6d1, 1d20>=15…",
+      placeholder: global.RAMADados.EXEMPLOS_DA_SINTAXE,
       "aria-describedby": id + "-erro",
-      title: "Aceita a sintaxe do Rollem: XdY, d%, dF, ! (explodir), k/kh/kl (manter), d/dl/dh (descartar), c (crítico), aro (iguais), ns, ++/-- (por dado), << e >> (contar), B/G/W (Burning Wheel), X# (repetir), comparações (< <= > >= =) e min()/max()/ev().",
+      title: global.RAMADados.AJUDA_DA_SINTAXE,
     });
     var erro = el("p.t-mini.t-erro.rolagem-livre__erro", { id: id + "-erro", role: "alert" });
     function rolarAgora(ev) {

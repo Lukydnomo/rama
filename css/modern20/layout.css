@@ -105,6 +105,15 @@
     & .marca__extenso { display: none; }
   }
 
+  /* Celular deitado: tudo numa linha só, com o agente no avatar. */
+  @media (min-width: 761px) and (max-width: 940px) {
+    & .app-topo { column-gap: var(--e1); }
+    & a.marca { margin-right: 0; }
+    & .app-nav__link { padding: 0 var(--e2); }
+    & .agente { padding: 0; }
+    & .agente__nome { display: none; }
+  }
+
   @media (max-width: 760px) {
     & .app-topo { min-height: 56px; column-gap: var(--e2); padding: var(--e2) var(--e3); }
     & a.marca { margin-right: 0; }
@@ -203,6 +212,27 @@
     text-transform: none;
   }
 
+  /* Campanhas em linhas: a moldura é da lista; a linha sob o ponteiro
+     ganha o realce, não sombra de cartão solto. */
+  & .registros--campanhas {
+    border-color: var(--m20-borda);
+    border-radius: var(--m20-raio-cartao);
+    background: var(--fundo-superficie);
+  }
+  & .registros--campanhas > .registro { padding: var(--e3) var(--e4); box-shadow: none; }
+  @media (max-width: 560px) {
+    & .registros--campanhas > .registro { padding: var(--e3) var(--e3) var(--e3) var(--e2); }
+  }
+  & .registros--campanhas > .registro:first-child { border-radius: var(--m20-raio-cartao) var(--m20-raio-cartao) 0 0; }
+  & .registros--campanhas > .registro:last-child { border-radius: 0 0 var(--m20-raio-cartao) var(--m20-raio-cartao); }
+  & .registros--campanhas > .registro:only-child { border-radius: var(--m20-raio-cartao); }
+  & .registros--campanhas > .registro + .registro { border-top-color: var(--m20-borda); }
+  & .registros--campanhas > .registro:hover,
+  & .registros--campanhas > .registro:focus-within { background: var(--m20-realce); box-shadow: none; }
+  & .registros--campanhas .registro__campanha { font-family: inherit; letter-spacing: 0; text-transform: none; }
+  & .registros--campanhas .registro__codigo { font-family: var(--fonte-mono); }
+  & .registros--campanhas .registro__link:focus-visible { border-radius: inherit; }
+
   /* ---------- pastas (exibição em abas) ---------- */
 
   & .pastas__lista { gap: 6px; }
@@ -216,10 +246,13 @@
     text-transform: none;
   }
   & .pasta:hover { background: var(--fundo-superficie-2); }
+  /* A pasta aberta é um estado, não uma ação: fundo suave e traço da
+     seleção (como a pasta lateral). O preenchimento cheio fica para o
+     botão principal da página. */
   & .pasta[aria-pressed="true"] {
-    background: var(--fundo-selecao);
+    background: var(--m20-selecao-suave);
     border-color: var(--cor-selecao);
-    color: var(--cor-selecao-texto);
+    color: var(--cor-texto);
     font-weight: 650;
   }
   & .pasta__n { font-feature-settings: "tnum"; opacity: 0.8; }
@@ -334,7 +367,7 @@
     letter-spacing: 0;
     text-transform: none;
   }
-  & .exibicao__opcao[aria-pressed="true"] { font-weight: 650; }
+  & .exibicao__opcao[aria-pressed="true"] { background: var(--m20-selecao-suave); color: var(--cor-texto); font-weight: 650; }
 
   & .pasta-icone__nome {
     font-size: var(--texto-mini);
@@ -360,6 +393,18 @@
     background: var(--m20-destaque-suave);
   }
   & .versao-novidade__codinome { font-family: var(--fonte-corpo); letter-spacing: 0.04em; }
+  & .versao-nota {
+    border-width: 1px;
+    border-color: var(--cor-paranormal);
+    border-radius: var(--m20-raio-controle);
+    background: var(--m20-destaque-suave);
+  }
+  & .versao-nota__rotulo {
+    font-family: var(--fonte-corpo);
+    font-size: var(--m20-texto-sobre);
+    letter-spacing: var(--m20-espaco-sobre);
+  }
+  & .versao-nota__texto { line-height: 1.6; }
   @media (max-width: 640px) {
     & .r-modal.r-modal--novidade { animation-name: m20-novidade-folha; }
   }
@@ -369,6 +414,8 @@
     letter-spacing: var(--m20-espaco-sobre);
   }
   & .versao-selo--destaque { background: var(--m20-destaque-suave); }
+  & .versao-historico__rotulo { text-transform: none; letter-spacing: normal; font-size: var(--m20-texto-apoio); }
+  & .versao-serie__resumo { border-color: var(--m20-borda); border-radius: var(--m20-raio-controle); }
   & .versao-codigo {
     padding: 0 5px;
     border-color: var(--m20-borda);

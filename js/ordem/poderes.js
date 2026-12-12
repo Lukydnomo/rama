@@ -127,12 +127,15 @@
   var ef = {
     defesa: function (v) { return { tipo: "defesa", valor: v }; },
     resTestes: function (v) { return { tipo: "resistenciaTestes", valor: v }; },
-    prof: function (t) { return { tipo: "proficiencia", texto: t }; },
+    prof: function (t, armas) { return armas ? { tipo: "proficiencia", texto: t, armas: armas } : { tipo: "proficiencia", texto: t }; },
+    danoArma: function (v, armas) { return { tipo: "danoArma", valor: v, armas: armas }; },
     pericia: function (lista, v) { return { tipo: "bonusPericia", pericias: lista, valor: v }; },
     treinarOuBonus: function (p) { return { tipo: "treinarOuBonus", pericia: p, bonus: 2 }; },
     desloc: function (v) { return { tipo: "deslocamento", valor: v }; },
     carga: function (v) { return { tipo: "capacidade", valor: v }; },
   };
+
+  var ARMAS_DO_NINJA = { proficiencia: "tatica", tipos: ["corpoACorpo", "disparo"] };
 
   /* Uma entrada do catálogo. Os campos que faltam ganham o padrão. */
   function entrada(d) {
@@ -308,8 +311,8 @@
 
     entrada({ chave: "ninjaUrbano", nome: "Ninja Urbano", tipo: "classe", classes: ["especialista"], pagina: 29,
       resumo: "Proficiência com armas táticas corpo a corpo e de disparo (exceto de fogo) e +2 no dano com elas.",
-      efeitos: [ef.prof("Armas táticas corpo a corpo e de disparo (exceto de fogo)")], automacao: "parcial",
-      nota: "A proficiência entra na ficha. O +2 no dano é aplicado na rolagem." }),
+      efeitos: [ef.prof("Armas táticas corpo a corpo e de disparo (exceto de fogo)", ARMAS_DO_NINJA), ef.danoArma(2, ARMAS_DO_NINJA)], automacao: "calculo",
+      nota: "A proficiência e o +2 no dano entram sozinhos nas armas táticas corpo a corpo e de disparo." }),
 
     entrada({ chave: "pensamentoAgil", nome: "Pensamento Ágil", tipo: "classe", classes: ["especialista"], pagina: 30,
       resumo: "Uma vez por rodada, em cena de investigação, gaste 2 PE para procurar pistas mais uma vez." }),

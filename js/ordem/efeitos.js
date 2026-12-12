@@ -28,7 +28,15 @@
    ---------------------------------------------------------------------
 
    Um modificador é { alvo, tipo, valor } de uma lista fechada: bônus
-   numérico, dados a mais ou a menos, e uma operação de deslocamento.
+   numérico, dados a mais ou a menos, uma operação de deslocamento e a
+   ROLAGEM — somar ou subtrair o resultado de uma expressão (+1d6), que
+   não é o mesmo que um dado a mais ou a menos no teste.
+
+   A rolagem tem frequência. "aplicar" sorteia UMA vez, na confirmação, e
+   o resultado fica gravado no modificador enquanto o efeito durar; "uso"
+   sorteia em cada teste ou dano, uma vez por execução (rolarUso). Nenhuma
+   conta daqui sorteia: quem compara efeitos que não acumulam usa a média
+   da rolagem por uso, e só o que vale é rolado depois.
    Texto livre é texto — nada escrito numa descrição é interpretado,
    avaliado ou somado. Restrições ("não pode fazer ações") são avisos.
 
@@ -119,28 +127,28 @@
 
   /* `contexto`: só vale numa conta que tem aquele contexto. */
   var ALVOS = [
-    { chave: "testes", nome: "Todos os testes (perícias e atributos)", tipos: ["dados", "bonus"] },
-    { chave: "pericias", nome: "Testes de perícia", tipos: ["dados", "bonus"] },
-    { chave: "ataques", nome: "Testes de ataque", tipos: ["dados", "bonus"] },
-    { chave: "ataques:corpo", nome: "Ataques corpo a corpo", tipos: ["dados", "bonus"], contexto: true },
-    { chave: "ataques:distancia", nome: "Ataques à distância", tipos: ["dados", "bonus"], contexto: true },
-    { chave: "defesa", nome: "Defesa", tipos: ["bonus"] },
-    { chave: "defesa:corpo", nome: "Defesa contra ataques corpo a corpo", tipos: ["bonus"], contexto: true },
-    { chave: "defesa:distancia", nome: "Defesa contra ataques à distância", tipos: ["bonus"], contexto: true },
-    { chave: "dano", nome: "Rolagens de dano", tipos: ["bonus"] },
-    { chave: "dano:corpo", nome: "Dano corpo a corpo", tipos: ["bonus"], contexto: true },
-    { chave: "dano:distancia", nome: "Dano à distância", tipos: ["bonus"], contexto: true },
+    { chave: "testes", nome: "Todos os testes (perícias e atributos)", tipos: ["dados", "bonus", "rolagem"] },
+    { chave: "pericias", nome: "Testes de perícia", tipos: ["dados", "bonus", "rolagem"] },
+    { chave: "ataques", nome: "Testes de ataque", tipos: ["dados", "bonus", "rolagem"] },
+    { chave: "ataques:corpo", nome: "Ataques corpo a corpo", tipos: ["dados", "bonus", "rolagem"], contexto: true },
+    { chave: "ataques:distancia", nome: "Ataques à distância", tipos: ["dados", "bonus", "rolagem"], contexto: true },
+    { chave: "defesa", nome: "Defesa", tipos: ["bonus", "rolagem"] },
+    { chave: "defesa:corpo", nome: "Defesa contra ataques corpo a corpo", tipos: ["bonus", "rolagem"], contexto: true },
+    { chave: "defesa:distancia", nome: "Defesa contra ataques à distância", tipos: ["bonus", "rolagem"], contexto: true },
+    { chave: "dano", nome: "Rolagens de dano", tipos: ["bonus", "rolagem"] },
+    { chave: "dano:corpo", nome: "Dano corpo a corpo", tipos: ["bonus", "rolagem"], contexto: true },
+    { chave: "dano:distancia", nome: "Dano à distância", tipos: ["bonus", "rolagem"], contexto: true },
     { chave: "deslocamento", nome: "Deslocamento", tipos: ["deslocamento"] },
-    { chave: "custoPe", nome: "Custo em PE de habilidades e rituais", tipos: ["bonus"], informativo: true },
-    { chave: "resistenciaDano", nome: "Resistência a dano", tipos: ["bonus"], informativo: true },
+    { chave: "custoPe", nome: "Custo em PE de habilidades e rituais", tipos: ["bonus", "rolagem"], informativo: true },
+    { chave: "resistenciaDano", nome: "Resistência a dano", tipos: ["bonus", "rolagem"], informativo: true },
   ].concat(ATRIBUTOS.map(function (a) {
-    return { chave: "atributo:" + a.chave, nome: "Testes de " + a.nome + " (e perícias de " + a.nome + ")", tipos: ["dados", "bonus"] };
+    return { chave: "atributo:" + a.chave, nome: "Testes de " + a.nome + " (e perícias de " + a.nome + ")", tipos: ["dados", "bonus", "rolagem"] };
   }));
 
   var PORALVO = {};
   ALVOS.forEach(function (a) { PORALVO[a.chave] = a; });
 
-  var TIPOS = ["bonus", "dados", "deslocamento"];
+  var TIPOS = ["bonus", "dados", "rolagem", "deslocamento"];
   var OPERACOES = ["soma", "metade", "zero", "fixo"];
 
   function alvoValido(chave) {
@@ -163,6 +171,83 @@
 
   function mod(alvo, tipo, valor, extra) {
     return Object.assign({ alvo: alvo, tipo: tipo, valor: valor }, extra || {});
+  }
+
+  /* =================================================================
+     ROLAGENS
+     ================================================================= */
+
+  var MAX_EXPRESSAO = 60;
+  var FREQUENCIAS = ["uso", "aplicar"];
+
+  function D() { return global.RAMADados || null; }
+
+  /* Um teste e um dano têm um momento de uso; a Defesa, o custo em PE e a
+     resistência a dano são valores contínuos. */
+  function continuo(alvo) { return /^(defesa(:|$)|custoPe$|resistenciaDano$)/.test(alvo || ""); }
+  function frequenciaPadrao(alvo) { return continuo(alvo) ? "aplicar" : "uso"; }
+
+  /* A expressão de uma rolagem, conferida pelo motor de dados. Só dados e
+     contas: sem @atributo, comparação ou repetição — o resultado tem de
+     ser um número. Não sorteia. */
+  var EXPRESSOES = Object.create(null);
+  function validarExpressao(bruta) {
+    var t = texto(bruta, 200).replace(/\s+/g, " ").trim();
+    if (EXPRESSOES[t]) return EXPRESSOES[t];
+    var r;
+    if (!t) r = { ok: false, mensagem: "Escreva a rolagem, como 1d6." };
+    else if (t.length > MAX_EXPRESSAO) r = { ok: false, mensagem: "A expressão passa de " + MAX_EXPRESSAO + " caracteres." };
+    else if (!D() || !D().lerFormula) return { ok: false, mensagem: "O motor de dados não carregou." };
+    else if (/[@#<>=]|\b(ev|rolar|ultimo)\b/i.test(t)) r = { ok: false, mensagem: "Use só dados e números, como 2d6+1." };
+    else {
+      var lida = D().lerFormula(t);
+      if (!lida.ok) r = { ok: false, mensagem: lida.mensagem || "A expressão não é válida." };
+      else if (!lida.dados) r = { ok: false, mensagem: "Falta um dado na expressão, como 1d6. Para um número fixo, use Bônus." };
+      else {
+        var m = D().formula({ formula: "ev(" + t + ")", contagem: "soma", nome: "" });
+        r = m && m.ok && isFinite(m.total) ? { ok: true, expressao: t, media: m.total } : { ok: false, mensagem: "A expressão não é válida." };
+      }
+    }
+    EXPRESSOES[t] = r;
+    return r;
+  }
+
+  function sinalDa(m) { return m.operacao === "subtrai" ? -1 : 1; }
+  function textoDaRolagem(m) { return (m.operacao === "subtrai" ? "−" : "+") + (/[+\-*\/ ]/.test(m.expressao) ? "(" + m.expressao + ")" : m.expressao); }
+
+  /* O sorteio em si: { total, detalhe }. */
+  function sortear(expressao) {
+    var v = validarExpressao(expressao);
+    if (!v.ok) return null;
+    var r = D().formula({ formula: v.expressao, contagem: "soma", nome: "" });
+    if (!r || !r.ok) return null;
+    return { total: Math.round(r.total), detalhe: (r.rolagens || []).join(", ") };
+  }
+
+  /* Sorteia o que é "uma vez ao aplicar" e ainda não tem resultado. Chamada
+     na CONFIRMAÇÃO da aplicação (ou da mudança da expressão); chamar de
+     novo não refaz nada. */
+  function sortearFixas(inst, quando) {
+    var n = 0;
+    (inst && inst.modificadores || []).forEach(function (m) {
+      if (m.tipo !== "rolagem" || m.frequencia !== "aplicar" || m.resultado) return;
+      var r = sortear(m.expressao);
+      if (!r) return;
+      m.resultado = { rolagem: "rf-" + uuid(), expressao: m.expressao, total: r.total, detalhe: texto(r.detalhe, 120), em: quando || agora() };
+      n++;
+    });
+    return n;
+  }
+
+  /* A rolagem "a cada uso" de UMA execução. `x` é o que combinar()
+     escolheu: { rotulo, operacao, expressao, tipoDano, origem }. */
+  function rolarUso(x) {
+    var r = sortear(x.expressao);
+    if (!r) return { rotulo: x.rotulo + " (expressão inválida: " + x.expressao + ")", valor: 0, origem: x.origem };
+    return {
+      rotulo: x.rotulo + (x.tipoDano ? " · " + x.tipoDano : "") + " (" + textoDaRolagem(x) + ": " + r.detalhe + ")",
+      valor: sinalDa(x) * r.total, origem: x.origem || "", tipoDano: x.tipoDano || "", sorteada: true,
+    };
   }
 
   /* =================================================================
@@ -340,7 +425,21 @@
      fica no texto. Uma versão pode mudar o bônus.
      ================================================================= */
 
+  var ELEMENTOS_DE_ARMA = ["Conhecimento", "Energia", "Morte", "Sangue"];
+  function danoPorUso(expressao) {
+    return { alvo: "dano", tipo: "rolagem", operacao: "soma", expressao: expressao, frequencia: "uso" };
+  }
+
   var RITUAIS = {
+    /* Amaldiçoar Arma (OPRPG p. 124): o alvo é UMA arma corpo a corpo ou
+       UM pacote de munição, e o dano é do elemento escolhido para o ritual.
+       `vinculo`: sem o alvo escolhido, a aplicação não entra em conta
+       nenhuma — nunca vira bônus de todas as armas. */
+    "op.ritual.amaldicoar-arma": { pagina: 124, vinculo: true, elementos: ELEMENTOS_DE_ARMA, versoes: {
+      Normal: [danoPorUso("1d6")],
+      Discente: [danoPorUso("2d6")],
+      Verdadeiro: [danoPorUso("4d6")],
+    } },
     "op.ritual.coincidencia-forcada": { pagina: 126, versoes: {
       Normal: [mod("pericias", "bonus", 2)],
       Discente: [mod("pericias", "bonus", 2)],
@@ -382,6 +481,17 @@
 
   function ritualComEfeito(id) { return RITUAIS[id] || null; }
 
+  /* Os modificadores de uma versão, já com o elemento escolhido. */
+  function modificadoresDoRitual(id, versao, elemento) {
+    var r = RITUAIS[id];
+    if (!r) return [];
+    var e = r.elementos && r.elementos.indexOf(elemento) >= 0 ? elemento : "";
+    return copia(r.versoes[versao || "Normal"] || r.versoes.Normal || []).map(function (m) {
+      if (e && m.tipo === "rolagem") m.tipoDano = e;
+      return m;
+    });
+  }
+
   /* A duração de um ritual, na forma da aplicação. "Sustentada" é até
      alguém encerrar; "instantânea" não deixa efeito para acompanhar. */
   function duracaoDoRitual(texto) {
@@ -409,8 +519,9 @@
     if (!alvo) return null;
     var tipo = TIPOS.indexOf(bruto.tipo) >= 0 ? bruto.tipo : "";
     if (!tipo) return null;
-    var def = PORALVO[alvo] || { tipos: ["dados", "bonus"] };
+    var def = PORALVO[alvo] || { tipos: ["dados", "bonus", "rolagem"] };
     if (def.tipos.indexOf(tipo) < 0) return null;
+    if (tipo === "rolagem") return normalizarRolagem(alvo, bruto);
     if (tipo === "deslocamento") {
       var op = OPERACOES.indexOf(bruto.operacao) >= 0 ? bruto.operacao : "soma";
       var v = Math.round(Number(bruto.valor) * 10) / 10;
@@ -422,6 +533,32 @@
     if (!n) return null;
     if (tipo === "dados") n = Math.max(-10, Math.min(10, n));
     return { alvo: alvo, tipo: tipo, valor: n };
+  }
+
+  /* A expressão inválida fica como foi escrita — a tela aponta, e ela não
+     soma nada. O resultado sorteado só vale para a expressão que o gerou;
+     a identificação dele é `rolagem`, porque a exportação tira todo `id`. */
+  function normalizarRolagem(alvo, bruto) {
+    var expressao = texto(bruto.expressao, MAX_EXPRESSAO).replace(/\s+/g, " ").trim();
+    if (!expressao) return null;
+    var m = {
+      alvo: alvo, tipo: "rolagem", operacao: bruto.operacao === "subtrai" ? "subtrai" : "soma", expressao: expressao,
+      frequencia: FREQUENCIAS.indexOf(bruto.frequencia) >= 0 ? bruto.frequencia : frequenciaPadrao(alvo),
+    };
+    var dano = /^dano(:|$)/.test(alvo) ? texto(bruto.tipoDano, 30).trim() : "";
+    if (dano) m.tipoDano = dano;
+    var r = bruto.resultado;
+    if (m.frequencia === "aplicar" && r && typeof r === "object" && r.expressao === expressao && typeof r.total === "number" && isFinite(r.total) && idValido(r.rolagem)) {
+      m.resultado = { rolagem: idValido(r.rolagem), expressao: expressao, total: inteiro(r.total, -9999, 9999, 0), detalhe: texto(r.detalhe, 120), em: carimbo(r.em) };
+    }
+    return m;
+  }
+
+  /* A arma ou a munição em que o efeito está. `item` é o id no inventário
+     desta ficha; vazio, o alvo ainda não foi escolhido. */
+  function normalizarVinculo(bruto) {
+    if (!bruto || typeof bruto !== "object") return undefined;
+    return { tipo: bruto.tipo === "municao" ? "municao" : "arma", item: idValido(bruto.item), nome: texto(bruto.nome, 80) };
   }
 
   function normalizarDuracao(bruto) {
@@ -502,6 +639,7 @@
          vice-versa, até o fim da cena em que foi invertido. Só existe
          quando vale. */
       invertido: inv ? { por: texto(inv.por, 80), cena: idValido(inv.cena), em: carimbo(inv.em) } : undefined,
+      vinculo: normalizarVinculo(bruto.vinculo),
     };
   }
 
@@ -539,12 +677,14 @@
      ================================================================= */
 
   /* opcoes: { modelo, nome, descricao, origem, modificadores, restricoes,
-     duracao, aplicadoPor, alvoNome, cena, combate, versao, quando } */
+     duracao, aplicadoPor, alvoNome, cena, combate, versao, quando, vinculo } */
   function criarInstancia(opcoes) {
     var o = opcoes || {};
     var base = null;
     var m = /^cond:(.+)$/.exec(o.modelo || "");
     if (m) base = condicao(m[1]);
+    /* Um ritual de arma nasce vinculado, mesmo sem o alvo escolhido ainda. */
+    var rv = /^ritual:/.test(o.modelo || "") ? RITUAIS[o.modelo.slice(7)] : null;
     var inst = {
       id: "ef-" + uuid(),
       modelo: o.modelo || "",
@@ -567,10 +707,21 @@
       combate: o.combate || "",
       personalizado: false,
       encerrado: null,
+      vinculo: o.vinculo || (rv && rv.vinculo ? {} : undefined),
     };
     var n = normalizarInstancia(inst);
     if (n) n.personalizado = personalizada(n);
     return n;
+  }
+
+  /* O elemento escolhido e o resultado sorteado não são ajustes. */
+  function comparavel(lista) {
+    return JSON.stringify(lista.map(function (m) {
+      var c = Object.assign({}, m);
+      delete c.resultado;
+      delete c.tipoDano;
+      return c;
+    }));
   }
 
   /* Diferente do modelo? Então é um ajuste desta aplicação — marcado, e
@@ -581,14 +732,14 @@
       var base = condicao(m[1]);
       if (!base) return false;
       return inst.nome !== base.nome || inst.descricao !== base.texto ||
-        JSON.stringify(inst.modificadores) !== JSON.stringify(base.modificadores.map(normalizarModificador).filter(Boolean));
+        comparavel(inst.modificadores) !== comparavel(base.modificadores.map(normalizarModificador).filter(Boolean));
     }
     var r = /^ritual:(.+)$/.exec(inst.modelo || "");
     if (r) {
       var rit = RITUAIS[r[1]];
       if (!rit) return false;
       var esperado = (rit.versoes[inst.versao || "Normal"] || rit.versoes.Normal || []).map(normalizarModificador).filter(Boolean);
-      return JSON.stringify(inst.modificadores) !== JSON.stringify(esperado);
+      return comparavel(inst.modificadores) !== comparavel(esperado);
     }
     return false;
   }
@@ -625,9 +776,21 @@
      APLICAR, REPETIR, ENCERRAR
      ================================================================= */
 
-  function ativasDoModelo(cond, modelo) {
+  function ativasDoModelo(cond, modelo, vinculo) {
     if (!modelo) return [];
-    return (cond.efeitos || []).filter(function (x) { return x.modelo === modelo && ativa(x); });
+    return (cond.efeitos || []).filter(function (x) {
+      if (x.modelo !== modelo || !ativa(x)) return false;
+      /* O mesmo ritual em duas armas são dois efeitos. */
+      return !vinculo || !x.vinculo || x.vinculo.item === vinculo.item;
+    });
+  }
+
+  /* A outra intensidade (ou o outro elemento) do mesmo ritual: renovar
+     manteria a antiga. */
+  function elementoDe(x) { return (x.modificadores.filter(function (m) { return m.tipoDano; })[0] || {}).tipoDano || ""; }
+  function outroElemento(a, b) { return elementoDe(a) !== elementoDe(b); }
+  function outraIntensidade(a, b) {
+    return (a.versao || "Normal") !== (b.versao || "Normal") || outroElemento(a, b);
   }
 
   function imune(cond, chave) {
@@ -647,20 +810,26 @@
     if (chave && imune(cond, chave)) {
       return { ok: false, motivo: inst.nome + ": o personagem tem imunidade a esta condição." };
     }
-    var existentes = ativasDoModelo(cond, inst.modelo);
+    var existentes = ativasDoModelo(cond, inst.modelo, inst.vinculo);
     if (!existentes.length) return { ok: true, conflito: null };
     var base = chave ? condicao(chave) : null;
+    /* Com mais de um ativo (o mesmo ritual em elementos diferentes), o
+       conflito é com o do mesmo elemento. */
+    var existente = existentes.filter(function (x) { return !outroElemento(x, inst); })[0] || existentes[0];
     return {
       ok: true,
       conflito: {
-        existente: existentes[0],
+        existente: existente,
+        outroElemento: !chave && outroElemento(existente, inst),
         repeticao: base && base.repeticao ? condicao(base.repeticao) : null,
+        substitui: !chave && outraIntensidade(existente, inst),
       },
     };
   }
 
-  /* modo: "nova" (padrão), "renovar" (reinicia a aplicação que já existe)
-     ou "repetir" (aplica a regra de repetição: encerra a existente e
+  /* modo: "nova" (padrão), "renovar" (reinicia a aplicação que já existe,
+     com o que ela já tinha sorteado), "substituir" (encerra a que existe e
+     aplica esta) ou "repetir" (aplica a regra de repetição: encerra a existente e
      aplica a condição mais grave — que, sendo inconsciente, liga o
      rastreador). Devolve { ok, acao, instancia, rastreador }. */
   function aplicar(cond, inst, modo, quando) {
@@ -673,6 +842,9 @@
     var mr = /^cond:(.+)$/.exec(n.modelo || "");
     var baseR = mr ? condicao(mr[1]) : null;
     if (baseR && baseR.rastreador) return { ok: true, acao: "rastreador", rastreador: baseR.rastreador };
+    /* A mesma operação duas vezes: a aplicação já está na ficha. */
+    var mesma = achar(cond, n.id);
+    if (mesma) return { ok: true, acao: "existente", instancia: mesma };
     var av = avaliarAplicacao(cond, n);
     if (!av.ok) return av;
     var q = quando || agora();
@@ -701,6 +873,8 @@
       aparar(cond);
       return { ok: true, acao: "repetida", instancia: achar(cond, derivada.id), encerrada: velho };
     }
+    if (av.conflito && modo === "substituir") av.conflito.existente.encerrado = { em: q, motivo: "repeticao", por: "" };
+    sortearFixas(n, q);
     cond.efeitos.push(n);
     aparar(cond);
     return { ok: true, acao: "nova", instancia: achar(cond, n.id) };
@@ -751,6 +925,8 @@
     if (!inst) return { mudou: false };
     var novo = normalizarInstancia(Object.assign({}, inst, campos || {}));
     if (!novo) return { mudou: false };
+    /* Só a expressão que mudou sorteia de novo. */
+    if (campos && campos.modificadores) sortearFixas(novo);
     var antes = JSON.stringify(inst);
     Object.keys(novo).forEach(function (k) { inst[k] = novo[k]; });
     inst.personalizado = personalizada(inst);
@@ -946,7 +1122,7 @@
       if (inst.tipo === "condicao" || !ativa(inst)) return;
       inst.modificadores.forEach(function (m0) {
         var x = modDaInstancia(inst, m0, cond);
-        saida.push({ mod: x.mod, fonte: { nome: inst.nome + (inst.versao && inst.versao !== "Normal" ? " · " + inst.versao : "") + (inst.personalizado ? " (ajustado)" : "") + (x.invertido ? " (invertido por " + x.invertido.por + ")" : ""), categoria: categoriaDe(inst), identidade: identidadeDe(inst), instanciaId: inst.id } });
+        saida.push({ mod: x.mod, fonte: { nome: inst.nome + (inst.versao && inst.versao !== "Normal" ? " · " + inst.versao : "") + (inst.personalizado ? " (ajustado)" : "") + (x.invertido ? " (invertido por " + x.invertido.por + ")" : ""), categoria: categoriaDe(inst), identidade: identidadeDe(inst), instanciaId: inst.id, vinculo: inst.vinculo } });
       });
     });
     return saida;
@@ -955,7 +1131,15 @@
   var NOMES_DE_CATEGORIA = { condicao: "condições", ritual: "rituais", item: "itens", aliado: "aliados" };
 
   /* Combina os modificadores de UM número pela regra de acúmulo.
-     Devolve { valor, parcelas: [{rotulo, valor, origem}], ignorados }. */
+     Devolve { valor, parcelas: [{rotulo, valor, origem}], rolagens,
+     ignorados }. `rolagens` são as que valem e ainda vão ser sorteadas no
+     uso: a comparação usa a média delas, e o valor fica fora do total. */
+  /* O mesmo efeito com outro tipo de dano (Amaldiçoar Arma em Morte e, na
+     mesma arma, em Energia): no empate vale o aplicado por último. */
+  function outroTipo(a, b) {
+    return !!(a.sorteio && b.sorteio && a.fonte.identidade === b.fonte.identidade && (a.sorteio.tipoDano || "") !== (b.sorteio.tipoDano || ""));
+  }
+
   function combinar(lista) {
     var grupos = {};
     lista.forEach(function (x) {
@@ -966,6 +1150,7 @@
     });
     var parcelas = [];
     var ignorados = [];
+    var rolagens = [];
     var total = 0;
     Object.keys(grupos).forEach(function (chave) {
       var g = grupos[chave];
@@ -973,22 +1158,23 @@
       var melhor = null;
       var pior = null;
       g.forEach(function (x) {
-        if (x.valor > 0 && (!melhor || x.valor > melhor.valor)) melhor = x;
+        if (x.valor > 0 && (!melhor || x.valor > melhor.valor || (x.valor === melhor.valor && outroTipo(x, melhor)))) melhor = x;
         if (x.valor < 0 && (!pior || x.valor < pior.valor)) pior = x;
       });
       [melhor, pior].forEach(function (x) {
         if (!x) return;
+        if (x.sorteio) { rolagens.push(Object.assign({ rotulo: x.fonte.nome, origem: rotuloDaCategoria(cat) }, x.sorteio)); return; }
         total += x.valor;
-        parcelas.push({ rotulo: x.fonte.nome, valor: x.valor, origem: rotuloDaCategoria(cat) });
+        parcelas.push({ rotulo: x.fonte.nome + (x.texto ? " (" + x.texto + ")" : ""), valor: x.valor, origem: rotuloDaCategoria(cat) });
       });
       g.forEach(function (x) {
-        if (x === melhor || x === pior) return;
-        if (x.fonte.identidade === (melhor && melhor.fonte.identidade) && x.valor === melhor.valor) return;
+        if (x === melhor || x === pior || !x.valor) return;
+        if (x.fonte.identidade === (melhor && melhor.fonte.identidade) && x.valor === melhor.valor && !outroTipo(x, melhor)) return;
         if (x.fonte.identidade === (pior && pior.fonte.identidade) && x.valor === pior.valor) return;
-        ignorados.push({ rotulo: x.fonte.nome, valor: x.valor, motivo: motivoDeNaoAcumular(cat) });
+        ignorados.push({ rotulo: x.fonte.nome, valor: x.valor, texto: x.sorteio ? textoDaRolagem(x.sorteio) : "", motivo: motivoDeNaoAcumular(cat) });
       });
     });
-    return { valor: total, parcelas: parcelas, ignorados: ignorados };
+    return { valor: total, parcelas: parcelas, rolagens: rolagens, ignorados: ignorados };
   }
 
   function rotuloDaCategoria(cat) {
@@ -1020,18 +1206,41 @@
     return false;
   }
 
-  function doTipo(cond, extra, tipo, filtro) {
+  /* Um efeito vinculado só vale no uso daquela arma ou munição.
+     `uso`: { item, municoes: [ids] }. */
+  function valeNoUso(vinculo, uso) {
+    if (!vinculo) return true;
+    if (!vinculo.item || !uso) return false;
+    return vinculo.tipo === "municao" ? (uso.municoes || []).indexOf(vinculo.item) >= 0 : uso.item === vinculo.item;
+  }
+
+  /* Uma rolagem na conta: o resultado gravado, ou a média, marcada para
+     ser sorteada no uso. Sem resultado ou inválida, não soma nada. */
+  function valorDaRolagem(x) {
+    var m = x.mod;
+    var v = validarExpressao(m.expressao);
+    if (m.frequencia === "aplicar") {
+      return m.resultado ? { valor: sinalDa(m) * m.resultado.total, fonte: x.fonte, texto: textoDaRolagem(m) + ", sorteado ao aplicar" } : null;
+    }
+    if (!v.ok) return null;
+    return { valor: sinalDa(m) * (v.media || 0.01), fonte: x.fonte,
+      sorteio: { operacao: m.operacao, expressao: m.expressao, tipoDano: m.tipoDano || "" } };
+  }
+
+  function doTipo(cond, extra, tipo, filtro, uso) {
     return modificadoresAtivos(cond, extra).filter(function (x) {
-      return x.mod.tipo === tipo && filtro(x.mod.alvo);
-    }).map(function (x) { return { valor: x.mod.valor, fonte: x.fonte }; });
+      return (x.mod.tipo === tipo || (tipo === "bonus" && x.mod.tipo === "rolagem")) && filtro(x.mod.alvo) && valeNoUso(x.fonte.vinculo, uso);
+    }).map(function (x) {
+      return x.mod.tipo === "rolagem" ? valorDaRolagem(x) : { valor: x.mod.valor, fonte: x.fonte };
+    }).filter(Boolean);
   }
 
   function bonusNoTeste(cond, extra, teste) {
-    return combinar(doTipo(cond, extra, "bonus", function (a) { return vale(a, teste); }));
+    return combinar(doTipo(cond, extra, "bonus", function (a) { return vale(a, teste); }, teste));
   }
 
   function dadosNoTeste(cond, extra, teste) {
-    return combinar(doTipo(cond, extra, "dados", function (a) { return vale(a, teste); }));
+    return combinar(doTipo(cond, extra, "dados", function (a) { return vale(a, teste); }, teste));
   }
 
   /* Quantos d20 rolar: `valor` dados do atributo (ou da arma) mais os
@@ -1043,8 +1252,8 @@
     return n >= 1 ? n + "d20" : "-" + (2 - n) + "d20";
   }
 
-  function bonusEm(cond, extra, alvos) {
-    return combinar(doTipo(cond, extra, "bonus", function (a) { return alvos.indexOf(a) >= 0; }));
+  function bonusEm(cond, extra, alvos, uso) {
+    return combinar(doTipo(cond, extra, "bonus", function (a) { return alvos.indexOf(a) >= 0; }, uso));
   }
 
   /* Deslocamento: somas primeiro; depois metade; zero e fixo mandam
@@ -1052,7 +1261,7 @@
      antes de somas — aqui não há multiplicação, só metade, e a metade
      de um deslocamento é sempre aplicada sobre o valor final. */
   function deslocamento(cond, extra, base) {
-    var mods = modificadoresAtivos(cond, extra).filter(function (x) { return x.mod.tipo === "deslocamento"; });
+    var mods = modificadoresAtivos(cond, extra).filter(function (x) { return x.mod.tipo === "deslocamento" && !x.fonte.vinculo; });
     var valor = base;
     var notas = [];
     mods.filter(function (x) { return x.mod.operacao === "soma"; }).forEach(function (x) { valor += x.mod.valor; notas.push({ rotulo: x.fonte.nome, valor: x.mod.valor }); });
@@ -1077,8 +1286,11 @@
     modificadoresAtivos(cond, extra).forEach(function (x) {
       var def = PORALVO[x.mod.alvo];
       if (!def || !(def.contexto || def.informativo)) return;
-      if (/^(ataques|dano):/.test(x.mod.alvo)) return;
-      saida.push({ alvo: x.mod.alvo, nome: def.nome, valor: x.mod.valor, fonte: x.fonte.nome });
+      if (/^(ataques|dano):/.test(x.mod.alvo) || x.fonte.vinculo) return;
+      var r = x.mod.tipo === "rolagem" ? valorDaRolagem(x) : null;
+      if (x.mod.tipo === "rolagem" && !r) return;
+      saida.push({ alvo: x.mod.alvo, nome: def.nome, valor: r ? (r.sorteio ? 0 : r.valor) : x.mod.valor, fonte: x.fonte.nome,
+        sorteio: r && r.sorteio ? Object.assign({ rotulo: x.fonte.nome }, r.sorteio) : null });
     });
     return saida;
   }
@@ -1139,11 +1351,21 @@
     NOMES_DE_ORIGEM: NOMES_DE_ORIGEM,
     TIPOS_DE_DURACAO: TIPOS_DE_DURACAO,
     RITUAIS: RITUAIS,
+    FREQUENCIAS: FREQUENCIAS,
+    MAX_EXPRESSAO: MAX_EXPRESSAO,
     MAX_INSTANCIAS: MAX_INSTANCIAS,
     MAX_TURNOS: MAX_TURNOS,
 
     condicao: condicao,
     ritualComEfeito: ritualComEfeito,
+    modificadoresDoRitual: modificadoresDoRitual,
+
+    validarExpressao: validarExpressao,
+    frequenciaPadrao: frequenciaPadrao,
+    continuo: continuo,
+    textoDaRolagem: textoDaRolagem,
+    sortearFixas: sortearFixas,
+    rolarUso: rolarUso,
     duracaoDoRitual: duracaoDoRitual,
     nomeDoAlvo: nomeDoAlvo,
     alvoValido: alvoValido,

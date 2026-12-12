@@ -165,6 +165,7 @@
       { chave: "habilidade", rotulo: "Habilidade", ajuda: "Poder, técnica, magia ou talento; texto, origem, ações e custos." },
       { chave: "ritual", rotulo: "Ritual", ajuda: "O ritual da ficha Universal: círculo, elemento, conjuração e versões." },
       { chave: "criatura", rotulo: "Criatura", ajuda: "A mini ficha livre: status, atributos, perícias, ataques e habilidades." },
+      { chave: "progressao", rotulo: "Modelo de progressão", ajuda: "Eixos, contadores, etapas, ganhos, escolhas e melhorias para a aba Progressão (opcional) da ficha Universal." },
     ],
     item: {
       subtipos: [
@@ -446,6 +447,9 @@
   /* v9.10: Raça de Tormenta20 (editor próprio: js/paginas/homebrew-raca-t20.js). */
   TORMENTA20.estrutural = { subtipos: [{ chave: "raca", rotulo: "Raça", campos: [] }, { chave: "origem", rotulo: "Origem", campos: [] }, { chave: "divindade", rotulo: "Divindade", campos: [] }, { chave: "classe", rotulo: "Classe", campos: [] }] };
   ORDEM.habilidade = { subtipos: [{ chave: "habilidade", rotulo: "Habilidade / poder", campos: [] }, { chave: "poderParanormal", rotulo: "Poder paranormal", campos: [] }, { chave: "poderClasse", rotulo: "Poder de classe", campos: [] }, { chave: "ritual", rotulo: "Ritual", campos: [] }] };
+  /* Schema 41: o modelo reutilizável da progressão personalizada (editor
+     próprio: js/paginas/homebrew-progressao.js; motor: js/progressao.js). */
+  UNIVERSAL.estrutural = { subtipos: [{ chave: "progressao", rotulo: "Modelo de progressão", campos: [] }] };
   UNIVERSAL.habilidade = { subtipos: [{ chave: "habilidade", rotulo: "Habilidade", campos: [] }, { chave: "poder", rotulo: "Poder", campos: [] }, { chave: "tecnica", rotulo: "Técnica", campos: [] }, { chave: "magia", rotulo: "Magia", campos: [] }] };
 
   /* =================================================================
@@ -470,6 +474,7 @@
     goblins: { ocupacao: "ilustracao", pokepraga: "retrato", receita: "ilustracao", descritor: "simbolo" },
     oblivio: { papel: "ilustracao", motivacao: "simbolo", mazela: "simbolo", fardo: "simbolo" },
     brutal: { arquetipo: "ilustracao", assassino: "retrato", ameaca: "retrato", estilo: "simbolo", apavoro: "simbolo" },
+    universal: { progressao: "ilustracao" },
   };
   var ROTULO_IMAGEM = { retrato: "Retrato", ilustracao: "Ilustração", simbolo: "Símbolo", escolha: "Imagem", icone: "Ícone" };
   function imagemDe(sistema, grupo, subtipo, extra) {
@@ -536,7 +541,7 @@
   function grupoDe(r) {
     var t = obj(r).tipo;
     if (obj(r).modelo && obj(r).modelo.grupo) return obj(r).modelo.grupo;
-    if (t === "classe" || t === "elemento" || t === "origem" || t === "trilha" || t === "raca" || t === "divindade" || t === "ocupacao" || t === "descritor" || t === "arquetipo" || t === "estilo" || t === "papel" || t === "motivacao" || t === "mazela" || t === "fardo" || t === "cla" || t === "predador" || t === "disciplina" || t === "vantagem" || t === "perfil" || ["conhecimento", "assassino", "ameaca", "apavoro", "pokepraga", "receita"].indexOf(t) >= 0) return "estrutural";
+    if (t === "classe" || t === "elemento" || t === "origem" || t === "trilha" || t === "raca" || t === "divindade" || t === "ocupacao" || t === "descritor" || t === "arquetipo" || t === "estilo" || t === "papel" || t === "motivacao" || t === "mazela" || t === "fardo" || t === "cla" || t === "predador" || t === "disciplina" || t === "vantagem" || t === "perfil" || ["conhecimento", "assassino", "ameaca", "apavoro", "pokepraga", "receita", "progressao"].indexOf(t) >= 0) return "estrutural";
     if (t === "criatura") return "criatura";
     if (t === "habilidade" || t === "ritual") return "habilidade";
     return "item";
@@ -605,7 +610,7 @@
         v.chave = chaveAntiga && ELx && ELx.ehHomebrew(chaveAntiga) ? chaveAntiga : (ELx ? ELx.chaveNova(nome, r.id || "") : "");
       }
       if (subtipo === "classe" && r.classe) reg.modelo.def = r.classe;
-      if (["origem", "trilha", "raca", "divindade", "classe", "ocupacao", "descritor", "arquetipo", "estilo", "papel", "motivacao", "mazela", "fardo", "cla", "predador", "disciplina", "vantagem", "perfil", "conhecimento", "assassino", "ameaca", "apavoro"].indexOf(subtipo) >= 0 && r.def) reg.modelo.def = r.def;
+      if (["origem", "trilha", "raca", "divindade", "classe", "ocupacao", "descritor", "arquetipo", "estilo", "papel", "motivacao", "mazela", "fardo", "cla", "predador", "disciplina", "vantagem", "perfil", "conhecimento", "assassino", "ameaca", "apavoro", "progressao"].indexOf(subtipo) >= 0 && r.def) reg.modelo.def = r.def;
     }
     if (r.universal && sistema === "universal") reg.universal = normalizarUniversal(r.universal);
     /* v9.14: a forma da imagem do modelo "Em branco" (ilustração ou ícone). */
@@ -711,6 +716,7 @@
     if (g === "estrutural") {
       if (s !== destino) return { modo: "incompativel", texto: "É de " + nomeDoSistema(s) + "." };
       var stE = subtipoDe(r);
+      if (s === "universal" && stE === "progressao") return { modo: "nativo", texto: "Usado na aba Progressão da ficha Universal (Usar modelo da biblioteca), com prévia, a escolha do patamar e os alvos ligados pelo nome. A cópia fica na ficha; uma versão nova chega por Procurar atualização, sem reaplicar nada." };
       if (s === "ordem2") return { modo: "nativo", texto: stE === "perfil" ? "Escolhido na criação de personagens de Ordem II (experimental), com a habilidade de perfil. A cópia fica na ficha." : "Escolhida na criação de personagens de Ordem II (experimental), com a habilidade de ocupação. A cópia fica na ficha." };
       if (s === "vampiro") return { modo: "nativo", texto: ({ cla: "Escolhido na criação de vampiros; a Compulsão entra pelo mesmo caminho das do livro. A cópia fica na ficha.", predador: "Escolhido na criação: a especialização, a Disciplina e o que ele dá entram na ficha. A cópia fica na ficha.", disciplina: "Aparece na criação (clã e predador) e nas compras com XP; os poderes têm custo, teste e duração. A cópia fica na ficha.", vantagem: "Aparece na criação e nas compras com XP. A cópia fica na ficha.", conhecimento: "Aparece na criação e nas compras com XP (cada nível à parte). A cópia fica na ficha." })[stE] };
       if (s === "oblivio") return { modo: "nativo", texto: ({ papel: "Escolhido na criação de Personas, com a Habilidade Principal; a cópia fica na ficha.", motivacao: "Escolhida na criação de Personas, depois das do livro; a cópia fica na ficha.", mazela: "Aparece em \u201cAplicar mazela\u201d na ficha; a cópia fica na ficha.", fardo: "A mesa aplica na ficha (\u201cAplicar Fardo Homebrew\u201d); a cópia fica na ficha." })[stE] };
@@ -801,6 +807,16 @@
     if (s === "tormenta20" && st === "classe" && d.pv) p.push("PV " + d.pv.inicial + " + Con · PM " + (d.pm || 0) + "/nível" + (d.magias ? " · magias " + (d.magias.tipo === "arcana" ? "arcanas" : "divinas") : ""));
     if (s === "tormenta20" && st === "divindade") p.push("energia " + (d.energia || "qualquer") + " · " + ((d.poderes || []).length + (d.poderesProprios || []).length) + " poderes concedidos");
     if (s === "tormenta20" && st === "raca" && Array.isArray(d.habilidades)) p.push((((global.RAMATormenta20Dados || {}).TAMANHO || {})[d.tamanho] || { nome: d.tamanho || "Médio" }).nome + " · " + d.habilidades.filter(function (h) { return h && h.id !== "corpo"; }).length + " habilidades");
+    /* Itens de Ordem: o que serve para comparar na lista (dano e crítico,
+       Defesa, categoria e espaços), como nos outros sistemas. */
+    if (s === "ordem" && grupoDe(r) === "item") {
+      var cat = ["0", "I", "II", "III", "IV"][Number(d.categoria) || 0];
+      if (st === "arma" && d.dano) p.push(d.dano + " · " + (d.critico && d.critico < 20 ? d.critico + "/" : "") + "x" + (d.multiplicador || 2));
+      if (st === "protecao") p.push("Defesa " + (Number(d.defesa) >= 0 ? "+" : "") + (Number(d.defesa) || 0));
+      if ((st === "paranormal" || st === "amaldicoado") && d.elemento) { var RTx = global.RAMAOrdemRituais; p.push(RTx && RTx.nomeDoElemento ? RTx.nomeDoElemento(d.elemento) : d.elemento); }
+      if (d.categoria !== undefined && st !== "outro") p.push("categoria " + cat);
+      if (typeof d.espacos === "number" && st !== "outro") p.push(d.espacos + (d.espacos === 1 ? " espaço" : " espaços"));
+    }
     if (s === "ordem" && st === "elemento" && d.permiteAfinidade) p.push("pode ser afinidade");
     if (s === "ordem" && st === "poderClasse") p.push(d.classeHomebrew ? "só para " + (d.classeHomebrewNome || "a classe Homebrew") : "poder de " + (((global.RAMAOrdemCatalogo && global.RAMAOrdemCatalogo.classe(d.classe)) || {}).nome || d.classe || "classe"));
     if (s === "ordem" && st === "poderParanormal") p.push("poder paranormal" + (d.elemento && global.RAMAOrdemElementos ? " de " + global.RAMAOrdemElementos.nome(d.elemento) : "") + ((d.efeitos || []).length ? " · na conta" : ""));
@@ -1043,6 +1059,13 @@
       if (m.subtipo === "classe") { ["habilidades", "tabela", "poderes"].forEach(function (k) { delete defImportada[k]; }); defImportada.poderesProprios.forEach(function (p) { delete p.id; }); }
       if (m.subtipo === "divindade") { defImportada.poderes = defImportada.poderes.filter(function (k) { return !/-p\d$/.test(k); }); defImportada.poderesProprios.forEach(function (p) { delete p.id; }); }
     }
+    /* Modelo de progressão da Universal (schema 41): os ids internos
+       atravessaram como `pid` (ver RAMAValidacao.exportar) e voltam a ser
+       id, para o contador do eixo e os requisitos acharem o que citam. */
+    if (g === "estrutural" && m.sistema === "universal" && m.subtipo === "progressao" && global.RAMAProgressao) {
+      defImportada = global.RAMAProgressao.normalizarModelo(Object.assign(devolverPids(JSON.parse(JSON.stringify(obj(m.def)))), { nome: x.nome || obj(m.def).nome }));
+      delete defImportada.fonte;
+    }
     /* Poder de T20 (v9.14): efeitos, ativação e nível mínimo pelo motor. */
     if (g === "habilidade" && m.sistema === "tormenta20" && m.subtipo === "poder" && global.RAMATormenta20Poderes && global.RAMATormenta20Poderes.normalizarHomebrew && m.def && m.def.grupoT20) {
       var pz = global.RAMATormenta20Poderes.normalizarHomebrew(Object.assign({}, m.def, { grupo: m.def.grupoT20 }));
@@ -1052,6 +1075,14 @@
     var r = guardar(m.sistema, g, m.subtipo, { nome: x.nome, descricao: x.descricao || x.texto, origem: x.origem, valores: m.def, universal: x.universal, etiqueta: x.etiqueta, imagemForma: x.imagemForma, modeloAnterior: m, classe: classeImportada, def: defImportada });
     if (r.ok) { delete r.registro.id; r.registro.visibilidade = "privado"; }
     return r;
+  }
+
+  function devolverPids(v, prof) {
+    if ((prof || 0) > 30 || !v || typeof v !== "object") return v;
+    if (Array.isArray(v)) { v.forEach(function (x) { devolverPids(x, (prof || 0) + 1); }); return v; }
+    if (typeof v.pid === "string") { v.id = v.pid; delete v.pid; }
+    Object.keys(v).forEach(function (k) { devolverPids(v[k], (prof || 0) + 1); });
+    return v;
   }
 
   global.RAMAHomebrewAdaptadores = {

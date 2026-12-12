@@ -89,7 +89,7 @@
     var estado = {
       origem: ordem ? (o.origem || (o.alvoId ? "oficial" : lembrado.origem)) : "homebrew",
       aba: o.aba || lembrado.aba,
-      busca: "", fonte: "", tipo: o.tipo || "", categoria: "", elemento: "",
+      busca: "", fonte: "", tipo: o.tipo || "", categoria: "", elemento: "", classificacao: "",
       alvoId: o.alvoId || null,
       abertos: {},
       catalogo: null, carregandoCatalogo: false, falhaCatalogo: null,
@@ -217,6 +217,7 @@
         lembrado.aba = chave;
         estado.tipo = "";
         estado.elemento = "";
+        estado.classificacao = "";
         pintarFiltros();
         pintarAbas();
         pintarLista();
@@ -244,16 +245,17 @@
       function pintarFiltros() {
         var op = IT().opcoesDeFiltro(estado.catalogo, estado.aba);
         if (estado.tipo && !op.tipos.some(function (t) { return t.valor === estado.tipo; })) estado.tipo = "";
-        var ativos = !!(estado.busca || estado.fonte || estado.tipo || estado.categoria || estado.elemento);
+        var ativos = !!(estado.busca || estado.fonte || estado.tipo || estado.categoria || estado.elemento || estado.classificacao);
         U.trocar(filtros, [
           seletor("Fonte", "fonte", op.fontes, "Todas"),
+          estado.aba === "armas" ? seletor("Classificação", "classificacao", IT().CLASSIFICACOES, "Todas") : null,
           seletor("Tipo", "tipo", op.tipos, "Todos"),
           seletor("Categoria", "categoria", op.categorias, "Todas"),
           op.elementos.length ? seletor("Elemento", "elemento", op.elementos, "Todos") : null,
           ativos ? el("button.r-botao.r-botao--mini.r-botao--fantasma.bib-limpar", {
             type: "button", texto: "Limpar busca e filtros",
             onclick: function () {
-              estado.busca = ""; estado.fonte = ""; estado.tipo = ""; estado.categoria = ""; estado.elemento = "";
+              estado.busca = ""; estado.fonte = ""; estado.tipo = ""; estado.categoria = ""; estado.elemento = ""; estado.classificacao = "";
               busca.value = "";
               pintarFiltros(); pintarAbas(); pintarLista();
               busca.focus();
@@ -289,7 +291,7 @@
         status.textContent = total + (total === 1 ? " resultado" : " resultados") + (estado.busca ? " para “" + estado.busca + "”" : "") + ".";
         U.trocar(lista, secoes.map(function (s) {
           return el("section.biblioteca-secao", { "aria-label": s.titulo }, [
-            el("h3.t-rotulo", { texto: s.titulo + " (" + s.entradas.length + ")" }),
+            s.semTitulo ? null : el("h3.t-rotulo", { texto: s.titulo + " (" + s.entradas.length + ")" }),
             s.nota ? el("p.t-mini", { texto: s.nota }) : null,
             el("div.bib-itens", {}, s.entradas.map(linhaOficial)),
           ]);

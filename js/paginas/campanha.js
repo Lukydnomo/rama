@@ -173,6 +173,16 @@
     var SUP = global.RAMASuplementos;
     var sis = r.dados.sistema || "";
     if (SUP) SUP.definirContexto({ sistema: sis, campanha: SUP.daCampanha(r.dados.suplementos, sis) === null ? undefined : SUP.daCampanha(r.dados.suplementos, sis) });
+    aplicarRegrasDaMesa();
+  }
+
+  /* Regras da mesa sobre valores calculados (Ordem I): os cartões, o
+     combate e as fichas abertas daqui calculam com elas. */
+  function aplicarRegrasDaMesa() {
+    var R = global.RAMAOrdemRegras;
+    if (!R || !R.definirRegrasDaCampanha || !estado.campanha) return;
+    var regras = estado.campanha.regrasOrdem && sistemaAtual().id === "ordem" ? estado.campanha.regrasOrdem : null;
+    R.definirRegrasDaCampanha(regras, regras ? { id: estado.campanhaId, nome: estado.campanha.nome } : null);
   }
 
   /* A capa guardada na memória, se a resposta for da versão que a campanha
@@ -219,6 +229,7 @@
       definirCampanha: function (campos, rev) {
         Object.assign(estado.campanha, campos || {});
         if (rev !== undefined) estado.rev = U.inteiro(rev, estado.rev);
+        aplicarRegrasDaMesa();
         pintarTopo();
       },
       /* Sem argumento: recarregar sempre vai ao servidor. Repassar a
@@ -422,6 +433,10 @@
         if (r.erro === "nao_encontrado" || r.erro === "sem_permissao") perderAcesso(r);
         return;
       }
+      /* Leitura que saiu antes de uma gravação desta página e chegou
+         depois: a revisão (e o papel) da tela são mais novos. A revisão
+         da campanha vem no envelope. */
+      if (r.rev !== undefined && r.rev !== null && U.inteiro(r.rev, 0) < estado.rev) return;
       var papelAntes = estado.papel;
       var abasAntes = assinaturaDasAbas();
       aplicarCampanha(r);
@@ -473,9 +488,15 @@
     if (tem("ordem2")) notificar("mesaOrdem2");
   }
 
+  /* A lista de personagens não traz revisão: vale a ordem — a resposta
+     de uma busca mais antiga que a última aceita não volta a lista. */
+  var buscasDePersonagens = { pedidas: 0, aceita: 0 };
   async function buscarPersonagensEmSegundoPlano() {
+    var vez = ++buscasDePersonagens.pedidas;
     var rp = await global.RAMAApi.listarPersonagensCampanha(estado.campanhaId, { segundoPlano: true });
     estado.buscandoPersonagens = false;
+    if (vez < buscasDePersonagens.aceita) return rp;
+    if (rp.ok) buscasDePersonagens.aceita = vez;
     if (rp.ok) {
       estado.personagens = rp.dados || [];
       estado.falhaPersonagens = null;
@@ -561,7 +582,12 @@
      metade, inclusive) fica como está. */
   function pintarAbas() {
     var velha = U.$("#campanha-abas");
-    if (velha) velha.replaceWith(tiraDeAbas(abasVisiveis()));
+    if (!velha) return;
+    var rolagem = velha.scrollLeft;
+    var nova = tiraDeAbas(abasVisiveis());
+    velha.replaceWith(nova);
+    nova.scrollLeft = rolagem;
+    mostrarAbaAtiva();
   }
 
   function topo() {
@@ -578,10 +604,9 @@
           el("a.r-botao.r-botao--fantasma", { href: U.url("campanhas/"), texto: "Todas as campanhas" }),
         ],
       }),
-
-      estado.campanha.descricao
-        ? el("p.t-fraco", { texto: estado.campanha.descricao })
-        : null,
+      /* A descrição mora na Visão geral (entrega em desenvolvimento):
+         repetida em cima de toda aba, ela empurrava a mesa e o combate
+         para baixo — no celular, até a dobra. */
     ];
   }
 
@@ -620,6 +645,33 @@
       el("div", { role: "tabpanel", "aria-labelledby": "aba-c-" + secao.chave },
         [global[secao.secao].aba(ctx)]),
     ]);
+    mostrarAbaAtiva();
+  }
+
+  /* No celular a tira rola de lado e cada redesenho (trocar de aba, a mesa
+     que chega em segundo plano) nasce rolada para o começo: a aba aberta
+     sumia à direita e nenhuma aparecia marcada. A aberta volta à vista,
+     sem rolar a página; as bordas esmaecem do lado em que há mais abas. */
+  function mostrarAbaAtiva() {
+    var tira = U.$("#campanha-abas");
+    var ativa = tira && U.$("#aba-c-" + estado.aba);
+    if (!tira) return;
+    if (ativa && tira.scrollWidth > tira.clientWidth + 1) {
+      var t = tira.getBoundingClientRect(), a = ativa.getBoundingClientRect();
+      if (a.left < t.left || a.right > t.right) tira.scrollLeft += (a.left - t.left) - (t.width - a.width) / 2;
+    }
+    marcarBordas(tira);
+    if (!tira.dataset.bordas) {
+      tira.dataset.bordas = "1";
+      tira.addEventListener("scroll", function () { marcarBordas(tira); }, { passive: true });
+    }
+  }
+
+  function marcarBordas(tira) {
+    var esq = tira.scrollLeft > 2;
+    var dir = tira.scrollLeft + tira.clientWidth < tira.scrollWidth - 2;
+    var mais = esq && dir ? "ambos" : esq ? "esq" : dir ? "dir" : "";
+    if (mais) tira.dataset.mais = mais; else delete tira.dataset.mais;
   }
 
   function trocarAba(chave) {
@@ -681,11 +733,16 @@
   global.RAMACampanhaVisao = {
     aba: function (ctx) {
       var caixaCapa = el("div.campanha-capa-caixa");
+      var caixaDescricao = el("div");
       var caixaMesa = el("div");
       var caixaAvisos = el("div.pilha--curta", { class: "pilha" });
 
       function pintarTudo() {
         pintarCapa(ctx, caixaCapa);
+        /* A descrição inteira, uma vez, aqui (saiu do cabeçalho das abas). */
+        U.trocar(caixaDescricao, ctx.campanha.descricao
+          ? el("p.campanha-descricao", { texto: ctx.campanha.descricao })
+          : null);
         U.trocar(caixaMesa, painelDaMesa(ctx));
         U.trocar(caixaAvisos, avisosDaMesa(ctx));
       }
@@ -694,7 +751,7 @@
       ctx.aoAtualizar("campanha", pintarTudo);
       ctx.aoAtualizar("membros", pintarTudo);
 
-      return el("div.pilha--larga", { class: "pilha" }, [caixaCapa, caixaMesa, caixaAvisos]);
+      return el("div.pilha--larga", { class: "pilha" }, [caixaCapa, caixaDescricao, caixaMesa, caixaAvisos]);
     },
   };
 
@@ -729,7 +786,17 @@
               : "O mestre escondeu os status dos jogadores: você vê os recursos só dos seus personagens.",
           }))
         : null,
+      /* As regras de Ordem sobre valores calculados: todo membro precisa
+         saber de onde vêm os números da própria ficha. */
+      regrasDaMesaVisiveis(ctx),
     ];
+  }
+
+  function regrasDaMesaVisiveis(ctx) {
+    var ED = global.RAMAOrdemMesaEditor;
+    if (!ED || ctx.sistema().id !== "ordem") return null;
+    var resumo = ED.resumoDaCampanha(ctx.campanha.regrasOrdem, ctx.ehMestre());
+    return resumo ? UI.painel("Regras da mesa", resumo) : null;
   }
 
   function cartaoDeMembro(m) {
@@ -763,10 +830,11 @@
     var mestre = ctx.ehMestre();
 
     if (!meta.existe) {
+      /* Sem capa, uma linha com o convite (o nome já está no título da
+         página): a faixa 3:1 vazia empurrava a mesa para a dobra. */
       U.trocar(caixa, mestre
         ? el("figure.campanha-capa.campanha-capa--vazia", {}, [
             el("div.campanha-capa__vazio", {}, [
-              el("p.t-secao", { texto: ctx.campanha.nome }),
               el("p.t-mini", { texto: "Esta campanha ainda não tem capa." }),
               el("button.r-botao.r-botao--mini", {
                 type: "button", texto: "+ Adicionar capa",
@@ -926,11 +994,11 @@
         avisoExterno.textContent = "A campanha foi alterada em outro lugar. Ao salvar, o que está neste formulário substitui nome, descrição e visibilidade.";
       });
 
+      /* Ordem (entrega em desenvolvimento): os dados de sempre primeiro
+         (campanha, participantes); depois o que define a mesa (sistema,
+         suplementos, mecânicas, regras); a zona de risco por último. Cada
+         bloco diz o que o botão dele grava — ou que vale na hora. */
       return el("div.pilha--larga", { class: "pilha" }, [
-        UI.painel("Sistema da campanha", sistemaDaCampanha(ctx)),
-
-        painelDeSuplementos(ctx),
-
         UI.painel("Campanha", el("div.pilha", {}, [
           nome,
           descricao,
@@ -949,15 +1017,24 @@
             }),
           ]),
           avisoExterno,
-          el("button.r-botao.r-botao--principal", {
-            type: "button", texto: "Salvar campanha",
-            onclick: function (ev) { salvarConfig(ctx, ev.currentTarget, nome, descricao, visibilidade, ocultas); },
-          }),
+          el("div.config-salvar", {}, [
+            el("button.r-botao.r-botao--principal", {
+              type: "button", texto: "Salvar campanha",
+              onclick: function (ev) { salvarConfig(ctx, ev.currentTarget, nome, descricao, visibilidade, ocultas); },
+            }),
+            el("p.t-mini", { texto: "Grava nome, descrição, visibilidade e rolagens do mestre — só este bloco." }),
+          ]),
         ])),
+
+        UI.painel("Participantes", participantes(ctx)),
+
+        UI.painel("Sistema da campanha", sistemaDaCampanha(ctx)),
+
+        painelDeSuplementos(ctx),
 
         UI.painel("Mecânicas opcionais", mecanicasOpcionais(ctx)),
 
-        UI.painel("Participantes", participantes(ctx)),
+        painelDeRegrasDaMesa(ctx),
 
         UI.painel("Zona de risco", el("div.pilha--curta", { class: "pilha" }, [
           el("p.t-mini", { texto: "Excluir a campanha remove participantes, rolagens, documentos, notas, combates e a capa. As fichas dos jogadores continuam intactas, apenas sem campanha." }),
@@ -985,29 +1062,63 @@
     var sistema = ctx.sistema().sistema;
     if (!SUP || !SUP.temSuplementos(sistema.id)) return null;
     var atual = SUP.daCampanha(ctx.campanha.suplementos, sistema.id);
-    var rascunho = SUP.ativos(sistema.id, atual);
-    var p = SUP.painel({ sistema: sistema.id, selecao: rascunho, aoMudar: function (s) { rascunho = s; } });
     return UI.painel("Suplementos", el("div.pilha", {}, [
       el("p.t-mini", { texto: "Os suplementos que valem nas escolhas feitas nesta campanha — origens, poderes, rituais, itens, criaturas, usos de perícia e as ferramentas da mesa. Cada ficha continua com a própria seleção: na campanha, vale o que as duas permitem. O que já está em uso continua valendo." + (atual === null ? " Hoje: todos permitidos (o padrão)." : "") }),
-      p,
-      el("div.faixa", {}, [
-        el("button.r-botao.r-botao--principal", { type: "button", texto: "Salvar suplementos", onclick: function (ev) { salvarSuplementos(ctx, ev.currentTarget, sistema.id, rascunho); } }),
-      ]),
+      SUP.linhaDeResumo(sistema.id, atual, function () {
+        SUP.abrir({
+          sistema: sistema.id, titulo: "Suplementos da campanha",
+          /* A de agora: pode ter chegado outra desde que a aba foi desenhada. */
+          selecao: SUP.daCampanha(ctx.campanha.suplementos, sistema.id),
+          aoSalvar: function (ids) { return salvarSuplementos(ctx, sistema.id, ids); },
+        });
+      }),
     ]));
   }
 
-  async function salvarSuplementos(ctx, botao, sistema, ids) {
-    var r = await UI.ocupar(botao, function () {
-      return global.RAMAApi.salvarCampanha(ctx.campanhaId, ctx.rev, { suplementos: { sistema: sistema, ids: ids } });
-    }, { rotulo: "Salvando…" });
-    if (!r || r.ignorado) return;
-    if (!r.ok) {
-      if (r.erro === "conflito") { UI.avisoAtencao("A campanha foi alterada em outro lugar. Recarregando para você conferir."); await ctx.recarregar(); return; }
+  /* Devolve false quando não gravou: a janela fica aberta, com o rascunho.
+     No conflito ela fecha, para a pessoa conferir o que mudou. */
+  async function salvarSuplementos(ctx, sistema, ids) {
+    var r = await global.RAMAApi.salvarCampanha(ctx.campanhaId, ctx.rev, { suplementos: { sistema: sistema, ids: ids } });
+    if (!r || !r.ok) {
+      if (r && r.erro === "conflito") { UI.avisoAtencao("A campanha foi alterada em outro lugar. Recarregando para você conferir."); await ctx.recarregar(); return true; }
       UI.avisoDeFalha(r, "gravação dos suplementos");
-      return;
+      return false;
     }
     UI.avisoOk("Suplementos da campanha atualizados. As fichas continuam com as próprias escolhas.");
     await ctx.recarregar();
+    return true;
+  }
+
+  /* =================================================================
+     REGRAS DA MESA (Ordem I)
+     -----------------------------------------------------------------
+     Operações sobre os valores que as regras calculam, para todas as
+     fichas de Ordem da campanha. O editor é js/ordem/telas/mesa-editor.js;
+     só o mestre chega a esta aba, e o servidor confere de novo
+     (salvar_campanha → exigirMestre) e escreve o histórico.
+     ================================================================= */
+
+  function painelDeRegrasDaMesa(ctx) {
+    var ED = global.RAMAOrdemMesaEditor;
+    if (!ED || ctx.sistema().id !== "ordem") return null;
+    return UI.painel("Regras da mesa", ED.painelDaCampanha({
+      campanha: Object.assign({ id: ctx.campanhaId }, ctx.campanha),
+      personagens: function () { return ctx.personagens; },
+      carregarPersonagens: function () { return ctx.atualizarPersonagens(); },
+      salvar: function (operacoes) {
+        return global.RAMAApi.salvarCampanha(ctx.campanhaId, ctx.rev, { regrasOrdem: { operacoes: operacoes } }).then(async function (r) {
+          if (r && !r.ok && r.erro === "conflito") {
+            UI.avisoAtencao("A campanha foi alterada em outro lugar. Recarregando para você conferir antes de salvar.");
+            await ctx.recarregar();
+            return { ok: false, ignorado: true };
+          }
+          return r;
+        });
+      },
+      aoSalvar: function (r) {
+        ctx.definirCampanha({ regrasOrdem: r.dados && r.dados.regrasOrdem }, r.rev);
+      },
+    }), { classe: "mesa-regras-campanha" });
   }
 
   function camposDoFormulario(c) {
@@ -1081,7 +1192,7 @@
       return el("p.t-mini", { texto: sistema.nome + " não tem mecânicas opcionais de campanha nesta versão. As ferramentas do sistema já estão nas abas da campanha." });
     }
     return el("div.pilha", {}, [
-      el("p.t-mini", { texto: "Regras de suplemento de " + sistema.nome + " que esta campanha usa. Desligada, a aba da mecânica some para todos — nada é apagado, e ligar de novo volta ao que estava." }),
+      el("p.t-mini", { texto: "Regras de suplemento de " + sistema.nome + " que esta campanha usa. Cada caixa vale na hora, sem botão de salvar. Desligada, a aba da mecânica some para todos — nada é apagado, e ligar de novo volta ao que estava." }),
     ].concat(linhas, [limiteDeDadosDaMesa(ctx, sistema)]));
   }
 
@@ -1159,14 +1270,21 @@
       ]);
     });
 
+    /* O sistema de agora fica à vista; a troca — rara e com
+       consequências — fica recolhida, com a garantia no resumo. */
     return el("div.pilha", {}, [
       cabeca,
-      el("fieldset.r-campo.escolha-sistema", {}, [
-        el("legend.r-rotulo", { texto: "Trocar para" }),
-        el("div.escolha-sistema__opcoes", {}, opcoes),
-        el("p.r-ajuda", { texto: "Nada é apagado nem convertido: o que é do sistema de agora fica guardado e volta se a campanha voltar a ele. Antes de trocar, você vê o que muda." }),
+      el("details.config-trocar-sistema", {}, [
+        el("summary", { texto: "Trocar o sistema da campanha" }),
+        el("div.pilha", {}, [
+          el("p.r-ajuda", { texto: "Nada é apagado nem convertido: o que é do sistema de agora fica guardado e volta se a campanha voltar a ele. Antes de trocar, você vê o que muda." }),
+          el("fieldset.r-campo.escolha-sistema", {}, [
+            el("legend.r-rotulo", { texto: "Trocar para" }),
+            el("div.escolha-sistema__opcoes", {}, opcoes),
+          ]),
+          trocar,
+        ]),
       ]),
-      trocar,
     ]);
   }
 
@@ -1353,13 +1471,15 @@
         el("p.t-mini", { texto: "Quem estiver marcado participa desta campanha e pode vincular personagens a ela." }),
         linhas.length ? el("div.pilha--curta", { class: "pilha" }, linhas)
                       : el("p.t-mini", { texto: "Nenhuma outra conta cadastrada." }),
-        el("button.r-botao", {
-          type: "button", texto: "Salvar participantes",
-          onclick: function (ev) { salvar(ev.currentTarget); },
-        }),
-        el("p.t-mini", {
-          texto: "Ao tirar alguém da campanha, os personagens dessa pessoa saem da mesa junto.",
-        }),
+        el("div.config-salvar", {}, [
+          el("button.r-botao", {
+            type: "button", texto: "Salvar participantes",
+            onclick: function (ev) { salvar(ev.currentTarget); },
+          }),
+          el("p.t-mini", {
+            texto: "Grava só a lista de participantes. Ao tirar alguém da campanha, os personagens dessa pessoa saem da mesa junto.",
+          }),
+        ]),
       ]);
 
       async function salvar(botao) {

@@ -75,6 +75,8 @@
        consequencias   o que avisar antes de ligar numa ficha preenchida
        fa              (AS6) conteúdo de fã publicado num pacote oficial:
                        { autor, aviso } — a tela diz que não é oficial
+       alternativas    a chave é uma ESCOLHA entre duas regras com nome
+                       ([{ valor, nome, texto }]), e não um ligar/desligar
        naoOficial      (AS7) regra que o próprio pacote chama de não
                        oficial e não canônica, sem autor de fã:
                        { aviso, procedencia } — a tela diz isso
@@ -681,6 +683,30 @@
     ],
   });
 
+  /* Amaldiçoar Arma: elemento Fixo (a regra publicada, e o padrão) ou
+     Dinâmico (adaptação da mesa). Uma regra de DUAS alternativas: a tela
+     mostra as duas pelo nome, em vez de ligar e desligar. Quem lê é
+     js/ordem/rituais.js (modoDoElemento); o elemento com que o ritual foi
+     aprendido fica guardado nele, nos dois modos. */
+  REGRAS.push({
+    chave: "amaldicoarDinamico",
+    nome: "Amaldiçoar Arma: elemento",
+    resumo: "Escolhido ao aprender (Fixo) ou a cada conjuração (Dinâmico, adaptação da mesa).",
+    fonte: OPRPG, pagina: 124,
+    afetaFicha: true,
+    automacao: "parcial",
+    alternativas: [
+      { valor: false, nome: "Fixo", texto: "A regra publicada: o elemento é escolhido ao aprender ou adicionar o ritual e vale para todas as conjurações." },
+      { valor: true, nome: "Dinâmico", texto: "Adaptação da mesa: cada conjuração pede um elemento entre Conhecimento, Energia, Morte e Sangue. Aprender não exige escolha, e o elemento usado numa vez não fica para a próxima." },
+    ],
+    efeito: "Vale para o ritual Amaldiçoar Arma do catálogo. O elemento da conjuração decide os componentes, os catalisadores, a afinidade que a versão Verdadeiro pede e o tipo do dano adicional na arma.",
+    parametros: [], depende: [], incompativel: [],
+    consequencias: [
+      "Trocar de modo não cria outro ritual, não ocupa aquisição e não cobra nada. O elemento com que o ritual foi aprendido fica guardado e volta com o modo Fixo; se não houver um, o “Usar ritual” pede a escolha antes de conjurar.",
+      "Os efeitos já aplicados continuam com o elemento que tinham.",
+    ],
+  });
+
   var POR_CHAVE = {};
   REGRAS.forEach(function (r) { POR_CHAVE[r.chave] = r; });
 
@@ -705,7 +731,7 @@
       regras: ["patente", "nexExperiencia", "semSanidade", "evolucaoPatentes", "idadeVariada"] },
     { chave: "rituais", nome: "Rituais e paranormal",
       regras: ["limitesCompreensao", "aprendizadoEmCampo", "conjuracaoComplexa", "controleComponentes", "reterRitual",
-        "transcenderComItens", "rituaisDesconhecidos", "desastresParanormais"] },
+        "transcenderComItens", "amaldicoarDinamico", "rituaisDesconhecidos", "desastresParanormais"] },
     { chave: "combate", nome: "Combate e sobrevivência",
       regras: ["ferimentosDebilitantes", "contagemMunicao", "combateNarrativo", "regrasSubaquaticas", "limiteDeDados"] },
     { chave: "poderes", nome: "Poderes e trilhas",

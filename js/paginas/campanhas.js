@@ -63,7 +63,7 @@
     U.trocar(painel, [
       cabecalho(),
       campanhas.length
-        ? el("div.registros", {}, campanhas.map(cartao))
+        ? el("div.registros.registros--campanhas", {}, campanhas.map(cartao))
         : UI.vazio({
             titulo: "Nenhuma campanha",
             texto: "Crie uma campanha para reunir personagens, guardar documentos, acompanhar as rolagens da mesa e montar combates.",
@@ -93,41 +93,49 @@
        você é o mestre de uma mesa ou só um jogador nela evita abrir a
        campanha errada. */
     /* O sistema da campanha (v4.0), pelo registro: quem conduz tem o nome
-       que o sistema dá (Mestre, Testemunha). */
+       que o sistema dá (Mestre, Testemunha). Quem não participa de uma
+       campanha pública não tem papel: a etiqueta "Pública" e a linha de
+       contexto já dizem isso (antes saíam duas etiquetas "Pública"). */
     var doSistema = global.RAMASistemas.daCampanha(c).sistema;
+    var espectador = c.papel === "espectador";
     var etiquetas = [
       el("span.r-etiqueta", { texto: doSistema.curto }),
-      el("span.r-etiqueta", {
+      espectador ? null : el("span.r-etiqueta", {
         class: c.mestre ? "r-etiqueta--forte" : "",
-        texto: c.papel === "mestre" ? doSistema.campanha.mestre : (c.papel === "jogador" ? "Jogador" : "Pública"),
+        texto: c.papel === "mestre" ? doSistema.campanha.mestre : "Jogador",
       }),
       c.visibilidade === "publico"
         ? el("span.r-etiqueta", { texto: "Pública" })
         : null,
     ];
 
+    /* O contexto diz o que falta a quem joga (vincular um personagem); a
+       quem conduz, só quando há personagem dele na mesa. Ausência não
+       vira texto. */
+    var contexto = espectador
+      ? "Você não participa"
+      : (doGrupo.length
+          ? doGrupo.length + " personagem(ns) seu(s) nesta campanha"
+          : (c.mestre ? "" : "Nenhum personagem seu vinculado"));
+
     return el("div.r-cartao.registro", { estilo: { position: "relative" } }, [
       el("a.registro__link", { href: destino, "aria-label": "Abrir " + c.nome }),
 
       capaOuIniciais(c),
 
+      /* Nome, sistema e papel identificam; o contexto vem logo abaixo; a
+         descrição recua (duas linhas — inteira na Visão geral); data e
+         código de registro por último, menores. */
       el("div.registro__corpo", {}, [
         el("span.registro__nome", { texto: c.nome }),
-        el("span.registro__sub", {
-          texto: c.papel === "espectador"
-            ? "Campanha pública · você não participa"
-            : (doGrupo.length
-                ? doGrupo.length + " personagem(ns) seu(s) nesta campanha"
-                : "Nenhum personagem seu vinculado"),
-        }),
-        c.descricao ? el("span.t-mini", { texto: c.descricao }) : null,
-        el("div.faixa", { estilo: { gap: "var(--e1)" } }, etiquetas),
+        el("div.registro__marcas", {}, etiquetas),
+        contexto ? el("span.registro__campanha", { texto: contexto }) : null,
+        c.descricao ? el("span.registro__descricao", { texto: c.descricao }) : null,
       ]),
 
       el("span.registro__data", {}, [
         el("span", { texto: U.dataCurta(c.criadoEm) }),
-        el("br"),
-        el("span.t-mini", { texto: "Linha // " + U.codigoCurto(c.id) }),
+        el("span.registro__codigo", { texto: "Linha // " + U.codigoCurto(c.id) }),
       ]),
 
       c.mestre

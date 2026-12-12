@@ -214,7 +214,7 @@
      círculo e o elemento dele o puseram. */
   function listaAgrupada(ctx, secao, itens, criterios, modo, apr, arrastar) {
     if (!itens.length) return [];
-    var grupos = O() ? O().agruparRituais(itens, criterios) : [{ chave: "", rotulo: "", itens: itens, subgrupos: null }];
+    var grupos = O() ? O().agruparRituais(itens, criterios, function (r) { return naVisao(ctx, r); }) : [{ chave: "", rotulo: "", itens: itens, subgrupos: null }];
     var saida = [];
     grupos.forEach(function (g) {
       if (g.rotulo) saida.push(el("h4.rituais-grupo", { texto: g.rotulo + " (" + g.itens.length + ")" }));
@@ -371,7 +371,14 @@
     return el("div.rituais-aprendizado", {}, linhas.concat(botoes.length ? [el("div.faixa", {}, botoes)] : []));
   }
 
+  /* O ritual como esta ficha o mostra (js/ordem/rituais.js, naVisao). O
+     que se edita, usa ou move continua sendo o guardado. */
+  function naVisao(ctx, ritual) {
+    return RT() && RT().naVisao && F.ehDeOrdem(ctx.ficha) ? RT().naVisao(ritual, ctx.ficha.ordem) : ritual;
+  }
+
   function cartao(ctx, ritual, modo, apr, lugar) {
+    var visao = naVisao(ctx, ritual);
     var l = lugar || {};
     var vindo = apr ? apr.porRitual[ritual.id] : null;
     var substituido = apr ? apr.substituidos[ritual.id] : null;
@@ -431,17 +438,17 @@
     return UI.recolhivel({
       titulo: ritual.nome,
       antes: comSimbolo ? RT().simbolo(ritual) : null,
-      subtitulo: marcasDoRitual(ctx, ritual),
+      subtitulo: [marcasDoRitual(ctx, visao), resumoFechado(ctx, visao, retido)],
       classe: "ritual-cartao",
-      conteudo: [el("div.ritual-corpo", {}, avisos.concat(apresentacao(ritual, {
+      conteudo: [el("div.ritual-corpo", {}, avisos.concat(apresentacao(visao, {
         rotulos: ctx.ficha.rituais.rotulos,
-        dt: dtDoRitual(ctx, ritual),
+        dt: dtDoRitual(ctx, visao),
         simbolo: comSimbolo,
         aprendizado: apr ? linhasDeAprendizado(ctx, vindo, substituido) : null,
       }))), usar ? el("div.ritual-uso", {}, [usar]) : null],
       acoes: acoes,
       alca: l.arrastar && A() ? A().alca({ id: ritual.id, rotulo: ritual.nome }) : null,
-      topo: faixaDeDanos(ctx, ritual),
+      topo: faixaDeDanos(ctx, visao),
     });
   }
 
@@ -475,6 +482,30 @@
       marcas.push(marca);
     });
     return marcas.length ? el("span.ritual-marcas", {}, marcas) : null;
+  }
+
+  /* O cartão fechado diz o bastante para escolher o ritual sem abri-lo:
+     o custo da forma básica e a execução primeiro, o alcance quando há.
+     As formas avançadas aparecem só pela quantidade (o custo de cada uma
+     está no corpo) e o que é desta ficha em jogo — a DT ajustada, a
+     retenção — vem marcado à parte, para não se confundir com o dado do
+     livro. "Usar ritual" continua no conteúdo aberto. */
+  function resumoFechado(ctx, ritual, retido) {
+    var rotulos = (ctx && ctx.ficha && ctx.ficha.rituais.rotulos) || F.ROTULOS_RITUAL_PADRAO;
+    var itens = [];
+    var base = RT() ? RT().custoDaVersao(ritual, null) : null;
+    if (base) itens.push(el("span.ritual-resumo__dado", {}, [el("span.ritual-resumo__rotulo", { texto: "Custo " }), base.base + " PE"]));
+    ["execucao", "alcance"].forEach(function (campo) {
+      var valor = U.texto(ritual[campo]).trim();
+      if (valor) itens.push(el("span.ritual-resumo__dado", {}, [el("span.ritual-resumo__rotulo", { texto: (rotulos[campo] || F.ROTULOS_RITUAL_PADRAO[campo]) + " " }), valor]));
+    });
+    var formas = (ritual.versoes || []).slice(1).filter(function (v) { return v && v.nome; }).length;
+    if (formas) itens.push(el("span.ritual-resumo__dado.ritual-resumo__dado--formas", { texto: "+ " + formas + (formas === 1 ? " forma avançada" : " formas avançadas") }));
+    var dt = dtDoRitual(ctx, ritual);
+    /* Só o número; a conta (aprimoramentos, regra da mesa) fica no corpo. */
+    if (dt) itens.push(el("span.r-etiqueta.ritual-resumo__jogo", { texto: "DT " + String(dt).split(" ")[0] + " nesta ficha", title: "DT " + dt }));
+    if (retido) itens.push(el("span.r-etiqueta.r-etiqueta--aviso.ritual-resumo__jogo", { texto: "Retido · " + retido.pe + " PE" }));
+    return itens.length ? el("span.ritual-resumo", {}, itens) : null;
   }
 
   function elementosDoRitual(ritual) {
@@ -793,21 +824,21 @@
       var caixa = el("fieldset.r-campo.ritual-mods");
       var alvos = EFO.ALVOS.map(function (a) { return [a.chave, a.nome]; })
         .concat((global.RAMAOrdemCatalogo ? global.RAMAOrdemCatalogo.PERICIAS : []).map(function (p) { return ["pericia:" + p.chave, "Perícia: " + p.nome]; }));
-      function tiposDe(alvo) { var d = EFO.ALVOS.filter(function (a) { return a.chave === alvo; })[0]; return d ? d.tipos : ["bonus", "dados"]; }
-      var ROT = { bonus: "Bônus", dados: "Dados", deslocamento: "Metros" };
+      function tiposDe(alvo) { var d = EFO.ALVOS.filter(function (a) { return a.chave === alvo; })[0]; return d ? d.tipos : ["bonus", "dados", "rolagem"]; }
+      var ROT = { bonus: "Bônus", dados: "Dados", rolagem: "Rolagem", deslocamento: "Metros" };
       function desenharMods() {
         U.trocar(caixa, [el("legend.r-rotulo", { texto: "Efeito na ficha ao usar (opcional)" })].concat(v.modificadores.map(function (m, j) {
-          var sAlvo = el("select.r-selecao", { "aria-label": "Modificador " + (j + 1) + ": no quê", onchange: function (ev) { m.alvo = ev.target.value; var t = tiposDe(m.alvo); if (t.indexOf(m.tipo) < 0) m.tipo = t[0]; desenharMods(); } },
+          var sAlvo = el("select.r-selecao", { "aria-label": "Modificador " + (j + 1) + ": no quê", onchange: function (ev) { m.alvo = ev.target.value; var t = tiposDe(m.alvo); if (t.indexOf(m.tipo) < 0) m.tipo = t[0]; delete m.frequencia; desenharMods(); } },
             alvos.map(function (a) { return el("option", { value: a[0], texto: a[1], selected: a[0] === m.alvo }); }));
-          var sTipo = el("select.r-selecao", { "aria-label": "Modificador " + (j + 1) + ": tipo", onchange: function (ev) { m.tipo = ev.target.value; } },
+          var sTipo = el("select.r-selecao", { "aria-label": "Modificador " + (j + 1) + ": tipo", onchange: function (ev) { m.tipo = ev.target.value; if (m.tipo !== "rolagem" && !m.valor) m.valor = 1; desenharMods(); } },
             tiposDe(m.alvo).map(function (t) { return el("option", { value: t, texto: ROT[t], selected: t === m.tipo }); }));
           var valor = el("input.r-entrada.r-entrada--numero", { inputmode: "numeric", maxlength: 4, "aria-label": "Modificador " + (j + 1) + ": valor", value: String(m.valor === undefined ? "" : m.valor),
             oninput: function (ev) { m.valor = Number(String(ev.target.value).replace(",", ".").replace("−", "-")) || 0; } });
-          return el("div.faixa.ritual-mod", {}, [sAlvo, sTipo, valor,
+          return el("div.faixa.ritual-mod", {}, [sAlvo, sTipo, m.tipo === "rolagem" && JE ? JE.camposDeRolagem(m, "Modificador " + (j + 1)) : valor,
             el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Remover", onclick: function () { v.modificadores.splice(j, 1); desenharMods(); } })]);
         })).concat([
           v.modificadores.length < 8 ? el("button.r-botao.r-botao--mini", { type: "button", texto: "+ Modificador", onclick: function () { v.modificadores.push({ alvo: "defesa", tipo: "bonus", valor: 2 }); desenharMods(); } }) : null,
-          el("p.r-ajuda", { texto: "Na ficha, Condições → aplicar efeito → Efeito de ritual: o ritual aparece com estes modificadores e a duração dele, só enquanto o efeito durar. Ex.: +5 na Defesa, +1 dado em Luta." }),
+          el("p.r-ajuda", { texto: "Na ficha, Condições → aplicar efeito → Efeito de ritual: o ritual aparece com estes modificadores e a duração dele, só enquanto o efeito durar. Ex.: +5 na Defesa, +1 dado em Luta, +1d6 no dano." }),
         ]));
       }
       desenharMods();
@@ -865,6 +896,11 @@
         });
 
         if (primeiroRuim) { primeiroRuim.entrada.focus(); return null; }
+        if (EFO && JE && trabalho.some(function (v) { return JE.rolagemInvalida(v.modificadores); })) {
+          var ruim = lista.querySelector('.ritual-mods [aria-invalid="true"]');
+          if (ruim) ruim.focus();
+          return null;
+        }
 
         return trabalho.map(function (v) {
           var saida = { id: v.id, nome: v.nome, dano: v.dano, danoExtra: v.danoExtra };
@@ -958,7 +994,11 @@
        Cajado da Cruz de Sangue (rituais de Sangue). */
     var as7 = global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.dtExtraDoRitual(ctx, ritual) : { valor: 0, partes: [] };
     var total = base.total + (aprim ? aprim.valor : 0) + liturgia + antena + as7.valor;
+    /* A regra da mesa só deste ritual, sobre a DT dele. */
+    var mesa = R && R.aplicarMesaNumero ? R.aplicarMesaNumero(ctx.ficha.ordem, "ritual:" + ritual.id + ":dt", total) : { total: total, mesa: null };
     var partes = [];
+    if (base.mesa) partes.push("regra da mesa na DT dos rituais: " + base.calculada + " → " + base.total);
+    if (mesa.mesa) { partes.push("regra da mesa deste ritual: " + total + " → " + mesa.total); total = mesa.total; }
     if (aprim) partes.push("+" + aprim.valor + " de Habilidade Aprimorada" + (aprim.vezes > 1 ? ", escolhida duas vezes" : ""));
     if (liturgia) partes.push("+" + liturgia + " de Liturgia, até o próximo interlúdio");
     if (antena) partes.push("+" + antena + " d’A Antena empunhada");

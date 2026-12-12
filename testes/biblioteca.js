@@ -450,24 +450,24 @@
       return chips.some(function (c) { return c.indexOf(nome) === 0; });
     }));
     t.ok("nenhum chip de elemento inventado (sem “Varia”)", !chips.some(function (c) { return /^Varia/.test(c); }));
-    t.igual("98 rituais, os dois livros", modalR.querySelector(".bib-status").textContent, "98 rituais.");
+    t.igual("108 rituais oficiais", modalR.querySelector(".bib-status").textContent, "108 rituais.");
 
     clicar(chipsDe("Sangue"));
     await espera(120);
     clicar(chipsDe("2º círculo"));
     await espera(150);
-    t.igual("Sangue + 2º círculo: 6 rituais", modalR.querySelector(".bib-status").textContent, "6 rituais.");
+    t.igual("Sangue + 2º círculo: 9 rituais", modalR.querySelector(".bib-status").textContent, "9 rituais.");
     t.ok("  e as contagens dos chips acompanham os outros filtros",
-      U.$$(".r-aba[aria-pressed=true]", modalR).map(function (b) { return b.textContent; }).join(" | ") === "Sangue (6) | 2º círculo (6)");
+      U.$$(".r-aba[aria-pressed=true]", modalR).map(function (b) { return b.textContent; }).join(" | ") === "Sangue (9) | 2º círculo (9)");
     digitar(busca(), "DESCARNAR");
     await espera(150);
     t.igual("busca sem acento e em maiúsculas dentro dos filtros", nomesNaLista().join(), "Descarnar");
     clicar(botaoCom("Limpar busca e filtros"));
     await espera(150);
-    t.ok("limpar devolve os 98", modalR.querySelector(".bib-status").textContent === "98 rituais." && busca().value === "");
+    t.ok("limpar devolve os 108", modalR.querySelector(".bib-status").textContent === "108 rituais." && busca().value === "");
     t.ok("o filtro de livro traz as duas fontes", (function () {
       var select = U.$$(".bib-filtro select", modalR)[0];
-      return select && select.options.length === 3;
+      return select && [/^Livro básico/, /^Sobrevivendo ao Horror/].every(function (r) { return Array.prototype.some.call(select.options, function (x) { return r.test(x.textContent); }); });
     })());
     escolherNoFiltro("Livro", "SAH");
     await espera(150);
@@ -626,7 +626,7 @@
       /Escolhido pelo Outro Lado/.test(janela().querySelector(".bib-aquisicao").textContent));
     t.igual("o rodapé conta o que falta", rodapeStatus(), "Escolhidos: 0 de 3 · faltam 3");
     t.ok("  e confirmar começa desligado", principal().disabled);
-    t.igual("só os de 1º círculo aparecem", janela().querySelector(".bib-status").textContent, "30 rituais cabem nesta aquisição.");
+    t.igual("só os de 1º círculo aparecem", janela().querySelector(".bib-status").textContent, "30 rituais cabem nesta aquisição. 1 escondido por não caber.");
 
     selecionar("Luz");
     await espera(120);
@@ -662,9 +662,9 @@
     ["Luz", "Cicatrização", "Ouvir os Sussurros"].forEach(selecionar);
     await espera(150);
     var quarto = linha("Arma Atroz");
-    t.ok("com a concessão cheia, o resto fica indisponível com o motivo",
-      /Indisponível/i.test(quarto.querySelector(".bib-item__estado").textContent) &&
-      /tire um antes/.test(quarto.querySelector(".bib-item__motivo").textContent));
+    t.ok("com a concessão cheia, o resto fica fora das regras, com o motivo",
+      /Fora das regras/i.test(quarto.querySelector(".bib-item__estado").textContent) &&
+      /já tem o que esta aquisição dá/.test(quarto.querySelector(".bib-item__motivo").textContent));
 
     clicar(principal());
     await espera(150);
@@ -750,11 +750,7 @@
     function botaoDoElemento(nome) { return U.$$("button", elemento).filter(function (b) { return b.textContent === nome; })[0]; }
     t.ok("o elemento do poder vem do ritual escolhido, sem outro clique (OPRPG p.114)",
       /Vem do ritual escolhido: Luz é de Energia/.test(elemento.textContent) && botaoDoElemento("Energia").getAttribute("aria-pressed") === "true");
-    t.ok("  e os outros elementos ficam indisponíveis, com o motivo",
-      botaoDoElemento("Morte").getAttribute("aria-disabled") === "true" && /Luz é de Energia/.test(botaoDoElemento("Morte").title));
-    clicar(botaoDoElemento("Morte"));
-    await espera(150);
-    t.igual("  clicar num deles não troca o elemento", botaoDoElemento("Energia").getAttribute("aria-pressed"), "true");
+    t.ok("  e os outros elementos dizem o motivo de não caber", /Luz é de Energia/.test(botaoDoElemento("Morte").title));
     jT = janelaEscolha();
     t.ok("o resumo diz qual ritual entra e a que ele fica preso",
       /Luz \(1º círculo\) — cópia nova, entra na aba Rituais ao confirmar/.test(jT.querySelector(".escolha-status").textContent));

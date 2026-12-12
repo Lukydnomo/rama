@@ -2,7 +2,7 @@
    R.A.M.A. — Ordem Paranormal RPG II · Experimental (v9.0) · Modern20
    ---------------------------------------------------------------------
    As MESMAS classes de css/ordem2.css na linguagem Modern20: canto leve,
-   traço discreto, sombra só no que flutua. O acento continua sendo o
+   traço discreto, sombra só no que sai do plano. O acento continua sendo o
    --cor-paranormal; o estado continua com texto e forma (dado com a
    forma do tipo e o número, "∅", "●", "▶", "✓", ◆/◇, ■/□).
    ===================================================================== */
@@ -28,7 +28,7 @@
     border-color: var(--m20-borda);
     border-radius: var(--m20-raio-controle);
   }
-  & .o2-faixa { box-shadow: var(--m20-sombra-1); background: var(--fundo-superficie); }
+  & .o2-faixa { background: var(--fundo-superficie); }
   & .o2-habilidade { border-top: 3px solid var(--cor-paranormal); }
   & .o2-preset--escolhido, & .o2-fases__atual, & .o2-variante { border-color: var(--cor-paranormal); }
   & .o2-variante { border-radius: 999px; text-transform: none; letter-spacing: 0; font-weight: 600; }

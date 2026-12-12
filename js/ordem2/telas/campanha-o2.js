@@ -46,11 +46,16 @@
     var alvo = el("div.pilha.o2-mesa", {}, [UI.carregando("Abrindo a mesa de Ordem II", { forma: "mesa", recursos: 3 })]);
     var mem = { dados: null, ocupado: false, aba: "cena", editandoPonto: null };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerOrdem2(ctx.campanhaId, { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.dados && r.dados.rev)) return;
       mem.dados = r.dados;
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     if (ctx.aoAtualizar) {
       ctx.aoAtualizar("mesaOrdem2", function () { if (!mem.ocupado) carregar(true); });
@@ -64,24 +69,35 @@
     function m91() { return { estado: estado(), mestre: mestre(), pcs: pcs(), meus: pcs().filter(function (p) { return p.meu; }).map(function (p) { return p.id; }), operar: operar, cena: mem.dados ? mem.dados.cena : null, pacotes: (mem.dados && mem.dados.pacotes) || [] }; }
 
     async function operar(op) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (mem.ocupado) return { ok: false };
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return { ok: false };
+      var envio = U.prepararEnvio(alvo);
       mem.ocupado = true;
       try {
         var r = await global.RAMAApi.ordem2Operar(ctx.campanhaId, T().novaOperacao(), op, ME().OPS_COM_REV.indexOf(op.tipo) >= 0 ? mem.dados.rev : undefined);
         if (!r.ok) {
-          if (r.erro === "conflito" && r.dados) { mem.dados = r.dados; pintar(); UI.avisoAtencao("A mesa mudou em outra janela. A tela foi atualizada: confira e refaça."); return r; }
+          if (r.erro === "conflito" && r.dados) { if (leituras.gravou(r.dados && r.dados.rev)) mem.dados = r.dados; U.manterRascunhos(alvo, pintar); UI.avisoAtencao("A mesa mudou em outra janela. A tela foi atualizada: confira e refaça."); return r; }
           if (r.motivo) UI.avisoAtencao(r.motivo); else UI.avisoDeFalha(r, "ação na mesa de Ordem II");
           return r;
         }
-        mem.dados = r.dados;
+        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
+        if (leituras.gravou(r.dados && r.dados.rev)) mem.dados = r.dados;
+        U.confirmarEnvio(envio);
         if (r.resultado) T().narrar(r.resultado.eventos);
         if (ctx.sincronizarAgora) ctx.sincronizarAgora();
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return Object.assign({ ok: true }, r.resultado || {});
       } finally { mem.ocupado = false; }
     }
 
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":mesaOrdem2:" + (mestre() ? "mestre" : "jogador"));
       var y = global.scrollY;
       var e = estado();
       U.trocar(alvo, !e ? linha("A mesa ainda não abriu.") : mestre() ? vistaDoMestre(e) : vistaDoJogador(e));
@@ -130,18 +146,12 @@
       var pericias = K().listaDePericias();
       return el("div.pilha", {}, [
         PT() ? PT().mestre.cena(m91()) : null,
-        UI.painel("Missão e cena", el("div.pilha", {}, [
-          el("div.o2-criar__campos", {}, [
-            UI.campo({ rotulo: "Nome da próxima cena", limite: 120, aoMudar: function (v) { st.cenaNome = v; } }),
-            UI.campo({ rotulo: "Tipo", tipo: "selecao", valor: "livre", opcoes: [{ valor: "livre", rotulo: "Livre" }, { valor: "investigacao", rotulo: "Investigação" }, { valor: "acao", rotulo: "Ação" }, { valor: "combate", rotulo: "Combate" }], aoMudar: function (v) { st.cenaTipo = v; } }),
-            botao("Nova cena (fim da atual)", function () { UI.confirmar({ titulo: "Encerrar a cena", texto: "Fim de cena para todos: marcadores de análise e ímpeto do Beta zeram, efeitos de cena terminam, contadores de lesão/trauma da cena zeram, quem está com 0 PV e vivo recupera 1 PV (Beta), e Recapitular/Compartilhar destravam.", rotuloConfirmar: "Nova cena" }).then(function (s) { if (s) operar({ tipo: "novaCena", nome: st.cenaNome, cenaTipo: st.cenaTipo }); }); }, { classe: "r-botao--principal" }),
-          ]),
-          el("div.o2-criar__campos", {}, [
-            UI.campo({ rotulo: "Nome da próxima missão", limite: 120, aoMudar: function (v) { st.missaoNome = v; } }),
-            botao("Nova missão (renova as relações)", function () { operar({ tipo: "novaMissao", nome: st.missaoNome }); }),
-          ]),
-        ])),
         UI.painel("Pedir um teste", el("div.pilha", {}, [
+          /* O formulário (data-formulario, sem caixa própria): os pedidos
+             logo abaixo têm botões próprios, e o rascunho de cada campo é
+             deste pedido — as caixas das personagens se repetem no
+             "Iniciar combate". */
+          el("div.formulario-contido", { dataset: { formulario: "pedir-teste" } }, [
           el("div.o2-criar__campos", {}, [
             UI.campo({ rotulo: "Rótulo", limite: 120, dica: "Escalar o paredão", aoMudar: function (v) { st.rotulo = v; } }),
             UI.campo({ rotulo: "Perícia", tipo: "selecao", valor: "", opcoes: [{ valor: "", rotulo: "— a escolher —" }].concat(pericias.map(function (p) { return { valor: p.chave, rotulo: K().nomeDaPericia(null, p.chave, e.ambientacao) }; })), aoMudar: function (v) { st.pericia = v; } }),
@@ -150,9 +160,22 @@
           ]),
           el("div.faixa", {}, pcs().map(function (p) { return marca(p.nome, false, function (v) { st.alvos = st.alvos.filter(function (x) { return x !== p.id; }); if (v) st.alvos.push(p.id); }); }).concat([marca("DT oculta dos jogadores", false, function (v) { st.oculto = v; })])),
           botao("Pedir", function () { operar({ tipo: "pedirTeste", rotulo: st.rotulo, pericia: st.pericia, atributo: st.atributo, dt: String(st.dt).trim() === "" ? null : U.inteiro(st.dt, 7), alvos: st.alvos, oculto: st.oculto }); }, { classe: "r-botao--principal" }),
+          ]),
           pedidos(e, true),
         ])),
         testesAguardando(e),
+        UI.painel("Encerrar a cena · Cena " + e.cena.numero + (e.cena.nome ? " — " + e.cena.nome : ""), el("div.pilha", {}, [
+          el("div.o2-criar__campos", {}, [
+            UI.campo({ rotulo: "Nome da próxima cena", limite: 120, aoMudar: function (v) { st.cenaNome = v; } }),
+            UI.campo({ rotulo: "Tipo", tipo: "selecao", valor: "livre", opcoes: [{ valor: "livre", rotulo: "Livre" }, { valor: "investigacao", rotulo: "Investigação" }, { valor: "acao", rotulo: "Ação" }, { valor: "combate", rotulo: "Combate" }], aoMudar: function (v) { st.cenaTipo = v; } }),
+            botao("Encerrar a cena e abrir a próxima", function () { UI.confirmar({ titulo: "Encerrar a cena " + e.cena.numero + (e.cena.nome ? " — " + e.cena.nome : "") + "?", texto: "Fim de cena para todos: marcadores de análise e ímpeto do Beta zeram, efeitos de cena terminam, contadores de lesão/trauma da cena zeram, quem está com 0 PV e vivo recupera 1 PV (Beta), e Recapitular/Compartilhar destravam.", detalhe: "Não dá para voltar à cena encerrada.", rotuloConfirmar: "Encerrar e abrir a próxima" }).then(function (s) { if (s) operar({ tipo: "novaCena", nome: st.cenaNome, cenaTipo: st.cenaTipo }); }); }),
+          ]),
+          linha("Encerrar vale para todos: zera análise e ímpeto, termina os efeitos de cena e os contadores de lesão e trauma da cena, devolve 1 PV a quem está vivo com 0 (Beta) e destrava Recapitular e Compartilhar. A confirmação repete a lista."),
+          el("div.o2-criar__campos", {}, [
+            UI.campo({ rotulo: "Nome da próxima missão", limite: 120, aoMudar: function (v) { st.missaoNome = v; } }),
+            botao("Nova missão (renova as relações)", function () { operar({ tipo: "novaMissao", nome: st.missaoNome }); }),
+          ]),
+        ])),
       ]);
     }
     function pedidos(e, comoMestre) {
@@ -256,7 +279,7 @@
     }
     function iniciarCombate(e) {
       var st = { pcs: pcs().map(function (p) { return p.id; }), antecipar: true };
-      return UI.painel("Iniciar combate (Beta pp. 18–21)", el("div.pilha", {}, [
+      return UI.painel("Iniciar combate (Beta pp. 18–21)", el("div.pilha", { dataset: { formulario: "iniciar-combate" } }, [
         linha("Três fases por rodada: Geral → Distância → Corpo a corpo. Uma ação padrão por rodada (exceções de habilidade); ações livres e preparadas."),
         el("div.faixa", {}, pcs().map(function (p) { return marca(p.nome, true, function (v) { st.pcs = st.pcs.filter(function (x) { return x !== p.id; }); if (v) st.pcs.push(p.id); }); })),
         marca("Começar com a rodada antecipada (Prontidão Alpha / Antecipação Tática)", true, function (v) { st.antecipar = v; }),
@@ -302,7 +325,7 @@
       return el("div.pilha", {}, [
         pend.length ? UI.painel("Solicitações", el("ul.o2-solicitacoes", {}, pend.map(function (s) {
           var st = { pericia: s.pericia || "", dt: s.dt || 10, resposta: "" };
-          return el("li.o2-solicitacao", {}, [
+          return el("li.o2-solicitacao", { dataset: { registro: "solicitacao:" + s.id } }, [
             el("strong", { texto: { recapitular: "Recapitular", compartilhar: "Compartilhar", interagir: "Interagir", critico: "Crítico examinando" }[s.tipo] + " — " + s.nome + (s.nomeAliado ? " → " + s.nomeAliado : "") }),
             s.descricao ? el("p", { texto: s.descricao }) : null,
             s.tipo === "interagir" || s.tipo === "critico" ? UI.campo({ rotulo: s.tipo === "critico" ? "A informação adicional (ou dê uma pista nova em Desafios → Escolher a pista nova)" : "Resposta (pela descrição contextual)", tipo: "area", linhas: 2, limite: 1200, aoMudar: function (v) { st.resposta = v; } }) : el("div.o2-criar__campos", {}, [
@@ -390,7 +413,7 @@
       var st = { ambientacao: e.ambientacao };
       return el("div.pilha", {}, [UI.painel("Configuração da mesa", el("div.pilha", {}, [
         linha(K().REGRAS.nome + ": uma regra para todas as fichas e cenas (" + K().REGRAS.texto + ")"),
-        el("div.o2-criar__campos", {}, [
+        el("div.o2-criar__campos", { dataset: { persistido: "ambientacao" } }, [
           UI.campo({ rotulo: "Ambientação", tipo: "selecao", valor: st.ambientacao, ajuda: "Muda a ambientação e as sugestões; as regras são as mesmas. Trocar não altera fichas, combate, pistas nem resultados.", opcoes: K().ORDEM_AMBIENTACOES.map(function (k) { return { valor: k, rotulo: K().AMBIENTACOES[k].nome }; }), aoMudar: function (v) { st.ambientacao = v; } }),
         ]),
         botao("Salvar", function () { operar({ tipo: "configurar", ambientacao: st.ambientacao }); }, { classe: "r-botao--principal" }),

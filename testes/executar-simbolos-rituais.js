@@ -16,7 +16,7 @@ import { medirImagem } from "./medidas-imagem.js";
 globalThis.window = globalThis;
 globalThis.document = { currentScript: null, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }) };
 globalThis.location = globalThis.location || { search: "" };
-for (const c of ["js/config.js", "js/util.js", "js/sistemas.js", "js/suplementos.js", "js/dados.js", "js/habilidades.js", "js/ordem/catalogo.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js", "js/ficha.js"]) {
+for (const c of ["js/config.js", "js/util.js", "js/sistemas.js", "js/suplementos.js", "js/dados.js", "js/habilidades.js", "js/ordem/catalogo.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js", "js/testes-universais.js", "js/ficha.js"]) {
   (0, eval)(await Deno.readTextFile(new URL("../" + c, import.meta.url)));
 }
 const RT = globalThis.RAMAOrdemRituais, F = globalThis.RAMAFicha, DADOS = globalThis.RAMAOrdemRituaisDados;
@@ -34,9 +34,11 @@ const t = {
 };
 const semUrl = (u) => String(u).replace(/^.*?(assets\/)/, "$1");
 
-/* Tamanhos aceitos para o símbolo: 100 × 100 (o provisório) ou
-   1000 × 1000 (arte em alta). A tela reduz qualquer um sem recortar. */
-const TAMANHO_OK = (c) => c.largura === c.altura && (c.largura === 100 || c.largura === 1000);
+/* Tamanhos aceitos para o símbolo: quadrado, de 100 px (o provisório) a
+   1000 px (arte em alta). Entre os dois ficam os que tiveram a margem
+   transparente recortada (testes/aparar-simbolos.py). A tela reduz
+   qualquer um sem recortar. */
+const TAMANHO_OK = (c) => c.largura === c.altura && c.largura >= 100 && c.largura <= 1000;
 
 /* O cabeçalho da imagem; ok quando o conteúdo é do formato da extensão. */
 async function cabecalho(rel) {
@@ -59,13 +61,21 @@ t.grupo("Pastas e arquivos · um símbolo por ritual oficial (WebP; PNG pelo map
     else if (!TAMANHO_OK(c)) ruins.push(rel + " (" + c.largura + " × " + c.altura + ")");
   }
   t.ok(`os ${ids.length} rituais oficiais têm a pasta e o símbolo no caminho que o código monta`, !faltam.length, faltam.slice(0, 5).join(", "));
-  t.ok("  todos são imagens de verdade, 100 × 100 ou 1000 × 1000", !ruins.length, ruins.slice(0, 5).join(", "));
+  t.ok("  todos são imagens de verdade, quadradas, de 100 a 1000 px", !ruins.length, ruins.slice(0, 5).join(", "));
   const prov = await cabecalho(RT.SIMBOLO_PROVISORIO);
   t.igual("o provisório compartilhado: WebP 100 × 100 com transparência", prov && [prov.ok, prov.formato, prov.largura, prov.altura, prov.alfa], [true, "webp", 100, 100, true]);
   const amostra = await cabecalho(RT.caminhoDoSimbolo("op.ritual.cicatrizacao"));
-  t.ok("  e os de cada ritual: quadrados de 100 ou 1000 px (Cicatrização)", !!amostra && TAMANHO_OK(amostra));
+  t.ok("  e os de cada ritual: quadrados de 100 a 1000 px (Cicatrização)", !!amostra && TAMANHO_OK(amostra));
   const leia = await Deno.readTextFile(new URL("../assets/rituais/LEIA-ME.md", import.meta.url)).catch(() => "");
-  t.ok("assets/rituais/LEIA-ME.md explica onde fica cada ritual, como trocar e os scripts", /op\.ritual\.cicatrizacao/.test(leia) && /simbolo\.webp/.test(leia) && /gerar-simbolos-rituais/.test(leia) && /otimizar-imagens/.test(leia) && /gerar-mapa-imagens/.test(leia));
+  t.ok("assets/rituais/LEIA-ME.md explica onde fica cada ritual, como trocar e os scripts", /op\.ritual\.cicatrizacao/.test(leia) && /simbolo\.webp/.test(leia) && /gerar-simbolos-rituais/.test(leia) && /otimizar-imagens/.test(leia) && /aparar-simbolos/.test(leia) && /gerar-mapa-imagens/.test(leia));
+  /* A arte que tinha margem transparente sobrando foi recortada: com os
+     1000 px de antes, o desenho saía na metade do tamanho da caixa. */
+  const inteiras = [];
+  for (const id of ["op.ritual.amaldicoar-arma", "op.ritual.aprimorar-fisico", "op.ritual.aprimorar-mente", "op.ritual.ancora-temporal", "sah.ritual.mutar"]) {
+    const c = await cabecalho(RT.caminhoDoSimbolo(id));
+    if (!c || c.largura >= 1000) inteiras.push(id);
+  }
+  t.ok("Amaldiçoar Arma, Aprimorar Físico e Aprimorar Mente (e os iguais a eles) sem a margem transparente", !inteiras.length, inteiras.join(", "));
   const sobras = [];
   for await (const pre of Deno.readDir(new URL("../assets/rituais/", import.meta.url))) {
     if (!pre.isDirectory) { if (/\.png$/.test(pre.name)) sobras.push(pre.name); continue; }

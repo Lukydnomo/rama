@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 38,
+  "schemaVersion": 41,
   "tipoFicha": "ordem2",
   "nome": "Rhiona Mac Tuirenn",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.479Z",
-  "atualizadoEm": "2026-11-28T04:02:19.479Z",
+  "atualizadoEm": "2026-12-11T16:25:33.234Z",
   "atributos": [
    {
-    "id": "9dd18977-e3bd-47d0-b17e-8aca2aa7b7dc",
+    "id": "38c866d4-fc79-426e-9235-431712073a97",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "04765ad5-cae1-4a48-a394-fe1be2dc7a6b",
+    "id": "0ecad560-2c01-47a0-be0b-92e987f4d041",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "7e80e534-e596-4c18-a47a-7dc6601653b1",
+    "id": "c3ac95a1-1dc1-44ac-a340-bb8c6fa6e6a9",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "e1486617-53b1-483a-abbf-435ac645573d",
+    "id": "64681757-f24c-4363-9877-59a94a495240",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "56d4b0dd-9f53-4911-a794-667d1701f623",
+    "id": "a23d4cbc-95f6-4a95-9c6b-00d164e9e006",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "34758e1b-5cf5-477a-b2fd-a11aeb3f453e",
+    "id": "41b11fed-b38c-4f78-9fd2-3f8f134c1359",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "ccec810f-0c26-4a22-b9bb-40dffdf594b1",
+    "id": "de298061-e3d2-496f-aba6-f4f8a7e1d59c",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "40a06a38-a229-4b82-abd7-c1fb99bafaa5",
+    "id": "e3d09506-fb50-4677-b0c7-d0c2591ea8aa",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0
@@ -150,7 +150,7 @@
     },
     "pericias": [
      {
-      "id": "4b9652fc-ef98-45f2-907d-ba0e4084a868",
+      "id": "ae1c58ae-f3e6-4fb1-a147-3d334633e1b6",
       "chave": "acrobacia",
       "especializacao": "",
       "dado": 4,
@@ -159,7 +159,7 @@
       "origens": []
      },
      {
-      "id": "87d7d4c5-91c7-40a3-affb-107f59a2d267",
+      "id": "4ed200c7-da44-4e18-9cf3-d2d780df6e47",
       "chave": "animais",
       "especializacao": "",
       "dado": 4,
@@ -168,7 +168,7 @@
       "origens": []
      },
      {
-      "id": "ffa6b844-e6b0-4c10-ab2f-796b9ce03773",
+      "id": "db533970-5144-4a9e-8b2a-19e6b8db4ad2",
       "chave": "aptidao",
       "especializacao": "",
       "dado": 4,
@@ -177,7 +177,7 @@
       "origens": []
      },
      {
-      "id": "2751464c-d414-4b9c-8f2e-3740c6bf7ec5",
+      "id": "603db53a-051a-4214-86d6-45cb5ad80853",
       "chave": "atletismo",
       "especializacao": "",
       "dado": 8,
@@ -186,7 +186,7 @@
       "origens": []
      },
      {
-      "id": "1fbaaf7a-31ba-4eb3-856d-01e79e1ab47e",
+      "id": "ca1199a0-b1f0-4b5b-956e-2e1c55c8376c",
       "chave": "crime",
       "especializacao": "",
       "dado": 4,
@@ -195,7 +195,7 @@
       "origens": []
      },
      {
-      "id": "d0d5bd04-b0fa-4442-ac1d-0c06b9bd6edb",
+      "id": "c2a0c222-1f20-4a47-ae57-5dbfbcd4b4ab",
       "chave": "disciplina",
       "especializacao": "",
       "dado": 6,
@@ -204,7 +204,7 @@
       "origens": []
      },
      {
-      "id": "5afa0a94-22ca-4277-98a2-bafd6037878f",
+      "id": "247d8636-0433-436c-9b0f-8b60a4fa2694",
       "chave": "enganacao",
       "especializacao": "",
       "dado": 4,
@@ -213,7 +213,7 @@
       "origens": []
      },
      {
-      "id": "256f5bcf-3878-4e92-844f-362b38fe26ed",
+      "id": "d429ac01-e57b-4899-b688-e284c7d4f8f0",
       "chave": "furtividade",
       "especializacao": "",
       "dado": 4,
@@ -222,7 +222,7 @@
       "origens": []
      },
      {
-      "id": "05b302bb-5361-4356-9c5b-0278bd2a2224",
+      "id": "a7da1702-1f27-4979-b075-9a2bde51690c",
       "chave": "pesquisar",
       "especializacao": "",
       "dado": 4,
@@ -231,7 +231,7 @@
       "origens": []
      },
      {
-      "id": "58ce420d-3f02-434e-bf73-8e6e6f3e3ea9",
+      "id": "7ed42d17-6391-4beb-90cb-a41e20a82333",
       "chave": "intimidar",
       "especializacao": "",
       "dado": 4,
@@ -240,7 +240,7 @@
       "origens": []
      },
      {
-      "id": "1e3dc816-e95d-4c4a-8fa8-6671d7bc6c37",
+      "id": "34375994-cccd-46ac-a8b6-bb0baf02f8d8",
       "chave": "intuicao",
       "especializacao": "",
       "dado": 4,
@@ -249,7 +249,7 @@
       "origens": []
      },
      {
-      "id": "918ce8e0-09c2-41c1-95dc-c6b2cfeca466",
+      "id": "189e6cda-eab2-4995-bd25-6d86207eecd6",
       "chave": "luta",
       "especializacao": "",
       "dado": 10,
@@ -258,7 +258,7 @@
       "origens": []
      },
      {
-      "id": "58ecd9b7-b9e4-4037-8c69-889e491f5408",
+      "id": "e9ad08cc-dec2-4044-90ce-5d7473eb0cdc",
       "chave": "medicina",
       "especializacao": "",
       "dado": 4,
@@ -267,7 +267,7 @@
       "origens": []
      },
      {
-      "id": "3cfca0c1-3287-4ec8-91dd-4747b1e1cb90",
+      "id": "9a6710b5-7b13-489b-a5f3-2a744deba110",
       "chave": "ocultismo",
       "especializacao": "",
       "dado": 4,
@@ -276,7 +276,7 @@
       "origens": []
      },
      {
-      "id": "dc15905d-46ec-458b-9cde-3c596dd83ee6",
+      "id": "ba3b52b2-3a6e-4cc7-a628-5dec8652ae79",
       "chave": "metalurgia",
       "especializacao": "Metalurgia",
       "dado": 8,
@@ -285,7 +285,7 @@
       "origens": []
      },
      {
-      "id": "dec20768-1533-4ddf-bc02-3814532b9015",
+      "id": "96b1fc57-a183-413d-bc73-817b61ce6191",
       "chave": "percepcao",
       "especializacao": "",
       "dado": 6,
@@ -294,7 +294,7 @@
       "origens": []
      },
      {
-      "id": "dbcbf5c8-04b0-4c25-b441-e33eb7ef68bd",
+      "id": "aca87708-101a-4910-a0d6-599bbd8507e7",
       "chave": "persuasao",
       "especializacao": "",
       "dado": 6,
@@ -303,7 +303,7 @@
       "origens": []
      },
      {
-      "id": "dec3ded8-cc19-4f03-aaa2-6726dcda34a2",
+      "id": "6d57ad42-224f-4aa2-bf30-ae0310ab0bca",
       "chave": "pontaria",
       "especializacao": "",
       "dado": 4,
@@ -312,7 +312,7 @@
       "origens": []
      },
      {
-      "id": "b954d24f-57e7-4528-9649-bd9d99838c63",
+      "id": "4a6e9d28-c6ec-407a-a130-a5f78487792f",
       "chave": "sobrevivencia",
       "especializacao": "",
       "dado": 4,
@@ -321,7 +321,7 @@
       "origens": []
      },
      {
-      "id": "9f3a7897-cab9-4827-a972-57a097930c1a",
+      "id": "095ce206-5522-44f8-b0ab-dbb4eb95bd60",
       "chave": "vigor",
       "especializacao": "",
       "dado": 8,
@@ -363,7 +363,7 @@
    },
    "habilidades": [
     {
-     "id": "5d1e9e00-7e11-4369-ab20-d2d8bf263e4d",
+     "id": "ce2b5f05-bb0a-4266-81de-5c9714c64867",
      "ref": "avaliacao",
      "nome": "Avaliação",
      "texto": "Uma ação dá 2 marcadores (máximo 4). Depois de rolar, cada marcador muda um dado em +1 ou −1, dentro das faces dele. Os não usados somem no fim da cena. (No Beta, chamada Análise.)",
@@ -378,7 +378,7 @@
      }
     },
     {
-     "id": "d4c75472-92a4-41a8-a542-9ffdcb5f13c1",
+     "id": "a4e6e7c9-c11a-4eda-822e-8ea7ee37e353",
      "ref": "leitura_combate",
      "nome": "Leitura de Combate",
      "texto": "Em combate, gastar uma ação para se defender dá 1 marcador de Avaliação.",
@@ -393,7 +393,7 @@
      }
     },
     {
-     "id": "0bc1fbfc-01da-4ad9-8b8a-f1f7c8e8a571",
+     "id": "72f78b5d-1ee0-4538-a7b8-4e7d0e7f35fc",
      "ref": "segredo_do_aco",
      "nome": "Segredo do Aço",
      "texto": "Sabe usar equipamento marcial; um item vestido que dá pontos de armadura dá 1 ponto a mais.",
@@ -410,7 +410,7 @@
    ],
    "itens": [
     {
-     "id": "13493d7d-b8d8-48e3-9dbe-c22b503645b8",
+     "id": "0bc23f25-8a6b-4072-9101-1e0a9bfaf929",
      "nome": "Martelo de forja",
      "tipo": "arma",
      "alcance": "corpo",
@@ -426,7 +426,7 @@
      "descricao": ""
     },
     {
-     "id": "e66ba5db-be7f-47c8-aa69-968ec0997bd1",
+     "id": "cf57a61c-1fae-4848-aaa9-d246ed3d022a",
      "nome": "Tenaz de ferreiro",
      "tipo": "item",
      "alcance": "corpo",
@@ -444,7 +444,7 @@
    ],
    "relacoes": [
     {
-     "id": "efef9007-e845-4be8-a445-29426f6c03ea",
+     "id": "2d136719-354b-43f9-a58d-03963a45ccca",
      "nome": "Rowan",
      "alvoPersonagemId": "",
      "rotulo": "Confiança",
@@ -453,7 +453,7 @@
      "usadaEm": ""
     },
     {
-     "id": "562949ca-038e-4967-84c9-af2a43fe8f19",
+     "id": "daf1adfc-86cd-4a88-acfc-53dc33d0e862",
      "nome": "Muirenn",
      "alvoPersonagemId": "",
      "rotulo": "Neutro",
@@ -462,7 +462,7 @@
      "usadaEm": ""
     },
     {
-     "id": "f9472ec5-ca5f-44db-bec7-b49d2d5bafa0",
+     "id": "7375d637-901d-4419-b371-caf6a6ae8bc4",
      "nome": "Cavan",
      "alvoPersonagemId": "",
      "rotulo": "Amizade",
@@ -471,7 +471,7 @@
      "usadaEm": ""
     },
     {
-     "id": "d90f799c-1888-4c3f-b44e-a85c21034549",
+     "id": "14563f2f-845e-47aa-97fe-37bd56997ac2",
      "nome": "Malik",
      "alvoPersonagemId": "",
      "rotulo": "Admiração",
@@ -480,7 +480,7 @@
      "usadaEm": ""
     },
     {
-     "id": "becd2fc3-17fb-4918-9704-fd4d6d21ce3b",
+     "id": "1bf2cfb0-e794-4b64-bb57-4d35b4fd6cc0",
      "nome": "Sira",
      "alvoPersonagemId": "",
      "rotulo": "Neutro",
@@ -489,7 +489,7 @@
      "usadaEm": ""
     },
     {
-     "id": "f826c67b-81c4-4800-b59c-6130f7a56a14",
+     "id": "d1a63f68-f2a9-4518-b795-2063e2d032a3",
      "nome": "Sorcha",
      "alvoPersonagemId": "",
      "rotulo": "Respeito",
@@ -498,7 +498,7 @@
      "usadaEm": ""
     },
     {
-     "id": "dac27a15-af84-4baa-ba64-578297a68472",
+     "id": "fb11cc95-11cf-463e-a034-5b1699884587",
      "nome": "Cormac",
      "alvoPersonagemId": "",
      "rotulo": "Curiosidade",
@@ -572,7 +572,8 @@
    "rituais": true,
    "inventario": true,
    "anotacoes": true,
-   "aliados": true
+   "aliados": true,
+   "progressao": false
   },
   "aliados": [],
   "aparencia": {

@@ -41,6 +41,21 @@
   function linha(t) { return el("p.t-mini", { texto: t }); }
   function campo(rotulo, valor, op) { return UI.campo(Object.assign({ rotulo: rotulo, valor: valor === undefined ? "" : valor }, op || {})); }
   function selecao(rotulo, opcoes, valor) { return UI.campo({ rotulo: rotulo, tipo: "selecao", valor: valor, opcoes: opcoes }); }
+  /* Preparar algo novo (PN, relação, conflito, teste, Memoriam, favor) é
+     recolhido: o painel mostra o que já existe e o que está em curso; o
+     formulário abre num toque — e continua aberto depois de gravar (a
+     troca da tela devolve o recolhível que a pessoa abriu). Entrega em
+     desenvolvimento: aberta, a Crônica media quase 4.000 px. */
+  function novo(rotulo, filhos) {
+    /* Um formulário (data-formulario): o rascunho e o envio de cada campo
+       são os deste recolhível — "Nome" do PN não é o "Nome" do conflito. */
+    return el("details.vamp-novo", { dataset: { formulario: rotulo } }, [el("summary", { texto: rotulo }), el("div.pilha.pilha--curta", {}, filhos)]);
+  }
+  /* Um formulário sem caixa própria (display: contents): o layout não
+     muda, e o rascunho e o envio de cada campo ficam nele — "Tipo" da cena
+     não é o "Tipo" do dano; o botão sem campos ("Nova noite") não manda
+     os do vizinho. */
+  function formulario(nome, filhos) { return el("div.formulario-contido", { dataset: { formulario: nome } }, filhos); }
   function marca(rotulo, marcado, aoMudar) { return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: !!marcado, onchange: function (ev) { aoMudar(ev.currentTarget.checked); } }), el("span", { texto: rotulo })]); }
 
   var FRASES = {
@@ -60,11 +75,16 @@
     var alvo = el("div.pilha.vamp-cronica", {}, [UI.carregando("Abrindo a crônica", { forma: "mesa", recursos: 3 })]);
     var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, ocupado: false, personagens: [] };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerVampiro(ctx.campanhaId, { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.rev)) return;
       receber(r);
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     function receber(r) {
       mem.rev = U.inteiro(r.rev, 0);
@@ -76,7 +96,7 @@
 
     if (ctx.aoAtualizar) {
       ctx.aoAtualizar("cronica", function () { if (!mem.ocupado) carregar(true); });
-      ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) pintar(); });
+      ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) U.manterRascunhos(alvo, pintar); });
     }
 
     /* Os PCs de Vampiro: os que o servidor listou (pela projeção). */
@@ -95,7 +115,13 @@
 
     /* Uma operação na crônica: cópia → regra → gravação → momentos. */
     async function operar(fn) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (mem.ocupado) return false;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return false;
+      var envio = U.prepararEnvio(alvo);
       var copia = CR().normalizar(U.copiar(mem.estado));
       var r = fn(copia) || { ok: true };
       if (r.ok === false) { UI.avisoAtencao(r.motivo || "Não deu para aplicar."); return false; }
@@ -104,13 +130,20 @@
       try {
         var g = await global.RAMAApi.salvarVampiro(ctx.campanhaId, mem.rev, id, copia);
         if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) { receber(g); pintar(); UI.avisoAtencao("Outra janela mudou a crônica antes. A tela foi atualizada: confira e refaça."); return false; }
+          if (g.erro === "conflito" && g.dados) { if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar); UI.avisoAtencao("Outra janela mudou a crônica antes. A tela foi atualizada: confira e refaça."); return false; }
           UI.avisoDeFalha(g, "gravação da crônica");
           return false;
         }
-        receber(g);
+        /* Confirmado: revisão, estado e envio valem desde já — uma leitura
+           antiga que chegue enquanto os efeitos vão às fichas não volta a
+           tela nem a revisão da próxima gravação. E a confirmação atrasada
+           não volta uma leitura mais nova já aceita (a 10 antes da 9): o
+           envio está confirmado e os efeitos seguem, mas o estado e a
+           revisão continuam os da 10. */
+        if (leituras.gravou(g.rev)) receber(g);
+        U.confirmarEnvio(envio);
         if (r.momentos && r.momentos.length) await operarFichas(id + "-m", { tipo: "momentos", momentos: r.momentos });
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return true;
       } finally { mem.ocupado = false; }
     }
@@ -130,6 +163,9 @@
     }
 
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":cronica:" + (mem.mestre ? "mestre" : "jogador"));
       var y = global.scrollY;
       U.trocar(alvo, mem.mestre ? vistaDoNarrador(mem.estado) : vistaDoJogador(mem.vista));
       if (alvo.isConnected) global.scrollTo(0, y);
@@ -222,18 +258,18 @@
       var epoca = campo("Época da crônica", e.epoca, { limite: 120, aoMudar: function (v) { operar(function (x) { x.epoca = v; return { ok: true }; }); } });
       return el("div.pilha", {}, [
         epoca,
-        el("div.faixa", {}, [hist, mini("Iniciar história", function () { if (hist.entrada.value.trim()) operar(function (x) { return CR().iniciarHistoria(x, hist.entrada.value.trim()); }); })]),
-        el("div.faixa", {}, e.sessaoAberta ? [mini("Encerrar sessão", function () { encerrarSessao(e); })] : [
+        el("div.faixa", { dataset: { formulario: "nova-historia" } }, [hist, mini("Iniciar história", function () { if (hist.entrada.value.trim()) operar(function (x) { return CR().iniciarHistoria(x, hist.entrada.value.trim()); }); })]),
+        el("div.faixa", { dataset: { formulario: "sessao" } }, e.sessaoAberta ? [mini("Encerrar sessão", function () { encerrarSessao(e); })] : [
           marca("A sessão anterior parou no meio de uma cena de ação", false, function (v) { continua = v; }),
           mini("Iniciar sessão", function () { operar(function (x) { return CR().iniciarSessao(x, { continuaCena: continua }); }); }, { dica: "Recupera a FdV das fichas. Não é noite nova." }),
         ]),
-        el("div.faixa", {}, [mini("Nova noite (despertar)", function () { operar(function (x) { return CR().novaNoite(x); }); }, { dica: "Cada vampiro faz a Checagem do despertar; efeitos da noite expiram." })]),
-        el("div.editar-grade", {}, [cenaNome, cenaTipo, cenaModo]),
+        el("div.faixa", { dataset: { formulario: "nova-noite" } }, [mini("Nova noite (despertar)", function () { operar(function (x) { return CR().novaNoite(x); }); }, { dica: "Cada vampiro faz a Checagem do despertar; efeitos da noite expiram." })]),
+        formulario("cena", [el("div.editar-grade", {}, [cenaNome, cenaTipo, cenaModo]),
         el("div.faixa", {}, [
           mini(e.cena ? "Nova cena (encerra a atual)" : "Abrir cena", function () { operar(function (x) { return CR().novaCena(x, { nome: cenaNome.entrada.value, tipo: cenaTipo.entrada.value, modo: cenaModo.entrada.value }); }); }),
           e.cena ? mini("Encerrar cena", function () { operar(function (x) { return CR().encerrarCena(x); }); }) : null,
           e.cena ? mini("Próximo turno", function () { operar(function (x) { return CR().proximoTurno(x); }); }) : null,
-        ]),
+        ])]),
       ]);
     }
 
@@ -271,21 +307,21 @@
       var diaQuem = selecao("Diabolista", opcoesPc, lista[0].id), diaVit = selecao("Vítima (PC)", opcoesPc, lista[lista.length - 1].id);
       return el("div.pilha", {}, [
         el("h4.t-rotulo", { texto: "Conceder XP" }),
-        el("div.vamp-criar__checks", {}, lista.map(function (p) { return marca(p.nome, false, function (v) { xpPara[p.id] = v; }); })),
+        formulario("conceder-xp", [el("div.vamp-criar__checks", {}, lista.map(function (p) { return marca(p.nome, false, function (v) { xpPara[p.id] = v; }); })),
         el("div.editar-grade", {}, [xpValor, xpMotivo, mini("Conceder", function () {
           var ids = Object.keys(xpPara).filter(function (k) { return xpPara[k]; });
           if (!ids.length) { UI.avisoAtencao("Marque quem recebe."); return; }
           operarFichas(opId(), { tipo: "xp", personagens: ids, valor: U.inteiro(xpValor.entrada.value, 0), motivo: xpMotivo.entrada.value || "Narrador" });
-        })]),
+        })])]),
         el("h4.t-rotulo", { texto: "Máculas" }),
-        el("div.editar-grade", {}, [macPc, macN, macMotivo, mini("Aplicar", function () { operarFichas(opId(), { tipo: "maculas", persona: macPc.entrada.value, valor: U.inteiro(macN.entrada.value, 1), motivo: macMotivo.entrada.value }); })]),
+        el("div.editar-grade", { dataset: { formulario: "maculas" } }, [macPc, macN, macMotivo, mini("Aplicar", function () { operarFichas(opId(), { tipo: "maculas", persona: macPc.entrada.value, valor: U.inteiro(macN.entrada.value, 1), motivo: macMotivo.entrada.value }); })]),
         el("h4.t-rotulo", { texto: "Dano" }),
-        el("div.editar-grade", {}, [danoPc, danoTrilha, danoTipo, danoN, danoFonte, mini("Aplicar", function () { operarFichas(opId(), { tipo: "dano", persona: danoPc.entrada.value, trilha: danoTrilha.entrada.value, tipoDeDano: danoTipo.entrada.value, valor: U.inteiro(danoN.entrada.value, 1), fonte: danoFonte.entrada.value }); })]),
+        el("div.editar-grade", { dataset: { formulario: "dano" } }, [danoPc, danoTrilha, danoTipo, danoN, danoFonte, mini("Aplicar", function () { operarFichas(opId(), { tipo: "dano", persona: danoPc.entrada.value, trilha: danoTrilha.entrada.value, tipoDeDano: danoTipo.entrada.value, valor: U.inteiro(danoN.entrada.value, 1), fonte: danoFonte.entrada.value }); })]),
         el("h4.t-rotulo", { texto: "Checagem de Sangue" }),
-        el("div.editar-grade", {}, [checPc, checMotivo, mini("Rolar no servidor", function () { operarFichas(opId(), { tipo: "momentos", momentos: [{ tipo: "checagem", personagemId: checPc.entrada.value, motivo: checMotivo.entrada.value || "Narrador" }] }); })]),
+        el("div.editar-grade", { dataset: { formulario: "checagem" } }, [checPc, checMotivo, mini("Rolar no servidor", function () { operarFichas(opId(), { tipo: "momentos", momentos: [{ tipo: "checagem", personagemId: checPc.entrada.value, motivo: checMotivo.entrada.value || "Narrador" }] }); })]),
         el("h4.t-rotulo", { texto: "Diablerie consumada" }),
         linha("As etapas por turno (Força + Determinação, Dif. 3) são roladas na ficha do diabolista. Aqui se registra o fim: a vítima sofre a Morte Final; o diabolista recebe o processo do livro."),
-        el("div.editar-grade", {}, [diaQuem, diaVit, mini("Consumar", function () {
+        el("div.editar-grade", { dataset: { formulario: "diablerie" } }, [diaQuem, diaVit, mini("Consumar", function () {
           if (diaQuem.entrada.value === diaVit.entrada.value) return;
           UI.confirmar({ titulo: "Diablerie", texto: nomeDe(diaQuem.entrada.value) + " consome " + nomeDe(diaVit.entrada.value) + ". A vítima sofre a Morte Final (a ficha fica).", rotuloConfirmar: "Consumar", perigo: true }).then(function (sim) {
             if (sim) operarFichas(opId(), { tipo: "diablerie", quem: diaQuem.entrada.value, vitima: diaVit.entrada.value });
@@ -298,7 +334,7 @@
       var novo = campo("Novo Princípio", "", { limite: 300 });
       return el("div.pilha.pilha--curta", {}, [
         e.principios.length ? el("ul.vamp-lista", {}, e.principios.map(function (p) { return el("li.faixa", {}, [el("span", { texto: p.texto }), mini("Tirar", function () { operar(function (x) { x.principios = x.principios.filter(function (y) { return y.id !== p.id; }); return { ok: true }; }); })]); })) : linha("Nenhum. Violar um Princípio gera Máculas (p. 172)."),
-        el("div.faixa", {}, [novo, mini("Adicionar", function () { var t = novo.entrada.value.trim(); if (t) operar(function (x) { CR().adicionarPrincipio(x, t); return { ok: true }; }); }, { desligado: e.principios.length >= 10 })]),
+        el("div.faixa", { dataset: { formulario: "novo-principio" } }, [novo, mini("Adicionar", function () { var t = novo.entrada.value.trim(); if (t) operar(function (x) { CR().adicionarPrincipio(x, t); return { ok: true }; }); }, { desligado: e.principios.length >= 10 })]),
       ]);
     }
 
@@ -335,7 +371,7 @@
       var lista = e.personagens.map(function (p) {
         var d = p.dados || {};
         var resumo = d.paradas ? "Físico " + d.paradas.fisico + " · Social " + d.paradas.social + " · Mental " + d.paradas.mental + (d.vitalidade ? " · Vitalidade " + d.vitalidade : "") + (d.forcaDeVontade ? " · FdV " + d.forcaDeVontade : "") : d.dificuldade ? "Dificuldade " + d.dificuldade : "";
-        return el("li.vamp-pn", { dataset: { visivel: p.visivel ? "1" : "" } }, [
+        return el("li.vamp-pn", { dataset: { visivel: p.visivel ? "1" : "", registro: "pn:" + p.id } }, [
           el("div.faixa", {}, [el("strong", { texto: p.nome }), el("span.r-etiqueta", { texto: p.visivel ? "Visível" : "Oculto" }), p.modelo ? el("span.t-mini", { texto: "modelo: " + (AN().porChave(p.modelo) || {}).nome + (p.personalizado ? " (editado)" : "") }) : null]),
           resumo ? linha(resumo) : null,
           d.excepcionais ? linha("Excepcionais: " + Object.keys(d.excepcionais).map(function (k) { return ((C().habilidade(k) || {}).nome || k) + " " + d.excepcionais[k]; }).join(", ")) : null,
@@ -343,7 +379,7 @@
           UI.recolhivel({ titulo: "Notas e visibilidade", conteudo: [
             campo("Notas públicas (os jogadores veem se visível)", p.notasPublicas, { tipo: "area", linhas: 2, limite: 4000, aoMudar: function (v) { operar(function (x) { return CR().editarPN(x, p.id, { notasPublicas: v }); }); } }),
             campo("Notas privadas (só o Narrador)", p.notasPrivadas, { tipo: "area", linhas: 2, limite: 8000, aoMudar: function (v) { operar(function (x) { return CR().editarPN(x, p.id, { notasPrivadas: v }); }); } }),
-            el("div.faixa", {}, [
+            el("div.faixa", { dataset: { formulario: "acoes-do-pn" } }, [
               mini(p.visivel ? "Ocultar dos jogadores" : "Mostrar aos jogadores", function () { operar(function (x) { return CR().editarPN(x, p.id, { visivel: !p.visivel }); }); }),
               mini("Tirar", function () { operar(function (x) { x.personagens = x.personagens.filter(function (y) { return y.id !== p.id; }); x.relacoes = x.relacoes.filter(function (r) { return r.de !== p.id && r.para !== p.id; }); return { ok: true }; }); }),
             ]),
@@ -352,10 +388,12 @@
       });
       return el("div.pilha", {}, [
         lista.length ? el("ul.vamp-pns", {}, lista) : linha("Nenhum PN ainda."),
-        el("div.editar-grade", {}, [modelo, nome]),
-        marca("Visível aos jogadores", false, function (v) { visivel = v; }),
-        mini("Adicionar PN", function () { operar(function (x) { CR().adicionarPN(x, { modelo: modelo.entrada.value, nome: nome.entrada.value, visivel: visivel }); return { ok: true }; }); }),
-        linha("O modelo é copiado: editar este PN não muda o livro nem outros PNs."),
+        novo("+ Novo PN", [
+          el("div.editar-grade", {}, [modelo, nome]),
+          marca("Visível aos jogadores", false, function (v) { visivel = v; }),
+          mini("Adicionar PN", function () { operar(function (x) { CR().adicionarPN(x, { modelo: modelo.entrada.value, nome: nome.entrada.value, visivel: visivel }); return { ok: true }; }); }),
+          linha("O modelo é copiado: editar este PN não muda o livro nem outros PNs."),
+        ]),
       ]);
     }
 
@@ -366,7 +404,7 @@
       var tipo = campo("Tipo (Senhor, Pilar, Aliado, Inimigo…)", "", { limite: 60 });
       var desc = campo("Descrição", "", { limite: 600 });
       var dupla = false, visivel = false;
-      return el("div.pilha.pilha--curta", {}, [
+      return novo("+ Nova relação", [
         el("div.editar-grade", {}, [de, para, tipo, desc]),
         marca("Nos dois sentidos", false, function (v) { dupla = v; }),
         marca("Visível aos jogadores (só se as duas pontas também forem)", false, function (v) { visivel = v; }),
@@ -385,12 +423,14 @@
             linha(c.participantes.map(function (p) { return (p.nome || nomeDe(p.ref)) + (p.lado ? " (" + p.lado + ")" : ""); }).join(", ")),
             mini("Encerrar", function () { operar(function (x) { var y = x.conflitos.filter(function (z) { return z.id === c.id; })[0]; if (y) y.ativo = false; return { ok: true }; }); })]);
         })) : linha("Nenhum conflito ativo. Ordem: quem age declara; violência física e social seguem p. 123–131."),
-        el("div.editar-grade", {}, [nome, tipo]),
-        el("div.vamp-criar__checks", {}, pessoas().map(function (p) { return marca(p.rotulo, false, function (v) { escolhidos[p.valor] = v; }); })),
-        mini("Novo conflito", function () {
-          var parts = Object.keys(escolhidos).filter(function (k) { return escolhidos[k]; }).map(function (k) { return { ref: k, nome: nomeDe(k) }; });
-          operar(function (x) { CR().novoConflito(x, { nome: nome.entrada.value || "Conflito", tipo: tipo.entrada.value, participantes: parts }); return { ok: true }; });
-        }),
+        novo("+ Novo conflito", [
+          el("div.editar-grade", {}, [nome, tipo]),
+          el("div.vamp-criar__checks", {}, pessoas().map(function (p) { return marca(p.rotulo, false, function (v) { escolhidos[p.valor] = v; }); })),
+          mini("Novo conflito", function () {
+            var parts = Object.keys(escolhidos).filter(function (k) { return escolhidos[k]; }).map(function (k) { return { ref: k, nome: nomeDe(k) }; });
+            operar(function (x) { CR().novoConflito(x, { nome: nome.entrada.value || "Conflito", tipo: tipo.entrada.value, participantes: parts }); return { ok: true }; });
+          }),
+        ]),
       ]);
     }
 
@@ -403,16 +443,18 @@
         e.testesEstendidos.length ? el("ul.vamp-lista", {}, e.testesEstendidos.map(function (t) {
           var suc = UI.campo({ rotulo: "Sucessos da rolagem", tipo: "numero", valor: "" });
           var dif = UI.campo({ rotulo: "Dificuldade", tipo: "numero", valor: "" });
-          return el("li", {}, [el("strong", { texto: t.nome + ": " + t.total + "/" + t.alvo + " em " + t.rolagens + " rolagem(ns)" + (t.encerrado ? " — encerrado" : "") + (t.falhaTotal ? " (falha total zerou)" : "") + (t.bonusProxima ? " · +" + t.bonusProxima + " na próxima" : "") }),
+          return el("li", { dataset: { registro: "teste:" + t.id } }, [el("strong", { texto: t.nome + ": " + t.total + "/" + t.alvo + " em " + t.rolagens + " rolagem(ns)" + (t.encerrado ? " — encerrado" : "") + (t.falhaTotal ? " (falha total zerou)" : "") + (t.bonusProxima ? " · +" + t.bonusProxima + " na próxima" : "") }),
             t.encerrado ? null : el("div.faixa", {}, [suc, dif, mini("Somar", function () {
               var s = U.inteiro(suc.entrada.value, 0), d = dif.entrada.value.trim() === "" ? 0 : U.inteiro(dif.entrada.value, 0);
               var cl = { sucessos: s, julgado: true, vitoria: s >= d, margem: Math.max(0, s - d), falhaTotal: s === 0 };
               operar(function (x) { var r = CR().registrarNoEstendido(x, t.id, { classificacao: cl }); return r.ok ? { ok: true } : r; });
             })])]);
         })) : linha("Nenhum teste estendido."),
-        el("div.editar-grade", {}, [nome, variante, alvoN]),
-        marca("Visível aos jogadores", true, function (v) { visivel = v; }),
-        mini("Novo teste estendido", function () { operar(function (x) { CR().novoTesteEstendido(x, { nome: nome.entrada.value || "Teste", variante: variante.entrada.value, alvo: U.inteiro(alvoN.entrada.value, 10), visivel: visivel }); return { ok: true }; }); }),
+        novo("+ Novo teste estendido", [
+          el("div.editar-grade", {}, [nome, variante, alvoN]),
+          marca("Visível aos jogadores", true, function (v) { visivel = v; }),
+          mini("Novo teste estendido", function () { operar(function (x) { CR().novoTesteEstendido(x, { nome: nome.entrada.value || "Teste", variante: variante.entrada.value, alvo: U.inteiro(alvoN.entrada.value, 10), visivel: visivel }); return { ok: true }; }); }),
+        ]),
       ]);
     }
 
@@ -429,10 +471,12 @@
             !m.resultado ? mini("Sucesso", function () { operar(function (x) { var y = x.memoriams.filter(function (z) { return z.id === m.id; })[0]; y.resultado = "sucesso"; return { ok: true }; }); }) : null,
             !m.resultado ? mini("Falha", function () { operar(function (x) { var y = x.memoriams.filter(function (z) { return z.id === m.id; })[0]; y.resultado = "falha"; return { ok: true }; }); }) : null]);
         })) : linha("Uma Memoriam por história e por personagem (p. 311). Entrar custa uma Checagem, rolada no servidor."),
+        novo("+ Entrar em Memoriam", [
         el("div.editar-grade", {}, [pc, quando, objetivo, pontos]),
         marca("No local da memória (+2)", false, function (v) { noLocal = v; }),
         marca("Com um artefato da época (+3)", false, function (v) { artefato = v; }),
         mini("Entrar em Memoriam", function () { operar(function (x) { return CR().iniciarMemoriam(x, { personagemId: pc.entrada.value, quando: quando.entrada.value, objetivo: objetivo.entrada.value, pontos: U.inteiro(pontos.entrada.value, 1), noLocal: noLocal, artefato: artefato }); }); }),
+        ]),
       ]);
     }
 
@@ -448,9 +492,11 @@
           return el("li.faixa", {}, [el("span", { texto: nomeDe(f.de) + " deve a " + nomeDe(f.para) + " · " + C().FAVORES[f.nivel].nome + (f.descricao ? " — " + f.descricao : "") + (f.pago ? " (pago)" : "") + (f.visivel ? "" : " (privado)") }),
             !f.pago ? mini("Pago", function () { operar(function (x) { var y = x.favores.filter(function (z) { return z.id === f.id; })[0]; y.pago = true; return { ok: true }; }); }) : null]);
         })) : linha("Nenhum favor registrado."),
+        novo("+ Registrar favor", [
         el("div.editar-grade", {}, [de, para, nivel, desc]),
         marca("Visível a todos (as partes sempre veem)", false, function (v) { visivel = v; }),
         mini("Registrar favor", function () { operar(function (x) { x.favores.push({ id: "fv-" + U.uuid(), de: de.entrada.value, para: para.entrada.value, nivel: nivel.entrada.value, descricao: desc.entrada.value, pago: false, visivel: visivel }); return { ok: true }; }); }),
+        ]),
       ]);
     }
 

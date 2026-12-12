@@ -6,8 +6,9 @@
    código do agente nos detalhes) e QUATRO seções, uma por vez:
 
      Conta          nome, avatar, conexão e sessão
-     Aparência      o editor da conta (tema, estilo, efeito de tela
-                    antiga) e, à parte, o que vale só neste aparelho
+     Aparência      o editor (tema e estilo seguem a conta; a tela
+                    antiga fica neste navegador) e, à parte, tamanho e
+                    densidade, que valem só neste navegador
      Temas de dados a coleção da conta e o resgate de código
      Importações    ficha do R.A.M.A., item para o Homebrew, ficha do CRIS
 
@@ -256,7 +257,7 @@
   function secaoConta() {
     return el("div.perfil-pilha", {}, [
       bloco("Identidade", [avatarDaConta(), nomeDaConta(),
-        el("p.t-mini", { texto: "Para trocar a senha, use a função administrativa no editor do Apps Script. Senha nunca passa por esta tela." })]),
+        el("p.t-mini", { texto: "Para trocar a senha, fale com quem administra este R.A.M.A. Senha nunca passa por esta tela." })]),
       bloco("Conexão e sessão", [conexao()], { classe: "perfil-bloco--sessao" }),
     ]);
   }
@@ -417,25 +418,30 @@
   /* =================================================================
      APARÊNCIA
      -----------------------------------------------------------------
-     Da conta: o editor (Personalizar aparência) é o único lugar de
-     tema, Legacy/Modern20 e efeito de tela antiga (v2.49.1). Aqui só se
-     mostra o que está em uso.
-     Neste aparelho: tamanho e densidade — o celular pode querer letra
+     Da conta: tema e Legacy/Modern20, no editor (Personalizar). Aqui
+     só se mostra o que está em uso.
+     A tela antiga muda só no editor, ao lado do Legacy, mas é guardada
+     neste navegador — a linha em uso diz isso.
+     Neste navegador: tamanho e densidade — o celular pode querer letra
      maior sem o computador mudar junto.
      ================================================================= */
 
+  /* Onde cada escolha vale, dito junto do valor em uso: tema e estilo
+     seguem a conta; a tela antiga (também no editor, ao lado do Legacy)
+     fica neste navegador e só aparece no Legacy; tamanho e densidade, no
+     bloco de baixo, também valem só aqui. */
   var areaEmUso = null;
   function secaoAparencia() {
     areaEmUso = el("dl.perfil-emuso", { "aria-live": "polite" });
     pintarEmUso();
     return el("div.perfil-pilha", {}, [
-      bloco("Da conta", [
-        el("p.t-mini", { texto: "Tema, estilo da interface e efeito de tela antiga ficam no editor de aparência e seguem você em qualquer aparelho." }),
+      bloco("No editor de aparência", [
+        el("p.t-mini", { texto: "Tema e estilo seguem a sua conta em qualquer aparelho. A tela antiga fica guardada neste navegador e só aparece no Legacy. No editor, a prévia aparece na hora; Cancelar volta ao que está em uso." }),
         areaEmUso,
         el("div.faixa", {}, [el("button.r-botao.r-botao--principal", { type: "button", onclick: abrirTema }, [UI.simbolo("lapis"), el("span", { texto: "Personalizar aparência" })])]),
-      ], { etiqueta: "conta" }),
-      bloco("Neste aparelho", [tamanho(), densidade(),
-        el("p.t-mini", { texto: "Valem só neste navegador. Outro aparelho guarda as próprias escolhas." })], { etiqueta: "aparelho" }),
+      ]),
+      bloco("Só neste navegador", [tamanho(), densidade(),
+        el("p.t-mini", { texto: "Outro aparelho, ou outro navegador, guarda as próprias escolhas." })], { etiqueta: "navegador" }),
     ]);
   }
 
@@ -448,12 +454,16 @@
     var temaTexto = NOMES_TEMA[pref] || pref;
     if (pref === "personalizado" && pers && pers.nome) temaTexto += ": " + pers.nome;
     if (pref === "sistema" && T && T.efetivo) temaTexto += " (agora " + (T.efetivo() === "escuro" ? "escuro" : "claro") + ")";
-    var estilo = I ? (I.NOMES[I.estilo()] || I.estilo()) : "Legacy";
+    /* O valor em uso, não o da prévia do editor aberto por cima. */
+    var codigo = I ? (I.preferencia ? I.preferencia() : I.estilo()) : "legacy";
+    var estilo = I ? (I.NOMES[codigo] || codigo) : "Legacy";
     var efeito = global.RAMAApp.preferencias().efeitos;
+    function onde(texto) { return el("span.perfil-emuso__onde", { texto: texto }); }
     U.trocar(areaEmUso, [
-      el("div", {}, [el("dt", { texto: "Tema" }), el("dd", { texto: temaTexto })]),
-      el("div", {}, [el("dt", { texto: "Estilo" }), el("dd", { texto: estilo })]),
-      estilo === "Legacy" ? el("div", {}, [el("dt", { texto: "Tela antiga" }), el("dd", { texto: efeito ? "ligada" : "desligada" })]) : null,
+      el("div", {}, [el("dt", { texto: "Tema" }), el("dd", {}, [el("span", { texto: temaTexto }), onde("segue a conta")])]),
+      el("div", {}, [el("dt", { texto: "Estilo" }), el("dd", {}, [el("span", { texto: estilo }), onde("segue a conta")])]),
+      el("div", {}, [el("dt", { texto: "Tela antiga" }), el("dd", {}, [el("span", { texto: efeito ? "ligada" : "desligada" }),
+        onde(estilo === "Legacy" ? "só neste navegador" : "só neste navegador · aparece no Legacy")])]),
     ]);
   }
   if (global.RAMATema && global.RAMATema.aoMudar) global.RAMATema.aoMudar(function () { pintarEmUso(); });
@@ -520,14 +530,15 @@
   }
 
   /* =================================================================
-     TEMAS DE DADOS (v2.40) — desbloqueados por código
+     TEMAS DE DADOS (v2.40) — públicos e desbloqueados por código
      -----------------------------------------------------------------
-     A coleção é da CONTA e vem do servidor: só o resgate concede. Aqui
+     O desbloqueio é da CONTA e vem do servidor: só o resgate concede. Os
+     públicos são de todas, sem resgate. Aqui
      se resgata e se vê; quem escolhe o tema de cada personagem é o
      editor de tema da ficha.
      ================================================================= */
 
-  var colecao = { lista: null, erro: false, carregando: false, destacar: [] , aberto: null };
+  var colecao = { lista: null, publicos: null, erro: false, carregando: false, destacar: [] , aberto: null };
 
   function TD() { return global.RAMATemasDados || null; }
   function AR() { return global.RAMAAparenciaRolagem || null; }
@@ -541,6 +552,7 @@
       colecao.carregando = false;
       colecao.erro = !(r && r.ok);
       colecao.lista = r && r.ok ? ((r.dados || {}).temasDados || []) : null;
+      colecao.publicos = r && r.ok ? ((r.dados || {}).publicos || []) : null;
       pintarColecao();
     }, function () { colecao.carregando = false; colecao.erro = true; pintarColecao(); });
   }
@@ -554,7 +566,7 @@
       el("div.perfil-destaque", {}, [
         el("div.perfil-destaque__textos", {}, [
           el("h2.perfil-bloco__titulo", { texto: "Temas de dados" }),
-          el("p.t-mini", { texto: "O desbloqueio vale para a conta inteira; o tema é escolhido em cada ficha, no editor de tema dela." }),
+          el("p.t-mini", { texto: "Os públicos são de todo mundo; os outros se desbloqueiam com um código, para a conta inteira. A escolha é em cada ficha, no editor de tema dela." }),
         ]),
         el("button.r-botao.r-botao--principal", { type: "button", onclick: resgatar }, [UI.simbolo("mais"), el("span", { texto: "Resgatar código" })]),
       ]),
@@ -565,22 +577,33 @@
   function pintarColecao() {
     if (!areaColecao) return;
     var corpo;
+    var temas = TD() ? TD().disponiveis(colecao.lista, colecao.publicos) : (colecao.lista || []);
     if (colecao.carregando && colecao.lista === null) {
       corpo = [el("ul.perfil-temas.perfil-temas--carregando", { "aria-busy": "true", "aria-label": "Consultando a sua coleção" }, [0, 1, 2].map(function () { return el("li.perfil-tema.perfil-tema--fantasma", { "aria-hidden": "true" }); })),
         el("p.t-mini", { texto: "Consultando a sua coleção…" })];
     } else if (colecao.erro && colecao.lista === null) {
-      corpo = [el("div.perfil-falha", { role: "alert" }, [
-        el("p", { texto: "Não foi possível consultar a sua coleção agora." }),
+      corpo = [temas.length ? el("ul.perfil-temas", {}, temas.map(itemDoTema)) : null, el("div.perfil-falha", { role: "alert" }, [
+        el("p", { texto: "Não foi possível consultar os temas desbloqueados por código agora." }),
         el("button.r-botao", { type: "button", texto: "Tentar novamente", onclick: carregarColecao }),
       ])];
-    } else if (!colecao.lista || !colecao.lista.length) {
+    } else if (!temas.length) {
       corpo = [el("div.perfil-vazio", {}, [
         el("span.perfil-vazio__icone", { "aria-hidden": "true" }, [UI.simbolo("dado")]),
-        el("p", { texto: "Nenhum tema de dados desbloqueado ainda." }),
+        el("p", { texto: "Nenhum tema de dados disponível ainda." }),
         el("p.t-mini", { texto: "O dado padrão acompanha o tema de cada ficha e está sempre disponível. Tem um código? Use Resgatar código." }),
       ])];
     } else {
-      corpo = [el("ul.perfil-temas", {}, colecao.lista.map(itemDoTema))];
+      /* Separados pela origem: os públicos são de todas as contas; os
+         outros, desta conta, por um código resgatado. */
+      var publicos = temas.filter(function (d) { return !d.porCodigo; });
+      var meus = temas.filter(function (d) { return d.porCodigo; });
+      corpo = [
+        el("h3.perfil-colecao__grupo", { texto: "Desbloqueados nesta conta" }),
+        meus.length ? el("ul.perfil-temas", {}, meus.map(itemDoTema))
+          : el("p.t-mini", { texto: "Nenhum ainda. Um código de resgate desbloqueia o tema para a conta inteira: use Resgatar código, acima." }),
+        publicos.length ? el("h3.perfil-colecao__grupo", { texto: "Públicos · de todas as contas" }) : null,
+        publicos.length ? el("ul.perfil-temas", {}, publicos.map(itemDoTema)) : null,
+      ];
     }
     U.trocar(areaColecao, corpo);
     colecao.destacar = [];
@@ -609,7 +632,7 @@
       },
     }, [
       el("span.perfil-tema__miniatura", { "aria-hidden": "true" }, [AR() ? AR().icone(ap, "linha") : null]),
-      el("span.perfil-tema__nome", { texto: t ? t.nome : d.id }),
+      el("span.perfil-tema__nome", {}, [t ? t.nome : d.id, el("span.perfil-tema__origem", { texto: d.porCodigo ? "Desbloqueado por código" : "Público" })]),
       el("span.perfil-tema__seta", { "aria-hidden": "true", texto: "▸" }),
     ]);
     var li = el("li.perfil-tema" + (colecao.destacar.indexOf(d.id) >= 0 ? ".perfil-tema--novo" : ""), {}, [botao, detalhe]);
@@ -735,7 +758,10 @@
      ================================================================= */
 
   function secaoImportar() {
-    function cartao(titulo, linha, tipo, icone, acao) {
+    /* Cada cartão começa pelo que a pessoa tem na mão (um arquivo de
+       ficha, um arquivo de item, um link do CRIS) e o botão diz o passo
+       seguinte do fluxo. */
+    function cartao(titulo, linha, tipo, icone, rotulo, acao) {
       return el("li.perfil-import", {}, [
         el("span.perfil-import__icone", { "aria-hidden": "true" }, [UI.simbolo(icone)]),
         el("div.perfil-import__textos", {}, [
@@ -743,16 +769,16 @@
           el("p.t-mini", { texto: linha }),
           el("span.perfil-import__tipo", { texto: tipo }),
         ]),
-        el("button.r-botao", { type: "button", texto: "Importar", "aria-label": titulo, onclick: acao }),
+        el("button.r-botao", { type: "button", texto: rotulo, "aria-label": titulo + ": " + rotulo, onclick: acao }),
       ]);
     }
     return el("div.perfil-pilha", {}, [
       bloco("Importações", [
-        el("p.t-mini", { texto: "Nada é gravado antes de você conferir a prévia. O que entra é sempre novo, sob a sua conta: nenhuma ficha existente é sobrescrita." }),
+        el("p.t-mini", { texto: "Escolha pelo que você tem: um arquivo .json exportado do R.A.M.A. (ficha ou item) ou o link público de uma ficha do CRIS. Nada é gravado antes de você conferir a prévia, e o que entra é sempre novo: nenhuma ficha existente é sobrescrita." }),
         el("ul.perfil-imports", {}, [
-          cartao("Importar ficha do RAMA", "Uma ficha exportada por este ou outro R.A.M.A. vira um personagem novo seu.", "Recebe arquivo .json", "perfil", importarFicha),
-          cartao("Importar item para o Homebrew", "Um item exportado entra na sua biblioteca do Homebrew.", "Recebe arquivo .json", "pasta", importarItem),
-          cartao("Importar ficha do CRIS", "Cole o link público de uma ficha do CRIS e revise seção por seção antes de criar.", "Usa link público", "baixar", importarDoCris),
+          cartao("Ficha do R.A.M.A.", "Uma ficha exportada por este ou outro R.A.M.A. vira um personagem novo seu.", "Tenho um arquivo .json de ficha", "perfil", "Escolher arquivo", importarFicha),
+          cartao("Item para o Homebrew", "Um item exportado do Homebrew entra na sua biblioteca, pronto para usar nas fichas.", "Tenho um arquivo .json de item", "pasta", "Escolher arquivo", importarItem),
+          cartao("Ficha do CRIS", "A ficha é lida pelo link, e você revisa seção por seção antes de criar.", "Tenho o link público de uma ficha do CRIS", "baixar", "Colar link", importarDoCris),
         ]),
       ]),
     ]);
@@ -764,10 +790,9 @@
       aoConfirmar: async function (ficha) {
         var r = await global.RAMAApi.criarPersonagem(ficha);
         if (!r.ok) { UI.avisoDeFalha(r, "importação de ficha"); return false; }
-        /* O desbloqueio é da conta: um tema de dados que esta conta não
-           tem fica de fora, e a ficha usa o dado padrão. */
+        /* Um tema de dados que esta conta não pode usar fica de fora, e a ficha usa o dado padrão. */
         if ((r.avisos || []).indexOf("tema_dados_indisponivel") >= 0) {
-          UI.avisoAtencao("O tema de dados desta ficha não está desbloqueado nesta conta: ela usa o dado padrão. As cores do tema da ficha continuam.", { duracao: 9000 });
+          UI.avisoAtencao("O tema de dados desta ficha não está disponível nesta conta: ela usa o dado padrão. As cores do tema da ficha continuam.", { duracao: 9000 });
         }
 
         UI.avisoOk(ficha.nome + " foi importado.", {

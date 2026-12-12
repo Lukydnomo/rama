@@ -83,8 +83,19 @@
     "salvar_imagem_personagem",
     "excluir_imagem_personagem",
     "salvar_perfil",
+    /* Console administrativo: só as leituras. Executar e andar um lote são
+       tentados uma vez: quem não teve resposta PERGUNTA como terminou, pelo
+       identificador da operação (js/admin/console.js). */
+    "admin_estado",
+    "admin_consultar",
+    "admin_sugerir",
+    "admin_preparar",
+    "admin_operacao",
     /* Tutorial inicial: o servidor devolve a mesma data na repetição. */
     "concluir_tutorial",
+    /* Tutorial voluntário: ler; e salvar, que leva rev e operacaoId. */
+    "ler_progresso_tutorial",
+    "salvar_progresso_tutorial",
     "salvar_imagem_criatura",
     "salvar_imagem_documento",
     "salvar_capa_campanha",
@@ -368,13 +379,17 @@
      Enquanto uma ficha de demonstração está aberta, nada do que se
      pratica nela pode chegar à planilha, à biblioteca, ao histórico da
      mesa nem às integrações. A trava fica AQUI, no único caminho até a
-     rede: passam leituras, o logout e a conclusão do tutorial; qualquer
-     outra ação volta na hora com o erro "demonstracao", sem viajar. */
+     rede: passam leituras, o logout, a conclusão do tutorial inicial e o
+     progresso dos tutoriais voluntários (ficha de exercício, que não é
+     personagem); qualquer outra ação volta na hora com o erro
+     "demonstracao", sem viajar. */
   var demonstracao = false;
+
+  var GRAVACOES_DA_DEMONSTRACAO = { logout: true, concluir_tutorial: true, salvar_progresso_tutorial: true };
 
   function permitidaNaDemonstracao(dados) {
     var acao = dados && dados.acao;
-    if (acao === "logout" || acao === "concluir_tutorial") return true;
+    if (GRAVACOES_DA_DEMONSTRACAO[acao] === true) return true;
     if (acao === "lote") return (dados.pedidos || []).every(function (p) { return p && LEITURAS[p.acao]; });
     return !!LEITURAS[acao];
   }
@@ -709,6 +724,15 @@
   /* Tutorial inicial (conta da sessão; idempotente no servidor). */
   function concluirTutorial() { return post({ acao: "concluir_tutorial" }); }
 
+  /* O progresso dos tutoriais voluntários (js/ajuda/progresso.js). Sempre
+     em segundo plano: o estado aparece no painel do tutorial. */
+  function lerProgressoTutorial(tutorial, capitulo) {
+    return post(Object.assign({ acao: "ler_progresso_tutorial", tutorial: tutorial }, capitulo ? { capitulo: capitulo } : {}), { segundoPlano: true });
+  }
+  function salvarProgressoTutorial(tutorial, capitulo, rev, dados, operacaoId) {
+    return post({ acao: "salvar_progresso_tutorial", tutorial: tutorial, capitulo: capitulo, rev: rev, dados: dados, operacaoId: operacaoId }, { segundoPlano: true });
+  }
+
   /* Temas de dados (v2.40). `operacaoId` é o da intenção: quem tenta de
      novo depois de uma falha manda o MESMO, e o servidor reconhece a
      concessão já feita. */
@@ -733,7 +757,12 @@
   function resgatarCodigo(codigo, operacaoId) {
     return post({ acao: "resgatar_codigo", codigo: String(codigo || ""), operacaoId: operacaoId || novaOperacao() });
   }
-  function listarDesbloqueios(opcoes) { return post({ acao: "listar_desbloqueios" }, opcoes); }
+  function listarDesbloqueios(opcoes) {
+    return post({ acao: "listar_desbloqueios" }, opcoes).then(function (r) {
+      if (r && r.ok && r.dados && global.RAMATemasDados && global.RAMATemasDados.lembrarPublicos) global.RAMATemasDados.lembrarPublicos(r.dados.publicos);
+      return r;
+    });
+  }
 
   /* =================================================================
      HOMEBREW — LEITURA AVULSA E IMAGENS
@@ -1064,7 +1093,7 @@
   var FRASES = {
     demonstracao: {
       titulo: "DEMONSTRAÇÃO",
-      texto: "Nesta ficha de exemplo nada é gravado: o que você pratica aqui fica fora das suas fichas, campanhas e Homebrew.",
+      texto: "Esta é uma ficha de exemplo: o que você pratica aqui fica fora das suas fichas, campanhas e Homebrew.",
     },
     sem_configuracao: {
       titulo: "R.A.M.A. NÃO CONFIGURADO",
@@ -1361,6 +1390,8 @@
     listarDesbloqueios: listarDesbloqueios,
     salvarPerfil: salvarPerfil,
     concluirTutorial: concluirTutorial,
+    lerProgressoTutorial: lerProgressoTutorial,
+    salvarProgressoTutorial: salvarProgressoTutorial,
     modoDemonstracao: modoDemonstracao,
 
     lerHomebrew: lerHomebrew,

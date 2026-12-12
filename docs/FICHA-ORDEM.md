@@ -149,7 +149,7 @@ de ativar.
 | Proficiências e resistências | Geral | Geral, coluna da esquerda |
 | Munição (regra opcional) | Geral | Geral, junto dos Ataques |
 | Componentes ritualísticos (regra opcional) | Geral | Geral · Personagem |
-| Ajustes da mesa: lista, remover, + ajuste manual | Geral | **Regras** (fim da aba); a Defesa avisa quantos há |
+| Regras da mesa (antes "Ajustes da mesa"): operações da campanha (só leitura) e desta ficha, modalidade por valor, prévia | Geral | **Regras** (fim da aba); a composição de cada número mostra a operação |
 
 ### Novos pontos de acesso (os mesmos manipuladores)
 

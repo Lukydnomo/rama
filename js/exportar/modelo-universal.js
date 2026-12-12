@@ -20,26 +20,87 @@
 
   function ligado(ficha, chave) { return !ficha.modulos || ficha.modulos[chave] !== false; }
 
+  /* As descrições, os campos e as regras, por extenso — nada é rolado. */
+  function textosDosTestes(ficha) {
+    var T = global.RAMATestes;
+    var campos = T.camposDe(ficha);
+    function valor(c, v) {
+      if (c.tipo === "marcador") return v === true ? c.nome : "";
+      if (c.tipo === "opcao") { var o = c.opcoes.filter(function (x) { return x.id === v; })[0]; v = o ? o.nome : ""; }
+      return v === "" || v === 0 ? "" : c.nome + ": " + v;
+    }
+    function regras(l) {
+      return (l || []).reduce(function (s, r) { return s.concat([r.nome + (r.ativa ? "" : " (desligada)") + ":"], T.explicarRegra(ficha, r)); }, []);
+    }
+    var itens = (ficha.atributos || []).map(function (a) { return { titulo: a.nome, texto: regras(a.regras).join("\n") }; });
+    T.padroesDe(ficha).forEach(function (p) {
+      itens.push({ titulo: "Padrão · " + p.nome, meta: p.todas ? "todas as perícias" : "", texto: [p.formula ? "Rola " + p.formula : "", p.bonus ? "Bônus " + sinal(p.bonus) : "",
+        p.dadosExtras.map(function (m) { return m.operacao + m.dado; }).join(" ")].filter(Boolean).concat(regras(p.regras)).join("\n") });
+    });
+    T.agrupar(ficha, ficha.pericias || []).forEach(function (p) {
+      var marcas = campos.filter(function (c) { return c.escopo === "pericia" && p.campos && p.campos[c.id] !== undefined; }).map(function (c) { return valor(c, p.campos[c.id]); }).filter(Boolean);
+      itens.push({ titulo: T.rotulo(ficha, p), meta: marcas.join(" · "), texto: [p.descricao || ""].filter(Boolean).concat(regras(p.regras)).join("\n") });
+    });
+    var daFicha = campos.filter(function (c) { return c.escopo === "ficha"; }).map(function (c) { return valor(c, c.valor); }).filter(Boolean);
+    if (daFicha.length) itens.push({ titulo: "Campos da ficha nos testes", texto: daFicha.join(" · ") });
+    return itens.filter(function (x) { return x.texto || x.meta; });
+  }
+
+  /* A progressão personalizada (schema 41), só com o módulo ligado: o
+     modelo, cada eixo e contador com o valor de agora, as escolhas
+     pendentes e o que já foi obtido — com as descrições inteiras (os
+     parágrafos atravessam; a continuação leva o que não couber). */
+  function itensDaProgressao(ficha) {
+    var P = global.RAMAProgressao;
+    if (!P || !ficha.progressao || !ficha.modulos || ficha.modulos.progressao !== true) return [];
+    var m = P.modeloDe(ficha);
+    if (!m) return [];
+    var itens = [{ titulo: m.nome, meta: m.manual ? "Só texto / aplicação manual" : "", texto: m.descricao || "" }];
+    m.eixos.forEach(function (e) {
+      var v = P.valorDoEixo(ficha, e.id), prox = P.proximaPosicao(e, v);
+      var et = P.etapaNa(e, v);
+      itens.push({ titulo: e.nome + " (@" + e.sigla + ")", direita: P.rotuloDoValor(e, v) + (et && et.nome ? " · " + et.nome : ""),
+        meta: prox !== null ? "Próxima: " + P.nomeDaPosicao(e, prox) : "No máximo", texto: e.descricao || "" });
+    });
+    m.contadores.forEach(function (c) {
+      itens.push({ titulo: c.nome + " (@" + c.sigla + ")", direita: P.rotuloDoContador(c, P.valorDoContador(ficha, c.id)), meta: c.modo === "saldo" ? "Saldo" : "Acumulado", texto: c.descricao || "" });
+    });
+    P.ativas(ficha).forEach(function (a) {
+      var dono = null;
+      if (a.tipo === "compra") dono = P.melhoriaDe(m, a.melhoriaId);
+      else { var e = P.eixoDe(m, a.eixoId); dono = e ? P.etapaNa(e, a.valor) : null; }
+      var linhas = a.ganhos.map(function (g) {
+        var estado = { pendente: " — escolha pendente", manual: " — aplicação manual", incorporado: " — já incorporado" }[g.estado] || "";
+        return "• " + (g.resumo || g.nome || "Ganho") + estado;
+      });
+      var texto = [dono && dono.descricao ? dono.descricao : ""].concat(linhas).filter(Boolean).join("\n");
+      itens.push({ titulo: a.nome, meta: (a.tipo === "compra" ? "Compra" : "Etapa") + (a.modo === "incorporado" ? " · incorporada" : "") + (a.custo ? " · custo " + a.custo.valor : ""), texto: texto });
+    });
+    return itens;
+  }
+
   function dadosUniversal(ficha) {
+    var T = global.RAMATestes;
     var porId = {};
     (ficha.atributos || []).forEach(function (a) { porId[a.id] = a; });
     var vm = { nome: ficha.nome, classe: ficha.classe, origem: ficha.origem };
     vm.atributos = (ficha.atributos || []).map(function (a) { return { nome: a.nome, sigla: a.sigla, valor: a.valor, dado: a.formula || a.dado }; });
     vm.status = (ficha.status || []).map(function (s) { return { nome: s.nome, atual: s.atual, max: s.maximo }; });
-    vm.pericias = (ficha.pericias || []).map(function (p) {
-      var a = porId[p.atributoId];
-      var bonus = (Number(p.bonus) || 0) + (Number(p.bonusTemporario) || 0);
-      var extras = (p.dadosExtras || []).map(function (d) { return d && (d.dado || d.expressao) ? (d.quantidade ? d.quantidade + "x" : "") + (d.dado || d.expressao) : ""; }).filter(Boolean).join("+");
-      return { nome: p.nome, atributo: a ? a.sigla : "", rolagem: p.formula || ((a ? (a.formula || a.dado) : "") + (extras ? "+" + extras : "")), bonus: bonus };
+    var ordenadas = (ficha.pericias || []).slice();
+    if (ficha.organizacao && ficha.organizacao.pericias && ficha.organizacao.pericias.modo === "az") ordenadas.sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt"); });
+    vm.pericias = T.agrupar(ficha, ordenadas).map(function (p) {
+      var c = T.compor(ficha, p), a = c.atributo;
+      var extras = T.dadosDaComposicao(c).map(function (d) { return (d.operacao === "-" ? "-" : "+") + d.dado; }).join("");
+      return { nome: (p.paiId ? "› " : "") + p.nome, sub: !!p.paiId, atributo: a ? a.sigla : "", rolagem: (c.formula || (a ? a.formula || a.dado : "")) + extras, bonus: T.bonusTotal(c) };
     });
-    if (ficha.organizacao && ficha.organizacao.pericias && ficha.organizacao.pericias.modo === "az") vm.pericias.sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt"); });
+    vm.testes = textosDosTestes(ficha);
     var d = ficha.defesa || {}, ocultos = d.ocultos || [];
     vm.defesa = [["dt", "DT"], ["esquiva", "Esquiva"], ["bloqueio", "Bloqueio"], ["resistencia", "Resistência"]]
       .filter(function (k) { return ocultos.indexOf(k[0]) < 0; }).map(function (k) { return { nome: k[1], valor: d[k[0]] || 0 }; })
       .concat((d.campos || []).map(function (c) { return { nome: c.nome, valor: c.valor }; }));
     var itens = (ficha.inventario && ficha.inventario.itens) || [];
     var perPorId = {};
-    (ficha.pericias || []).forEach(function (p) { perPorId[p.id] = p.nome; });
+    (ficha.pericias || []).forEach(function (p) { perPorId[p.id] = T.rotulo(ficha, p); });
     vm.ataques = itens.filter(function (i) { return i && i.tipo === "arma"; }).map(function (i) {
       return { nome: i.nome, pericia: perPorId[i.periciaId] || "", dano: (i.dano || "") + (i.danoExtra ? " " + i.danoExtra : ""), critico: i.critico ? i.critico + "/x" + (i.multiplicador || 2) : "x" + (i.multiplicador || 2) };
     });
@@ -54,6 +115,7 @@
     vm.campos = X.itensDosCampos(ficha.camposCustomizados);
     vm.anotacoes = X.itensDasAnotacoes(ficha);
     vm.aliados = X.itensDosAliados(ficha);
+    vm.progressao = itensDaProgressao(ficha);
     return vm;
   }
 
@@ -198,11 +260,13 @@
     }
 
     var secoes = sobras.concat([
+      ligado(ficha, "pericias") ? { titulo: "Perícias: descrições e regras", itens: vm.testes } : null,
       ligado(ficha, "habilidades") ? { titulo: "Habilidades", itens: vm.habilidades } : null,
       ligado(ficha, "rituais") ? { titulo: vm.rotuloRituais, itens: vm.rituais } : null,
       { titulo: "Campos personalizados", itens: vm.campos },
       ligado(ficha, "anotacoes") ? { titulo: "Anotações", itens: vm.anotacoes } : null,
       ligado(ficha, "aliados") ? { titulo: "Aliados", itens: vm.aliados } : null,
+      vm.progressao.length ? { titulo: "Progressão", itens: vm.progressao } : null,
     ]);
     X.fluir(doc, secoes, {
       caixas: [],

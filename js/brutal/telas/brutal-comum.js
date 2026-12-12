@@ -12,7 +12,8 @@
                          operado pelo servidor — brutal_operar com opId —
                          e acompanhado pela sincronia da campanha); sem
                          campanha, o TREINO guardado na própria ficha,
-                         operado aqui com o mesmo motor
+                         operado aqui com o mesmo motor; no curso de
+                         BRUTAL, o Thriller fictício do exercício
    ===================================================================== */
 
 (function (global) {
@@ -152,12 +153,100 @@
   }
   function pararSincronia() { if (lido.sincronia) { lido.sincronia.parar(); lido.sincronia = null; } }
 
+  /* ---------------------------------------------------------------
+     O EXERCÍCIO DO CURSO (js/ajuda/tutorial-brutal.js)
+     Só na página de demonstração e numa ficha sem campanha: um capítulo
+     pode pôr no lugar do treino um Thriller fictício (várias Sobreviventes
+     e um Assassino), que mora no exercício. O motor é o mesmo e nada vai
+     para o servidor. Diretora ou Sobrevivente é só a perspectiva simulada:
+     muda o papel passado ao motor, nunca a permissão da conta.
+       provedor = { tem(), estado() → cópia, quem() → id da ficha nele,
+                    perspectiva() → "diretora" | "sobrevivente",
+                    podeTrocar(), trocarPerspectiva(p), gravar(estado),
+                    aba(), lembrarAba(chave) }
+     --------------------------------------------------------------- */
+  var exercicio = null;
+  function usarExercicio(p) { exercicio = p || null; }
+  function demonstracao() { return !!(global.RAMAApi && global.RAMAApi.modoDemonstracao && global.RAMAApi.modoDemonstracao()); }
+  function noExercicio(ctx) { return !!(exercicio && demonstracao() && !campanhaDe(ctx) && exercicio.tem()); }
+  function comoDiretora() { return exercicio.perspectiva() === "diretora"; }
+
+  /* O curso fica sabendo de cada ação (o motor já decidiu): o tipo, se
+     valeu, se ficou esperando uma decisão e o motivo da recusa. */
+  function avisar(op, r) {
+    if (!demonstracao()) return;
+    var o = op || {};
+    try {
+      document.dispatchEvent(new CustomEvent("rama:demo", { detail: {
+        tipo: "brutal", op: { tipo: String(o.tipo || ""), acao: String(o.acao || ""), chave: String(o.chave || ""), apego: String(o.apego || ""), quem: String(o.quem || "") },
+        ok: !!(r && r.ok), pendente: !!(r && r.pendente), motivo: (r && r.motivo) || "",
+      } }));
+    } catch (x) { /* sem CustomEvent: o curso só não avança sozinho */ }
+  }
+
+  /* O Thriller do exercício, com a Sobrevivente desta ficha como ela está
+     na ficha (nome e Arquétipo), como no treino. */
+  function estadoDoExercicio(ctx) {
+    var e = exercicio.estado();
+    var s = M().sob(e, exercicio.quem());
+    var b = ctx.ficha.brutal;
+    if (s) {
+      s.nome = ctx.ficha.nome || s.nome;
+      if (K().ARQUETIPOS[b.arquetipo]) { s.arquetipo = b.arquetipo; s.estilos = K().ARQUETIPOS[b.arquetipo].estilos.slice(); }
+      if (b.apegos && b.apegos.desejo && b.apegos.desejo.revelado) s.desejoRevelado = true;
+    }
+    return e;
+  }
+  /* O Desejo Obscuro revelado no exercício vai só para a ficha de
+     exercício (a fictícia), e só quando é a Sobrevivente dela. */
+  function revelarNaFicha(ctx, fichas, id) {
+    (fichas || []).forEach(function (f) {
+      if (f.desejoRevelado && (!id || f.id === id)) { ctx.ficha.brutal.apegos.desejo.revelado = true; ctx.ficha.brutal.apegos.desejo.reveladoEm = new Date().toISOString(); }
+    });
+  }
+  function trocarPerspectiva(ctx, p) {
+    if (!noExercicio(ctx) || !exercicio.podeTrocar() || ["diretora", "sobrevivente"].indexOf(p) < 0 || p === exercicio.perspectiva()) return;
+    exercicio.trocarPerspectiva(p);
+    avisar({ tipo: "perspectiva", acao: p }, { ok: true });
+    ctx.alterou();
+    ctx.atualizar(["bloco", "conteudo"]);
+  }
+  /* A fonte da Mesa da Diretora no exercício (js/brutal/telas/campanha-brutal.js
+     com ctx.fonte): lê e opera o Thriller fictício, sem servidor. */
+  function mesaDoExercicio(ctx) {
+    if (!noExercicio(ctx)) return null;
+    function dadosDaMesa() { return { estado: estadoDoExercicio(ctx), mestre: true, rev: 0, personagens: [] }; }
+    return {
+      exercicio: true,
+      ler: function () { return Promise.resolve({ ok: true, dados: dadosDaMesa() }); },
+      operar: function (op) {
+        if (!noExercicio(ctx) || !comoDiretora()) return Promise.resolve({ ok: false, motivo: "Troque para a perspectiva da Diretora." });
+        var e = estadoDoExercicio(ctx);
+        var r = M().aplicar(e, op, { diretora: true, pode: [] }, rolador);
+        avisar(op, r);
+        if (!r.ok) return Promise.resolve({ ok: false, motivo: r.motivo || "" });
+        exercicio.gravar(M().normalizar(e));
+        revelarNaFicha(ctx, r.fichas, exercicio.quem());
+        ctx.alterou();
+        ctx.atualizar(["bloco"]);
+        return Promise.resolve({ ok: true, dados: dadosDaMesa(), resultado: r });
+      },
+      aba: function () { return exercicio.aba ? exercicio.aba() : "jogo"; },
+      lembrarAba: function (k) { if (exercicio.lembrarAba) exercicio.lembrarAba(k); },
+    };
+  }
+  function infoDoExercicio(ctx) {
+    if (!noExercicio(ctx)) return null;
+    return { perspectiva: exercicio.perspectiva(), podeTrocar: !!exercicio.podeTrocar(), quem: exercicio.quem() };
+  }
+
   /* Em que modo a ficha joga: "campanha" (Thriller da Mesa da
      Diretora), "carregando", "outra" (campanha de outro sistema ou sem
-     acesso — vale o treino) ou "treino". */
+     acesso — vale o treino), "treino" ou "exercicio" (o Thriller fictício
+     do curso). */
   function modo(ctx) {
     var cid = campanhaDe(ctx);
-    if (!cid) return "treino";
+    if (!cid) return noExercicio(ctx) ? "exercicio" : "treino";
     if (!lido.tentado || lido.campanhaId !== cid) { carregar(ctx); return "carregando"; }
     if (lido.carregando && !lido.dados) return "carregando";
     if (lido.dados && lido.campanhaId === cid) return "campanha";
@@ -170,13 +259,21 @@
     var m = modo(ctx);
     if (m === "campanha") return lido.dados.estado || lido.dados.vista;
     if (m === "carregando") return null;
+    /* No exercício, a Sobrevivente vê o que uma jogadora veria (a vista). */
+    if (m === "exercicio") return comoDiretora() ? estadoDoExercicio(ctx) : M().vista(estadoDoExercicio(ctx), papel(ctx));
     return treinoDe(ctx);
   }
-  function ehDiretora(ctx) { var m = modo(ctx); return m === "campanha" ? !!lido.dados.mestre : m !== "carregando"; }
-  function quem(ctx) { return modo(ctx) === "campanha" ? String(ctx.personagemId) : "eu"; }
+  function ehDiretora(ctx) {
+    var m = modo(ctx);
+    if (m === "exercicio") return comoDiretora();
+    return m === "campanha" ? !!lido.dados.mestre : m !== "carregando";
+  }
+  function quem(ctx) { var m = modo(ctx); return m === "campanha" ? String(ctx.personagemId) : m === "exercicio" ? exercicio.quem() : "eu"; }
   function dados(ctx) { return modo(ctx) === "campanha" ? lido.dados : null; }
   function papel(ctx) {
-    if (modo(ctx) === "campanha") return { diretora: !!lido.dados.mestre, pode: lido.dados.pode || [] };
+    var m = modo(ctx);
+    if (m === "campanha") return { diretora: !!lido.dados.mestre, pode: lido.dados.pode || [] };
+    if (m === "exercicio") return { diretora: comoDiretora(), pode: [exercicio.quem()] };
     return { diretora: true, pode: ["eu"] };
   }
 
@@ -197,12 +294,25 @@
     var m = modo(ctx);
     if (m === "carregando") { UI().avisoAtencao("O Thriller ainda está carregando."); return Promise.resolve({ ok: false }); }
     var pedido = Object.assign({ quem: quem(ctx) }, op);
+    if (m === "exercicio") {
+      var ex = estadoDoExercicio(ctx);
+      var rx = M().aplicar(ex, pedido, papel(ctx), rolador);
+      avisar(pedido, rx);
+      if (!rx.ok) { if (rx.motivo) UI().avisoAtencao(rx.motivo); return Promise.resolve(rx); }
+      exercicio.gravar(M().normalizar(ex));
+      revelarNaFicha(ctx, rx.fichas, exercicio.quem());
+      ctx.alterou();
+      if (!o.silencioso) narrar(rx.eventos);
+      ctx.atualizar(["bloco", "conteudo"]);
+      return Promise.resolve(rx);
+    }
     if (m !== "campanha") {
       var e = treinoDe(ctx);
       var r = M().aplicar(e, pedido, papel(ctx), rolador);
+      avisar(pedido, r);
       if (!r.ok) { if (r.motivo) UI().avisoAtencao(r.motivo); return Promise.resolve(r); }
       ctx.ficha.brutal.treino = M().normalizar(e);
-      (r.fichas || []).forEach(function (f) { if (f.desejoRevelado) { ctx.ficha.brutal.apegos.desejo.revelado = true; ctx.ficha.brutal.apegos.desejo.reveladoEm = new Date().toISOString(); } });
+      revelarNaFicha(ctx, r.fichas, "");
       ctx.alterou();
       if (!o.silencioso) narrar(r.eventos);
       ctx.atualizar(["bloco", "conteudo"]);
@@ -241,5 +351,6 @@
   global.RAMABrutalThriller = {
     carregar: carregar, modo: modo, estado: estado, ehDiretora: ehDiretora, quem: quem, dados: dados, papel: papel,
     operar: operar, zerarTreino: zerarTreino, erro: erroDaCampanha, parar: pararSincronia,
+    usarExercicio: usarExercicio, exercicio: infoDoExercicio, trocarPerspectiva: trocarPerspectiva, mesaDoExercicio: mesaDoExercicio,
   };
 })(window);

@@ -264,6 +264,10 @@ function acaoListarCampanhas(corpo, usuario) {
       sistema: sistemaDaCampanha(c, dados).id,
       /* Suplementos permitidos pela mesa, por sistema (v6.1). */
       suplementos: normalizarMapaDeSuplementos(dados.suplementos),
+      /* As regras de Ordem da mesa sobre valores calculados: as fichas da
+         campanha calculam com elas. Só as operações; o histórico vem na
+         leitura da campanha. */
+      regrasOrdem: operacoesDaMesaParaCliente(dados),
     };
   });
 
@@ -314,6 +318,10 @@ function acaoLerCampanha(corpo, usuario) {
      todos; lista vazia = só o livro básico. Todo membro recebe — define
      o que vale nas escolhas feitas na campanha. */
   resposta.suplementos = normalizarMapaDeSuplementos(dados.suplementos);
+  /* Regras da mesa sobre valores calculados (Ordem I): todo membro
+     recebe — elas mudam os números das fichas da campanha. O histórico vai
+     junto: quem mudou o quê, e quando. */
+  resposta.regrasOrdem = regrasDaMesaParaCliente(dados);
 
   /* O sistema da campanha (v4.0) decide que ferramentas e mecânicas ela
      tem. `sistemaHerdado`: veio da regra de compatibilidade (campanha
@@ -518,6 +526,16 @@ function acaoSalvarCampanha(corpo, usuario) {
     if (dados.rolagensMestreOcultas !== undefined) {
       guardado.rolagensMestreOcultas = !!dados.rolagensMestreOcultas;
     }
+    /* Regras da mesa sobre valores calculados (Ordem I). Só o mestre
+       chega aqui (exigirMestre); a lista inteira vem a cada gravação, é
+       normalizada e conferida pelo módulo do site, e a mudança efetiva
+       vira uma linha do histórico com autor e hora do servidor. */
+    var mudouRegras = false;
+    if (dados.regrasOrdem !== undefined) {
+      var rr = receberRegrasDaMesa(guardado, dados.regrasOrdem, usuario);
+      if (!rr.ok) return rr;
+      mudouRegras = rr.mudou;
+    }
     /* "Esconder status dos jogadores". Só chega aqui quem passou por
        exigirMestre — um jogador que mande o campo recebe sem_permissao
        antes de qualquer leitura. */
@@ -553,7 +571,7 @@ function acaoSalvarCampanha(corpo, usuario) {
        mostrar: as duas partes precisam ser buscadas de novo, e a busca
        nova já vem sem o que deixou de ser permitido. */
     var partes = ['campanha'];
-    if (ocultarAntes !== !!guardado.ocultarStatusJogadores || trocouSistema) partes.push('personagens', 'combates');
+    if (ocultarAntes !== !!guardado.ocultarStatusJogadores || trocouSistema || mudouRegras) partes.push('personagens', 'combates');
     if (visibilidadeAntes !== visibilidadeDe(registro.visibilidade)) partes.push('membros');
     marcarMesa(registro.id, partes);
 
@@ -564,9 +582,92 @@ function acaoSalvarCampanha(corpo, usuario) {
         ocultarStatusJogadores: !!guardado.ocultarStatusJogadores,
         sistema: sistemaDaCampanha(registro, guardado).id,
         suplementos: normalizarMapaDeSuplementos(guardado.suplementos),
+        regrasOrdem: regrasDaMesaParaCliente(guardado),
       },
     };
   });
+}
+
+/* =====================================================================
+   REGRAS DA MESA SOBRE VALORES CALCULADOS (Ordem I)
+   ---------------------------------------------------------------------
+   Guardadas no dadosJson da campanha: { operacoes, historico }. Quem
+   grava é o mestre (acaoSalvarCampanha → exigirMestre); quem lê é todo
+   membro e quem abre uma ficha da campanha (acaoLerPersonagem), porque
+   os números da ficha dependem delas. O servidor confere a forma com o
+   módulo do site (js/ordem/mesa-regras.js, copiado em Ordem.gs) e nunca
+   executa fórmula nenhuma.
+   ===================================================================== */
+
+function regrasDaMesaParaCliente(dados) {
+  if (typeof RAMAOrdemMesa === 'undefined') return { operacoes: [] };
+  return RAMAOrdemMesa.normalizarRegrasDaCampanha(dados && dados.regrasOrdem);
+}
+
+function operacoesDaMesaParaCliente(dados) {
+  return { operacoes: regrasDaMesaParaCliente(dados).operacoes };
+}
+
+/* A lista nova inteira. Recusa alvo desconhecido (ou de uma ficha só),
+   fórmula que não se lê, referência inválida e ciclo entre fórmulas —
+   das operações ativas; uma desativada pode ficar guardada como rascunho.
+   Devolve { ok, mudou } ou o erro. */
+function receberRegrasDaMesa(guardado, bruto, usuario) {
+  if (typeof RAMAOrdemMesa === 'undefined') return { ok: false, erro: 'instalacao_incompleta' };
+  var b = bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? bruto : null;
+  if (!b || !Array.isArray(b.operacoes) || b.operacoes.length > RAMAOrdemMesa.MAX_OPERACOES) {
+    return { ok: false, erro: 'dados_invalidos', campo: 'regrasOrdem' };
+  }
+  var novas = RAMAOrdemMesa.normalizarOperacoes(b.operacoes, 'campanha');
+  if (novas.length !== b.operacoes.length) {
+    return { ok: false, erro: 'dados_invalidos', campo: 'regrasOrdem', problemas: ['Uma regra tem alvo desconhecido ou de uma ficha só.'] };
+  }
+  var problemas = [];
+  var ativas = novas.filter(function (op) { return op.ativo !== false; });
+  ativas.forEach(function (op) {
+    RAMAOrdemMesa.problemasDaOperacao(op, 'campanha').forEach(function (p) { problemas.push(p); });
+  });
+  var ciclos = RAMAOrdemMesa.ciclosDasFormulas(ativas);
+  if (ciclos.length) problemas.push('Ciclo entre fórmulas: ' + ciclos[0].join(' → ') + '.');
+  if (problemas.length) return { ok: false, erro: 'dados_invalidos', campo: 'regrasOrdem', problemas: problemas.slice(0, 10) };
+
+  var antes = RAMAOrdemMesa.normalizarRegrasDaCampanha(guardado.regrasOrdem);
+  var linhas = RAMAOrdemMesa.diferencas(antes.operacoes, novas);
+  if (!linhas.length) return { ok: true, mudou: false };
+  var historico = (antes.historico || []).concat([{
+    em: new Date().toISOString(),
+    autor: String(usuario.nome || usuario.usuario || '').slice(0, 80),
+    papel: 'mestre',
+    mudancas: linhas,
+  }]);
+  guardado.regrasOrdem = RAMAOrdemMesa.normalizarRegrasDaCampanha({ operacoes: novas, historico: historico });
+  return { ok: true, mudou: true };
+}
+
+/* A ficha de Ordem que sai da campanha levando a conta (a cópia de uma
+   ficha recebida): as regras da mesa viram operações da ficha. */
+function levarRegrasDaCampanha(ficha, campanhaId) {
+  if (!ficha || !ficha.ordem || typeof RAMAOrdemMesa === 'undefined') return;
+  var r = regrasDaCampanhaDaFicha({ campanhaId: campanhaId, tipoFicha: ficha.tipoFicha });
+  if (r && r.operacoes.length) RAMAOrdemMesa.levarCampanha(ficha.ordem, r.operacoes, r.nome);
+}
+
+/* As operações da campanha de uma ficha, para quem a abre — inclusive
+   quem não está na campanha (ficha compartilhada): os números precisam
+   ser os mesmos que a mesa vê. Só as operações e o nome da campanha. */
+function regrasDaCampanhaDaFicha(ficha) {
+  var id = ficha && ficha.campanhaId ? String(ficha.campanhaId) : '';
+  if (!id || typeof RAMAOrdemMesa === 'undefined') return undefined;
+  /* Só a ficha de Ordem I calcula com elas. */
+  if (ficha.tipoFicha && ficha.tipoFicha !== 'ordem') return undefined;
+  try {
+    var c = acharPor(ABAS.CAMPANHAS, 'id', id);
+    if (!c) return undefined;
+    var regras = regrasDaMesaParaCliente(lerJson(c.dadosJson, {}));
+    return { campanhaId: id, nome: String(c.nome || ''), operacoes: regras.operacoes };
+  } catch (erro) {
+    return undefined;
+  }
 }
 
 /* Excluir é do CRIADOR, não de qualquer mestre. Um mestre promovido

@@ -47,6 +47,7 @@
   var PAGINAS = {
     "": "Home", personagens: "Personagens", ficha: "Ficha", campanhas: "Campanhas",
     campanha: "Campanha", homebrew: "Homebrew", perfil: "Perfil",
+    ajuda: "Ajuda", catalogo: "Catálogo", criaturas: "Criaturas",
   };
 
   /* =================================================================
@@ -169,10 +170,18 @@
     if (r.erro === "feedback_ocupado" && r.segundos) {
       texto = "O canal de feedback está recebendo muitas mensagens agora. Tente de novo em " + espera(r.segundos) + ".";
     }
+    /* Sem resposta não é recusa: a mensagem pode ter chegado e a volta
+       se perdido. O envio não se repete sozinho (a frase geral de
+       sem_conexao fala da ficha, que repete); repetido, leva o mesmo id. */
+    var titulo = f.titulo;
+    if (!r.erro || r.erro === "sem_conexao" || r.erro === "sem_resposta" || r.erro === "prazo" || r.erro === "servidor_falhou") {
+      titulo = "ENVIO SEM CONFIRMAÇÃO";
+      texto = "Não conseguimos confirmar o envio. Confira a conexão e tente novamente — se a primeira tiver chegado, a mesma mensagem não chega duas vezes.";
+    }
     if (r.erro === "feedback_invalido" && r.motivo === "formatado") {
       texto = "Depois de formatada, a mensagem passou do tamanho que o Discord aceita. Encurte a descrição e tente de novo.";
     }
-    return { titulo: f.titulo, texto: texto, tentar: r.erro !== "feedback_invalido" && r.erro !== "acao_desconhecida" };
+    return { titulo: titulo, texto: texto, tentar: r.erro !== "feedback_invalido" && r.erro !== "acao_desconhecida" };
   }
 
   /* =================================================================
@@ -306,10 +315,17 @@
       campoDescricao,
       blocoBug,
       blocoNome,
-      el("p.t-mini.feedback-contexto", {
-        texto: "Vão junto, para situar: a versão (" + (V ? "v" + V.numero : "desconhecida") + "), a página (" + contexto.pagina +
-               ") e a data e hora do envio. Nada da sua ficha, das suas campanhas ou da sua senha.",
-      }),
+      /* O que acompanha a mensagem, escrito como lista: quem envia vê o
+         contexto antes de mandar. */
+      el("div.feedback-contexto", {}, [
+        el("p.t-rotulo", { texto: "Vai junto com a mensagem" }),
+        el("ul.feedback-contexto__lista", {}, [
+          el("li", { texto: "Versão: " + (V ? "v" + V.numero : "desconhecida") }),
+          el("li", { texto: "Página: " + contexto.pagina }),
+          el("li", { texto: "Data e hora do envio" }),
+        ]),
+        el("p.t-mini", { texto: "Nada da sua ficha, das suas campanhas ou da sua senha." }),
+      ]),
     ]);
 
     var corpo = el("div.feedback", {}, [formulario, erroGeral]);

@@ -31,7 +31,10 @@
     especial: "Duração especial (acompanhada à mão)",
   };
 
-  var ROTULOS_DE_TIPO = { bonus: "Bônus", dados: "Dados", deslocamento: "Deslocamento" };
+  var ROTULOS_DE_TIPO = { bonus: "Bônus", dados: "Dados", rolagem: "Rolagem", deslocamento: "Deslocamento" };
+  var ROTULOS_DE_FREQUENCIA = { uso: "A cada uso", aplicar: "Uma vez, ao aplicar" };
+  var TIPOS_DE_DANO = ["Balístico", "Corte", "Impacto", "Perfuração", "Fogo", "Frio", "Eletricidade", "Químico", "Mental",
+    "Sangue", "Morte", "Conhecimento", "Energia"];
 
   /* Um modificador por extenso: "+2 em Testes de perícia". */
   function textoDoModificador(m) {
@@ -46,7 +49,56 @@
       var n = Math.abs(m.valor);
       return (m.valor > 0 ? "+" : "−") + n + (n === 1 ? " dado" : " dados") + " em " + alvo.charAt(0).toLowerCase() + alvo.slice(1);
     }
-    return U.comSinal(m.valor) + " em " + alvo.charAt(0).toLowerCase() + alvo.slice(1);
+    var emQue = " em " + alvo.charAt(0).toLowerCase() + alvo.slice(1);
+    if (m.tipo === "rolagem") {
+      var texto = EF().textoDaRolagem(m) + (m.tipoDano ? " de " + m.tipoDano : "") + emQue;
+      if (!EF().validarExpressao(m.expressao).ok) return texto + " (expressão inválida: não soma nada)";
+      if (m.frequencia !== "aplicar") return texto + " (a cada uso)";
+      return texto + (m.resultado
+        ? " (sorteado ao aplicar: " + m.resultado.detalhe + " → " + U.comSinal((m.operacao === "subtrai" ? -1 : 1) * m.resultado.total) + ")"
+        : " (sorteada ao aplicar)");
+    }
+    return U.comSinal(m.valor) + emQue;
+  }
+
+  /* Os campos de uma rolagem — os mesmos nesta janela e no editor de
+     versões de ritual. Escrevem no próprio modificador e apontam a
+     expressão inválida na hora, sem sortear nada. */
+  function camposDeRolagem(m, rotulo) {
+    if (m.expressao === undefined) m.expressao = "1d6";
+    if (!m.frequencia) m.frequencia = EF().frequenciaPadrao(m.alvo);
+    if (!m.operacao || ["soma", "subtrai"].indexOf(m.operacao) < 0) m.operacao = "soma";
+    var erro = el("p.r-ajuda.r-ajuda--erro.efeitos-mod__erro", { role: "alert", hidden: true });
+    function conferir() {
+      var v = EF().validarExpressao(m.expressao);
+      erro.hidden = v.ok;
+      erro.textContent = v.ok ? "" : v.mensagem;
+      expressao.setAttribute("aria-invalid", String(!v.ok));
+      fixado.hidden = !(v.ok && m.frequencia === "aplicar" && m.resultado && m.resultado.expressao === m.expressao.trim());
+    }
+    function selecao(nome, opcoes, atual, aoMudar) {
+      return el("select.r-selecao", { "aria-label": rotulo + ": " + nome, onchange: function (ev) { aoMudar(ev.target.value); conferir(); } },
+        opcoes.map(function (x) { return el("option", { value: x[0], texto: x[1], selected: x[0] === atual }); }));
+    }
+    var expressao = el("input.r-entrada", {
+      type: "text", maxlength: EF().MAX_EXPRESSAO, value: m.expressao, placeholder: "1d6", autocomplete: "off", spellcheck: false,
+      "aria-label": rotulo + ": expressão", oninput: function (ev) { m.expressao = ev.target.value; conferir(); },
+    });
+    var fixado = el("p.t-mini", { texto: m.resultado ? "Já sorteado: " + m.resultado.total + ". Só muda se a expressão mudar." : "" });
+    var dano = /^dano(:|$)/.test(m.alvo);
+    var caixa = el("div.efeitos-mod__rolagem", {}, [
+      selecao("operação", [["soma", "Somar"], ["subtrai", "Subtrair"]], m.operacao, function (v) { m.operacao = v; }),
+      expressao,
+      selecao("quando rolar", EF().FREQUENCIAS.map(function (f) { return [f, ROTULOS_DE_FREQUENCIA[f]]; }), m.frequencia, function (v) { m.frequencia = v; }),
+      dano ? selecao("tipo de dano", [["", "O tipo da arma"]].concat(TIPOS_DE_DANO.map(function (t) { return [t, t]; })), m.tipoDano || "", function (v) { m.tipoDano = v; }) : null,
+      erro, fixado,
+    ]);
+    conferir();
+    return caixa;
+  }
+
+  function rolagemInvalida(lista) {
+    return (lista || []).filter(function (m) { return m.tipo === "rolagem" && !EF().validarExpressao(m.expressao).ok; })[0] || null;
   }
 
   function opcoesDeAlvo() {
@@ -59,7 +111,7 @@
 
   function tiposDoAlvo(alvo) {
     var def = EF().ALVOS.filter(function (a) { return a.chave === alvo; })[0];
-    return def ? def.tipos : ["bonus", "dados"];
+    return def ? def.tipos : ["bonus", "dados", "rolagem"];
   }
 
   /* =================================================================
@@ -298,8 +350,7 @@
             lerCampos();
             r.versao = v;
             if (r.ritualId && EF().ritualComEfeito(r.ritualId)) {
-              var rit = EF().ritualComEfeito(r.ritualId);
-              r.modificadores = JSON.parse(JSON.stringify(rit.versoes[v] || rit.versoes.Normal || []));
+              r.modificadores = EF().modificadoresDoRitual(r.ritualId, v, r.elemento);
             } else if (r.proprios) {
               r.modificadores = JSON.parse(JSON.stringify(r.proprios[v] || []));
             }
@@ -329,9 +380,11 @@
         var valor = el("input.r-entrada.r-entrada--numero", {
           type: "text", inputmode: "decimal", maxlength: 5, value: String(m.valor === undefined ? "" : m.valor),
           "aria-label": "Modificador " + (i + 1) + ": valor",
-          hidden: m.tipo === "deslocamento" && (m.operacao === "metade" || m.operacao === "zero"),
+          hidden: m.tipo === "rolagem" || (m.tipo === "deslocamento" && (m.operacao === "metade" || m.operacao === "zero")),
         });
         function ler() {
+          /* Outro alvo: a frequência volta ao padrão dele. */
+          if (m.alvo !== alvo.value && EF().continuo(m.alvo) !== EF().continuo(alvo.value)) delete m.frequencia;
           m.alvo = alvo.value;
           var validos = tiposDoAlvo(m.alvo);
           m.tipo = validos.indexOf(tipo.value) >= 0 ? tipo.value : validos[0];
@@ -344,15 +397,41 @@
         });
         valor.addEventListener("change", ler);
         m._ler = ler;
-        return el("div.efeitos-mod", {}, [
+        return el("div.efeitos-mod", { class: m.tipo === "rolagem" ? "efeitos-mod--rolagem" : "" }, [
           alvo, tipo, operacao, valor,
           el("button.r-icone", {
             type: "button", "aria-label": "Tirar o modificador " + (i + 1),
             onclick: function () { lerCampos(); r.modificadores.splice(i, 1); desenhar(); },
           }, [UI.simbolo("x")]),
+          m.tipo === "rolagem" ? camposDeRolagem(m, "Modificador " + (i + 1)) : null,
         ]);
       }
       pintarMods();
+
+      /* Um efeito que fica numa arma ou num pacote de munição. */
+      var alvosDeArma = (o.alvosDeArma || []).slice();
+      /* O alvo atual continua na lista mesmo que o inventário tenha mudado. */
+      if (r.vinculo && r.vinculo.item && !alvosDeArma.some(function (x) { return x.id === r.vinculo.item; })) {
+        alvosDeArma.push({ id: r.vinculo.item, nome: r.vinculo.nome || "Alvo atual", tipo: r.vinculo.tipo });
+      }
+      var campoVinculo = r.vinculo ? UI.campo({
+        rotulo: "Em qual arma ou munição", tipo: "selecao", valor: r.vinculo.item || "",
+        opcoes: [{ valor: "", rotulo: alvosDeArma.length ? "Escolha…" : "Escolher depois, na ficha" }].concat(alvosDeArma.map(function (x) {
+          return { valor: x.id, rotulo: x.nome + (x.tipo === "municao" ? " (munição)" : "") };
+        })),
+        ajuda: alvosDeArma.length ? "Só o uso desta arma ou munição recebe o efeito."
+          : (o.alvosDeArma ? "Não há arma nem munição no inventário. " : "") + "Sem o alvo escolhido, o efeito não entra em nenhuma conta.",
+      }) : null;
+      var campoElemento = r.elementos ? UI.campo({
+        rotulo: "Elemento", tipo: "selecao", valor: r.elemento || "",
+        opcoes: [{ valor: "", rotulo: "Escolha…" }].concat(r.elementos.map(function (x) { return { valor: x, rotulo: x }; })),
+        aoMudar: function (v) {
+          lerCampos();
+          r.elemento = v;
+          r.modificadores.forEach(function (m) { if (m.tipo === "rolagem") m.tipoDano = v; });
+          desenhar();
+        },
+      }) : null;
 
       var d = r.duracao;
       var tipoDur = UI.campo({
@@ -389,6 +468,10 @@
         r.descricao = descricao.entrada.value;
         r.restricoes = restricoes.entrada.value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
         r.modificadores.forEach(function (m) { if (m._ler) m._ler(); });
+        if (campoVinculo) {
+          var escolhido = alvosDeArma.filter(function (x) { return x.id === campoVinculo.entrada.value; })[0];
+          r.vinculo = escolhido ? { tipo: escolhido.tipo, item: escolhido.id, nome: escolhido.nome } : { tipo: "arma", item: "", nome: "" };
+        }
         if (r.duracao.tipo === "turnos" && turnos) {
           r.duracao.turnos = Math.round(Number(turnos.entrada.value)) || 1;
           var c = contador.entrada.value;
@@ -420,6 +503,13 @@
             if (r.duracao.tipo === "turnos" && !(r.duracao.turnos >= 1 && r.duracao.turnos <= EF().MAX_TURNOS)) {
               turnos.marcarErro("De 1 a " + EF().MAX_TURNOS + " turnos."); return;
             }
+            if (rolagemInvalida(r.modificadores)) {
+              var ruim = conteudo.querySelector('[aria-invalid="true"]');
+              if (ruim) ruim.focus();
+              return;
+            }
+            if (campoElemento && !r.elemento) { campoElemento.marcarErro("Escolha o elemento do ritual."); campoElemento.entrada.focus(); return; }
+            if (campoVinculo && !r.vinculo.item && alvosDeArma.length) { campoVinculo.marcarErro("Escolha a arma ou a munição."); campoVinculo.entrada.focus(); return; }
             confirmar();
           },
         }),
@@ -433,6 +523,7 @@
         nome,
         el("div.efeitos-janela__linha", {}, [origemTipo, origemNome]),
         versao,
+        campoElemento || campoVinculo ? el("div.efeitos-janela__linha", {}, [campoElemento, campoVinculo]) : null,
         descricao,
         el("div.pilha--curta", { class: "pilha" }, [
           el("p.t-rotulo", { texto: "Modificadores" }),
@@ -441,7 +532,7 @@
             type: "button", texto: "+ Modificador",
             onclick: function () { lerCampos(); r.modificadores.push({ alvo: "pericias", tipo: "bonus", valor: 1 }); desenhar(); },
           }),
-          el("p.t-mini", { texto: "Bônus somam no total; dados mudam quantos d20 se rolam. Ataque corpo a corpo e à distância valem só nesses ataques; a Defesa contra um tipo de ataque aparece ao lado da Defesa." }),
+          el("p.t-mini", { texto: "Bônus somam no total; dados mudam quantos d20 se rolam; rolagem soma ou subtrai o resultado de dados, como +1d6. Ataque corpo a corpo e à distância valem só nesses ataques; a Defesa contra um tipo de ataque aparece ao lado da Defesa." }),
         ]),
         restricoes,
         el("div.pilha--curta", { class: "pilha" }, [tipoDur].concat(detalhesDur)),
@@ -456,7 +547,7 @@
       var inst = instanciaDoRascunho();
       if (!inst) { UI.avisoErro("Não foi possível montar a aplicação."); return; }
       if (o.inicial) {
-        concluir(function () { return o.aoConfirmar(inst, "editar"); });
+        entregar(inst, "editar");
         return;
       }
       if (o.cond) {
@@ -469,7 +560,15 @@
           return;
         }
       }
-      concluir(function () { return o.aoConfirmar(inst, "nova"); });
+      entregar(inst, "nova");
+    }
+
+    /* É aqui, na confirmação, que sai o sorteio de "uma vez, ao aplicar".
+       Renovar mantém o que a aplicação já tinha sorteado. */
+    function entregar(inst, modo) {
+      if (estado.ocupado) return;
+      if (modo !== "renovar") EF().sortearFixas(inst);
+      concluir(function () { return o.aoConfirmar(inst, modo); });
     }
 
     function conflito() {
@@ -482,15 +581,19 @@
         el("div.faixa", {}, [
           rep ? el("button.r-botao.r-botao--principal", {
             type: "button", texto: "Aplicar " + rep.nome,
-            onclick: function () { concluir(function () { return o.aoConfirmar(c.inst, "repetir"); }); },
+            onclick: function () { entregar(c.inst, "repetir"); },
           }) : null,
-          el("button.r-botao", {
+          /* Outra versão (ou outro elemento) do mesmo ritual: fica a nova. */
+          c.info.substitui ? el("button.r-botao.r-botao--principal", {
+            type: "button", texto: "Substituir pela nova",
+            onclick: function () { entregar(c.inst, "substituir"); },
+          }) : el("button.r-botao", {
             type: "button", texto: "Renovar a duração",
-            onclick: function () { concluir(function () { return o.aoConfirmar(c.inst, "renovar"); }); },
+            onclick: function () { entregar(c.inst, "renovar"); },
           }),
           el("button.r-botao", {
             type: "button", texto: "Aplicar outra (não soma)",
-            onclick: function () { concluir(function () { return o.aoConfirmar(c.inst, "nova"); }); },
+            onclick: function () { entregar(c.inst, "nova"); },
           }),
           el("button.r-botao.r-botao--fantasma", {
             type: "button", texto: "Voltar",
@@ -524,12 +627,23 @@
       });
     }
 
+    /* Tentar de novo depois de uma falha entrega a MESMA aplicação: o
+       mesmo id e o mesmo sorteio, e o servidor reconhece a repetição. */
     function instanciaDoRascunho() {
+      var chave = JSON.stringify(estado.rascunho);
+      if (estado.montada && estado.montada.chave === chave) return estado.montada.inst;
+      var inst = montarInstancia();
+      estado.montada = { chave: chave, inst: inst };
+      return inst;
+    }
+
+    function montarInstancia() {
       var r = estado.rascunho;
       var base = o.inicial || null;
       var modificadores = r.modificadores.map(function (m) {
         var c = { alvo: m.alvo, tipo: m.tipo, valor: m.valor };
         if (m.tipo === "deslocamento") c.operacao = m.operacao || "soma";
+        if (m.tipo === "rolagem") ["operacao", "expressao", "frequencia", "tipoDano", "resultado"].forEach(function (k) { c[k] = m[k]; });
         return EF().normalizarModificador(c);
       }).filter(Boolean);
       if (base) {
@@ -541,6 +655,7 @@
         editada.restricoes = r.restricoes;
         editada.duracao = r.duracao;
         editada.versao = r.versao || editada.versao;
+        if (r.vinculo) editada.vinculo = r.vinculo;
         var n = EF().normalizarInstancia(editada);
         if (n) n.personalizado = EF().personalizada(n);
         return n;
@@ -549,7 +664,7 @@
         modelo: r.modelo, nome: r.nome, descricao: r.descricao, origem: r.origem,
         modificadores: modificadores, restricoes: r.restricoes, duracao: r.duracao, versao: r.versao,
         acumula: r.acumula, aplicadoPor: o.aplicadoPor || {}, alvoNome: o.alvoNome || "",
-        cena: o.cena || "", combate: o.combateId || "",
+        cena: o.cena || "", combate: o.combateId || "", vinculo: r.vinculo || undefined,
       });
     }
 
@@ -590,18 +705,29 @@
     var proprios = rit ? null : proprioDoRitual(r);
     var versoes = (r.versoes || []).map(function (v) { return v.nome; }).filter(Boolean);
     if (!versoes.length) versoes = ["Normal"];
+    var elemento = rit && rit.elementos ? elementoEscolhido(r, rit.elementos) : "";
     return {
       modelo: rit ? "ritual:" + id : "", ritualId: id, tipo: "efeito", nome: r.nome,
       descricao: U.texto(r.resumo || r.descricao || "").slice(0, 1000) + (rit && rit.nota ? " " + rit.nota : ""),
       versao: rit ? "Normal" : versoes[0], pagina: rit ? rit.pagina : 0,
       origem: { tipo: "ritual", nome: r.nome },
-      modificadores: rit ? JSON.parse(JSON.stringify(rit.versoes.Normal || [])) : (proprios ? JSON.parse(JSON.stringify(proprios[versoes[0]] || [])) : []),
+      modificadores: rit ? EF().modificadoresDoRitual(id, "Normal", elemento) : (proprios ? JSON.parse(JSON.stringify(proprios[versoes[0]] || [])) : []),
       proprios: proprios,
       restricoes: [],
       duracao: dur || { tipo: "cena" },
       versoes: versoes,
       acumula: !!(rit && rit.acumulaComRituais),
+      elementos: rit && rit.elementos || null, elemento: elemento,
+      vinculo: rit && rit.vinculo ? { tipo: "arma", item: "", nome: "" } : null,
     };
+  }
+
+  /* O elemento com que o ritual foi aprendido. Só o da ficha sabe: no
+     catálogo, o primeiro da lista não é uma escolha. */
+  function elementoEscolhido(r, opcoes) {
+    var daFicha = r && r.ordem && RT() && RT().dadosDoRitual ? RT().dadosDoRitual(r).elemento : "";
+    var doRitual = U.chaveDeBusca(daFicha || (r && r.origemCatalogoId && typeof r.elemento === "string" ? r.elemento : ""));
+    return opcoes.filter(function (x) { return U.chaveDeBusca(x) === doRitual; })[0] || "";
   }
 
   function rascunhoDe(inst) {
@@ -616,11 +742,16 @@
       duracao: JSON.parse(JSON.stringify(inst.duracao)),
       versoes: dadosRit ? Object.keys(dadosRit.versoes) : null,
       acumula: inst.acumula,
+      elementos: dadosRit && dadosRit.elementos || null,
+      elemento: (inst.modificadores.filter(function (m) { return m.tipoDano; })[0] || {}).tipoDano || "",
+      vinculo: inst.vinculo ? JSON.parse(JSON.stringify(inst.vinculo)) : null,
     };
   }
 
   global.RAMAJanelaDeEfeitos = {
     abrir: abrir,
     textoDoModificador: textoDoModificador,
+    camposDeRolagem: camposDeRolagem,
+    rolagemInvalida: rolagemInvalida,
   };
 })(window);

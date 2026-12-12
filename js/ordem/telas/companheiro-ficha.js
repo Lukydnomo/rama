@@ -74,8 +74,9 @@
   /* ---------------- partes reaproveitadas pela criação ---------------- */
 
   /* O controle de UMA vaga (decisão). `r` é o cálculo; `aoEscolher(v)`
-     grava o novo valor. Também usado em companheiro-criar.js. */
-  function controleDaVaga(v, r, aoEscolher, desabilitado) {
+     grava o novo valor. Também usado em companheiro-criar.js. Passar das
+     regras é exceção: `aoAceitar(id, aceitar)` confirma ou retira. */
+  function controleDaVaga(v, r, aoEscolher, desabilitado, aoAceitar) {
     var C = M();
     var corpo = [];
     function botao(rotulo, marcado, acao, extra) {
@@ -112,13 +113,12 @@
       if (v.subir) corpo.push(el("p.t-mini", { texto: "Cada escolha treina uma perícia ou sobe um grau (veterano a partir de 35%, expert a partir de 70%)." }));
       corpo.push(el("div.criacao-pericias", {}, pode.map(function (p) {
         var marcada = lista.indexOf(p.chave) >= 0;
-        var cheia = !marcada && lista.length >= v.quantidade;
+        var amais = !marcada && lista.length >= v.quantidade;
         return botao(p.nome + " · " + siglaDe(p.atributo) + (r.graus[p.chave] !== "destreinado" && !marcada ? " (" + r.graus[p.chave] + ")" : ""), marcada, function () {
-          if (cheia) { UI.avisoAtencao("Já há " + v.quantidade + " escolhida(s). Desmarque uma antes."); return; }
           var i = lista.indexOf(p.chave);
           if (i >= 0) lista.splice(i, 1); else lista.push(p.chave);
           aoEscolher(lista.slice());
-        }, cheia ? { "aria-disabled": "true", class: "criacao-pericia--bloqueada" } : null);
+        }, amais ? { title: "Fora das regras: a mais.", class: "criacao-pericia--fora" } : null);
       })));
     } else if (v.tipo === "atributo") {
       corpo.push(el("p.t-mini.comp-vaga__rotulo", { texto: v.rotulo }));
@@ -126,9 +126,8 @@
         var marcado = v.valor === a.chave;
         var noTeto = !marcado && r.atributos[a.chave] >= Math.min(5, r.tetos[a.chave]);
         return botao(a.sigla + " " + r.atributos[a.chave] + (noTeto ? " (teto)" : ""), marcado, function () {
-          if (noTeto) { UI.avisoAtencao(a.nome + " já está no teto do porte (" + r.tetos[a.chave] + ")."); return; }
           aoEscolher(marcado ? null : a.chave);
-        }, noTeto ? { "aria-disabled": "true", class: "criacao-pericia--bloqueada" } : null);
+        }, noTeto ? { title: "Fora das regras: já está no teto do porte (" + r.tetos[a.chave] + ").", class: "criacao-pericia--fora" } : null);
       })));
     } else if (v.tipo === "poder" || v.tipo === "paranormal" || v.tipo === "poderElo") {
       corpo.push(el("p.t-mini.comp-vaga__rotulo", { texto: v.rotulo }));
@@ -146,6 +145,13 @@
       if (v.tipo === "poderElo" && !v.ativa) corpo.push(el("p.t-mini.t-aviso", { texto: "Inativo: o Elo está abaixo de " + v.elo + "%. A escolha fica guardada e volta quando o Elo subir." }));
     }
     if (v.problema && v.ativa) corpo.push(el("p.t-mini.t-erro", { role: "status", texto: v.problema }));
+    if (v.problema && v.ativa && v.aceitavel && aoAceitar && !desabilitado) {
+      corpo.push(el("button.r-botao.r-botao--mini", { type: "button", texto: "Manter mesmo assim", "aria-label": "Manter mesmo assim: " + v.rotulo, onclick: function () { aoAceitar(v.id, true); } }));
+    }
+    if (v.excecao && v.ativa) corpo.push(el("p.t-mini.t-aviso", {}, [
+      el("span", { texto: "Fora das regras, aceito pela mesa: " + v.excecao + " " }),
+      aoAceitar && !desabilitado ? el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Retirar exceção", "aria-label": "Retirar exceção: " + v.rotulo, onclick: function () { aoAceitar(v.id, false); } }) : null,
+    ]));
     return el("div.comp-vaga", { class: v.problema && v.ativa ? "comp-vaga--pendente" : "", dataset: { vaga: v.id } }, corpo);
   }
 
@@ -192,7 +198,7 @@
           el("span", { texto: q.texto }),
         ]);
       })) : null,
-      cand && !cand.disponivel ? el("span.escolha-motivo", { texto: "Indisponível. " + cand.motivo }) : null,
+      cand && !cand.disponivel ? el("span.escolha-motivo", { texto: (cand.bloqueado ? "Indisponível. " : "Fora das regras. ") + cand.motivo }) : null,
       el("span.criacao-opcao__fonte", { texto: referenciaDe(e) }),
     ];
   }
@@ -224,18 +230,18 @@
         var e = c.entrada, marcado = e.chave === v.valor;
         return el("div", { role: "listitem" }, [el("button.criacao-opcao.escolha-cartao", {
           type: "button",
-          class: (marcado ? "criacao-opcao--escolhida " : "") + (c.disponivel ? "" : "escolha-cartao--indisponivel"),
-          "aria-pressed": String(marcado), "aria-disabled": c.disponivel ? null : "true",
-          "aria-label": e.nome + (c.disponivel ? "" : ", indisponível: " + c.motivo) + ". " + (e.texto || ""),
+          class: (marcado ? "criacao-opcao--escolhida " : "") + (c.disponivel ? "" : (c.bloqueado ? "escolha-cartao--indisponivel" : "escolha-cartao--fora")),
+          "aria-pressed": String(marcado), "aria-disabled": c.bloqueado ? "true" : null,
+          "aria-label": e.nome + (c.disponivel ? "" : (c.bloqueado ? ", indisponível: " : ", fora das regras: ") + c.motivo) + ". " + (e.texto || ""),
           onclick: function () {
-            if (!c.disponivel && !marcado) { UI.avisoAtencao(e.nome + ": " + c.motivo); return; }
+            if (c.bloqueado && !marcado) { UI.avisoAtencao(e.nome + ": " + c.motivo); return; }
             janela.fechar();
             if (!marcado) aoEscolher(e.chave);
           },
         }, conteudoDoCartao(e, v.tipo, c))]);
       }) : el("p.t-mini", { texto: "Nada corresponde aos filtros." }));
       var disp = cands.filter(function (c) { return c.disponivel; }).length;
-      contagem.textContent = visiveis.length + " mostrado(s) · " + disp + " disponível(is) de " + cands.length;
+      contagem.textContent = visiveis.length + " mostrado(s) · " + disp + " dentro das regras, de " + cands.length;
     }
 
     var busca = el("input.r-entrada", { type: "search", placeholder: "Buscar por nome ou efeito", "aria-label": "Buscar", value: f.busca,
@@ -258,7 +264,7 @@
     }
     var so = el("label.r-marca", {}, [
       el("input", { type: "checkbox", checked: f.soDisponiveis, onchange: function (ev) { f.soDisponiveis = ev.target.checked; pintarLista(); } }),
-      el("span", { texto: "Só as disponíveis" }),
+      el("span", { texto: "Só as que cumprem as regras" }),
     ]);
     pintarLista();
     janela = UI.modal({
@@ -668,13 +674,18 @@
         } }) : null,
       ]));
       if (r.portePlanejado.chave !== r.porteInicial.chave) partes.push(el("p.t-mini", { texto: "Crescimento planejado: " + r.porteInicial.nome + " → " + r.portePlanejado.nome + ". Cada crescimento dá 1 ponto de atributo; os ganhos seguintes usam o novo porte." }));
+      function aceitar(id, sim) { refazer(function (c) { if (sim) C.aceitar(c, id); else delete c.aceitas[id]; }, false); }
       if (r.problemasDistribuicao.length) partes.push(el("p.t-mini.t-erro", { texto: "Atributos de criação: " + r.problemasDistribuicao.join(" ") }));
+      if (mudarOk && C.distribuicaoAceitavel(r.problemasDistribuicao)) partes.push(el("button.r-botao.r-botao--mini", { type: "button", texto: "Manter mesmo assim", "aria-label": "Manter mesmo assim: atributos de criação", onclick: function () { aceitar("distribuicao", true); } }));
+      r.excecoes.filter(function (x) { return x.id === "distribuicao"; }).forEach(function (x) {
+        partes.push(el("p.t-mini.t-aviso", { texto: "Atributos de criação fora das regras, aceitos pela mesa: " + x.texto }));
+      });
       partes.push(el("h4.t-secao", { texto: "Decisões" }));
       porMarco(r.vagas).forEach(function (g) {
         partes.push(el("div.comp-marco", {}, [el("h5.t-mini.comp-marco__titulo", { texto: g.titulo })].concat(g.vagas.map(function (v) {
           return controleDaVaga(v, r, function (valor) {
             refazer(function (c) { if (valor === null || valor === undefined || (Array.isArray(valor) && !valor.length)) delete c.escolhas[v.id]; else c.escolhas[v.id] = valor; }, false);
-          }, !mudarOk);
+          }, !mudarOk, aceitar);
         }))));
       });
       partes.push(el("h4.t-secao", { texto: "Recursos por marco" }));

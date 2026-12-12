@@ -84,6 +84,9 @@
       if (!inicial && conclusaoLocal(agenteAtual.id)) inicial = conclusaoLocal(agenteAtual.id);
       agenteAtual.tutorial = { inicial: inicial };
     }
+    /* Só para o menu mostrar a entrada do console: quem autoriza é o
+       servidor, em cada ação. */
+    if (dados && dados.administracao === true) agenteAtual.administracao = true;
     guardar(CHAVE_AGENTE, JSON.stringify(agenteAtual));
     /* O tema salvo na conta chega junto com a sessão (tema.js). */
     if (global.RAMATema) {
@@ -139,23 +142,34 @@
     return tutorialSuportado() && !a.tutorial.inicial && !conclusaoLocal(a.id);
   }
 
+  /* Outra conta entrou neste navegador (em outra aba) depois que esta
+     página abriu: o token guardado já não é o de quem está na tela. */
+  function contaMudou() {
+    var a = agente(), guardado = null;
+    try { guardado = JSON.parse(ler(CHAVE_AGENTE) || "null"); } catch (e) { guardado = null; }
+    return !!(a && guardado && guardado.id && guardado.id !== a.id);
+  }
+
   function marcarTutorialConcluido(quando) {
     var a = agente();
     if (!a) return;
     var q = typeof quando === "string" && quando ? quando : new Date().toISOString();
     a.tutorial = { inicial: q };
-    guardar(CHAVE_AGENTE, JSON.stringify(a));
+    if (!contaMudou()) guardar(CHAVE_AGENTE, JSON.stringify(a));
     guardar(CHAVE_TUTORIAL, JSON.stringify({ id: a.id, quando: q }));
   }
 
-  /* fn(quando) quando OUTRA aba desta conta gravar a conclusão. */
+  /* fn(quando) quando OUTRA aba desta conta gravar a conclusão. Devolve
+     a função que para de ouvir. */
   function aoConcluirTutorialEmOutraAba(fn) {
-    global.addEventListener("storage", function (ev) {
+    function ouvir(ev) {
       if (ev.key !== CHAVE_TUTORIAL || !ev.newValue) return;
       var a = agente();
       var q = a ? conclusaoLocal(a.id) : "";
       if (q) { a.tutorial = { inicial: q }; fn(q); }
-    });
+    }
+    global.addEventListener("storage", ouvir);
+    return function () { global.removeEventListener("storage", ouvir); };
   }
 
   /* O servidor conta o mesmo prazo e tem a palavra final. Isto aqui só
@@ -291,6 +305,13 @@
      antes; quem decide é o servidor.
      ================================================================= */
 
+  /* A resposta não veio (rede, prazo, servidor fora): o que resolve é
+     conferir a conexão e tentar de novo, não mudar o que foi digitado. */
+  function falhaDeConexao(r) {
+    var c = r && r.erro;
+    return !r || c === "sem_conexao" || c === "sem_resposta" || c === "prazo" || c === "servidor_falhou";
+  }
+
   var AVISO_DO_PEDIDO = "A senha provisória será enviada ao Discord para o administrador criar sua conta. Use uma senha exclusiva para o RAMA.";
 
   function regrasDoPedido(d) {
@@ -345,7 +366,10 @@
     ]);
 
     var recado = el("p.r-ajuda", { role: "status", hidden: true });
-    var botao = el("button.r-botao.r-botao--principal", { type: "submit", texto: "Enviar pedido" });
+    /* O botão vem depois da prévia (no celular, logo abaixo dos campos e
+       do que o administrador vai receber); continua sendo o envio do
+       formulário, também pelo Enter. */
+    var botao = el("button.r-botao.r-botao--principal", { type: "submit", form: "acesso-form", texto: "Enviar pedido" });
 
     function dados() { return { nome: nome.entrada.value, usuario: usuario.entrada.value, senha: senha.value }; }
 
@@ -370,7 +394,7 @@
       c.addEventListener("input", function () { pintarPrevia(); if (!enviando) { recado.hidden = true; } });
     });
 
-    var formulario = el("form.pilha.acesso-form", { novalidate: true }, [
+    var formulario = el("form.pilha.acesso-form", { id: "acesso-form", novalidate: true }, [
       nome.no, usuario.no,
       el("div.r-campo", {}, [
         el("label", { for: "acesso-senha", texto: "Senha provisória" }),
@@ -378,8 +402,6 @@
         el("p.r-ajuda", { id: "acesso-senha-dica", texto: "Pelo menos 8 caracteres. Fica mascarada na tela." }),
         senhaErro,
       ]),
-      recado,
-      el("div.faixa", {}, [botao]),
     ]);
 
     formulario.addEventListener("submit", async function (ev) {
@@ -408,7 +430,7 @@
         [nome.entrada, usuario.entrada, senha, olho].forEach(function (c) { c.disabled = true; });
         botao.textContent = "Pedido enviado";
         recado.className = "r-ajuda r-ajuda--ok";
-        recado.textContent = "Pedido enviado. Aguarde o cadastro da sua conta.";
+        recado.textContent = "Pedido enviado ao administrador. A conta só passa a existir quando ele cadastrar; depois disso, entre com este usuário e a senha provisória que você escolheu.";
         recado.hidden = false;
         pintarPrevia();
         return;
@@ -423,7 +445,13 @@
       var f = global.RAMAApi.frase(resp);
       recado.className = "r-ajuda r-ajuda--erro";
       recado.setAttribute("role", "alert");
-      recado.textContent = f.texto + (resp && resp.segundos ? " (cerca de " + resp.segundos + " s)" : "");
+      /* Sem resposta não é recusa: o pedido pode ter chegado e a volta se
+         perdido. Não se repete sozinho; repetido com os mesmos dados, leva
+         o mesmo id e não chega duas vezes. Recusa confirmada diz o que
+         falhou e o que fazer (a frase do código, com a espera quando há). */
+      recado.textContent = falhaDeConexao(resp)
+        ? "Não conseguimos confirmar o envio. Confira a conexão e tente novamente — os dados continuam aqui, e o mesmo pedido não chega duas vezes ao administrador."
+        : f.titulo.charAt(0) + f.titulo.slice(1).toLowerCase() + ". " + f.texto + (resp && resp.segundos ? " (cerca de " + resp.segundos + " s)" : "");
       recado.hidden = false;
     });
 
@@ -433,7 +461,7 @@
       largo: true,
       conteudo: [
         el("p.t-mini", { texto: "O pedido vai para o administrador, que cria a sua conta manualmente. Nenhuma conta é criada agora." }),
-        el("div.acesso-grade", {}, [formulario, previa]),
+        el("div.acesso-grade", {}, [formulario, previa, el("div.acesso-envio", {}, [recado, el("div.faixa", {}, [botao])])]),
       ],
       botoes: [{ rotulo: "Fechar", classe: "r-botao--fantasma" }],
       aoFechar: function () { senha.value = ""; },
@@ -487,9 +515,11 @@
       var u = usuario.entrada.value.trim();
       var s = senhaCampo.value;
 
+      /* Preenchimento: diz o que falta e põe o cursor lá. */
       if (!u || !s) {
-        recado.textContent = "Informe usuário e senha.";
+        recado.textContent = !u && !s ? "Informe usuário e senha." : !u ? "Informe o usuário." : "Informe a senha.";
         recado.hidden = false;
+        (!u ? usuario.entrada : senhaCampo).focus();
         return;
       }
 
@@ -505,8 +535,14 @@
 
       if (r && r.ok) { aoEntrar(r); return; }
 
+      /* Cada falha diz o que resolve: a conexão pede só tentar de novo
+         (o usuário continua no campo); a senha errada pede conferir. */
       var f = global.RAMAApi.frase(r);
-      recado.textContent = f.texto + (r && r.restam ? " Restam " + r.restam + " tentativas." : "");
+      recado.textContent = falhaDeConexao(r)
+        ? "Sem resposta do servidor. Confira a internet e toque em “Acessar arquivo” de novo — o usuário continua aqui; digite a senha outra vez."
+        : r && r.erro === "credenciais"
+          ? f.texto + (r.restam ? " Restam " + r.restam + " tentativas." : "") + " Confira e digite a senha de novo."
+          : f.texto + (r && r.restam ? " Restam " + r.restam + " tentativas." : "");
       recado.hidden = false;
       senhaCampo.focus();
     });
@@ -724,6 +760,7 @@
     tutorialSuportado: tutorialSuportado,
     tutorialPendente: tutorialPendente,
     marcarTutorialConcluido: marcarTutorialConcluido,
+    contaMudou: contaMudou,
     aoConcluirTutorialEmOutraAba: aoConcluirTutorialEmOutraAba,
   };
 })(window);

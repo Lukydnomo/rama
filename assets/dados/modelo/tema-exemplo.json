@@ -2,6 +2,7 @@
   "id": "exemplo-modelo",
   "nome": "Modelo técnico — exemplo",
   "descricao": "Exemplo do contrato: base, facetas e uma camada de detalhes recortadas pela máscara, e o fundo por zoom pela altura.",
+  "acesso": "privado",
   "versoes": [
     {
       "versao": 1,

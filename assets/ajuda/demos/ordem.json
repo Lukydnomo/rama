@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 38,
+  "schemaVersion": 41,
   "tipoFicha": "ordem",
   "nome": "Davi Ferraz",
   "campanhaId": null,
   "classe": "Combatente",
   "origem": "Atleta",
   "criadoEm": "2026-11-28T04:02:19.453Z",
-  "atualizadoEm": "2026-11-28T04:02:19.453Z",
+  "atualizadoEm": "2026-12-11T16:25:33.210Z",
   "atributos": [
    {
-    "id": "1b3ba09e-a611-4116-8804-05736c0094bf",
+    "id": "16ae2a09-b744-4bc6-b1c6-c056ab2416c8",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "a4635191-a668-4e7f-9909-04e5bba789e9",
+    "id": "81da731b-8d75-4b65-a5f7-a78034181011",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "920ea00d-1e99-43c4-87d4-79c5d9b3d207",
+    "id": "273844bc-01e5-4b88-85af-8b60df2d0280",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "id": "1e6972f1-9408-4e8b-8784-63a224387401",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "80080104-71c6-4c99-adeb-f5737c7bc3aa",
+    "id": "33367686-5708-43d9-8df9-b48449897893",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "aca347a7-dfa9-409d-a723-7ff893db57b8",
+    "id": "fc4a3692-fc74-4176-8440-db21eed7da9a",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "630e1493-b501-4895-aea3-1a36d6a3f282",
+    "id": "d15ec4df-b10c-4599-af4b-d903942c2df4",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "ddc864d1-5207-4bab-a6ad-bcf64df05f49",
+    "id": "a26fc83d-b044-4ac9-9ff7-b6f6b4bd5c4d",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0
@@ -91,10 +91,10 @@
   },
   "pericias": [
    {
-    "id": "13e40014-24c9-4476-b190-11cfd827875c",
+    "id": "7ed468c7-bcff-4050-a724-81ae7895f342",
     "natureza": "dependente",
     "nome": "Acrobacia",
-    "atributoId": "a4635191-a668-4e7f-9909-04e5bba789e9",
+    "atributoId": "81da731b-8d75-4b65-a5f7-a78034181011",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -102,10 +102,10 @@
     "contagem": "soma"
    },
    {
-    "id": "cf2510ae-2cd7-4530-970e-f2133277ea32",
+    "id": "232c353b-1954-40c2-8ea4-a7d52e9b39f2",
     "natureza": "dependente",
     "nome": "Adestramento*",
-    "atributoId": "920ea00d-1e99-43c4-87d4-79c5d9b3d207",
+    "atributoId": "273844bc-01e5-4b88-85af-8b60df2d0280",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -113,10 +113,10 @@
     "contagem": "soma"
    },
    {
-    "id": "4552328a-5430-4f9a-83b2-c9aecd062f9e",
+    "id": "b19f17f6-4775-423e-b6f9-65c2aed5bf00",
     "natureza": "dependente",
     "nome": "Artes*",
-    "atributoId": "920ea00d-1e99-43c4-87d4-79c5d9b3d207",
+    "atributoId": "273844bc-01e5-4b88-85af-8b60df2d0280",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -124,10 +124,10 @@
     "contagem": "soma"
    },
    {
-    "id": "1942b445-4331-4da0-ba2a-10c31cb861c0",
+    "id": "ae3d2a36-6c0b-4fdd-a3c3-9804bae9339a",
     "natureza": "dependente",
     "nome": "Atletismo",
-    "atributoId": "1b3ba09e-a611-4116-8804-05736c0094bf",
+    "atributoId": "16ae2a09-b744-4bc6-b1c6-c056ab2416c8",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -135,10 +135,10 @@
     "contagem": "soma"
    },
    {
-    "id": "1f45d73e-0549-4158-abb1-21bea5cef44a",
+    "id": "04269213-6fe7-4efd-8e2e-319219ed8751",
     "natureza": "dependente",
     "nome": "Atualidades",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -146,10 +146,10 @@
     "contagem": "soma"
    },
    {
-    "id": "58bbc3a9-c1f6-41b1-a03c-9aa2316fe6bb",
+    "id": "01edebf5-03c6-4422-9c35-09319f00ee42",
     "natureza": "dependente",
     "nome": "Ciências*",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -157,10 +157,10 @@
     "contagem": "soma"
    },
    {
-    "id": "cd78e2ef-c65b-4d64-aa8f-0492aa55553e",
+    "id": "3c33a9f9-e713-428e-8143-3bf2726f41bd",
     "natureza": "dependente",
     "nome": "Crime*",
-    "atributoId": "a4635191-a668-4e7f-9909-04e5bba789e9",
+    "atributoId": "81da731b-8d75-4b65-a5f7-a78034181011",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -168,10 +168,10 @@
     "contagem": "soma"
    },
    {
-    "id": "3e63f543-83da-4102-abc0-48754895e649",
+    "id": "1e0174b6-2620-4398-8a68-a7b6e07b3996",
     "natureza": "dependente",
     "nome": "Diplomacia",
-    "atributoId": "920ea00d-1e99-43c4-87d4-79c5d9b3d207",
+    "atributoId": "273844bc-01e5-4b88-85af-8b60df2d0280",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -179,10 +179,10 @@
     "contagem": "soma"
    },
    {
-    "id": "b4b1d262-94c7-4131-8650-99a916973b2c",
+    "id": "3f84eead-1969-468a-a322-b8a43e768c02",
     "natureza": "dependente",
     "nome": "Enganação",
-    "atributoId": "920ea00d-1e99-43c4-87d4-79c5d9b3d207",
+    "atributoId": "273844bc-01e5-4b88-85af-8b60df2d0280",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -190,10 +190,10 @@
     "contagem": "soma"
    },
    {
-    "id": "8c9d24ef-2e4c-4a0e-a741-8dc761f3ad8d",
+    "id": "b8f54577-3149-4fa9-a2fe-889b0231cb10",
     "natureza": "dependente",
     "nome": "Fortitude",
-    "atributoId": "80080104-71c6-4c99-adeb-f5737c7bc3aa",
+    "atributoId": "33367686-5708-43d9-8df9-b48449897893",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -201,10 +201,10 @@
     "contagem": "soma"
    },
    {
-    "id": "a7bdd48e-3f52-475d-9f70-60a0f893b1ac",
+    "id": "32d043cc-112b-44d6-b5d9-5b8ecc657ae7",
     "natureza": "dependente",
     "nome": "Furtividade",
-    "atributoId": "a4635191-a668-4e7f-9909-04e5bba789e9",
+    "atributoId": "81da731b-8d75-4b65-a5f7-a78034181011",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -212,10 +212,10 @@
     "contagem": "soma"
    },
    {
-    "id": "2848f182-ebfa-400e-a6fd-6e9b9991a9e6",
+    "id": "2b74f608-10ca-4091-9287-4669af2b2591",
     "natureza": "dependente",
     "nome": "Iniciativa",
-    "atributoId": "a4635191-a668-4e7f-9909-04e5bba789e9",
+    "atributoId": "81da731b-8d75-4b65-a5f7-a78034181011",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -223,10 +223,10 @@
     "contagem": "soma"
    },
    {
-    "id": "5f6cabc7-510a-4611-9692-376f037c2a31",
+    "id": "b44db63d-5956-42a3-a8bd-8cddad498c3f",
     "natureza": "dependente",
     "nome": "Intimidação",
-    "atributoId": "920ea00d-1e99-43c4-87d4-79c5d9b3d207",
+    "atributoId": "273844bc-01e5-4b88-85af-8b60df2d0280",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -234,10 +234,10 @@
     "contagem": "soma"
    },
    {
-    "id": "193c14fe-7e92-48f5-b075-cd9327b426ae",
+    "id": "33e5d553-8553-427d-a69b-c1d2a6998e74",
     "natureza": "dependente",
     "nome": "Intuição",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -245,10 +245,10 @@
     "contagem": "soma"
    },
    {
-    "id": "37863353-1604-408c-a9e2-e1c5d58e17f4",
+    "id": "06cedc83-93d6-447c-b3b9-5427e3ae4e4a",
     "natureza": "dependente",
     "nome": "Investigação",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -256,10 +256,10 @@
     "contagem": "soma"
    },
    {
-    "id": "7b6d7770-7294-43d3-99f3-5d4b2ed9e173",
+    "id": "5f778439-6b03-4857-bcb4-eeca6315bd29",
     "natureza": "dependente",
     "nome": "Luta",
-    "atributoId": "1b3ba09e-a611-4116-8804-05736c0094bf",
+    "atributoId": "16ae2a09-b744-4bc6-b1c6-c056ab2416c8",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -267,10 +267,10 @@
     "contagem": "soma"
    },
    {
-    "id": "22996a9f-18c5-4dae-8076-6cc4405667de",
+    "id": "ace040d3-4369-4c06-b724-0707bcd95575",
     "natureza": "dependente",
     "nome": "Medicina",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -278,10 +278,10 @@
     "contagem": "soma"
    },
    {
-    "id": "6d5d84da-0eef-4512-9a33-a974cf743dd8",
+    "id": "32591320-438d-4f1b-86c7-edbd676fec64",
     "natureza": "dependente",
     "nome": "Ocultismo*",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -289,10 +289,10 @@
     "contagem": "soma"
    },
    {
-    "id": "dec30b43-bf04-4497-8f05-e9c0fd993394",
+    "id": "9881de8a-db04-4d78-955f-4d8cc3e2f03b",
     "natureza": "dependente",
     "nome": "Percepção",
-    "atributoId": "920ea00d-1e99-43c4-87d4-79c5d9b3d207",
+    "atributoId": "273844bc-01e5-4b88-85af-8b60df2d0280",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -300,10 +300,10 @@
     "contagem": "soma"
    },
    {
-    "id": "1a40c41a-1d1d-492e-b2a3-a4e5a323bbbc",
+    "id": "8807996c-9b92-46c3-9a0c-4f28e0bc587d",
     "natureza": "dependente",
     "nome": "Pilotagem*",
-    "atributoId": "a4635191-a668-4e7f-9909-04e5bba789e9",
+    "atributoId": "81da731b-8d75-4b65-a5f7-a78034181011",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -311,10 +311,10 @@
     "contagem": "soma"
    },
    {
-    "id": "c7313ba8-f1b9-487d-9273-46155905adb6",
+    "id": "34b84ab0-115c-4a5c-acc6-d45435341143",
     "natureza": "dependente",
     "nome": "Pontaria",
-    "atributoId": "a4635191-a668-4e7f-9909-04e5bba789e9",
+    "atributoId": "81da731b-8d75-4b65-a5f7-a78034181011",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -322,10 +322,10 @@
     "contagem": "soma"
    },
    {
-    "id": "b1723856-237f-40ab-bfef-f4fe21cc0a08",
+    "id": "5a1111d6-15d8-478f-95ab-365dfee52fed",
     "natureza": "dependente",
     "nome": "Profissão*",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -333,10 +333,10 @@
     "contagem": "soma"
    },
    {
-    "id": "cb02e309-5c6f-46d6-add5-db01107e0b24",
+    "id": "1cc20d1e-02ef-480c-b349-c60f25ec90e4",
     "natureza": "dependente",
     "nome": "Reflexos",
-    "atributoId": "a4635191-a668-4e7f-9909-04e5bba789e9",
+    "atributoId": "81da731b-8d75-4b65-a5f7-a78034181011",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -344,10 +344,10 @@
     "contagem": "soma"
    },
    {
-    "id": "e0b5e392-a6ac-469d-8d4e-ed14a77d441f",
+    "id": "32995e72-8ff5-42f1-b11c-370d1aa052d4",
     "natureza": "dependente",
     "nome": "Religião*",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -355,13 +355,13 @@
     "contagem": "soma"
    },
    {
-    "id": "23b8f8a9-5cdd-4e5a-92ee-850aebe3b7cb",
+    "id": "e4e8dabd-964c-446f-9867-7bec7a9f9feb",
     "natureza": "dependente",
     "nome": "Sobrevivência",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "atributosPermitidos": [
-     "bb49fa67-a48c-46d1-8041-bd87755f49a7",
-     "920ea00d-1e99-43c4-87d4-79c5d9b3d207"
+     "1e6972f1-9408-4e8b-8784-63a224387401",
+     "273844bc-01e5-4b88-85af-8b60df2d0280"
     ],
     "bonus": 0,
     "bonusTemporario": 0,
@@ -370,10 +370,10 @@
     "contagem": "soma"
    },
    {
-    "id": "7124f549-c05a-48b7-8f73-5e8cec674720",
+    "id": "bde1688c-d0fb-43ff-bdba-b9504605b735",
     "natureza": "dependente",
     "nome": "Tática*",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -381,10 +381,10 @@
     "contagem": "soma"
    },
    {
-    "id": "5cf068e2-3bf4-418a-9be5-59a526340c99",
+    "id": "1fd06b74-e10e-4375-bd68-16c55335d107",
     "natureza": "dependente",
     "nome": "Tecnologia*",
-    "atributoId": "bb49fa67-a48c-46d1-8041-bd87755f49a7",
+    "atributoId": "1e6972f1-9408-4e8b-8784-63a224387401",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -392,10 +392,10 @@
     "contagem": "soma"
    },
    {
-    "id": "285f3d3c-0140-4a7c-836b-dfa3ef897972",
+    "id": "3f86012f-1934-4cc3-a566-61a755c263ad",
     "natureza": "dependente",
     "nome": "Vontade",
-    "atributoId": "920ea00d-1e99-43c4-87d4-79c5d9b3d207",
+    "atributoId": "273844bc-01e5-4b88-85af-8b60df2d0280",
     "bonus": 0,
     "bonusTemporario": 0,
     "dadosExtras": [],
@@ -905,7 +905,8 @@
    "rituais": true,
    "inventario": true,
    "anotacoes": true,
-   "aliados": true
+   "aliados": true,
+   "progressao": false
   },
   "aliados": [],
   "aparencia": {

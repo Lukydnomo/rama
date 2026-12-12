@@ -550,6 +550,42 @@ var ABAS = {
     leves: 3,
     pesadas: ['dadosJson'],
   },
+  ADMIN_OPERACOES: {
+    /* Cada operação do console administrativo (Admin.gs), pelo id que o
+       navegador gerou: é por aqui que repetir um pedido recupera o resultado
+       em vez de aplicar de novo, e que uma rotina em lotes é retomada. Nunca
+       guarda senha nem código. */
+    nome: 'ADMIN_OPERACOES',
+    colunas: ['id', 'userId', 'comando', 'estado', 'marca', 'criadoEm', 'atualizadoEm', 'planoJson', 'progressoJson', 'resultadoJson'],
+    chave: 'id',
+    leves: 7,
+  },
+  ADMIN_AUDITORIA: {
+    /* O registro do que foi feito pelo console. Só recebe linhas novas:
+       nenhuma ação o altera ou apaga. */
+    nome: 'ADMIN_AUDITORIA',
+    colunas: ['id', 'quando', 'autorId', 'autor', 'acao', 'alvo', 'operacaoId', 'resultado', 'detalhesJson'],
+    chave: 'id',
+    leves: 8,
+    somenteTexto: ['autor', 'alvo', 'resultado', 'detalhesJson'],
+  },
+  TUTORIAIS_PROGRESSO: {
+    /* O progresso dos tutoriais voluntários em capítulos: uma
+       linha por conta e capítulo. Fora de PERFIS.preferenciasJson, onde
+       moram o tema e a conclusão do tutorial inicial: nada aqui muda nem
+       depende deles. `rev` só cresce, mesmo quando a tentativa recomeça —
+       é o que barra a gravação atrasada de uma tentativa antiga —, e
+       `opsJson` guarda os envios já aplicados. `dadosJson` é a ficha de
+       EXERCÍCIO (sem imagens): não é personagem e nenhuma ação a lê como
+       ficha. Codigo.gs, "Progresso dos tutoriais". */
+    nome: 'TUTORIAIS_PROGRESSO',
+    colunas: ['id', 'userId', 'tutorial', 'capitulo', 'roteiro', 'tentativa', 'rev', 'situacao', 'etapa', 'feitasJson',
+      'iniciadoEm', 'atualizadoEm', 'concluidoEm', 'opsJson', 'dadosJson'],
+    chave: 'id',
+    leves: 13,
+    pesadas: ['dadosJson'],
+    somenteTexto: ['feitasJson', 'opsJson', 'dadosJson'],
+  },
   PLANOS_EVOLUCAO: {
     /* Ramificação (v9.5): os planos de evolução de uma ficha de Ordem
        Paranormal — só do DONO da ficha (ler/salvar exigem dono; Mestre,
@@ -1277,6 +1313,17 @@ function propriedade(chave, padrao) {
 /* Escrever uma propriedade invalida a cópia desta execução. */
 function definirPropriedade(chave, valor) {
   PropertiesService.getScriptProperties().setProperty(chave, String(valor));
+  exec().propriedades = null;
+}
+
+function apagarPropriedade(chave) {
+  PropertiesService.getScriptProperties().deleteProperty(chave);
+  exec().propriedades = null;
+}
+
+/* Esquece a cópia desta execução: a próxima leitura é a de agora. Para
+   decidir, dentro da trava, sobre algo que outra requisição pode ter mudado. */
+function relerPropriedades() {
   exec().propriedades = null;
 }
 

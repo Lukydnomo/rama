@@ -421,6 +421,13 @@
 
   /* O que cabe na linha fechada: nada vazio, e nada repetido — círculo
      e elemento já estão na linha de classificação, acima. */
+  /* A linha do ritual ao lado das etiquetas de elemento: o círculo, e
+     "todos os elementos" quando o ritual pede todos (a etiqueta sozinha
+     não diz). O elemento já está na etiqueta: não se repete. */
+  function linhaSemElementos(e) {
+    return rotuloCirculo(e.circulo) + (e.todosOsElementos && (e.elementos || []).length > 1 ? " · exige todos os elementos" : "");
+  }
+
   function resumoCompacto(e) {
     var pares = [["Custo", e.custo + " PE"]];
     if (e.execucao) pares.push(["Execução", e.execucao]);
@@ -550,6 +557,8 @@
     var R = global.RAMAOrdemRegras;
     if (!R || !ordem) return avisos;
 
+    if (modoDoElemento(e, ordem) === "dinamico") avisos.push(NOTA_DINAMICO);
+
     var rit = R.rituais(ordem);
     if (!rit.circuloMaximo) {
       avisos.push("Nesta ficha, a classe não conjura rituais por NEX. Registrar o ritual não muda isso — aprender vem de uma escolha de progressão, como o poder Aprender Ritual.");
@@ -612,8 +621,13 @@
        Eficientes, de Graduado (OPRPG p.35). Vem da progressão, não de
        uma segunda tabela aqui. */
     var extra = (R.rituais ? (R.rituais(ordem).dtExtra || null) : null) || { total: 0, partes: [] };
+    /* A regra da mesa para a DT dos rituais entra sobre esse total. */
+    var calculada = 10 + t.passos + presenca + extra.total;
+    var mesa = R.aplicarMesaNumero ? R.aplicarMesaNumero(ordem, "rituais:dt", calculada) : { total: calculada, mesa: null };
     return {
-      total: 10 + t.passos + presenca + extra.total,
+      total: mesa.total,
+      calculada: calculada,
+      mesa: mesa.mesa,
       nivel: t.passos,
       rotulo: t.rotulo,
       presenca: presenca,
@@ -658,14 +672,18 @@
     var o = opcoes || {};
     if (!e) return { ok: false, mensagem: "Ritual desconhecido." };
 
-    var escolhida = validarEscolha(e.escolha, o.escolha);
+    /* `semEscolha`: o elemento fica para a conjuração (Amaldiçoar Arma no
+       modo Dinâmico, ou um ritual conjurado sem ser aprendido). Sem
+       escolha não há elemento — nunca o primeiro da lista. */
+    var semEscolha = !!(e.escolha && o.semEscolha && !o.escolha);
+    var escolhida = semEscolha ? { ok: true, valor: null, rotulo: "" } : validarEscolha(e.escolha, o.escolha);
     if (!escolhida.ok) return { ok: false, mensagem: escolhida.mensagem };
 
-    var elemento = escolhida.valor || e.elemento;
+    var elemento = escolhida.valor || (semEscolha ? "" : e.elemento);
     var dados = {
       nome: e.nome,
       circulo: rotuloCirculo(e.circulo),
-      elemento: e.todosOsElementos ? e.nomesDosElementos.join(" e ") : nomeDoElemento(elemento),
+      elemento: e.todosOsElementos ? e.nomesDosElementos.join(" e ") : (elemento ? nomeDoElemento(elemento) : ""),
       execucao: e.execucao || "",
       alcance: e.alcance || "",
       alvo: e.alvo || "",
@@ -679,8 +697,7 @@
       descricao: descricaoPrincipal(e, escolhida),
       complemento: complementoDaInstancia(e),
       origemCatalogoId: e.id,
-      ordem: Object.assign({
-        elemento: elemento,
+      ordem: Object.assign(elemento ? { elemento: elemento } : {}, {
         circulo: e.circulo,
         custo: e.custo,
         referencia: e.material ? { fonte: e.fonte, material: e.material } : { fonte: e.fonte, pagina: e.pagina },
@@ -834,7 +851,97 @@
     return { base: base, adicional: adicional, total: base + adicional };
   }
 
+  /* =================================================================
+     AMALDIÇOAR ARMA: ELEMENTO FIXO OU DINÂMICO
+     -----------------------------------------------------------------
+     A regra publicada (OPRPG p. 124) escolhe o elemento ao aprender: é o
+     modo Fixo, o padrão. No Dinâmico (regra opcional da ficha, uma
+     adaptação da mesa), cada conjuração escolhe o seu.
+
+     O elemento do aprendizado mora no próprio ritual e NÃO muda com o
+     modo nem com o uso. Quem conjura trabalha com uma cópia do ritual com
+     o elemento daquela vez (comElemento); quem mostra usa naVisao. O
+     reconhecimento é pelo vínculo com o catálogo, nunca pelo nome.
+     ================================================================= */
+
+  var AMALDICOAR_ARMA = "op.ritual.amaldicoar-arma";
+  var ELEMENTOS_DE_AMALDICOAR = ["conhecimento", "energia", "morte", "sangue"];
+  var NOTA_DINAMICO = "Dinâmico, adaptação desta mesa: o elemento é escolhido a cada conjuração, entre Conhecimento, Energia, " +
+    "Morte e Sangue. Pela regra publicada, ele é escolhido ao aprender o ritual (Ordem Paranormal RPG, p. 124).";
+
+  /* "" (não é este ritual), "fixo" ou "dinamico". Serve para o ritual da
+     ficha e para a entrada do catálogo. */
+  function modoDoElemento(ritual, ordem) {
+    var id = ritual ? (ritual.origemCatalogoId || (ritual.escolha ? ritual.id : "")) : "";
+    if (id !== AMALDICOAR_ARMA) return "";
+    var OP = global.RAMAOrdemOpcionais;
+    return OP && OP.ligada(ordem, "amaldicoarDinamico") ? "dinamico" : "fixo";
+  }
+
+  /* O elemento com que o ritual foi aprendido; "" quando não há. */
+  function elementoFixo(ritual) {
+    var d = dadosDoRitual(ritual);
+    if (d.elemento) return d.elemento;
+    var texto = String((ritual && ritual.elemento) || "").trim().toLowerCase();
+    return ELEMENTOS.filter(function (e) { return e.nome.toLowerCase() === texto; }).map(function (e) { return e.chave; })[0] || "";
+  }
+
+  /* A linha do elemento na descrição: uma só, depois do resumo. */
+  function comLinhaDoElemento(descricao, linha) {
+    var blocos = String(descricao || "").split(/\n\s*\n/).filter(function (b) { return b.trim() && !/^Elemento do ritual: [^\n]*$/.test(b.trim()); });
+    if (linha) blocos.splice(1, 0, linha);
+    return blocos.join("\n\n");
+  }
+
+  function copiaSemElemento(ritual) {
+    var ordem = Object.assign({}, ritual.ordem || {});
+    delete ordem.elemento;
+    delete ordem.elementos;
+    delete ordem.todosOsElementos;
+    return Object.assign({}, ritual, { ordem: ordem });
+  }
+
+  /* Uma CÓPIA do ritual com o elemento desta conjuração. */
+  function comElemento(ritual, elemento) {
+    var c = copiaSemElemento(ritual);
+    c.ordem.elemento = elemento;
+    c.elemento = nomeDoElemento(elemento);
+    c.descricao = comLinhaDoElemento(ritual.descricao, "Elemento do ritual: " + c.elemento + ".");
+    return c;
+  }
+
+  /* Modo Fixo sem elemento: grava a escolha no próprio ritual. */
+  function fixarElemento(ritual, elemento) {
+    if (!ritual || ELEMENTOS_DE_AMALDICOAR.indexOf(elemento) < 0) return false;
+    var c = comElemento(ritual, elemento);
+    ritual.ordem = c.ordem;
+    ritual.elemento = c.elemento;
+    ritual.descricao = c.descricao;
+    return true;
+  }
+
+  /* O ritual como a ficha o mostra e agrupa. Devolve o próprio ritual
+     quando não há o que mudar; nunca altera o que recebeu. */
+  function naVisao(ritual, ordem) {
+    var modo = modoDoElemento(ritual, ordem);
+    if (!modo || (modo === "fixo" && elementoFixo(ritual))) return ritual;
+    /* Um elemento escrito à mão, que não é do livro, fica como está. */
+    if (modo === "fixo" && String(ritual.elemento || "").trim()) return ritual;
+    var c = copiaSemElemento(ritual);
+    c.elemento = modo === "dinamico" ? "Elemento escolhido ao usar" : "Elemento a escolher";
+    c.descricao = comLinhaDoElemento(ritual.descricao, modo === "dinamico" ? NOTA_DINAMICO : "");
+    return c;
+  }
+
   global.RAMAOrdemRituais = {
+    AMALDICOAR_ARMA: AMALDICOAR_ARMA,
+    ELEMENTOS_DE_AMALDICOAR: ELEMENTOS_DE_AMALDICOAR,
+    NOTA_DINAMICO: NOTA_DINAMICO,
+    modoDoElemento: modoDoElemento,
+    elementoFixo: elementoFixo,
+    comElemento: comElemento,
+    fixarElemento: fixarElemento,
+    naVisao: naVisao,
     SIMBOLO_PROVISORIO: SIMBOLO_PROVISORIO,
     idDoSimbolo: idDoSimbolo,
     caminhoDoSimbolo: caminhoDoSimbolo,
@@ -869,6 +976,7 @@
     referencia: referencia,
     corrigirFonteDoCatalogo: corrigirFonteDoCatalogo,
     rotuloCirculo: rotuloCirculo,
+    linhaSemElementos: linhaSemElementos,
     nomeDoElemento: nomeDoElemento,
     custoDoCirculo: custoDoCirculo,
     quantasNaFicha: quantasNaFicha,

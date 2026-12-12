@@ -60,11 +60,16 @@
     var alvo = el("div.pilha", {}, [UI.carregando("Consultando o Hexatombe", { forma: "painel", secoes: 2 })]);
     var memoria = { estado: null, rev: 0, vista: null, mestre: ctx.ehMestre(), ocupado: false };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerHexatombe(ctx.campanhaId, { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.rev)) return;
       receber(r);
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
 
     function receber(r) {
@@ -75,11 +80,17 @@
     }
 
     ctx.aoAtualizar("hexatombe", function () { if (!memoria.ocupado) carregar(true); });
-    ctx.aoAtualizar("personagens", function () { if (memoria.mestre && !memoria.ocupado) pintar(); });
+    ctx.aoAtualizar("personagens", function () { if (memoria.mestre && !memoria.ocupado) U.manterRascunhos(alvo, pintar); });
 
     /* Uma operação: cópia → regra → lançamentos nas fichas → gravação. */
     async function operar(fn, sucesso) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (memoria.ocupado) return false;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return false;
+      var envio = U.prepararEnvio(alvo);
       var copia = H().normalizar(U.copiar(memoria.estado));
       var r = fn(copia);
       if (!r || !r.ok) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return false; }
@@ -90,18 +101,20 @@
         var g = await global.RAMAApi.salvarHexatombe(ctx.campanhaId, memoria.rev, "hx-" + U.uuid().replace(/-/g, "").slice(0, 20), copia);
         if (!g.ok) {
           if (g.erro === "conflito" && g.dados) {
-            receber(g);
-            pintar();
+            if (leituras.gravou(g.rev)) receber(g);
+            U.manterRascunhos(alvo, pintar);
             UI.avisoAtencao("Outra janela mudou o Hexatombe antes. A tela foi atualizada: confira e refaça.");
             return false;
           }
           UI.avisoDeFalha(g, "gravação do Hexatombe");
           return false;
         }
-        receber(g);
+        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
+        if (leituras.gravou(g.rev)) receber(g);
+        U.confirmarEnvio(envio);
         (r.avisos || []).forEach(function (a) { UI.aviso(a, { duracao: 9000 }); });
         if (sucesso) sucesso(r);
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return true;
       } finally {
         memoria.ocupado = false;
@@ -142,6 +155,9 @@
        ================================================================= */
 
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":hexatombe:" + (memoria.mestre ? "mestre" : "jogador"));
       if (memoria.mestre) U.trocar(alvo, vistaDoMestre(memoria.estado));
       else U.trocar(alvo, vistaDoJogador(memoria.vista));
     }
@@ -174,14 +190,11 @@
         ])));
       });
       var meus = v.participantes.filter(function (p) { return p.meu; });
-      partes.push(UI.painel("Intenções", el("div.pilha--curta", { class: "pilha" }, v.intencoes.length ? v.intencoes.map(function (x) {
-        var e = H().POR_ESTIGMA[x.estigma];
+      partes.push(UI.painel("Intenções", v.intencoes.length ? el("ul.hx-intencoes", {}, v.intencoes.map(function (x) {
+        var k = H().POR_ESTIGMA[x.estigma];
         var feitos = meus.filter(function (p) { return p.intencoes && p.intencoes[x.estigma]; }).map(function (p) { return p.nome; });
-        return el("div.pilha--curta", { class: "pilha" }, [
-          el("p.t-forte", { texto: e.nome + " (dia " + x.dia + ")" + (feitos.length ? " · cumprida por " + feitos.join(", ") : "") }),
-          el("p.t-mini", { texto: "Missão: " + e.missao + " Recompensa: " + e.recompensa }),
-        ]);
-      }) : [el("p.t-mini", { texto: "Nenhuma intenção desbloqueada: cada sacrifício realizado desbloqueia a do estigma dele." })])));
+        return linhaDeIntencao(k, "aberta", ["desde o dia " + x.dia].concat(feitos.length ? ["cumprida por " + feitos.join(", ")] : []), null);
+      })) : el("p.t-mini", { texto: "Nenhuma intenção desbloqueada: cada sacrifício realizado desbloqueia a do estigma dele." })));
       meus.forEach(function (p) {
         var linhas = [];
         if (p.sede) linhas.push(p.sede + " dia(s) de sede em aberto (−10 PV máx. cada; 1 água a mais no fim de um dia recupera).");
@@ -280,7 +293,7 @@
     function painelDePendencias(e) {
       return UI.painel("A Coroa escolhe", el("div.pilha--curta", { class: "pilha" }, e.pendencias.map(function (pd) {
         var candidatos = H().vivos(e).filter(function (p) { return !p.sacrificio; });
-        return el("div.faixa", {}, [
+        return el("div.faixa", { dataset: { registro: "pendencia:" + pd.id } }, [
           el("span.t-mini", { texto: "Estigma de " + rotuloEstigma(pd.estigma) + " sem portador (dia " + pd.dia + "). " + pd.motivo }),
           el("select.r-selecao", { "aria-label": "Herdeiro do estigma", onchange: function (ev) {
             if (!ev.target.value) return;
@@ -592,16 +605,48 @@
 
     /* ---------------- intenções ---------------- */
 
+    /* Uma linha por intenção: nome, estado e quem cumpriu à vista; missão
+       e recompensa num recolhível (no celular, sete parágrafos longos
+       escondiam o estado). Desbloqueadas primeiro, com a ação na linha. */
+    function linhaDeIntencao(k, estado, extra, acoes) {
+      return el("li.hx-intencao", { dataset: { estado: estado, registro: "intencao:" + k.chave } }, [
+        el("div.hx-intencao__topo", {}, [
+          el("strong.hx-intencao__nome", { texto: k.nome }),
+          el("span.r-etiqueta" + (estado === "aberta" ? ".r-etiqueta--aviso" : ""), { texto: estado === "aberta" ? "Desbloqueada" : "Bloqueada" }),
+        ]),
+        extra.length ? el("p.t-mini.hx-intencao__estado", { texto: extra.join(" · ") }) : null,
+        acoes && acoes.length ? el("div.faixa", {}, acoes) : null,
+        el("details.hx-intencao__mais", {}, [
+          el("summary", { texto: "Missão e recompensa" }),
+          el("p.t-mini", { texto: (k.sentimentos ? k.sentimentos + ". " : "") + "Missão: " + k.missao }),
+          el("p.t-mini", { texto: "Recompensa: " + k.recompensa }),
+        ]),
+      ]);
+    }
+
     function painelDeIntencoes(e) {
-      return UI.painel("Intenções", el("div.pilha--curta", { class: "pilha" }, H().ESTIGMAS.map(function (k) {
+      var linhas = H().ESTIGMAS.map(function (k) {
         var aberta = e.intencoes.filter(function (x) { return x.estigma === k.chave; })[0];
         var portador = e.participantes.filter(function (p) { return p.sacrificio && p.estigma === k.chave && p.vivo; })[0];
         var feitos = e.participantes.filter(function (p) { return p.intencoes[k.chave]; }).map(function (p) { return p.nome; });
-        return el("div.pilha--curta", { class: "pilha" }, [
-          el("p.t-forte", { texto: k.nome + " · " + (aberta ? "desbloqueada no dia " + aberta.dia : "bloqueada") + (portador ? " · portador: " + portador.nome : "") }),
-          el("p.t-mini", { texto: k.sentimentos + ". Missão: " + k.missao + " Recompensa: " + k.recompensa + (feitos.length ? " Cumprida por: " + feitos.join(", ") + "." : "") }),
-        ]);
-      })));
+        var extra = [];
+        if (aberta) extra.push("desde o dia " + aberta.dia);
+        if (portador) extra.push("portador: " + portador.nome);
+        if (feitos.length) extra.push("cumprida por " + feitos.join(", "));
+        var podem = aberta ? e.participantes.filter(function (p) { return p.vivo && !p.intencoes[k.chave]; }) : [];
+        var acoes = podem.length ? [el("button.r-botao.r-botao--mini", { type: "button", texto: "Registrar cumprimento…", onclick: function () { cumprirEsta(k, podem); } })] : [];
+        return { aberta: !!aberta, no: linhaDeIntencao(k, aberta ? "aberta" : "bloqueada", extra, acoes) };
+      });
+      var abertas = linhas.filter(function (l) { return l.aberta; }).length;
+      return UI.painel("Intenções · " + abertas + " de " + linhas.length + " desbloqueada(s)", el("ul.hx-intencoes", {},
+        linhas.filter(function (l) { return l.aberta; }).concat(linhas.filter(function (l) { return !l.aberta; })).map(function (l) { return l.no; })));
+    }
+
+    function cumprirEsta(k, podem) {
+      var sel = campo("pid", { rotulo: "Quem cumpriu", tipo: "selecao", valor: podem[0].id, opcoes: podem.map(function (p) { return { valor: p.id, rotulo: p.nome }; }) });
+      formulario("Intenção cumprida: " + k.nome, [
+        el("p.t-mini", { texto: "Missão: " + k.missao + " Confirme que foi mesmo cumprida: a recompensa vira lançamento na ficha vinculada." }), sel,
+      ], function (v) { return operar(function (c) { return H().cumprirIntencao(c, v.pid, k.chave); }); }, "Confirmar");
     }
 
     /* ---------------- mapa ---------------- */

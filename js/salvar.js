@@ -130,8 +130,22 @@
        aplicar(estado, rev), coloca o resultado da conciliação na tela
        esquema,       para o RAMASync
        aoSalvar(rev)  opcional
+       aoConfirmar(resposta, enviado)  opcional: o servidor carimbou algo
+                      do que foi enviado (os registros do sistema); quem
+                      chamou põe o carimbo no estado da tela e em
+                      `enviado`, que vira a base
        aoErroPermanente(resposta)  opcional: o servidor recusou por um
                       motivo que repetir não muda (ver ERROS_QUE_PARAM)
+       errosQueParam  opcional: outros erros com esse tratamento
+       aoConflito(resposta, enviado)  opcional: quem chamou resolve o
+                      conflito por conta própria e chama assumir()
+       aoAvisosDaMescla(m)  opcional: a mescla decidiu algo sozinha (uma
+                      compra recusada por saldo ou por oferta que mudou);
+                      quem chamou mostra, com a ação de conferir de novo.
+                      Sem ele, um aviso de atenção com os textos
+       discreto       opcional: sem avisos na tela e sem pedir confirmação
+                      ao sair — quem chamou mostra o estado e guarda uma
+                      cópia neste aparelho (progresso dos tutoriais)
      }) */
   function criar(opcoes) {
     var o = opcoes || {};
@@ -145,9 +159,9 @@
 
     var rev = 0;
     var base = null;          // o último estado que o servidor confirmou
-    /* O texto comparável do que o servidor TEM (v2.46). Na conciliação a
-       base vira o estado mesclado — que o servidor ainda não tem —, então
-       este texto é guardado à parte. */
+    /* O texto comparável do que o servidor TEM (v2.46). Depois de uma
+       conciliação, base e texto são os da revisão recebida do servidor; o
+       estado mesclado fica só na tela, como alteração por enviar. */
     var textoConfirmado = null;
     /* Quando a primeira alteração ainda pendente aconteceu: é dela que o
        prazo máximo conta. */
@@ -272,6 +286,7 @@
       if (r && r.ok) {
         rev = U.inteiro(r.rev, envio.rev + 1);
         base = envio.dados;
+        if (o.aoConfirmar && o.aoConfirmar(r, envio.dados)) envio.texto = undefined;
         textoConfirmado = envio.texto !== undefined ? envio.texto : textoComparavel(envio.dados, ignorar);
         tentativa = 0;
         conciliacoes = 0;
@@ -289,6 +304,13 @@
         return;
       }
 
+      if (r && r.erro === "conflito" && o.aoConflito) {
+        conflitoAberto = true;
+        pendente = true;
+        estadoVira("conflito");
+        o.aoConflito(r, envio.dados);
+        return;
+      }
       if (r && r.erro === "conflito") { conciliar(r, envio.dados); return; }
 
       if (r && global.RAMAApi.ehErroDeSessao(r.erro)) {
@@ -300,7 +322,7 @@
       /* Um erro que repetir não resolve: nada se perde — tudo continua
          pendente —, mas as tentativas automáticas param e quem chamou
          mostra o motivo e a saída. */
-      if (r && ERROS_QUE_PARAM[r.erro]) {
+      if (r && (ERROS_QUE_PARAM[r.erro] || (o.errosQueParam && o.errosQueParam[r.erro]))) {
         pendente = true;
         if (!pendenteDesde) pendenteDesde = agoraMs();
         bloqueio = r;
@@ -325,7 +347,7 @@
       clearTimeout(timer);
       timer = setTimeout(enviar, esperaDaTentativa(tentativa));
 
-      if (tentativa === 1) {
+      if (tentativa === 1 && !o.discreto) {
         global.RAMAUI.aviso(
           semRede
             ? "Sem conexão com o arquivo — as alterações continuam aqui e sobem sozinhas."
@@ -360,9 +382,20 @@
 
       console.info("[R.A.M.A. · sync] " + m.conflitos.length + " campo(s) em disputa, " +
         m.automaticos.length + " conciliado(s) sozinho");
+      /* O que a mescla decidiu sozinha (uma compra desta aba recusada por
+         falta de saldo, por requisito ou porque a oferta mudou): a pessoa
+         fica sabendo — depois da decisão final, que, havendo conflito,
+         só acontece com as escolhas dela. */
+      function avisar() {
+        if (!m.avisos || !m.avisos.length) return;
+        if (o.aoAvisosDaMescla) o.aoAvisosDaMescla(m);
+        else global.RAMAUI.avisoAtencao(m.avisos.join(" "), { duracao: 12000 });
+      }
 
       if (!m.conflitos.length) {
-        aplicarConciliado(m.estado, resposta.rev, m.automaticos.length);
+        if (m.concluir) m.concluir();
+        avisar();
+        aplicarConciliado(m.estado, resposta.rev, m.automaticos.length, servidor);
         return;
       }
 
@@ -374,8 +407,10 @@
         automaticos: m.automaticos,
         aoResolver: function (escolhas) {
           global.RAMASync.aplicarEscolhas(m.conflitos, escolhas);
+          if (m.concluir) m.concluir();
+          avisar();
           conflitoAberto = false;
-          aplicarConciliado(m.estado, resposta.rev, m.automaticos.length);
+          aplicarConciliado(m.estado, resposta.rev, m.automaticos.length, servidor);
         },
         aoCancelar: function () {
           estadoVira("conflito");
@@ -387,10 +422,16 @@
       });
     }
 
-    function aplicarConciliado(estado, novaRev, quantosAutomaticos) {
+    /* A BASE DEPOIS DE CONCILIAR é o que o servidor TEM na revisão
+       recebida (`servidor`), não o estado mesclado: o que esta aba juntou
+       e ainda não subiu (uma compra pendente) continua sendo alteração
+       desta aba. Com o mesclado na base, um segundo conflito antes do
+       reenvio trataria a compra pendente como já gravada — e, ausente no
+       servidor, como apagada lá. */
+    function aplicarConciliado(estado, novaRev, quantosAutomaticos, servidor) {
       rev = U.inteiro(novaRev, rev);
       if (o.aplicar) o.aplicar(estado, rev);
-      base = U.copiar(estado);
+      base = U.copiar(servidor || estado);
 
       conciliacoes++;
       if (conciliacoes > MAX_CONCILIACOES) {
@@ -441,7 +482,7 @@
       return "";
     }
 
-    global.addEventListener("beforeunload", aoSair);
+    if (!o.discreto) global.addEventListener("beforeunload", aoSair);
 
     /* Trocar de aba ou minimizar é o momento mais provável de a pessoa
        largar o aparelho. Sobe o que estiver pendente. */
@@ -449,9 +490,24 @@
       if (document.visibilityState === "hidden" && pendente && !emVoo) agora();
     });
 
+    /* O conflito foi resolvido por quem chamou: o servidor tem `estado` na
+       revisão `novaRev`, e a fila recomeça daí, sem reenviar o que perdeu. */
+    function assumir(estado, novaRev) {
+      clearTimeout(timer);
+      conflitoAberto = false;
+      pendente = false;
+      pendenteDesde = 0;
+      novidades = false;
+      repeticao = null;
+      bloqueio = null;
+      tentativa = 0;
+      definirBase(estado, novaRev);
+    }
+
     return {
       alterou: alterou,
       agora: agora,
+      assumir: assumir,
       definirBase: definirBase,
       revisao: revisaoAtual,
       temPendencia: function () { return pendente || emVoo; },

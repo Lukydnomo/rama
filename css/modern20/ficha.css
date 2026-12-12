@@ -170,6 +170,8 @@
      ================================================================= */
 
   & .pericias { gap: 6px; }
+  & .pericias--colunas { column-gap: 6px; }
+  & .pericias--colunas > .pericia-grupo { margin-bottom: 6px; }
   & .pericia {
     padding: var(--e2) var(--e3);
     border-radius: var(--m20-raio-controle);
@@ -183,6 +185,8 @@
   & .pericia__bonus { font-weight: 700; font-feature-settings: "tnum"; }
 
   & .pericia-edicao { border-radius: var(--m20-raio-cartao); }
+  & .pericia__sobre { border-radius: var(--m20-raio-controle); }
+  & .teste-regra, & .teste-herdada, & .teste-grupo--dentro { border-radius: var(--m20-raio-cartao); }
   & .dado-extra { border-radius: 5px; font-feature-settings: "tnum"; }
 
   /* =================================================================
@@ -449,11 +453,11 @@
 
   & .ordem-painel-condicoes--critico {
     border: 0;
-    box-shadow: inset 4px 0 0 var(--cor-aviso), 0 0 0 1px var(--cor-aviso), var(--m20-sombra-1);
+    box-shadow: inset 4px 0 0 var(--cor-aviso), 0 0 0 1px var(--cor-aviso);
     background: color-mix(in srgb, var(--m20-aviso-suave) 55%, var(--fundo-superficie));
   }
   & .condicao--sugestao { background: transparent; }
-  & .recolhivel--em-uso { box-shadow: inset 3px 0 0 var(--cor-paranormal), var(--m20-sombra-1); }
+  & .recolhivel--em-uso { box-shadow: inset 3px 0 0 var(--cor-paranormal); }
 
   /* ---------- perícias: uma tabela de leitura rápida ---------- */
 
@@ -612,4 +616,8 @@
   & .comp-previa, & .comp-retrato { border-radius: var(--m20-raio-cartao); }
   & .comp-elo-barra { border-radius: 999px; border-color: var(--m20-borda); overflow: hidden; }
   & .comp-vaga--pendente { border-radius: 0 var(--m20-raio-controle) var(--m20-raio-controle) 0; }
+
+  /* Registros do sistema */
+  & .evento { border-radius: var(--m20-raio-cartao); border-color: var(--m20-borda); }
+  & .evento__cabeca:hover { background: var(--m20-realce); border-radius: var(--m20-raio-cartao); }
 }

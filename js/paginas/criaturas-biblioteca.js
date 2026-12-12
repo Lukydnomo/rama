@@ -76,6 +76,18 @@
       homebrew: null, falhaHomebrew: null, carregandoHb: false,
       abertos: {},
     };
+    /* A consulta guardada (o Catálogo, ao voltar pelo navegador): busca,
+       filtros, itens abertos e quantos já apareciam. Só a embutida — a da
+       ficha e a do combate abrem do zero, independentes. */
+    var guardada = o.embutido && o.consulta && typeof o.consulta === "object" ? o.consulta : null;
+    if (guardada) {
+      ["busca", "livro", "natureza", "modo", "vdMin", "vdMax"].forEach(function (k) { if (typeof guardada[k] === "string") estado[k] = guardada[k].slice(0, 80); });
+      if (Array.isArray(guardada.elementos)) estado.elementos = guardada.elementos.filter(function (x) { return typeof x === "string"; }).slice(0, 12);
+      if (guardada.abertos && typeof guardada.abertos === "object") Object.keys(guardada.abertos).slice(0, 40).forEach(function (k) { if (guardada.abertos[k] === true) estado.abertos[k] = true; });
+      if (Number(guardada.limite) > 60) estado.limite = Math.min(2000, Number(guardada.limite));
+      if (guardada.aba === "oficial" || (guardada.aba === "homebrew" && comHomebrew)) estado.aba = guardada.aba;
+    }
+    var avisouCarga = false;
     var aberta = true;
     var corpo = el("div.pilha");
     var abas = el("div.r-abas", { role: "tablist", "aria-label": "Origem das criaturas" });
@@ -332,9 +344,13 @@
 
       if (aberto) montarDetalhes(x, detalhes);
 
+      /* Sem ações de ficha (o Catálogo), a única ação — copiar — fica na
+         linha, ao lado das marcas: não uma faixa a mais em cada criatura. */
+      var botoes = botoesDaLinha(x);
+      var naLinha = !(o.acoes || []).length;
       return el("article.bib-item", {}, [
-        el("div.bib-item__topo", {}, [botaoAbrir, marcas]),
-        el("div.faixa.bib-criatura__acoes", {}, botoesDaLinha(x)),
+        el("div.bib-item__topo", {}, naLinha ? [botaoAbrir, marcas].concat(botoes.length ? [el("span.bib-criatura__acoes.bib-criatura__acoes--linha", {}, botoes)] : []) : [botaoAbrir, marcas]),
+        naLinha ? null : el("div.faixa.bib-criatura__acoes", {}, botoes),
         detalhes,
       ]);
     }
@@ -377,7 +393,7 @@
       });
       if (estado.aba === "oficial" && o.copiarParaHomebrew !== false) {
         botoes.push(el("button.r-botao.r-botao--mini.r-botao--fantasma", {
-          type: "button", texto: "Copiar para o Homebrew",
+          type: "button", texto: "Copiar para o Homebrew", "aria-label": "Copiar " + x.nome + " para o Homebrew",
           onclick: function (ev) { copiarParaHomebrew(x, ev.currentTarget); },
         }));
       }
@@ -430,6 +446,8 @@
       var f = filtros(indiceAtual.length, 0, oficial);
       pintarLista();
       U.trocar(corpo, f.nos.concat([oficial ? ferramentas() : null, status, lista]));
+      /* A lista existe: quem guardou a posição pode voltar a ela agora. */
+      if (!avisouCarga && o.aoCarregar) { avisouCarga = true; o.aoCarregar(); }
     }
 
     var miolo = [
@@ -448,7 +466,13 @@
     var janela;
     if (o.embutido) {
       U.trocar(o.embutido, miolo);
-      janela = { fechar: function () {}, desmontar: function () { aberta = false; } };
+      janela = {
+        fechar: function () {}, desmontar: function () { aberta = false; },
+        consulta: function () {
+          return { aba: estado.aba, busca: estado.busca, livro: estado.livro, natureza: estado.natureza, elementos: estado.elementos.slice(),
+            modo: estado.modo, vdMin: estado.vdMin, vdMax: estado.vdMax, abertos: Object.assign({}, estado.abertos), limite: estado.limite || 60 };
+        },
+      };
     } else {
       janela = UI.modal({
         titulo: o.titulo || "Biblioteca de criaturas",

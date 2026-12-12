@@ -59,7 +59,9 @@
         seletorCena,
         botao("Carregar a cena", function () {
           UI.confirmar({ titulo: "Carregar a cena do pacote", texto: "Começa a cena do zero: desafios, itens, tabelas e ferramentas da cena; os pontos chegam ocultos ou anunciados conforme o pacote. Descobertas já dadas continuam. Marque se é um ato que herda os desafios resolvidos do anterior.", rotuloConfirmar: "Carregar" }).then(function (s) { if (s) m.operar({ tipo: "carregarCena", pacote: st.pacote, cena: st.cena, jogadores: st.jogadores ? Number(st.jogadores) : 0, manterFlags: !!st.manter }); });
-        }, { classe: "r-botao--principal" }),
+        /* Rara e com confirmação: não disputa o destaque com “Pedir”, a
+           ação de toda hora da mesa. */
+        }),
         el("label.r-marca", {}, [el("input", { type: "checkbox", onchange: function (ev) { st.manter = ev.currentTarget.checked; } }), el("span", { texto: "Herdar flags do ato anterior (Alpha p. 81)" })]),
       ]) : linha("Nenhum pacote de missão neste servidor (o arquivo Ordem2Pacotes é do Apps Script e não vem com o site). Use os pontos próprios no quadro."),
       p.pacote && p.pacote.cena ? el("div.faixa", {}, [
@@ -67,7 +69,7 @@
         botao("Encerrar a rodada " + rodada(e), function () { m.operar({ tipo: "encerrarRodada", rodada: rodada(e) }); }, { classe: "r-botao--principal", rotulo: "Encerrar a rodada " + rodada(e) + ": aplica sobrecarga, sustentar, perseguição e esconderijo uma vez" }),
         botao("Descarregar a cena", function () { m.operar({ tipo: "descarregarCena" }); }, { classe: "r-botao--fantasma" }),
       ]) : el("div.faixa", {}, [etiqueta("Rodada " + rodada(e)), botao("Encerrar a rodada " + rodada(e), function () { m.operar({ tipo: "encerrarRodada", rodada: rodada(e) }); })]),
-      el("div.o2-criar__campos", {}, [
+      el("div.o2-criar__campos", { dataset: { persistido: "jogadores" } }, [
         UI.campo({ rotulo: "Jogadores na mesa (3, 4, 5…) — muda as pistas por número", tipo: "numero", valor: String(st.jogadores || ""), aoMudar: function (v) { st.jogadores = v; } }),
         botao("Salvar", function () { m.operar({ tipo: "configurarCena", jogadores: st.jogadores ? Number(st.jogadores) : 0, presentes: st.presentes }); }),
       ]),

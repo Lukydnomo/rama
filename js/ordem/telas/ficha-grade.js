@@ -183,6 +183,10 @@
     return null;
   }
 
+  /* A mesa pode deixar a ficha passar da carga máxima (o dobro da
+     capacidade). Vira registro nas Anotações e é desfeito por lá. */
+  function cargaAceita(o) { return !!(o && o.excecoes && o.excecoes.carga); }
+
   /* Move de verdade: encaixe local primeiro (G.mover não mexe em nada se
      não couber), depois a carga total. Recusado, a peça fica na origem. */
   function tentarMover(ctx, api, o, est, ref, destino) {
@@ -197,10 +201,10 @@
     if (!r.ok) { mensagem = { texto: r.motivo, erro: true }; return false; }
     G().sincronizar(item);
     var depois = R().capacidade(o, ctx.ficha.inventario);
-    if (depois.acimaDoMaximo && depois.ocupado > ocupadoAntes + 1e-9) {
+    if (depois.acimaDoMaximo && depois.ocupado > ocupadoAntes + 1e-9 && !cargaAceita(o)) {
       item.ordem.grade = antesGrade === "null" ? undefined : JSON.parse(antesGrade);
       ["emUso", "empunhada", "vestida"].forEach(function (k) { if (antesEstado[k]) item.ordem[k] = true; else delete item.ordem[k]; });
-      mensagem = { texto: "A carga passaria do máximo (" + I().rotuloEspacos(depois.ocupado) + " de " + depois.maximo + " espaços). " + (item.nome || "O item") + " ficou onde estava.", erro: true };
+      mensagem = { texto: "A carga passaria do máximo (" + I().rotuloEspacos(depois.ocupado) + " de " + depois.maximo + " espaços). " + (item.nome || "O item") + " ficou onde estava.", erro: true, carga: true };
       return false;
     }
     mensagem = { texto: (item.nome || "Item") + ": " + descreverLugar(o, ref.lugar) + ".", erro: false };
@@ -755,7 +759,12 @@
         g.segurado ? el("span.t-mini", { texto: " (" + I().rotuloEspacos(g.segurado) + " seguro(s) nas mãos não conta)" }) : null,
         el("span.t-mini.inv-resumo__conta", { texto: "B " + g.B + " · grade principal 2 × B = " + g.principal + (g.somaMochilas ? " · mochilas +" + g.S + (g.S !== g.somaMochilas ? " (de " + g.somaMochilas + ")" : "") : "") }),
       ]),
-      cap.sobrecarregado ? el("p.t-mini.t-aviso", { role: "status", texto: cap.acimaDoMaximo ? "Acima do máximo: tire peso antes de guardar mais." : "Sobrecarregado: as penalidades de carga valem." }) : null,
+      cap.sobrecarregado ? el("p.t-mini.t-aviso", { role: "status", texto: cap.acimaDoMaximo ? (cargaAceita(o) ? "Acima do máximo, como a mesa combinou." : "Acima do máximo: tire peso antes de guardar mais.") : "Sobrecarregado: as penalidades de carga valem." }) : null,
+      !cargaAceita(o) && (cap.sobrecarregado || (msg && msg.carga)) && (!ctx.podeEditar || ctx.podeEditar()) ? el("button.r-botao.r-botao--mini", {
+        type: "button", texto: "Permitir passar da carga máxima",
+        title: "Pelas regras, o máximo é o dobro da capacidade. Fica registrado nas Anotações, e dá para voltar atrás por lá.",
+        onclick: function () { global.RAMAOrdemProgressao.definirExcecao(o, "carga", true); mensagem = { texto: "A ficha pode passar da carga máxima. As penalidades de sobrecarga continuam.", erro: false }; api.aoMudar(); api.redesenhar(); },
+      }) : null,
       msg ? el("p.inv-mensagem", { role: msg.erro ? "alert" : "status", class: msg.erro ? "inv-mensagem--erro" : "", texto: msg.texto }) : el("p.inv-mensagem.so-leitor", { role: "status" }),
       barraDeForma(ctx, api, o, est),
       el("div.inv-area", {}, [
@@ -800,7 +809,7 @@
     var inv = ctx.ficha.inventario;
     var teste = { itens: (inv.itens || []).concat([novo]) };
     var cap = R().capacidade(o, teste);
-    if (cap.acimaDoMaximo && cap.ocupado > R().capacidade(o, inv).ocupado) return "A carga passaria do máximo (" + I().rotuloEspacos(cap.ocupado) + " de " + cap.maximo + " espaços). Tire peso antes de adicionar.";
+    if (cap.acimaDoMaximo && cap.ocupado > R().capacidade(o, inv).ocupado && !cargaAceita(o)) return "A carga passaria do máximo (" + I().rotuloEspacos(cap.ocupado) + " de " + cap.maximo + " espaços). Tire peso antes de adicionar, ou permita no inventário.";
     var est = montar(o, teste);
     var refs = est.unidades.filter(function (u) { return u.item === novo; });
     var faltou = refs.filter(function (r) { return G().organizar(est, [r], { corpoPrimeiro: false }) === 0; });

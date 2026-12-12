@@ -38,9 +38,19 @@ não são renderizadas desabilitadas, simplesmente não entram na lista.
 | Hacking | membros, **só com a mecânica ligada** | a regra opcional do Arquivos Secretos 4 — ver [Hacking](#hacking-v238) |
 | Perigos | membros, **só com a mecânica ligada** | os perigos complexos do Arquivos Secretos 5 — ver [Perigos complexos](#perigos-complexos-v248) |
 | Notas | **mestre** | anotações privadas, gerais ou por personagem |
-| Configurações | **mestre** | sistema da campanha, nome, visibilidade, rolagens ocultas, mecânicas opcionais do sistema, participantes |
+| Configurações | **mestre** | sistema da campanha, nome, visibilidade, rolagens ocultas, mecânicas opcionais do sistema, regras da mesa (Ordem), participantes |
 
 O espectador de campanha pública não tem abas: vê o nome, a capa e a descrição.
+
+### Regras da mesa (Ordem I, entrega em desenvolvimento)
+
+Em Configurações, o mestre soma, multiplica ou troca por fórmula os valores que
+as regras de Ordem calculam, para todas as fichas de Ordem vinculadas — as de
+agora e as que entrarem depois. A prévia usa os personagens da campanha (ou um
+exemplo), o rascunho só vale ao salvar, e o histórico mostra quem mudou o quê.
+Na Visão geral, todo membro vê as regras que valem. A página calcula os cartões
+e o combate com elas; cada ficha também (ver
+[ORDEM-REGRAS.md](ORDEM-REGRAS.md#regras-da-mesa-sobre-valores-calculados-entrega-em-desenvolvimento)).
 
 ### O sistema da campanha (v4.0)
 

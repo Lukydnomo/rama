@@ -47,11 +47,16 @@
     var alvo = el("div.pilha", {}, [UI.carregando("Consultando os perigos", { forma: "lista", retrato: false, etiquetas: 2, linhas: 1, tamanho: "medio" })]);
     var memoria = { estado: null, rev: 0, vista: null, mestre: ctx.ehMestre(), ocupado: false, aberto: "" };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerPerigos(ctx.campanhaId, { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.rev)) return;
       receber(r);
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     function receber(r) {
       memoria.rev = U.inteiro(r.rev, 0);
@@ -64,7 +69,13 @@
 
     /* Uma operação: cópia → regra → gravação. */
     async function operar(perigoId, fn, sucesso) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (memoria.ocupado) return false;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return false;
+      var envio = U.prepararEnvio(alvo);
       var copia = P().normalizar(U.copiar(memoria.estado));
       var inst = perigoId ? P().perigo(copia, perigoId) : null;
       if (perigoId && !inst) { UI.avisoAtencao("O perigo não existe mais."); return false; }
@@ -75,17 +86,19 @@
         var g = await global.RAMAApi.salvarPerigos(ctx.campanhaId, memoria.rev, opId(), copia);
         if (!g.ok) {
           if (g.erro === "conflito" && g.dados) {
-            receber(g); pintar();
+            if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar);
             UI.avisoAtencao("Outra janela mudou os perigos antes. A tela foi atualizada: confira e refaça.");
             return false;
           }
           UI.avisoDeFalha(g, "gravação dos perigos");
           return false;
         }
-        receber(g);
+        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
+        if (leituras.gravou(g.rev)) receber(g);
+        U.confirmarEnvio(envio);
         (r.avisos || []).forEach(function (a) { UI.aviso(a, { duracao: 9000 }); });
         if (sucesso) sucesso(r);
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return true;
       } finally {
         memoria.ocupado = false;
@@ -93,6 +106,9 @@
     }
 
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":perigos:" + (memoria.mestre ? "mestre" : "jogador"));
       U.trocar(alvo, memoria.mestre ? vistaDoMestre(memoria.estado) : vistaDoJogador(memoria.vista));
     }
 

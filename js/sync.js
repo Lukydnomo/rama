@@ -49,6 +49,17 @@
 
   function mesclar(base, local, servidor, esquema) {
     var e = esquema || {};
+    /* Antes de casar as folhas, o esquema pode acertar o que só ele sabe
+       separar (a progressão personalizada: o número que cada aquisição
+       escreveu × o ajuste à mão). Devolve cópias; nada aqui grava. Os
+       avisos (uma compra desta aba recusada por falta de saldo, por
+       exemplo) voltam para quem salva mostrar à pessoa. */
+    var avisos = [];
+    var original = local;
+    if (typeof e.preparar === "function") {
+      var p = e.preparar(base, local, servidor);
+      if (p) { local = p.local; servidor = p.servidor; avisos = p.avisos || []; }
+    }
     var estado = {
       listas: e.listas || {},
       somaveis: e.somaveis || [],
@@ -62,7 +73,29 @@
     (e.movimentos || []).forEach(function (m) {
       repararMovimentos(m, saida, base, local, servidor, estado);
     });
-    return { estado: saida, conflitos: estado.conflitos, automaticos: estado.automaticos };
+    /* A DECISÃO FINAL. Depois de casar tudo — e, havendo campos em
+       disputa, DEPOIS das escolhas da pessoa —, o esquema confere o
+       resultado (a progressão: a compra que esta aba confirmou ainda cabe
+       no saldo, cumpre os requisitos e tem a oferta que a pessoa viu, com
+       os valores que ficaram?). Mexe em `estado` no próprio lugar e
+       devolve avisos e o que vale conferir de novo.
+
+       Sem conflito, isso acontece aqui mesmo. Com conflito, quem resolve
+       chama `concluir()` logo depois de aplicarEscolhas: decidir com o
+       valor provisório recusaria (ou aceitaria) a compra pelo número
+       errado. Recebe a versão desta aba como ela era antes de preparar. */
+    var resultado = { estado: saida, conflitos: estado.conflitos, automaticos: estado.automaticos, avisos: avisos, reconferir: [] };
+    resultado.concluir = function () {
+      if (resultado.concluida) return resultado;
+      resultado.concluida = true;
+      if (typeof e.finalizar === "function") {
+        var f = e.finalizar(saida, base, original, servidor);
+        if (f) { resultado.avisos = resultado.avisos.concat(f.avisos || []); resultado.reconferir = f.reconferir || []; }
+      }
+      return resultado;
+    };
+    if (!estado.conflitos.length) resultado.concluir();
+    return resultado;
   }
 
   function ehObjeto(v) {
@@ -470,12 +503,36 @@
       "status": "id",
       "pericias": "id",
       "pericias.dadosExtras": "id",
+      /* Os testes da universal (schema 39): regras, ramos, campos e padrões
+         casam pelo id — mexer em duas regras em dois aparelhos não briga. */
+      "atributos.regras": "id", "atributos.regras.ramos": "id", "atributos.regras.ramos.efeitos": "id",
+      "pericias.regras": "id", "pericias.regras.ramos": "id", "pericias.regras.ramos.efeitos": "id",
+      "testes.campos": "id", "testes.campos.opcoes": "id",
+      "testes.padroes": "id", "testes.padroes.dadosExtras": "id",
+      "testes.padroes.regras": "id", "testes.padroes.regras.ramos": "id", "testes.padroes.regras.ramos.efeitos": "id",
       "defesa.campos": "id",
       "inventario.itens": "id",
       "anotacoes.pastas": "id",
       "anotacoes.pastas.notas": "id",
       "anotacoes.soltas": "id",
       "camposCustomizados": "id",
+      /* A progressão personalizada (schema 41): a definição casa parte a
+         parte, e o registro do personagem casa aquisição a aquisição e
+         lançamento a lançamento — a identidade de cada aquisição é
+         calculada, então duas abas registrando a mesma etapa ficam com
+         uma só. */
+      "progressao.modelo.eixos": "id", "progressao.modelo.eixos.rotulos": "id",
+      "progressao.modelo.eixos.etapas": "id", "progressao.modelo.eixos.etapas.ganhos": "id",
+      "progressao.modelo.eixos.repeticoes": "id", "progressao.modelo.eixos.repeticoes.ganhos": "id",
+      "progressao.modelo.contadores": "id",
+      "progressao.modelo.melhorias": "id", "progressao.modelo.melhorias.ganhos": "id",
+      "progressao.estado.aquisicoes": "id", "progressao.estado.aquisicoes.ganhos": "ref",
+      "progressao.estado.lancamentos": "id", "progressao.estado.arquivados": "id",
+      /* O histórico protegido: cada registro casa pelo `ref`. Dois
+         aparelhos revisando a ficha ficam com os dois registros, e o que o
+         servidor já carimbou entra como ele tem (o servidor confere de
+         novo a cada gravação). */
+      "registrosDoSistema": "ref",
       /* Sem estas duas linhas, dois aparelhos mexendo em rituais
          diferentes brigariam pela LISTA inteira em vez de casarem
          ritual a ritual — e o mesmo dentro de um ritual, versão a
@@ -505,6 +562,7 @@
          pelo id, como as escolhas. */
       "ordem.registrosDeRitual": "id",
       "ordem.ajustes": "id",
+      "ordem.extras": "ref",
       "ordem.progressao": "id",
       "ordem.personalizacoes": "id",
       "ordem.excluidas": "id",
@@ -611,17 +669,31 @@
     movimentos: [
       { conteineres: ["anotacoes.soltas", "anotacoes.pastas.notas"] },
     ],
+    /* A progressão personalizada separa, antes de casar as folhas, o que
+       cada aquisição escreveu do ajuste à mão (js/progressao.js). */
+    preparar: function (base, local, servidor) {
+      return global.RAMAProgressao ? global.RAMAProgressao.prepararMescla(base, local, servidor) : null;
+    },
+    /* E confere, já mesclada, cada aquisição que só esta aba tem. */
+    finalizar: function (mesclado, base, local, servidor) {
+      return global.RAMAProgressao ? global.RAMAProgressao.validarMescla(mesclado, base, local, servidor) : null;
+    },
     /* Carimbos de tempo mudam em toda gravação e não são decisão de
        ninguém: perguntar sobre eles seria ruído puro. */
     ignorar: ["atualizadoEm", "schemaVersion"],
     rotulos: {
       aliados: "Aliados", criatura: "Criatura", imagem: "Imagem", modulos: "Módulos",
+      progressao: "Progressão", eixos: "Eixos", etapas: "Etapas", melhorias: "Melhorias", contadores: "Contadores",
+      aquisicoes: "Aquisições", lancamentos: "Lançamentos", escolhidas: "Alternativas escolhidas", distribuicao: "Pontos distribuídos",
       aparencia: "Tema da ficha", valores: "Cores do tema",
       nome: "Nome", classe: "Classe", origem: "Origem", campanhaId: "Campanha",
       valor: "Valor", dado: "Dado", sigla: "Sigla",
       atual: "Atual", maximo: "Máximo",
       bonus: "Bônus", bonusTemporario: "Bônus temporário", atributoId: "Atributo vinculado",
       formula: "Fórmula dos dados", contagem: "Como os dados contam",
+      paiId: "Perícia principal", modos: "O que herda", ramos: "Blocos da regra", condicao: "Condição",
+      testes: "Regras dos testes", padroes: "Padrões", campos: "Campos auxiliares", todas: "Vale para todas as perícias",
+      semPadroes: "Padrões dispensados", semRegras: "Regras dispensadas", dadosExtras: "Dados extras",
       dt: "DT", esquiva: "Esquiva", bloqueio: "Bloqueio", resistencia: "Resistência",
       peso: "Peso", limite: "Limite de peso", dano: "Dano", danoExtra: "Dano extra",
       critico: "Crítico", multiplicador: "Multiplicador", defesa: "Defesa",

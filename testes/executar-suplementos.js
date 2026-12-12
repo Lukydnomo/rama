@@ -15,11 +15,11 @@ const ARQUIVOS = [
   "js/ordem/catalogo.js", "js/ordem/pericias-usos.js", "js/ordem/poderes.js", "js/ordem/opcionais.js",
   "js/ordem/efeitos.js", "js/ordem/condicoes.js", "js/ordem/consumo.js", "js/ordem/inventario.js",
   "js/ordem/personalizacao.js", "js/ordem/aprendizado.js", "js/ordem/progressao.js", "js/ordem/biblioteca.js",
-  "js/ordem/regras.js", "js/ordem/itens-dados.js", "js/ordem/itens.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js",
+  "js/ordem/mesa-regras.js", "js/ordem/regras.js", "js/ordem/itens-dados.js", "js/ordem/itens.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js",
   "js/ordem/criaturas-dados.js", "js/criaturas.js", "js/ordem/criaturas.js", "js/ordem/fontes-em-uso.js",
   "js/temas-dados.js", "js/oblivio/catalogo.js", "js/oblivio/regras.js", "js/vampiro/catalogo.js", "js/vampiro/disciplinas-dados.js",
   "js/vampiro/antagonistas-dados.js", "js/vampiro/dados.js", "js/vampiro/regras.js", "js/vampiro/poderes.js", "js/vampiro/cronica.js",
-  "js/tema-modelo.js", "js/ficha.js",
+  "js/tema-modelo.js", "js/testes-universais.js", "js/ficha.js",
 ];
 globalThis.window = globalThis;
 globalThis.document = { currentScript: null, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }) };
@@ -70,6 +70,27 @@ t.grupo("Seleção: ausente × vazia");
   t.igual("ausente = os onze ativos", S.ativos("ordem", null).length, 11);
   t.iguais("mapa da campanha por sistema", S.daCampanha({ ordem: ["ordem.sah"], goblins: [] }, "ordem"), ["ordem.sah"]);
   t.igual("campanha sem a chave: todos", S.daCampanha({ goblins: [] }, "ordem"), null);
+}
+
+t.grupo("Biblioteca: grupos, busca e resumo");
+{
+  const ids = () => S.grupos("ordem").map((g) => [g.id, g.itens.map((s) => s.fontes[0])]);
+  t.iguais("grupos na ordem, sem os vazios; AS11 depois do AS9", ids(), [["livros", ["SAH"]], ["arquivos", ["AS1", "AS2", "AS3", "AS4", "AS5", "AS6", "AS7", "AS9", "AS11"]], ["extras", ["EXTRA"]]]);
+  S.SUPLEMENTOS.push(
+    { id: "ordem.t1", sistema: "ordem", grupo: "fanmade", ordem: 1, fontes: ["T1"], nome: "Sintético", curto: "T1", descricao: "" },
+    { id: "ordem.t2", sistema: "ordem", grupo: "arquivos", ordem: 10, fontes: ["T2"], nome: "Sintético 10", curto: "T2", descricao: "" },
+    { id: "ordem.t3", sistema: "ordem", fontes: ["T3"], nome: "Sem grupo", curto: "T3", descricao: "" });
+  const com = Object.fromEntries(ids());
+  t.ok("cadastrado: entra no grupo e na ordem certos", com.fanmade.join() === "T1" && com.arquivos.slice(-3).join() === "AS9,T2,AS11");
+  t.ok("sem grupo declarado também aparece", com.livros.includes("T3"));
+  t.igual("e entra na contagem de quem tem todos", S.resumo("ordem", null), "Livro básico + 14 suplementos ativos");
+  S.SUPLEMENTOS.splice(-3);
+  t.igual("resumo: um só", S.resumo("ordem", ["ordem.sah"]), "Livro básico + 1 suplemento ativo");
+  t.igual("resumo: lista vazia", S.resumo("ordem", []), "Só o livro básico");
+  const as6 = S.de("ordem.as6");
+  t.ok("busca por nome e descrição, sem acento nem caixa", S.corresponde(as6, "PANACEA", "todos", true) && S.corresponde(as6, "industrias doencas", "todos", true) && !S.corresponde(as6, "hexatombe", "todos", true));
+  t.ok("estado: ativados e desativados", S.corresponde(as6, "", "ativados", true) && !S.corresponde(as6, "", "ativados", false) && S.corresponde(as6, "", "desativados", false));
+  t.ok("sem mudança: ausente = todos, e é diferente de vazia", S.mesmaSelecao("ordem", null, S.ids("ordem")) && !S.mesmaSelecao("ordem", null, []));
 }
 
 t.grupo("Contexto: ficha ∩ campanha");
@@ -154,7 +175,7 @@ t.grupo("Ficha: persistência e o que já está em uso");
   t.ok("só o livro básico continua lista vazia ao salvar e abrir", Array.isArray(F.normalizarFicha(JSON.parse(JSON.stringify(F.criarFicha({ nome: "B", tipoFicha: "ordem", suplementos: [] })))).suplementos) && F.normalizarFicha(F.criarFicha({ nome: "B", tipoFicha: "ordem", suplementos: [] })).suplementos.length === 0);
   const antiga = F.normalizarFicha({ schemaVersion: 26, nome: "Antiga", tipoFicha: "ordem" });
   t.ok("ficha antiga: sem o campo (todos ligados, como na 6.0.0)", !("suplementos" in antiga));
-  t.igual("schema 38", F.VERSAO_SCHEMA, 38);
+  t.igual("schema 41", F.VERSAO_SCHEMA, 41);
   const copia = F.normalizarFicha(JSON.parse(JSON.stringify(nova)));
   t.iguais("exportar/importar (JSON) mantém", copia.suplementos, ["ordem.as2"]);
   const comUso = { tipoFicha: "ordem", ordem: { origem: "mateiro", classe: "combatente", trilha: "", escolhas: [], opcionais: {} }, rituais: { itens: [{ nome: "R", origemCatalogoId: (globalThis.RAMAOrdemRituaisDados.rituais.find((r) => r.fonte === "SAH") || {}).id }] }, inventario: { itens: [] } };

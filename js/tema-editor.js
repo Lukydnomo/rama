@@ -128,6 +128,7 @@
     var sel;
     var selDados = null;         // ficha: o tema dos dados ({ id } ou null = padrão)
     var desbloqueados = null;    // ficha: os temas de dados da conta (null = consultando, false = falhou)
+    var publicos = null;         // ficha: os públicos que o servidor informou (null = os deste site)
     var podeEscolherDados = ehFicha && o.podeEscolherDados !== false;
     var previaDados = null;
     if (ehFicha) {
@@ -607,7 +608,7 @@
        -----------------------------------------------------------------
        O dado e o fundo das notificações de rolagem deste personagem. O
        padrão acompanha o tema da ficha (o rascunho, aqui na prévia); os
-       outros são os temas desbloqueados pela CONTA, prontos — sem cor,
+       outros são os públicos e os desbloqueados pela CONTA — sem cor,
        imagem ou ajuste para mudar. Escolher só muda o rascunho: vale ao
        aplicar, como o resto. A prévia não rola nada e não entra no
        histórico.
@@ -662,10 +663,11 @@
       }
 
       itens.push(opcaoDado(null, "Padrão", "Acompanha o tema desta ficha, inclusive o herdado da conta e o do aparelho. Sempre disponível."));
-      var ids = desbloqueados === null || desbloqueados === false ? [] : desbloqueados.map(function (d) { return d.id; });
-      ids.forEach(function (id) {
-        var t = TD() ? TD().tema(id) : null;
-        if (t) itens.push(opcaoDado(id, t.nome, t.descricao));
+      var temas = TD() && podeEscolherDados ? TD().disponiveis(desbloqueados || [], publicos) : [];
+      var ids = temas.map(function (d) { return d.id; });
+      temas.forEach(function (d) {
+        var t = TD().tema(d.id);
+        if (t) itens.push(opcaoDado(d.id, t.nome, (d.porCodigo ? "Desbloqueado por código" : "Público") + (t.descricao ? " · " + t.descricao : "")));
       });
       /* A escolha gravada que esta tela não pode oferecer (outra conta
          abrindo, ou um tema que este navegador não conhece) continua
@@ -675,8 +677,8 @@
           conhecido(selDados.id) ? "Escolhido nesta ficha. Só a conta dona dele pode trocar por outro." : "Este tema não está disponível neste navegador agora: as rolagens usam o dado padrão até ele voltar."));
       }
       if (desbloqueados === null) itens.push(UI.carregando("Consultando os temas de dados da sua conta", { forma: "retratos", proporcao: "1 / 1", tamanho: "curto", legado: function () { return el("p.r-ajuda", { texto: "Consultando os temas de dados da sua conta…" }); } }));
-      else if (desbloqueados === false) itens.push(el("p.r-ajuda", { texto: "Não foi possível consultar os temas de dados da sua conta agora. O padrão continua disponível." }));
-      else if (!ids.length) itens.push(el("p.r-ajuda", { texto: "Nenhum tema de dados desbloqueado. Códigos se resgatam no Perfil, em “Resgatar código”." }));
+      else if (desbloqueados === false) itens.push(el("p.r-ajuda", { texto: "Não foi possível consultar os temas desbloqueados por código agora. O padrão e os públicos continuam disponíveis." }));
+      else if (podeEscolherDados && !ids.length) itens.push(el("p.r-ajuda", { texto: "Nenhum outro tema disponível. Códigos se resgatam no Perfil, em “Resgatar código”." }));
       if (!podeEscolherDados) itens.push(el("p.r-ajuda", { texto: "Só a conta dona desta ficha escolhe o tema dos dados." }));
       return el("fieldset.tema-grupo", {}, [el("legend.t-rotulo", { texto: "Tema dos dados" })].concat(itens));
     }
@@ -687,6 +689,7 @@
       Promise.resolve().then(function () { return api.listarDesbloqueios({ segundoPlano: true }); }).then(function (r) {
         if (!aberto) return;
         desbloqueados = r && r.ok ? (((r.dados || {}).temasDados) || []) : false;
+        publicos = r && r.ok ? ((r.dados || {}).publicos || []) : null;
         desenharEscolhas();
       }, function () {
         if (!aberto) return;

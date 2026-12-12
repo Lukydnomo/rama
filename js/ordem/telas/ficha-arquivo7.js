@@ -178,7 +178,9 @@
     RT().carregar().then(function (cat) {
       var e = cat.porId[idCatalogo];
       if (!e) { UI.avisoAtencao("O ritual não está no catálogo."); return; }
-      var r = RT().paraFicha ? RT().paraFicha(e) : JSON.parse(JSON.stringify(e));
+      var pf = RT().paraFicha(e, { semEscolha: true });
+      if (!pf.ok) { UI.avisoAtencao(pf.mensagem); return; }
+      var r = pf.dados;
       r.id = "as7-" + String(idCatalogo).replace(/[^A-Za-z0-9]/g, "");
       r.origemCatalogoId = idCatalogo;
       global.RAMASecaoConsumo.usarRitual(ctx, r);
@@ -834,7 +836,7 @@
 
   function testeDePressao(ctx) {
     var o = ordemDe(ctx);
-    var bonus = R().bonusDePericia(o, "fortitude", ctx.ficha.inventario);
+    var bonus = R().rolarConta(R().bonusDePericia(o, "fortitude", ctx.ficha.inventario));
     var r = D().dependente({ expressao: R().dadoDePericia(o, "fortitude"), sigla: "VIG", nome: "Fortitude", bonus: bonus.total, modificadores: [] });
     if (!r || !r.ok) return;
     var res = A7().resolverPressao(o, novoOp("ps"), r.total);
@@ -884,7 +886,7 @@
   }
   function testeDaInfeccao(ctx) {
     var o = ordemDe(ctx);
-    var bonus = R().bonusDePericia(o, "vontade", ctx.ficha.inventario);
+    var bonus = R().rolarConta(R().bonusDePericia(o, "vontade", ctx.ficha.inventario));
     var r = D().dependente({ expressao: R().dadoDePericia(o, "vontade"), sigla: "PRE", nome: "Vontade", bonus: bonus.total, modificadores: [] });
     if (!r || !r.ok) return;
     var res = A7().registrarTesteDiario(o, novoOp("ti"), r.total);

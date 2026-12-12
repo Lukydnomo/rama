@@ -13,7 +13,7 @@
 
 import { instalarAmbiente, chamar, comoOSheetsGuarda } from "./apps-script-simulado.js";
 
-const ARQUIVOS = ["backend/Dados.gs", "backend/Codigo.gs", "backend/Campanhas.gs", "backend/Sistemas.gs", "backend/Ordem.gs", "backend/Universal.gs", "backend/Cris.gs", "backend/Feedback.gs", "backend/Oblivio.gs", "backend/Vampiro.gs", "backend/Goblins.gs", "backend/Brutal.gs", "backend/Tormenta20Dados.gs", "backend/Tormenta20.gs", "backend/Ordem2.gs", "backend/HomebrewPacotes.gs"];
+const ARQUIVOS = ["backend/Dados.gs", "backend/Codigo.gs", "backend/Campanhas.gs", "backend/Sistemas.gs", "backend/Ordem.gs", "backend/Universal.gs", "backend/Cris.gs", "backend/Feedback.gs", "backend/Oblivio.gs", "backend/Vampiro.gs", "backend/Goblins.gs", "backend/Brutal.gs", "backend/Tormenta20Dados.gs", "backend/Tormenta20.gs", "backend/Ordem2.gs", "backend/HomebrewPacotes.gs", "backend/Admin.gs"];
 
 /* O simulador silencia o console para o backend não encher a saída com
    os avisos do setupRama. O relatório dos testes precisa de uma porta
@@ -4879,6 +4879,13 @@ const { testarViagensBackend } = await import("./viagens-backend.js");
 await testarViagensBackend({ t, preparar, novaConta, comoFn });
 const { testarLoteBackend } = await import("./lote-backend.js");
 testarLoteBackend({ t, preparar, novaConta, comoFn, ambiente });
+const { testarRegistrosBackend } = await import("./registros-backend.js");
+testarRegistrosBackend({ t, preparar, novaConta, comoFn });
+const { testarMesaRegrasBackend } = await import("./mesa-regras-backend.js");
+testarMesaRegrasBackend({ t, preparar, novaConta, comoFn });
+
+const { testarAdminBackend } = await import("./admin-backend.js");
+await testarAdminBackend({ t, preparar, novaConta, comoFn, ambiente });
 
 
 escrever(`\n${FORTE}${passaram + falharam} verificações${FIM} · ${VERDE}${passaram} ok${FIM} · ${falharam ? VERMELHO : CINZA}${falharam} falhas${FIM}`);

@@ -123,7 +123,9 @@
     var problemas = [];
     if (!U.aparar(p && p.nome)) problemas.push("A perícia precisa de um nome.");
     var formula = p && typeof p.formula === "string" ? p.formula.trim() : "";
-    if (!p || (!p.atributoId && !formula)) problemas.push("Escolha o atributo vinculado ou escreva uma fórmula.");
+    /* Uma subperícia pode herdar o atributo da principal, e um padrão pode
+       trazer a fórmula. */
+    if (!p || (!p.atributoId && !formula && !p.paiId && !(Array.isArray(p.padroes) && p.padroes.length))) problemas.push("Escolha o atributo vinculado ou escreva uma fórmula.");
     if (formula && global.RAMADados && global.RAMADados.lerFormula) {
       var lida = global.RAMADados.lerFormula(formula);
       if (!lida.ok) problemas.push("Fórmula: " + lida.mensagem);
@@ -276,7 +278,7 @@
   ];
 
   function limparProibidos(valor, profundidade) {
-    if (profundidade > 12) return null;
+    if (profundidade > 20) return null;
     if (Array.isArray(valor)) {
       return valor.map(function (v) { return limparProibidos(v, profundidade + 1); });
     }
@@ -700,6 +702,8 @@
       devolverOrdem2(limpo);
       refazerVinculosAliados(limpo);
       var avisos = devolverReferencias(limpo);
+      devolverProgressao(limpo);
+      devolverMesa(limpo);
       var ficha = F.normalizarFicha(limpo);
       var v = personagem(ficha);
       if (!v.ok) return { ok: false, erro: "invalido", mensagem: "A ficha tem problemas.", problemas: v.problemas };
@@ -707,6 +711,9 @@
       refazerVinculos(ficha);
       refazerApresentacao(ficha);
       refazerMunicao(ficha);
+      /* O histórico do arquivo é informação dele: o carimbo novo (quem
+         importou, quando) é do servidor. */
+      if (ficha.registrosDoSistema && global.RAMARegistros) ficha.registrosDoSistema = global.RAMARegistros.paraImportacao(ficha.registrosDoSistema);
       return { ok: true, tipo: "personagem", dados: ficha, avisos: avisos };
     }
 
@@ -862,12 +869,76 @@
   }
 
   /* Monta o pacote de saída. A contraparte de importado(). */
+  /* =================================================================
+     AS REGRAS DA MESA ATRAVESSANDO O ARQUIVO (Ordem I)
+     -----------------------------------------------------------------
+     O arquivo reproduz os números sem a campanha: as regras dela (as
+     que esta página carregou para a campanha da ficha) vão como
+     operações da própria ficha, e os valores que elas tocavam passam a
+     "substituir" (RAMAOrdemMesa.levarCampanha) — importado numa campanha
+     com regras, nada é aplicado duas vezes. Nenhum vínculo nem permissão
+     vai junto: a campanha continua decidindo quem entra nela.
+     O alvo de um item ou ritual da ficha ("item:<id>:ataque", inclusive
+     dentro de fórmulas e da modalidade) vai por POSIÇÃO ("item:#3:"),
+     porque os ids não atravessam; a importação devolve o id novo.
+     ================================================================= */
+
+  var DA_FICHA = /(item|ritual):([A-Za-z0-9_.-]{1,80}):/g;
+  var POR_POSICAO = /(item|ritual):#(\d{1,4}):/g;
+
+  function trocarAlvosDaMesa(o, trocar) {
+    o.ajustes = (Array.isArray(o.ajustes) ? o.ajustes : []).map(function (op) {
+      if (!op || typeof op !== "object") return op;
+      if (typeof op.alvo === "string") op.alvo = trocar(op.alvo);
+      if (typeof op.formula === "string") op.formula = trocar(op.formula);
+      return op;
+    });
+    if (o.heranca && typeof o.heranca === "object") {
+      var h = {};
+      Object.keys(o.heranca).forEach(function (k) { h[trocar(k)] = o.heranca[k]; });
+      o.heranca = h;
+    }
+  }
+
+  function comMesaPortavel(ficha) {
+    var o = ficha && ficha.ordem;
+    if (!o || typeof o !== "object") return ficha;
+    var R = global.RAMAOrdemRegras, MS = global.RAMAOrdemMesa;
+    var contexto = R && R.contextoDaMesa ? R.contextoDaMesa() : null;
+    var daCampanha = contexto && contexto.regras && ficha.campanhaId && contexto.campanhaId === String(ficha.campanhaId) ? contexto.regras.operacoes : [];
+    var texto = JSON.stringify([o.ajustes || [], o.heranca || {}]);
+    var temDaFicha = /"(item|ritual):|\{(item|ritual):/.test(texto);
+    if (!daCampanha.length && !temDaFicha) return ficha;
+    var copia = JSON.parse(JSON.stringify(ficha));
+    if (daCampanha.length && MS && MS.levarCampanha) MS.levarCampanha(copia.ordem, daCampanha, contexto.nome);
+    var pos = { item: {}, ritual: {} };
+    ((copia.inventario && Array.isArray(copia.inventario.itens)) ? copia.inventario.itens : []).forEach(function (x, i) { if (x && x.id) pos.item[x.id] = i; });
+    ((copia.rituais && Array.isArray(copia.rituais.itens)) ? copia.rituais.itens : []).forEach(function (x, i) { if (x && x.id) pos.ritual[x.id] = i; });
+    trocarAlvosDaMesa(copia.ordem, function (s) {
+      return s.replace(DA_FICHA, function (t, tipo, idParte) { return pos[tipo][idParte] === undefined ? t : tipo + ":#" + pos[tipo][idParte] + ":"; });
+    });
+    return copia;
+  }
+
+  /* Depois de devolverReferencias: itens e rituais já têm id novo. */
+  function devolverMesa(dados) {
+    var o = dados && dados.ordem;
+    if (!o || typeof o !== "object") return;
+    var listas = {
+      item: (dados.inventario && Array.isArray(dados.inventario.itens)) ? dados.inventario.itens : [],
+      ritual: (dados.rituais && Array.isArray(dados.rituais.itens)) ? dados.rituais.itens : [],
+    };
+    trocarAlvosDaMesa(o, function (s) {
+      return s.replace(POR_POSICAO, function (t, tipo, n) { var x = listas[tipo][Number(n)]; return x && x.id ? tipo + ":" + x.id + ":" : t; });
+    });
+  }
+
   function exportar(tipo, dados) {
     /* Numa ficha, o vínculo entre concessão e ritual vira posição antes
        de os ids irem embora. Ver "O VÍNCULO DE RITUAL ATRAVESSANDO A
        IMPORTAÇÃO", acima. */
-    var preparado = tipo === "personagem" ? comOrdem2Portavel(comTormenta20Portavel(comArquivo9Portavel(comArquivo7Portavel(comArquivo6Portavel(comBarganhaPortavel(comTemaDeDadosPortavel(comReferenciasPortaveis(comAliadosPortaveis(comPosicoesDeRitual(dados))))))))))
-      : (tipo === "homebrew-criatura" ? criaturaPortavel(U.copiar(dados)) : dados);
+    var preparado = tipo === "personagem" ? comOrdem2Portavel(comTormenta20Portavel(comArquivo9Portavel(comArquivo7Portavel(comArquivo6Portavel(comBarganhaPortavel(comTemaDeDadosPortavel(comReferenciasPortaveis(comProgressaoPortavel(comAliadosPortaveis(comPosicoesDeRitual(comMesaPortavel(dados))))))))))))
+      : (tipo === "homebrew-criatura" ? criaturaPortavel(U.copiar(dados)) : modeloDeProgressaoPortavel(dados));
     return {
       rama: true,
       tipo: tipo,
@@ -875,6 +946,21 @@
       geradoEm: U.agoraISO(),
       dados: limparProibidos(preparado, 0),
     };
+  }
+
+  /* O modelo de progressão do Homebrew (schema 41): os ids internos são
+     referências (o contador de um eixo, a etapa de um requisito). Eles
+     atravessam como `pid`; o adaptador devolve na importação. */
+  function modeloDeProgressaoPortavel(dados) {
+    if (!dados || !dados.modelo || dados.modelo.subtipo !== "progressao" || !dados.modelo.def) return dados;
+    var copia = JSON.parse(JSON.stringify(dados));
+    (function trocar(v, prof) {
+      if (prof > 30 || !v || typeof v !== "object") return;
+      if (Array.isArray(v)) { v.forEach(function (x) { trocar(x, prof + 1); }); return; }
+      if (typeof v.id === "string") { v.pid = v.id; delete v.id; }
+      Object.keys(v).forEach(function (k) { trocar(v[k], prof + 1); });
+    })(copia.modelo.def, 0);
+    return copia;
   }
 
   /* A limpeza da exportação retira IDs. Levar posições evita religar
@@ -969,7 +1055,115 @@
     ["status", function (f) { return f.status; }],
     ["item", function (f) { return f.inventario && f.inventario.itens; }],
     ["ritual", function (f) { return f.rituais && f.rituais.itens; }],
+    /* Os testes da universal (schema 39): o que uma regra, um padrão ou uma
+       perícia cita. As listas que moram dentro de outras vêm achatadas. */
+    ["custom", function (f) { return f.camposCustomizados; }],
+    ["campo", function (f) { return f.testes && f.testes.campos; }],
+    ["opcao", function (f) { return achatar(f.testes && f.testes.campos, "opcoes"); }],
+    ["padrao", function (f) { return f.testes && f.testes.padroes; }],
+    ["regra", function (f) { return achatar(f.atributos, "regras").concat(achatar(f.pericias, "regras"), achatar(f.testes && f.testes.padroes, "regras")); }],
+    /* A progressão personalizada (schema 41): os ids que ela cita — as
+       partes do modelo, as aquisições e o que elas concederam (campo de
+       Defesa, dado extra, habilidade). Só numa ficha com o bloco: as
+       outras exportam como sempre. */
+    ["defesaCampo", function (f) { return f.progressao ? f.defesa && f.defesa.campos : []; }],
+    ["dadoExtra", function (f) { return f.progressao ? achatar(f.pericias, "dadosExtras") : []; }],
+    ["habilidade", function (f) { return f.progressao ? nosDaArvore(f.habilidades) : []; }],
+    ["progModelo", function (f) { return progressao(f).modelo ? [progressao(f).modelo] : []; }],
+    ["progEixo", function (f) { return lista2(progressao(f).modelo, "eixos"); }],
+    ["progRotulo", function (f) { return achatar(lista2(progressao(f).modelo, "eixos"), "rotulos"); }],
+    ["progEtapa", function (f) { return achatar(lista2(progressao(f).modelo, "eixos"), "etapas"); }],
+    ["progRepeticao", function (f) { return achatar(lista2(progressao(f).modelo, "eixos"), "repeticoes"); }],
+    ["progContador", function (f) { return lista2(progressao(f).modelo, "contadores"); }],
+    ["progMelhoria", function (f) { return lista2(progressao(f).modelo, "melhorias"); }],
+    ["progGanho", function (f) { return ganhosDoModelo(progressao(f).modelo); }],
+    ["progAlternativa", function (f) { return achatar(ganhosDoModelo(progressao(f).modelo), "alternativas"); }],
+    ["progOpcao", function (f) { return achatar(ganhosDoModelo(progressao(f).modelo), "opcoes"); }],
+    ["progAquisicao", function (f) { return lista2(progressao(f).estado, "aquisicoes"); }],
+    ["progLancamento", function (f) { return lista2(progressao(f).estado, "lancamentos"); }],
+    ["progArquivado", function (f) { return lista2(progressao(f).estado, "arquivados"); }],
+    ["progArqAquisicao", function (f) { return achatar(lista2(progressao(f).estado, "arquivados"), "aquisicoes"); }],
+    ["progArqLancamento", function (f) { return achatar(lista2(progressao(f).estado, "arquivados"), "lancamentos"); }],
   ];
+  function progressao(f) { return f && f.progressao && typeof f.progressao === "object" ? f.progressao : {}; }
+  function lista2(o, chave) { return o && Array.isArray(o[chave]) ? o[chave] : []; }
+  function nosDaArvore(arvore) {
+    var saida = [];
+    (function andar(filhos, prof) {
+      if (prof > 12) return;
+      (Array.isArray(filhos) ? filhos : []).forEach(function (no) { if (no && typeof no === "object") { saida.push(no); andar(no.filhos, prof + 1); } });
+    })(arvore && arvore.filhos, 0);
+    return saida;
+  }
+  /* Todo ganho do modelo, na mesma ordem dos dois lados (exportar e
+     importar), inclusive os de dentro das alternativas. */
+  function ganhosDoModelo(m) {
+    var saida = [];
+    function ganhos(l) { (Array.isArray(l) ? l : []).forEach(function (g) { if (!g || typeof g !== "object") return; saida.push(g); (Array.isArray(g.alternativas) ? g.alternativas : []).forEach(function (a) { if (a) ganhos(a.ganhos); }); }); }
+    lista2(m, "eixos").forEach(function (e) { if (!e) return; lista2(e, "etapas").forEach(function (x) { if (x) ganhos(x.ganhos); }); lista2(e, "repeticoes").forEach(function (x) { if (x) ganhos(x.ganhos); }); });
+    lista2(m, "melhorias").forEach(function (x) { if (x) ganhos(x.ganhos); });
+    return saida;
+  }
+
+  /* A referência de um ganho na aquisição ("e:<etapa>:<ganho>") junta
+     dois ids num texto só, e a troca de ids só reconhece o id inteiro.
+     Na exportação ela atravessa como lista ([prefixo, dono, ganho]) e
+     volta a ser texto na importação, já com os ids novos. */
+  function comProgressaoPortavel(ficha) {
+    var est = ficha && ficha.progressao && ficha.progressao.estado;
+    if (!est) return ficha;
+    var copia = JSON.parse(JSON.stringify(ficha));
+    /* O alvo de um ganho e o que uma aquisição concedeu guardam o id da
+       parte em `id` — e a exportação apaga todo `id`. Atravessam como
+       `alvoId` e `item`, já trocados pela referência portável. */
+    trocarChavesDaProgressao(copia.progressao, { alvo: ["id", "alvoId"], criado: ["id", "item"] }, 0);
+    function partir(aqs) {
+      (Array.isArray(aqs) ? aqs : []).forEach(function (a) {
+        (a && Array.isArray(a.ganhos) ? a.ganhos : []).forEach(function (g) {
+          if (g && typeof g.ref === "string") { var p = g.ref.split(":"); g.ref = [p[0], p[1] || "", p.slice(2).join(":")]; }
+        });
+        (a && Array.isArray(a.revisoes) ? a.revisoes : []).forEach(function (r) {
+          if (r && typeof r.ref === "string") { var p = r.ref.split(":"); r.ref = [p[0], p[1] || "", p.slice(2).join(":")]; }
+          if (r && r.antes && typeof r.antes.ref === "string") { var q = r.antes.ref.split(":"); r.antes.ref = [q[0], q[1] || "", q.slice(2).join(":")]; }
+        });
+      });
+    }
+    partir(copia.progressao.estado.aquisicoes);
+    (Array.isArray(copia.progressao.estado.arquivados) ? copia.progressao.estado.arquivados : []).forEach(function (x) { if (x) partir(x.aquisicoes); });
+    return copia;
+  }
+  function trocarChavesDaProgressao(valor, regras, prof) {
+    if (prof > 20 || !valor || typeof valor !== "object") return;
+    if (Array.isArray(valor)) { valor.forEach(function (v) { trocarChavesDaProgressao(v, regras, prof + 1); }); return; }
+    Object.keys(valor).forEach(function (k) {
+      var v = valor[k];
+      if (regras[k] && v && typeof v === "object" && !Array.isArray(v) && typeof v[regras[k][0]] === "string") {
+        v[regras[k][1]] = v[regras[k][0]];
+        delete v[regras[k][0]];
+      }
+      trocarChavesDaProgressao(v, regras, prof + 1);
+    });
+  }
+  function devolverProgressao(dados) {
+    if (dados && dados.progressao && typeof dados.progressao === "object") trocarChavesDaProgressao(dados.progressao, { alvo: ["alvoId", "id"], criado: ["item", "id"] }, 0);
+    var est = dados && dados.progressao && dados.progressao.estado;
+    if (!est) return;
+    function juntar(aqs) {
+      (Array.isArray(aqs) ? aqs : []).forEach(function (a) {
+        (a && Array.isArray(a.ganhos) ? a.ganhos : []).forEach(function (g) { if (g && Array.isArray(g.ref)) g.ref = g.ref.join(":"); });
+        (a && Array.isArray(a.revisoes) ? a.revisoes : []).forEach(function (r) {
+          if (r && Array.isArray(r.ref)) r.ref = r.ref.join(":");
+          if (r && r.antes && Array.isArray(r.antes.ref)) r.antes.ref = r.antes.ref.join(":");
+        });
+      });
+    }
+    juntar(est.aquisicoes);
+    (Array.isArray(est.arquivados) ? est.arquivados : []).forEach(function (x) { if (x) juntar(x.aquisicoes); });
+    if (dados.progressao.modelo && typeof dados.progressao.modelo === "object" && typeof dados.progressao.modelo.id === "string") est.modeloId = dados.progressao.modelo.id;
+  }
+  function achatar(donos, chave) {
+    return (Array.isArray(donos) ? donos : []).reduce(function (l, d) { return l.concat(d && Array.isArray(d[chave]) ? d[chave] : []); }, []);
+  }
 
   function listaRef(ficha, par) {
     var l = ficha && typeof ficha === "object" ? par[1](ficha) : null;
@@ -979,7 +1173,7 @@
   /* Troca valores e chaves pelo que `trocar` devolver (undefined: fica
      como está; "": a referência some). O campo `id` em si não é tocado. */
   function trocarReferencias(valor, trocar, profundidade) {
-    if (profundidade > 14 || !valor || typeof valor !== "object") return;
+    if (profundidade > 20 || !valor || typeof valor !== "object") return;
     if (Array.isArray(valor)) {
       for (var i = 0; i < valor.length; i++) {
         if (typeof valor[i] === "string") {
@@ -1048,8 +1242,9 @@
     var religadas = 0;
     (Array.isArray(dados.pericias) ? dados.pericias : []).forEach(function (p) {
       if (!p || typeof p !== "object" || (typeof p.atributoId === "string" && porId[p.atributoId])) return;
-      /* v2.43: sem atributo de propósito (a perícia rola pela fórmula). */
-      if (p.atributoId === null) return;
+      /* v2.43: sem atributo de propósito (a perícia rola pela fórmula, ou
+         é uma subperícia que herda o da principal). */
+      if (p.atributoId === null || p.paiId) return;
       var chave = U.chaveDeBusca ? U.chaveDeBusca(String(p.nome || "").replace(/\*$/, "")) : String(p.nome || "").toLowerCase();
       var sigla = padrao[chave];
       if (sigla && porSigla[sigla]) { p.atributoId = porSigla[sigla]; religadas++; return; }

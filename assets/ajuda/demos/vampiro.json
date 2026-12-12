@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 38,
+  "schemaVersion": 41,
   "tipoFicha": "vampiro",
   "nome": "Rita Valença",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.494Z",
-  "atualizadoEm": "2026-11-28T04:02:19.494Z",
+  "atualizadoEm": "2026-12-11T16:25:33.259Z",
   "atributos": [
    {
-    "id": "d33697d4-be30-4256-a138-6c25f3ccae73",
+    "id": "fcf8b890-01dc-45b3-8539-2ad1fdc1c052",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "748b7ee0-ae7e-4af9-acb6-812a377e3e8c",
+    "id": "69d88ab5-c6c1-4f89-a70d-249b8e2d6caf",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "6383d8a6-89e1-4f1d-944d-cb1c590a0eff",
+    "id": "a766aa26-93f8-4bdf-8bdc-3fa5a18c56aa",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "761e47a7-9eae-453a-a93b-7d288710ffad",
+    "id": "3ea1ba00-a69e-49e7-8350-945ab6688b44",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "182fee8f-0693-403d-84ce-b2f3c080af76",
+    "id": "a6b1bf73-4178-451e-923d-180e9933c81d",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "65e2bb82-8255-40f7-b0bf-f3596527f2af",
+    "id": "9981fde8-fcb1-44d4-a104-c9570764d49a",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "9b3a77c8-51db-4b16-b205-560e76d6d860",
+    "id": "82ad91b5-191c-47fc-86e3-214ceea6eaec",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "3ae18605-59fa-41ce-81dc-f50c6d22e82d",
+    "id": "35f92494-e148-4149-bbb7-8a7e32846a89",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0
@@ -338,7 +338,8 @@
    "rituais": true,
    "inventario": true,
    "anotacoes": true,
-   "aliados": true
+   "aliados": true,
+   "progressao": false
   },
   "aliados": [],
   "aparencia": {

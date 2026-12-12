@@ -17,7 +17,7 @@ globalThis.location = globalThis.location || { search: "" };
 for (const caminho of ["js/config.js", "js/util.js", "js/sistemas.js", "js/suplementos.js", "js/dados.js", "js/habilidades.js",
   "js/ordem/catalogo.js", "js/ordem/pericias-usos.js", "js/ordem/poderes.js", "js/ordem/opcionais.js", "js/ordem/efeitos.js", "js/ordem/condicoes.js",
   "js/ordem/consumo.js", "js/ordem/inventario.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js",
-  "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/grade.js", "js/ordem/regras.js"]) {
+  "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/grade.js", "js/ordem/mesa-regras.js", "js/ordem/regras.js"]) {
   (0, eval)(await Deno.readTextFile(new URL("../" + caminho, import.meta.url)));
 }
 const R = globalThis.RAMAOrdemRegras, G = globalThis.RAMAOrdemGrade, I = globalThis.RAMAOrdemInventario, O = globalThis.RAMAOrdemOpcionais;

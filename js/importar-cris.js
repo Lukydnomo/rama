@@ -486,12 +486,13 @@
     }
 
     /* ---------- atributos ---------- */
+    var maximo = R.ATRIBUTO_MAXIMO;
     [["for", "str"], ["agi", "dex"], ["int", "int"], ["pre", "pre"], ["vig", "con"]].forEach(function (p) {
       var v = numeroOuNulo(attrs[p[1]]);
       if (v === null) { aviso("atributo_ausente", "erro", "attributes." + p[1], "Atributo " + p[0].toUpperCase() + " ausente ou inválido."); return; }
       var n = Math.round(v);
-      if (n < 0 || n > 5) aviso("atributo_fora", "revisao", "attributes." + p[1], p[0].toUpperCase() + " " + n + " passa do limite do R.A.M.A. (0 a 5): fica " + Math.max(0, Math.min(5, n)) + ".");
-      o.atributos[p[0]] = Math.max(0, Math.min(5, n));
+      if (n < 0 || n > maximo) aviso("atributo_fora", "revisao", "attributes." + p[1], p[0].toUpperCase() + " " + n + " passa do limite do R.A.M.A. (0 a " + maximo + "): fica " + Math.max(0, Math.min(maximo, n)) + ".");
+      o.atributos[p[0]] = Math.max(0, Math.min(maximo, n));
     });
     if (avisos.some(function (a) { return a.gravidade === "erro"; })) return falhar("atributos", "Atributos essenciais estão corrompidos.");
 

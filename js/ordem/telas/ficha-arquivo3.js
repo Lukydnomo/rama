@@ -95,9 +95,12 @@
   function bloco(partes) { return el("div.pilha--curta", { class: "pilha" }, partes.filter(Boolean)); }
 
   /* A DT de um atributo: 10 + limite de PE (degraus) + atributo. */
+  /* 10 + nível de exposição + atributo; a regra da mesa para a DT das
+     habilidades entra por cima. */
   function dtDe(o, atributo) {
     var t = R().trilho(o);
-    return 10 + (t.passos || 0) + R().atributo(o, atributo);
+    var dt = 10 + (t.passos || 0) + R().atributo(o, atributo);
+    return R().aplicarMesaNumero ? R().aplicarMesaNumero(o, "habilidades:dt", dt).total : dt;
   }
 
   function regra(o, qual) { return A3() && A3().regraLigada(o, qual); }
@@ -662,11 +665,11 @@
 
   function jogarDardos(ctx, o) {
     var dado = R().dadosDoTeste(o, "pontaria").expressao;
-    var bonus = R().bonusDePericia(o, "pontaria", ctx.ficha.inventario).total;
+    var conta = R().bonusDePericia(o, "pontaria", ctx.ficha.inventario);
     var total = 0;
     var linhas = [];
     for (var i = 1; i <= 3; i++) {
-      var r = D().dependente({ expressao: dado, sigla: "", nome: "Dardo", bonus: bonus, modificadores: [] });
+      var r = D().dependente({ expressao: dado, sigla: "", nome: "Dardo", bonus: R().rolarConta(conta).total, modificadores: [] });
       var t = r && r.ok ? r.total : 0;
       var pts = A3().pontosDoDardo(t);
       total += pts;

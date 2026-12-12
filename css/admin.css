@@ -1,0 +1,201 @@
+/* =====================================================================
+   R.A.M.A. — console administrativo
+   ---------------------------------------------------------------------
+   Carregado só por admin/index.html, e tudo aqui vale dentro de
+   .console-adm (ou do corpo desta página): as outras telas, em Legacy e em
+   Modern20, não mudam. A aparência é a mesma nos dois estilos.
+   ===================================================================== */
+
+body.pagina-console { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+body.pagina-console .app-rodape { display: none; }
+body.pagina-console .app-corpo--console { flex: 1 1 auto; max-width: none; min-height: 0; margin: 0; padding: 0; gap: 0; }
+body.pagina-console #painel-console { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+
+.console-adm {
+  --mc-texto: #fff;
+  --mc-fraco: #b0b0b0;
+  --mc-amarelo: #ffff55;
+  --mc-verde: #55ff55;
+  --mc-vermelho: #ff6e6e;
+  --mc-ciano: #55ffff;
+  --mc-veu: rgba(0, 0, 0, 0.55);
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: 4px;
+  padding: 4px;
+  overflow: hidden;
+  color: var(--mc-texto);
+  font-family: "PixelMplus12", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-shadow: 1.5px 1.5px 0 rgba(63, 63, 63, 0.9);
+  background: linear-gradient(#4b5a68, #2f3a35 62%, #26302a);
+  -webkit-font-smoothing: none;
+}
+.console-adm [hidden] { display: none !important; }
+.console-adm *:focus-visible { outline: 2px solid var(--mc-amarelo); outline-offset: 1px; }
+
+/* ---------- topo ---------- */
+
+.console-adm__topo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; background: var(--mc-veu); }
+.console-adm__titulo { flex: 1 1 auto; margin: 0; color: inherit; font: inherit; letter-spacing: 0; text-transform: none; }
+.console-adm__tempo { color: var(--mc-fraco); }
+
+.console-adm__botao {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 2px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 0;
+  color: var(--mc-texto);
+  font: inherit;
+  text-shadow: inherit;
+  background: rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+.console-adm__botao:hover { border-color: #fff; background: rgba(255, 255, 255, 0.14); }
+.console-adm__botao:disabled { opacity: 0.5; cursor: default; }
+.console-adm__botao--perigo { border-color: var(--mc-vermelho); }
+
+/* ---------- histórico ---------- */
+
+.console-adm__saida {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 8px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+  background: var(--mc-veu);
+}
+.console-adm__msg { white-space: pre-wrap; overflow-wrap: break-word; }
+.console-adm__msg--eco { margin-top: 10px; color: var(--mc-fraco); }
+.console-adm__msg--fraco { color: var(--mc-fraco); }
+.console-adm__msg--titulo { color: var(--mc-ciano); }
+.console-adm__msg--sucesso { color: var(--mc-verde); }
+.console-adm__msg--aviso { color: var(--mc-amarelo); }
+.console-adm__msg--erro { color: var(--mc-vermelho); }
+.console-adm__msg--erro::before { content: "Erro: "; }
+.console-adm__acao {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-shadow: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  background: none;
+  cursor: pointer;
+}
+.console-adm__acao:hover { background: rgba(255, 255, 255, 0.12); text-decoration: underline; text-underline-offset: 4px; }
+.console-adm__barra { width: 140px; height: 10px; vertical-align: middle; accent-color: var(--mc-verde); }
+
+.console-adm__novas {
+  position: absolute;
+  right: 16px;
+  bottom: 60px;
+  z-index: 2;
+  padding: 4px 12px;
+  border: 1px solid #fff;
+  color: #fff;
+  font: inherit;
+  background: rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+}
+
+/* ---------- o código gerado ---------- */
+
+.console-adm__cartao { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px; border: 1px solid var(--mc-amarelo); background: rgba(0, 0, 0, 0.82); }
+.console-adm__cartao-texto { flex: 1 1 260px; margin: 0; color: var(--mc-amarelo); }
+.console-adm__codigo { color: #fff; font: inherit; font-size: 24px; text-shadow: none; background: none; border: 0; padding: 0; user-select: all; }
+
+/* ---------- entrada ---------- */
+
+.console-adm__base { position: relative; flex: 0 0 auto; }
+.console-adm__linha { display: flex; align-items: center; gap: 6px; padding: 2px 4px; background: rgba(0, 0, 0, 0.62); }
+.console-adm__rotulo { flex: 0 1 auto; padding-left: 4px; color: var(--mc-amarelo); }
+.console-adm__campo { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.console-adm__entrada,
+.console-adm__fantasma,
+.console-adm__regua { padding: 6px 4px; font: inherit; letter-spacing: inherit; white-space: pre; }
+.console-adm__entrada {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 38px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  color: transparent;
+  caret-color: #fff;
+  background: none;
+  box-shadow: none;
+}
+.console-adm__entrada:focus,
+.console-adm__entrada:focus-visible { outline: none; }
+.console-adm__linha:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
+.console-adm__entrada::placeholder { color: var(--mc-fraco); opacity: 1; }
+.console-adm__entrada::selection { color: transparent; background: rgba(80, 130, 255, 0.55); }
+.console-adm__entrada--segredo { color: #fff; }
+.console-adm__entrada--segredo::selection { color: #fff; }
+.console-adm__fantasma { position: absolute; inset: 0 auto auto 0; min-width: 100%; height: 38px; pointer-events: none; }
+.console-adm__regua { position: absolute; visibility: hidden; padding-right: 0; }
+.console-adm__resto { color: #8a8a8a; }
+.console-adm__ruim { color: var(--mc-vermelho); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- sugestões ---------- */
+
+.console-adm__caixa { position: absolute; bottom: 100%; left: 0; z-index: 3; width: max-content; max-width: 100%; margin-bottom: 2px; background: rgba(0, 0, 0, 0.86); }
+.console-adm__dica { padding: 3px 6px; color: var(--mc-fraco); white-space: normal; }
+.console-adm__dica--erro { color: var(--mc-vermelho); }
+.console-adm__opcoes { max-height: min(40vh, 264px); margin: 0; padding: 0; overflow: hidden auto; list-style: none; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.5) transparent; }
+.console-adm__opcoes--mais { border-bottom: 2px dotted #fff; }
+.console-adm__opcao { display: flex; gap: 14px; margin: 0; padding: 2px 6px; color: #d0d0d0; cursor: pointer; }
+.console-adm__opcao::before, .console-adm__opcao::marker { content: none; }
+.console-adm__opcao:hover { background: rgba(255, 255, 255, 0.12); }
+.console-adm__opcao[aria-selected="true"] { color: var(--mc-amarelo); }
+.console-adm__valor { flex: 0 0 auto; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console-adm__detalhe { min-width: 0; overflow: hidden; color: #9a9a9a; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- toque e telas estreitas ---------- */
+
+.console-adm__botao--toque { display: none; }
+@media (pointer: coarse), (max-width: 760px) {
+  .console-adm__botao { min-height: 44px; }
+  .console-adm__botao--toque { display: inline-block; }
+  .console-adm__entrada, .console-adm__fantasma { height: 44px; padding-top: 9px; padding-bottom: 9px; }
+  .console-adm__opcao { align-items: center; min-height: 40px; }
+  .console-adm__acao { padding: 5px 0; }
+}
+@media (max-width: 760px) {
+  .console-adm { font-size: 16px; }
+  .console-adm__titulo { flex-basis: 100%; }
+  .console-adm__tempo { flex: 1 1 auto; }
+  .console-adm__linha { flex-wrap: wrap; justify-content: flex-end; }
+  .console-adm__campo { flex: 1 0 100%; border-bottom: 1px solid rgba(255, 255, 255, 0.35); }
+  .console-adm__rotulo { flex: 1 1 100%; }
+}
+
+/* Celular deitado: a altura fica para as respostas. */
+@media (max-height: 480px) {
+  .console-adm__titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .console-adm__tempo { flex: 1 1 auto; }
+}
+
+/* Teclado virtual aberto: o console cobre o que ficou à vista. */
+.console-adm--teclado { position: fixed; top: var(--visto-topo, 0); right: 0; left: 0; z-index: 40; height: var(--visto-altura, 100vh); }
+.console-adm--teclado .console-adm__topo { display: none; }
+.console-adm--teclado .console-adm__opcoes { max-height: 34vh; }
+
+@media (forced-colors: active) {
+  .console-adm__entrada { color: CanvasText; }
+  .console-adm__fantasma { display: none; }
+}

@@ -138,7 +138,7 @@ const auth = await ler("js/auth.js"), api = await ler("js/api.js");
 const bloco = auth.slice(auth.indexOf("PEDIDO DE ACESSO (v6.6)"), auth.indexOf("function desenharPortao"));
 t.ok("o link abaixo do formulário de login", auth.includes("Não tem login? Solicite um!"));
 t.ok("o aviso antes de enviar, com o texto pedido", bloco.includes("A senha provisória será enviada ao Discord para o administrador criar sua conta. Use uma senha exclusiva para o RAMA.") && /UI\.confirmar/.test(bloco));
-t.ok("a confirmação só com resp.ok (o Discord aceitou)", /if \(resp && resp\.ok\)[\s\S]{0,400}Pedido enviado\. Aguarde o cadastro da sua conta\./.test(bloco));
+t.ok("a confirmação só com resp.ok (o Discord aceitou)", /if \(resp && resp\.ok\)[\s\S]{0,400}Pedido enviado ao administrador\. A conta só passa a existir quando ele cadastrar/.test(bloco));
 t.ok("senha mascarada por padrão, com revelar", /type: "password"[^\n]*acesso-senha|acesso-senha"[^\n]*type: "password"/.test(bloco) && /Revelar senha/.test(bloco));
 t.ok("nada no armazenamento do navegador nem no console", !/localStorage|sessionStorage|indexedDB|console\./.test(bloco));
 t.ok("clique duplo bloqueado (enviando) e o mesmo id para o mesmo conteúdo", /if \(enviando \|\| entregue\) return;/.test(bloco) && /assin !== assinatura/.test(bloco));

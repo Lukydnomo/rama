@@ -2,6 +2,44 @@
 
 Quem alcança o quê, e onde isso é decidido.
 
+## Console administrativo — entrega em desenvolvimento
+
+| ação | conta autorizada, com elevação | conta autorizada, sem elevação | outra conta (inclusive mestre) |
+|---|---|---|---|
+| saber se administra, entrar, bloquear | sim | sim | `sem_permissao` |
+| consultas, sugestões, preparar, executar, rotinas | sim | `admin_bloqueado` | `sem_permissao` |
+
+- A conta vem de uma propriedade do script, pelo identificador. Ninguém vira administrador
+  pelo site. Sem configuração, ninguém administra.
+- A elevação é presa à sessão que a pediu: 15 min parada, 1 h no total. Sair, perder a sessão,
+  ter a conta bloqueada ou trocar a senha administrativa a derruba. A sessão é lida da
+  planilha, não do cache.
+- Administrar não abre fichas: o suporte vê nome, dono, revisão e integridade, nunca o conteúdo.
+- A conta administrativa não pode ser bloqueada pelo console. A auditoria não tem comando que a mude.
+
+Decidido em `soAdmin` (Admin.gs).
+
+## Regras da mesa sobre valores calculados (Ordem I) — entrega em desenvolvimento
+
+| ação | mestre | jogador | quem abre uma ficha compartilhada | outra conta |
+|---|---|---|---|---|
+| criar, mudar, reordenar, desativar ou remover regra da campanha | sim | `sem_permissao` | `sem_permissao` / `nao_encontrado` | idem |
+| ver as regras e o histórico | sim | sim | não (só as operações, junto da ficha) | não |
+| operações e modalidade da própria ficha | quem edita a ficha | quem edita a ficha | se for editor | não |
+
+- Conferido no servidor (`acaoSalvarCampanha` → `exigirMestre`), mesmo com o
+  pedido mandado direto. O jogador vê as regras na aba Mesa e, na ficha, de
+  onde vem cada operação ("Da campanha", só leitura).
+- Importar ou copiar uma ficha não dá vínculo nem permissão na campanha: as
+  regras vão como operações da própria ficha; o vínculo segue a regra de
+  sempre (só quem é da mesa).
+
+## Avanço dos tutoriais — entrega em desenvolvimento
+
+Cada conta lê e grava só o próprio avanço; a conta vem da sessão, nunca do
+pedido. O exercício guardado não é um personagem: não tem dono, campanha nem
+compartilhamento, e abre sempre como demonstração.
+
 ## Pacotes de Homebrew — v9.6
 
 | ação | dono | com o código | conta autenticada (pacote público) | conta autenticada (pacote privado, sem código) |
@@ -533,13 +571,13 @@ por `doPost` como uma requisição de verdade. Entre elas:
 |---|---|---|
 | resgatar um código (`resgatar_codigo`) | sim, para si mesma | não (a conta é a da sessão) |
 | ver a coleção (`listar_desbloqueios`) | sim | não |
-| equipar um tema numa ficha | só a conta dona da ficha, e só com tema desbloqueado | não — o mestre edita a ficha, mas a escolha fica |
+| equipar um tema numa ficha | só a conta dona da ficha, e só com tema público ou desbloqueado | não — o mestre edita a ficha, mas a escolha fica |
 | ver o dado de quem rolou | sim | sim (participantes da campanha), sem receber o tema |
-| cadastrar ou desativar códigos | só o desenvolvedor, no editor do Apps Script | — |
+| cadastrar ou desativar códigos, mudar o acesso de um tema | só a conta administrativa (ou o editor do Apps Script) | — |
 
 `salvar_perfil`, salvar ficha e importar nunca concedem. Metadados de uma rolagem
 não equipam tema bloqueado nem trazem imagem externa: o tema é conferido com o
-desbloqueio da conta dona, e as imagens vêm só do catálogo do site.
+catálogo do servidor e o desbloqueio da conta dona, e as imagens vêm só do catálogo do site.
 
 ## Hacking — v2.38
 

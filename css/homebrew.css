@@ -28,6 +28,8 @@
 #painel-homebrew .hb-barra__busca { flex: 1 1 240px; min-width: 0; }
 #painel-homebrew .hb-barra__busca .r-entrada { width: 100%; }
 #painel-homebrew .hb-barra__tipos { flex: 1 1 auto; flex-wrap: wrap; gap: var(--e1); min-width: 0; }
+/* O sistema é mais um filtro da barra, não uma faixa inteira. */
+#painel-homebrew .hb-barra__sistema { flex: 0 1 15rem; width: auto; min-width: 0; min-height: var(--alvo-toque); }
 #painel-homebrew .hb-chip__n { color: var(--cor-texto-3); font-variant-numeric: tabular-nums; }
 #painel-homebrew .filtro[aria-pressed="true"] .hb-chip__n { color: inherit; }
 #painel-homebrew .hb-barra__contagem {
@@ -112,6 +114,9 @@
   #painel-homebrew .hb-barra__contagem { flex: 1 1 100%; margin-left: 0; }
   /* A ação principal vem primeiro quando as ações quebram em linhas. */
   #painel-homebrew .r-botao--principal { order: -1; }
+  /* As três áreas cabem na largura (sem a última cortada na borda). */
+  #painel-homebrew .hb-abas .r-aba { flex: 1 1 auto; padding-inline: var(--e2); }
+  #painel-homebrew .hb-barra__sistema { flex: 1 1 100%; }
 }
 
 /* Modo compacto: menos respiro nas linhas e na barra. */
@@ -188,6 +193,11 @@
   padding: var(--e3) var(--e2) var(--e2) 16%; background: var(--fundo-superficie-2); color: var(--cor-texto);
 }
 .pc-volume--lombada[data-capa="carregando"] { opacity: .8; }
+/* O recuo da lombada em % mede o PAI, não o volume: nos tamanhos de largura
+   fixa (detalhe e editor de capa), o recuo vem da própria largura — sem
+   isso, na janela larga o título ficava com 24 px e quebrava letra a letra. */
+.pc-volume--g.pc-volume--lombada { padding-left: calc(var(--pc-largura) * .16); }
+.pc-capa-editor__corpo .pc-volume--m.pc-volume--lombada { padding-left: calc(120px * var(--escala) * .16); }
 .pc-volume__titulo { font-family: var(--fonte-titulo, inherit); font-weight: 700; line-height: 1.15; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .pc-volume__sistema { font-family: var(--fonte-mini); font-size: var(--texto-mini); text-transform: uppercase; letter-spacing: var(--espaco-letra-titulo); color: var(--cor-texto-3); }
 

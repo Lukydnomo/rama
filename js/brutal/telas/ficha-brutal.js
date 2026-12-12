@@ -14,12 +14,16 @@
      RAMASecaoBrutal          bloco superior + aba "Sobrevivente"
                               (Arquétipo, identidade, Apegos, detalhes)
      RAMASecaoBrutalThriller  o Thriller: cena, testes pedidos, registro
-                              e, no treino, os controles da mesa
+                              e, no treino, os controles da mesa; no
+                              exercício do curso, a perspectiva simulada
+                              e a Mesa da Diretora sobre o Thriller fictício
    ===================================================================== */
 
 (function (global) {
   "use strict";
   var bibliotecaPedida = false;
+  /* A troca de Arquétipo aberta ou fechada sobrevive aos redesenhos da aba. */
+  var trocaAberta = false;
 
   var U = global.RAMAUtil;
   var el = U.el;
@@ -80,6 +84,7 @@
     var e = x.e, s = x.s;
     var partes = [];
     if (x.modo === "campanha") partes.push("Thriller da campanha" + (ctx.nomeDaCampanha && ctx.nomeDaCampanha() ? " " + ctx.nomeDaCampanha() : ""));
+    else if (x.modo === "exercicio") partes.push("Exercício — Thriller fictício, vendo como " + (x.diretora ? "Diretora (simulação)" : "Sobrevivente"));
     else partes.push(x.modo === "outra" ? "Treino (a campanha desta ficha não abriu a Mesa da Diretora)" : "Treino — sem campanha");
     partes.push("Sessão " + e.sessao);
     partes.push("Cena " + K().CENAS[e.cena].nome);
@@ -172,13 +177,29 @@
     { chave: "detalhes", rotulo: "Detalhes" },
   ];
 
+  /* O lápis leva às cartas abertas. Na própria aba, abre a troca que já
+     está na tela (redesenhar devolveria o estado fechado dela); vindo de
+     outra aba, a aba nasce com a troca aberta. */
+  function abrirTroca(ctx) {
+    trocaAberta = true;
+    var aberta = U.$(".brt-troca");
+    if (!aberta) { ctx.irParaAba("geral"); return; }
+    aberta.open = true;
+    /* Abaixo do topo fixo da ficha, como na troca de aba (ficha.js). */
+    var topoFixo = U.$(".ficha-topo");
+    var alvo = aberta.getBoundingClientRect().top + global.scrollY - (topoFixo ? topoFixo.offsetHeight : 0) - 8;
+    global.scrollTo({ top: Math.max(0, alvo), behavior: "auto" });
+    var resumo = aberta.querySelector("summary");
+    if (resumo) resumo.focus({ preventScroll: true });
+  }
+
   function cartaoDoArquetipo(ctx, x) {
     var s = x.s, a = x.a;
     var conteudo = { vantagens: abaVantagens, habilidades: abaHabilidades, acoes: abaAcoes, iniciativa: abaIniciativa, detalhes: abaDetalhes }[ui.aba] || abaVantagens;
     return el("section.brt-cartao.brt-arquetipo", { "aria-label": "Arquétipo" }, [
       el("header.brt-arquetipo__topo", {}, [
         el("strong", { texto: a ? a.nome : "Sem Arquétipo" }),
-        ctx.podeEditar() ? el("button.brt-icone", { type: "button", title: "Trocar o Arquétipo", "aria-label": "Trocar o Arquétipo", texto: "✎", onclick: function () { ctx.irParaAba("geral"); } }) : null,
+        ctx.podeEditar() ? el("button.brt-icone", { type: "button", title: "Trocar o Arquétipo", "aria-label": "Trocar o Arquétipo", texto: "✎", onclick: function () { abrirTroca(ctx); } }) : null,
       ]),
       el("div.brt-estilos", {}, (s.estilos.length ? s.estilos : (a ? a.estilos : [])).map(function (k) {
         var inc = s.incapacitados.indexOf(k) >= 0;
@@ -598,17 +619,32 @@
     var revelado = b.apegos.desejo.revelado;
     /* v9.18: os Arquétipos Homebrew da biblioteca entram na troca (uma viagem). */
     if (global.RAMABrutalHomebrew && edita && !bibliotecaPedida) { bibliotecaPedida = true; global.RAMABrutalHomebrew.carregarBiblioteca().then(function (r) { if (r && r.arquetipos.length) ctx.redesenhar(); }); }
+    /* Com o Arquétipo escolhido, o que ele dá vem primeiro; as oito cartas
+       (a troca) ficam recolhidas embaixo. Na sessão, as cartas inteiras
+       empurravam os Apegos ~900 px para baixo (a 1.280 px). Sem Arquétipo, as cartas
+       aparecem abertas, como na criação. */
+    var temArquetipo = !!(b.arquetipo && K().ARQUETIPOS[b.arquetipo]);
+    var cartas = global.RAMABrutalCriar ? global.RAMABrutalCriar.cartas(b.arquetipo, function (k) {
+      if (!edita || k === b.arquetipo) return;
+      UI().confirmar({ titulo: "Trocar o Arquétipo", texto: "Passar para " + K().ARQUETIPOS[k].nome + "? Estilos, Habilidade, Vantagens de Estilo e Iniciativa mudam junto.", rotuloConfirmar: "Trocar" }).then(function (sim) {
+        if (!sim) return;
+        b.arquetipo = k; ctx.alterou(); ctx.redesenhar();
+      });
+    }) : null;
+    var detalhe = global.RAMABrutalCriar ? global.RAMABrutalCriar.detalhe(b.arquetipo) : null;
+    var troca = null;
+    if (temArquetipo && cartas) {
+      troca = el("details.brt-troca", { open: trocaAberta || null }, [
+        el("summary.brt-troca__resumo", { texto: edita ? "Trocar o Arquétipo — as " + cartas.children.length + " cartas" : "Ver as " + cartas.children.length + " cartas de Arquétipo" }),
+        cartas,
+      ]);
+      troca.addEventListener("toggle", function () { trocaAberta = troca.open; });
+    }
     return el("div.pilha.brt-sobrevivente", {}, [
       UI().painel("Arquétipo", el("div.pilha", {}, [
         el("p.t-mini", { texto: "O Arquétipo dá os Estilos, a Habilidade e a Iniciativa (p. 6). Trocar não mexe no Thriller (as pilhas continuam), só no que o Arquétipo dá." }),
-        global.RAMABrutalCriar ? global.RAMABrutalCriar.cartas(b.arquetipo, function (k) {
-          if (!edita || k === b.arquetipo) return;
-          UI().confirmar({ titulo: "Trocar o Arquétipo", texto: "Passar para " + K().ARQUETIPOS[k].nome + "? Estilos, Habilidade, Vantagens de Estilo e Iniciativa mudam junto.", rotuloConfirmar: "Trocar" }).then(function (sim) {
-            if (!sim) return;
-            b.arquetipo = k; ctx.alterou(); ctx.redesenhar();
-          });
-        }) : null,
-        global.RAMABrutalCriar ? global.RAMABrutalCriar.detalhe(b.arquetipo) : null,
+        temArquetipo ? detalhe : cartas,
+        temArquetipo ? troca : detalhe,
       ])),
       UI().painel("Apegos", el("div.pilha", {}, [
         el("p.t-mini", { texto: "Usá-los rende Pontos de Tensão (p. 7). O uso é no tabuleiro (Detalhes) ou aqui no Thriller; aqui você escreve quem eles são." }),
@@ -639,6 +675,7 @@
     var e = x.e, s = x.s;
     var treino = x.modo !== "campanha";
     var partes = [];
+    if (x.modo === "exercicio") return abaDoExercicio(ctx, x);
     if (treino) {
       partes.push(UI().painel("Treino (sem campanha)", el("div.pilha", {}, [
         el("p.t-mini", { texto: x.modo === "outra" ? "A campanha desta ficha não abriu o Thriller (" + (TH().erro() || "?") + "). Enquanto isso, o treino fica na ficha." : "Sem campanha, a ficha guarda um Thriller de treino: testes, Sustos, Vantagens e Apegos funcionam; você faz o papel da mesa. Encontros e o Assassino são da Mesa da Diretora, numa campanha de BRUTAL." }),
@@ -663,6 +700,39 @@
         botao("Atualizar", function () { TH().carregar(ctx, true); }),
       ])));
     }
+    partes.push(UI().painel("Rolagens do Thriller", e.rolagens.length ? el("div.brt-rolagens__lista", {}, e.rolagens.slice(-12).reverse().map(function (r) { return T().rolagem(r); })) : el("p.t-mini", { texto: "Nenhuma rolagem." })));
+    partes.push(UI().painel("Registro", el("ol.brt-registro", {}, e.registro.slice(-60).reverse().map(function (r) { return el("li", { texto: r.texto }); }))));
+    return el("div.pilha.brt-thriller", {}, partes);
+  }
+
+  /* O Thriller fictício do curso de BRUTAL: a perspectiva simulada e, como
+     Diretora, a mesma Mesa da campanha sobre ele (ctx.fonte, sem servidor). */
+  function abaDoExercicio(ctx, x) {
+    var e = x.e, s = x.s, info = TH().exercicio(ctx) || {};
+    var vendo = x.diretora ? "diretora" : "sobrevivente";
+    var opcoes = [{ chave: "sobrevivente", rotulo: "Sobrevivente: " + s.nome }, { chave: "diretora", rotulo: "Diretora (simulação)" }];
+    var partes = [UI().painel("Exercício do tutorial", el("div.pilha.brt-exercicio", { dataset: { perspectiva: vendo } }, [
+      el("p.t-mini", { texto: "Simulação: este Thriller, as outras Sobreviventes e o Assassino são fictícios e moram no tutorial. Nada vai para campanha, personagem ou mesa nenhuma. A perspectiva escolhida muda só o que esta tela mostra e deixa fazer; a sua conta continua com as mesmas permissões." }),
+      info.podeTrocar ? el("div.faixa.brt-exercicio__perspectiva", { role: "radiogroup", "aria-label": "Ver o Thriller como" }, [el("span.brt-rotulo", { texto: "Ver como" })].concat(opcoes.map(function (op) {
+        var sel = vendo === op.chave;
+        return el("button.r-botao.r-botao--mini" + (sel ? ".r-botao--principal" : ""), { type: "button", role: "radio", "aria-checked": String(sel), dataset: { perspectiva: op.chave }, texto: op.rotulo, onclick: function () { TH().trocarPerspectiva(ctx, op.chave); } });
+      }))) : el("p.t-mini", { texto: "Neste capítulo, você joga como a Sobrevivente desta ficha." }),
+      /* Como Diretora, os números ficam no alto da Mesa (que se redesenha a cada ação). */
+      x.diretora ? null : el("dl.r-dados", {}, [
+        el("dt", { texto: "Cena" }), el("dd", { texto: e.encontro ? "Encontro · rodada " + e.encontro.rodada : K().CENAS[e.cena].nome }),
+        el("dt", { texto: "Sessão" }), el("dd", { texto: String(e.sessao) }),
+        el("dt", { texto: "Pilha da Diretora" }), el("dd", { texto: String(e.diretora.pilha) }),
+        el("dt", { texto: "Descarte" }), el("dd", { texto: String(e.descarte) }),
+      ]),
+    ]))];
+    if (x.diretora) {
+      var fonte = TH().mesaDoExercicio(ctx);
+      partes.push(global.RAMACampanhaBrutal && fonte ? global.RAMACampanhaBrutal.aba({ fonte: fonte }) : el("p.t-mini", { texto: "A Mesa da Diretora ainda não carregou nesta página." }));
+      return el("div.pilha.brt-thriller", {}, partes);
+    }
+    partes.push(UI().painel("Sobreviventes deste Thriller", el("ul.brt-registro", {}, M().elenco(e).map(function (y) {
+      return el("li", { texto: y.nome + " (" + ((K().ARQUETIPOS[y.arquetipo] || {}).nome || "?") + ")" + (y.id === s.id ? " — esta ficha" : "") + ": " + (y.situacao === "morta" ? "morta" : y.pilha + " dados" + (e.encontro && M().emEncontro(e, y) ? " · Fuga " + y.fuga : "") + (y.situacao === "fugiu" ? " · escapou" : "")) });
+    }))));
     partes.push(UI().painel("Rolagens do Thriller", e.rolagens.length ? el("div.brt-rolagens__lista", {}, e.rolagens.slice(-12).reverse().map(function (r) { return T().rolagem(r); })) : el("p.t-mini", { texto: "Nenhuma rolagem." })));
     partes.push(UI().painel("Registro", el("ol.brt-registro", {}, e.registro.slice(-60).reverse().map(function (r) { return el("li", { texto: r.texto }); }))));
     return el("div.pilha.brt-thriller", {}, partes);

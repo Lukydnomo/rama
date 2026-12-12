@@ -141,7 +141,7 @@
   function rolarTeste(ctx, chave, nome) {
     var o = ordemDe(ctx);
     var dt = R().dadosDoTeste(o, chave);
-    var b = R().bonusDePericia(o, chave, inventarioDe(ctx));
+    var b = R().rolarConta(R().bonusDePericia(o, chave, inventarioDe(ctx)));
     var r = D().dependente({ expressao: dt.expressao, sigla: "", nome: nome, bonus: b.total, modificadores: [] });
     if (!r || !r.ok) { UI.avisoErro("Não deu para rolar " + nome + "."); return null; }
     r.parcelas = [r.parcelas[0]].concat(b.parcelas.map(function (x) { return { rotulo: x.rotulo, valor: x.valor }; }));

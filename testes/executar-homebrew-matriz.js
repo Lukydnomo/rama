@@ -23,8 +23,8 @@ globalThis.navigator = globalThis.navigator || { onLine: true };
 globalThis.location = globalThis.location || { search: "" };
 const ARQ = ["js/config.js", "js/util.js", "js/sistemas.js", "js/dados.js", "js/habilidades.js", "js/tema-modelo.js",
   "js/ordem/catalogo.js", "js/ordem/elementos.js", "js/ordem/pericias-usos.js", "js/ordem/poderes.js", "js/ordem/opcionais.js", "js/ordem/efeitos.js", "js/ordem/condicoes.js",
-  "js/ordem/consumo.js", "js/ordem/inventario.js", "js/ficha.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js", "js/ordem/progressao.js", "js/ordem/ramificacao.js",
-  "js/ordem/homebrew-ordem.js", "js/ordem/biblioteca.js", "js/ordem/regras.js", "js/ordem/rituais.js"]
+  "js/ordem/consumo.js", "js/ordem/inventario.js", "js/testes-universais.js", "js/ficha.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js", "js/ordem/progressao.js", "js/ordem/ramificacao.js",
+  "js/ordem/homebrew-ordem.js", "js/ordem/biblioteca.js", "js/ordem/mesa-regras.js", "js/ordem/regras.js", "js/ordem/rituais.js"]
   .concat(["dados", "expressao", "racas", "classes-a", "classes-b", "classes-c", "origens", "deuses", "poderes", "equipamento",
     "magias", "magias-1", "magias-2", "magias-3", "magias-4", "magias-5", "ameacas", "ameacas-1", "ameacas-2", "ameacas-3", "ameacas-4",
     "ameacas-5", "ameacas-6", "ameacas-7", "parceiros", "itens-magicos", "itens-magicos-2", "mesa-dados", "regras", "mesa", "homebrew-t20"].map((a) => "js/tormenta20/" + a + ".js"))
@@ -79,7 +79,8 @@ for (const s of SISTEMAS) {
       for (const outro of DE_SISTEMA) {
         if (outro === s) continue;
         const d2 = A.destinoNaFicha(reg, outro);
-        if (s === "universal" ? d2.modo !== "manual" && g !== "criatura" : d2.modo !== "incompativel" && g !== "criatura") converte.push(g + "/" + spec.chave + "→" + outro + ":" + d2.modo);
+        /* O modelo de progressão (estrutural da Universal) só serve à ficha Universal: nos outros sistemas é incompatível. */
+        if (s === "universal" ? d2.modo !== "manual" && g !== "criatura" && !(g === "estrutural" && d2.modo === "incompativel") : d2.modo !== "incompativel" && g !== "criatura") converte.push(g + "/" + spec.chave + "→" + outro + ":" + d2.modo);
       }
       const pc = A.compativelComPacote(reg, s === "universal" ? "ordem" : s), pcOutro = A.compativelComPacote(reg, s === "ordem" ? "goblins" : "ordem");
       if (!pc || !pc.ok || (s !== "universal" && pcOutro && pcOutro.ok)) pacote.push(g + "/" + spec.chave);

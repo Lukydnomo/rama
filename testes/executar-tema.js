@@ -964,7 +964,7 @@ t.grupo("Perfil (v8.2): uma seção por vez, teclado e movimento curto");
   t.ok("o movimento usa os tokens (0 ms com prefers-reduced-motion), sem duração presa", !/\d+m?s\b/.test(css.replace(/@keyframes[^{]*\{[\s\S]*?\}\s*\}/g, "")) && /var\(--tempo-curto\)/.test(css));
   t.ok("salvar não redesenha a página: só o trecho afetado", !/function desenhar\(\)/.test(perfil) && /function pintarNome\(/.test(perfil) && /function pintarAvatar\(/.test(perfil) && /function pintarEmUso\(/.test(perfil));
   t.ok("falhou ao gravar o nome: o que foi digitado fica", /O que você digitou continua aqui/.test(perfil));
-  t.ok("a coleção prevê carregamento, vazio e falha com Tentar novamente", /Consultando a sua coleção/.test(perfil) && /Nenhum tema de dados desbloqueado ainda/.test(perfil) && /Tentar novamente/.test(perfil));
+  t.ok("a coleção prevê carregamento, vazio e falha com Tentar novamente", /Consultando a sua coleção/.test(perfil) && /Nenhum tema de dados disponível ainda/.test(perfil) && /Tentar novamente/.test(perfil));
   t.ok("as folhas do Perfil (Legacy e Modern20) vêm antes da densidade", html.indexOf("css/perfil.css") > 0 && html.indexOf("css/modern20/perfil.css") > html.indexOf("css/perfil.css") && html.indexOf("css/densidade.css") > html.indexOf("css/modern20/perfil.css"));
 }
 
@@ -992,6 +992,62 @@ t.grupo("Personagens (v8.3): Pastas laterais no desktop");
   t.ok("a pasta aberta não depende só de cor (barra, ▸ e aria-current)", /\.pasta-lateral\[aria-current="true"\] \.pasta-lateral__nome::before \{ content: "▸ "; \}/.test(css) && /"aria-current": aberta \? "true"/.test(pg));
   t.ok("o movimento usa os tokens (0 ms com prefers-reduced-motion), sem duração presa", !/\d+m?s\b/.test(css.replace(/@keyframes[^{]*\{[\s\S]*?\}\s*\}/g, "")) && /var\(--tempo-curto\)/.test(css));
   t.ok("as folhas (Legacy e Modern20) vêm antes da densidade", html.indexOf("css/personagens.css") > 0 && html.indexOf("css/modern20/personagens.css") > html.indexOf("css/personagens.css") && html.indexOf("css/densidade.css") > html.indexOf("css/modern20/personagens.css"));
+}
+
+t.grupo("Acabamento do fluxo de personagens: composição e sombra (docs/INTERFACE.md)");
+{
+  const ler = (c) => Deno.readTextFile(new URL("../" + c, import.meta.url)).then((x) => x.replace(/\r\n/g, "\n"));
+  const semComentario = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "");
+  const pg = await ler("js/paginas/personagens.js");
+  const criar = await ler("js/ordem/telas/ordem-criar.js");
+  const m20 = semComentario(await ler("css/modern20/componentes.css"));
+  const pcss = semComentario(await ler("css/personagens.css"));
+  const bloco = (css, sel) => { const i = css.indexOf(sel + " {"); return i < 0 ? "" : css.slice(i, css.indexOf("}", i)); };
+  t.ok("Modern20: o painel no fluxo não tem sombra em repouso", bloco(m20, "& .r-painel") !== "" && !/box-shadow/.test(bloco(m20, "& .r-painel")));
+  t.ok("Modern20: janela, menu e aviso continuam com sombra (flutuam)", /box-shadow: var\(--m20-sombra-3\)/.test(bloco(m20, "& .r-modal")) && /m20-sombra-2/.test(bloco(m20, "& .r-menu__lista")) && /m20-sombra-2/.test(bloco(m20, "& .r-aviso")));
+  t.ok("Personagens: a lista é uma moldura com linhas, e o nome não é cortado", /registros--personagens/.test(pg) && /\.registros--personagens \.registro__nome \{[^}]*white-space: normal/.test(pcss));
+  t.ok("  identidade (sistema, classe, origem) separada do contexto (campanha, pasta)", /function identidadeDoRegistro\(/.test(pg) && /function contextoDoRegistro\(/.test(pg) && !/function subtitulo\(/.test(pg));
+  t.ok("  como mover fica numa ajuda recolhida, acessível por teclado e toque", /details\.r-ajuda-recolhida\.pastas__ajuda/.test(pg) && /summary/.test(pg.slice(pg.indexOf("function ajudaDeMover"))));
+  t.ok("Seleção de sistema: o aviso de que a escolha não muda vem antes da grade", pg.indexOf("tipos-ficha__aviso") > 0 && pg.indexOf("tipos-ficha__aviso") < pg.indexOf('el("div.tipos-ficha"'));
+  t.ok("Criação de Ordem: a mensagem do Continuar mora no rodapé, ao lado dos botões", /rodape\.insertBefore\(rodapeInfo, rodape\.firstChild\)/.test(criar) && /conteudo: \[corpo\],/.test(criar));
+  t.ok("  Revisão: uma linha de situação, sem repetir as exceções em três lugares", /Dá para criar agora\. /.test(criar) && !/exceções aceitas"\) \+ " \(fora das regras\)/.test(criar));
+  const comp = semComentario(await ler("css/componentes.css"));
+  const celular = comp.slice(comp.indexOf(".criacao-nav__ir { display: none; }"));
+  t.ok("Etapas: \"Etapa N de 6\" e um seletor com o nome de cada etapa (só o que já foi alcançado)", /function navegacaoDeEtapas\(/.test(criar) && /"Etapa " \+ \(etapa \+ 1\) \+ " de " \+ ETAPAS\.length/.test(criar) && /disabled: atual \|\| i > alcancada/.test(criar) && /\(i \+ 1\) \+ "\. " \+ x\.titulo/.test(criar));
+  t.ok("  no celular o seletor substitui a trilha só na criação de Ordem", /\.criacao-janela \.criacao-trilha \{ display: none; \}/.test(celular) && /\.criacao-nav__ir \{ display: block;/.test(celular) && !/criacao-trilha__nome \{\s*position: absolute/.test(comp));
+  t.ok("  ir para trás pelo seletor volta à Revisão com o rascunho; ir adiante passa pelas validações", /function irPara\(destino\)/.test(criar) && /irParaRevisao\(destino\)/.test(criar));
+  t.ok("  na tela larga, os passos já alcançados da trilha são botões que usam o mesmo irPara", /alcancavel = !atual && i <= alcancada/.test(criar) && /button\.criacao-trilha__ir", \{ type: "button", onclick: function \(\) \{ irPara\(i\); \} \}/.test(criar) && /\.criacao-trilha__ir \{[^}]*min-height: var\(--alvo-toque\)/.test(comp) && /\.criacao-trilha__ir:focus-visible \{ outline/.test(comp));
+  t.ok("Editar, Alterar e Rever em: área de toque do projeto (--alvo-toque)", /\.criacao-revisao__alterar \{\s*flex: none;\s*min-height: var\(--alvo-toque\);\s*min-width: var\(--alvo-toque\);/.test(comp));
+  t.ok("Siglas da Revisão: legenda recolhida com o nome por extenso (PV, PE, SAN/PD, DEF e atributos)", /details\.r-ajuda-recolhida\.criacao-revisao__legenda/.test(criar) && /O que significam as siglas/.test(criar) && /\.r-ajuda-recolhida > summary \{[^}]*min-height: var\(--alvo-toque\)/.test(comp));
+}
+
+t.grupo("Catálogo e Homebrew: consulta, lista e retorno (docs/INTERFACE.md)");
+{
+  const ler = (c) => Deno.readTextFile(new URL("../" + c, import.meta.url)).then((x) => x.replace(/\r\n/g, "\n"));
+  const semComentario = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "");
+  const cat = await ler("js/paginas/catalogo.js");
+  const hb = await ler("js/paginas/homebrew.js");
+  const comp = semComentario(await ler("css/componentes.css"));
+  const hbcss = semComentario(await ler("css/homebrew.css"));
+  t.ok("Catálogo: a situação diz quantas entradas e quais filtros valem, com Limpar ao lado", /function filtrosAtivos\(/.test(cat) && /div\.catalogo-situacao/.test(cat) && /catalogo-limpar", \{ type: "button", texto: "Limpar filtros"/.test(cat) && /botaoLimpar\.hidden = !filtrando \|\| !v\.length/.test(cat));
+  t.ok("  filtrar por fonte é dito como recorte da consulta (não liga suplemento nem mexe em ficha)", /Filtrar por fonte só muda esta consulta: não liga suplementos nem altera fichas ou campanhas\./.test(cat));
+  t.ok("  voltar pelo navegador reencontra busca, filtros, abertos e posição (só em back_forward, na sessão da aba)", /nav\.type !== "back_forward"/.test(cat) && /sessionStorage\.setItem\(CHAVE_CONSULTA/.test(cat) && /addEventListener\("pagehide", guardarConsulta\)/.test(cat));
+  t.ok("Bibliotecas: entradas numa moldura só, com linha entre elas (não uma caixa por entrada)", /\.bib-itens \{[^}]*gap: 0;/.test(comp) && /\.bib-item \+ \.bib-item \{ border-top-width: 0; \}/.test(comp));
+  t.ok("  conjuração do ritual no celular: símbolo em cima, campos na largura toda", /\.ritual-conjuracao-simbolo \{ flex-wrap: wrap; \}/.test(comp));
+  t.ok("Homebrew: o resumo da linha não repete o tipo nem o sistema", /function semRepetir\(/.test(hb) && /semRepetir\(resumoDe\(registro\)/.test(hb));
+  t.ok("  recarregar a mesma área mantém a lista à vista, a rolagem e o foco; trocar de área começa do topo", /var recarga = estado === "pronto" && escopoNaTela === escopo/.test(hb) && /window\.scrollTo\(0, rolagem\)/.test(hb) && /mesmo\.focus\(\{ preventScroll: true \}\)/.test(hb));
+  t.ok("  depois de criar fora de Minhas criações, a ida a Minhas criações continua (filtros zerados)", /if \(escopo !== "meus"\) \{ escopo = "meus"; busca = ""; tipoFiltro = ""; \}/.test(hb));
+  t.ok("  sistema é um filtro da barra; no celular as três áreas cabem", /\.hb-barra__sistema \{ flex: 0 1 15rem;/.test(hbcss) && /\.hb-abas \.r-aba \{ flex: 1 1 auto;/.test(hbcss));
+  t.ok("Pacote sem capa: o recuo da lombada vem do próprio volume (não do pai)", /\.pc-volume--g\.pc-volume--lombada \{ padding-left: calc\(var\(--pc-largura\) \* \.16\); \}/.test(hbcss));
+  const crb = await ler("js/paginas/criaturas-biblioteca.js");
+  const pac = await ler("js/paginas/homebrew-pacotes.js");
+  const fcss = semComentario(await ler("css/ficha.css"));
+  t.ok("Criaturas do Catálogo: copiar fica na linha (com o nome no rótulo); com ações de ficha, a faixa continua", /var naLinha = !\(o\.acoes \|\| \[\]\)\.length;/.test(crb) && /"aria-label": "Copiar " \+ x\.nome \+ " para o Homebrew"/.test(crb) && /naLinha \? null : el\("div\.faixa\.bib-criatura__acoes"/.test(crb));
+  t.ok("Pares rótulo–valor: valor longo quebra dentro da linha (sem alargar a janela)", /\.item-dados__par \{[^}]*max-width: 100%;/.test(comp) && /\.item-dados__valor \{[^}]*white-space: normal;/.test(comp));
+  t.ok("Pacote: a entrada não repete o sistema do próprio pacote", /function resumoDaEntrada\(e, sistemaDoPacote\)/.test(pac) && /resumoDaEntrada\(e, p\.sistema\)/.test(pac) && /resumoDaEntrada\(e, r\.sistema\)/.test(pac));
+  t.ok("Estante de sistemas no celular: quatro por fileira, sem rolar de lado; categorias seguem quebrando", /\.estante-sistemas \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(calc\(72px \* var\(--escala\)\), 1fr\)\);/.test(comp) && /\.catalogo-categorias \{ flex-wrap: wrap;/.test(comp));
+  t.ok("Valores médios da criatura: a tabela rola dentro do bloco", /\.valores-medios \{ overflow-x: auto; max-width: 100%; \}/.test(fcss));
+  t.ok("Limpar filtros e copiar na linha têm a área de toque do projeto", /\.catalogo-limpar \{ flex: none; min-height: var\(--alvo-toque\); \}/.test(comp) && /\.bib-criatura__acoes--linha \.r-botao \{ min-height: var\(--alvo-toque\); \}/.test(comp));
 }
 
 t.grupo("Aparência num lugar só (v2.49.1): o editor, não Exibição");

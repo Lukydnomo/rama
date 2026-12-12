@@ -52,8 +52,41 @@
     if (s && S().conhecido(s)) estado.sistema = S().de(s).id;
     estado.categoria = q.get("categoria") || "";
     if (q.get("busca")) estado.busca = q.get("busca").slice(0, 80);
+    restaurarConsulta();
+    window.addEventListener("pagehide", guardarConsulta);
     desenhar();
   });
+
+  /* Voltar ao Catálogo pelo navegador (de uma ficha, do Homebrew) reencontra
+     a consulta: busca, filtros, entradas abertas e a posição. Só na
+     navegação de voltar/avançar da mesma aba — entrar pelo menu começa do
+     zero. Fica na sessão da aba, não na conta. */
+  var CHAVE_CONSULTA = "rama.catalogo.consulta";
+  var rolarPara = null;
+  var consultaDasCriaturas = null;
+  function guardarConsulta() {
+    try {
+      var criaturas = bibliotecaAtual && bibliotecaAtual.consulta ? bibliotecaAtual.consulta() : null;
+      sessionStorage.setItem(CHAVE_CONSULTA, JSON.stringify({ sistema: estado.sistema, categoria: estado.categoria, busca: estado.busca, filtros: estado.filtros, abertos: estado.abertos, limite: estado.limite, criaturas: criaturas, y: Math.round(window.scrollY) }));
+    } catch (e) { /* sem armazenamento: só não restaura */ }
+  }
+  function restaurarConsulta() {
+    try {
+      var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+      if (!nav || nav.type !== "back_forward") return;
+      var c = JSON.parse(sessionStorage.getItem(CHAVE_CONSULTA) || "null");
+      if (!c || c.sistema !== estado.sistema || (estado.categoria && c.categoria !== estado.categoria)) return;
+      estado.categoria = c.categoria || estado.categoria;
+      estado.busca = typeof c.busca === "string" ? c.busca.slice(0, 80) : "";
+      estado.filtros = c.filtros && typeof c.filtros === "object" ? c.filtros : {};
+      estado.abertos = c.abertos && typeof c.abertos === "object" ? c.abertos : {};
+      estado.limite = Math.max(60, Math.min(2000, Number(c.limite) || 60));
+      rolarPara = Number(c.y) || 0;
+      /* A biblioteca embutida de Criaturas e aliados guarda a própria
+         consulta; ela é lida uma vez, ao reabrir. */
+      consultaDasCriaturas = c.criaturas && typeof c.criaturas === "object" ? c.criaturas : null;
+    } catch (e) { /* consulta guardada inválida: começa do zero */ }
+  }
 
   function guardarNoEndereco() {
     try {
@@ -138,7 +171,7 @@
         var cat = RT().catalogoPronto();
         return (cat ? cat.rituais : []).map(function (e) {
           return {
-            id: e.id, nome: e.nome, linha: e.classificacao,
+            id: e.id, nome: e.nome, linha: RT().linhaSemElementos ? RT().linhaSemElementos(e) : e.classificacao,
             simbolo: function () { return RT().simbolo ? RT().simbolo(e.id) : null; },
             marcas: e.elementos.map(function (k) { return { texto: RT().nomeDoElemento(k), classe: "bib-elemento.bib-elemento--" + k }; }),
             referencia: (RT().SIGLA_FONTE[e.fonte] || e.fonte) + (e.pagina > 0 ? " p. " + e.pagina : ""), tituloRef: RT().referencia(e),
@@ -1357,8 +1390,15 @@
   }
 
   function criaturasOrdem(area) {
+    var consulta = consultaDasCriaturas;
+    consultaDasCriaturas = null;
+    /* A posição só faz sentido com a lista desenhada (o catálogo carrega
+       depois): a rolagem guardada espera por ela. */
+    var y = rolarPara;
+    rolarPara = null;
     bibliotecaAtual = global.RAMABibliotecaCriaturas.abrir({
-      embutido: area, aba: "oficial", homebrew: false, geradores: false, acoes: [],
+      embutido: area, aba: "oficial", homebrew: false, geradores: false, acoes: [], consulta: consulta,
+      aoCarregar: y !== null ? function () { requestAnimationFrame(function () { window.scrollTo(0, y); }); } : null,
       ajuda: "Consulta dos livros. O filtro de fonte só muda o que aparece aqui — não liga nem desliga suplementos em fichas ou campanhas. Para ajustar uma ficha, copie para o seu Homebrew e edite a cópia.",
     });
   }
@@ -1410,6 +1450,20 @@
       .filter(function (x) { return x.opcoes.length > 1; });
     var listaEl = el("div.bib-itens.catalogo-itens", { role: "list" });
     var status = el("p.t-mini.bib-status", { role: "status", "aria-live": "polite" });
+    /* A situação da consulta: quantas entradas, quais filtros valem (por
+       extenso) e o atalho para limpar — só aparece quando há o que limpar. */
+    var botaoLimpar = el("button.r-botao.r-botao--mini.r-botao--fantasma.catalogo-limpar", { type: "button", texto: "Limpar filtros", hidden: true, onclick: function () { limpar(); } });
+    function filtrosAtivos() {
+      var l = [];
+      if (U.aparar(estado.busca)) l.push("“" + U.aparar(estado.busca) + "”");
+      filtros.forEach(function (fx) {
+        var v = estado.filtros[fx.fd.chave];
+        if (!v) return;
+        var o = fx.opcoes.filter(function (x) { return String(x.valor) === v; })[0];
+        l.push(fx.fd.rotulo + ": " + (o ? o.rotulo : v));
+      });
+      return l;
+    }
     var idBase = "cat-" + estado.sistema + "-" + cat.id;
 
     function visiveis() {
@@ -1427,7 +1481,9 @@
     function pintar() {
       var v = visiveis();
       var filtrando = !!(U.aparar(estado.busca) || Object.keys(estado.filtros).some(function (k) { return estado.filtros[k]; }));
-      status.textContent = (filtrando ? v.length + " de " + entradas.length : entradas.length) + (entradas.length === 1 ? " entrada" : " entradas") + ".";
+      var ativos = filtrosAtivos();
+      status.textContent = (filtrando ? v.length + " de " + entradas.length : entradas.length) + (entradas.length === 1 ? " entrada" : " entradas") + (ativos.length ? " · " + ativos.join(" · ") : "");
+      botaoLimpar.hidden = !filtrando || !v.length; /* sem resultados, o vazio já traz o botão */
       if (!v.length) {
         U.trocar(listaEl, el("div.r-vazio.bib-nada", { role: "listitem" }, [
           el("p.r-vazio__titulo", { texto: "Nada encontrado" }),
@@ -1484,11 +1540,16 @@
       ]);
     })) : null;
     pintar();
+    /* No Catálogo geral, a fonte é só um recorte da consulta (não liga
+       suplementos nem mexe em fichas): dito uma vez, onde o filtro existe. */
+    var temFonte = filtros.some(function (fx) { return fx.fd.chave === "fonte"; });
+    var ajuda = (cat.ajuda || "") + (temFonte && !/suplemento/i.test(cat.ajuda || "") ? (cat.ajuda ? " " : "") + "Filtrar por fonte só muda esta consulta: não liga suplementos nem altera fichas ou campanhas." : "");
     U.trocar(area, el("div.pilha.bib.catalogo-lista-area", {}, [
-      cat.ajuda ? el("p.t-mini", { texto: cat.ajuda }) : null,
+      ajuda ? el("p.t-mini.catalogo-ajuda", { texto: ajuda }) : null,
       el("div.r-busca", {}, [el("span.r-busca__marca", {}, [UI.simbolo("busca")]), campo]),
-      filtrosEl, status, listaEl,
+      filtrosEl, el("div.catalogo-situacao", {}, [status, botaoLimpar]), listaEl,
     ]));
+    if (rolarPara !== null) { var y = rolarPara; rolarPara = null; requestAnimationFrame(function () { window.scrollTo(0, y); }); }
   }
 
   global.RAMAPaginaCatalogo = {

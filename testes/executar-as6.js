@@ -19,10 +19,10 @@ globalThis.location = globalThis.location || { search: "" };
 for (const caminho of ["js/config.js", "js/util.js", "js/sistemas.js", "js/dados.js", "js/habilidades.js",
   "js/ordem/catalogo.js", "js/ordem/poderes.js", "js/ordem/opcionais.js", "js/ordem/efeitos.js", "js/ordem/condicoes.js",
   "js/ordem/consumo.js", "js/ordem/inventario.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js",
-  "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/regras.js",
+  "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/mesa-regras.js", "js/ordem/regras.js",
   "js/ordem/itens-dados.js", "js/ordem/itens.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js",
   "js/ordem/arquivo3.js", "js/ordem/arquivo5.js", "js/ordem/arquivo6.js",
-  "js/criaturas.js", "js/ficha.js", "js/validacao.js", "js/sync.js",
+  "js/criaturas.js", "js/testes-universais.js", "js/ficha.js", "js/validacao.js", "js/sync.js",
   "js/ordem/criaturas-dados.js", "js/ordem/criaturas.js"]) {
   (0, eval)(await Deno.readTextFile(new URL("../" + caminho, import.meta.url)));
 }

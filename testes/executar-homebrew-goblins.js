@@ -15,7 +15,7 @@ globalThis.location = globalThis.location || { search: "" };
 globalThis.navigator = globalThis.navigator || { onLine: true };
 const ARQ = ["js/config.js", "js/util.js", "js/sistemas.js", "js/dados.js", "js/habilidades.js",
   "js/goblins/catalogo.js", "js/goblins/dados.js", "js/goblins/regras.js", "js/goblins/mesa.js", "js/goblins/homebrew-goblins.js",
-  "js/criaturas.js", "js/ficha.js", "js/validacao.js", "js/homebrew-adaptadores.js", "js/pacotes-homebrew.js"];
+  "js/criaturas.js", "js/testes-universais.js", "js/ficha.js", "js/validacao.js", "js/homebrew-adaptadores.js", "js/pacotes-homebrew.js"];
 for (const c of ARQ) {
   try { (0, eval)(await Deno.readTextFile(new URL("../" + c, import.meta.url))); } catch (e) { console.error("Falhou ao carregar " + c + ": " + e.message); Deno.exit(1); }
 }

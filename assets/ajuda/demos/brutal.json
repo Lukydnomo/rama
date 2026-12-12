@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 38,
+  "schemaVersion": 41,
   "tipoFicha": "brutal",
   "nome": "Iva Martins",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.509Z",
-  "atualizadoEm": "2026-11-28T04:02:19.509Z",
+  "atualizadoEm": "2026-12-11T16:25:33.278Z",
   "atributos": [
    {
-    "id": "542fea8f-4d06-49be-97d3-7bcf06fcaf60",
+    "id": "5b1a590f-3282-40c1-814a-81f5dbaaa346",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "16682d42-b098-4935-af6b-e1e2e3cea1df",
+    "id": "62a22bcd-5565-4de1-9c84-80f269d3979a",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "9caa7084-a21d-4e65-8743-d264d668978d",
+    "id": "4f9b2b70-158d-424e-b595-a6a4d2d1a636",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "b364a6fe-3eba-48db-8593-0123140b0565",
+    "id": "10b3944a-f89a-44e8-a80a-a8059f07ba5d",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "dcb264eb-0abc-450d-aa22-ea0063a08268",
+    "id": "5600d74e-7d21-4292-a350-803007da31a1",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "ad44c0a5-cef6-4190-8a4e-3cb9958640d2",
+    "id": "992de8e6-ac43-4d75-83bf-79264dfeb3e0",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "ede9a29a-ccf3-4c84-8d01-9aed43053e2a",
+    "id": "3bd71eaf-85e1-441f-8117-4be3a65265d1",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "5264d078-e931-4bba-9d66-cd0add4882d2",
+    "id": "2e306325-a3c3-42b4-96fd-c6504b3f9c3a",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0
@@ -161,7 +161,8 @@
    "rituais": true,
    "inventario": true,
    "anotacoes": true,
-   "aliados": true
+   "aliados": true,
+   "progressao": false
   },
   "aliados": [],
   "aparencia": {

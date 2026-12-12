@@ -91,9 +91,40 @@
   function somarEfeitos(c, combinado) {
     if (!combinado) return;
     combinado.parcelas.forEach(function (x) { c.soma(x.rotulo, x.valor, x.origem); });
-    combinado.ignorados.forEach(function (x) {
-      c.soma(x.rotulo + " (" + (x.valor > 0 ? "+" : "") + x.valor + ", não acumula)", 0, x.motivo);
+    /* As que se sorteiam em cada uso aparecem com valor 0 e são trocadas
+       pelo resultado em `rolarConta`, na hora de rolar. */
+    (combinado.rolagens || []).forEach(function (x) {
+      c.soma(x.rotulo + (x.tipoDano ? " · " + x.tipoDano : "") + " (" + EF().textoDaRolagem(x) + " a cada uso)", 0, x.origem || "efeito");
+      c.parcelas[c.parcelas.length - 1].rolagem = x;
     });
+    combinado.ignorados.forEach(function (x) {
+      c.soma(x.rotulo + " (" + (x.texto || (x.valor > 0 ? "+" : "") + x.valor) + ", não acumula)", 0, x.motivo);
+    });
+  }
+
+  /* As rolagens que ainda vão sair, por extenso: "+1d6". Para o dano
+     escrito na ficha e no PDF — não sorteia nada. */
+  function textoDasRolagens(c) {
+    return rolagensDaConta(c).map(function (x) { return EF().textoDaRolagem(x); }).join("");
+  }
+
+  function rolagensDaConta(c) {
+    return (c && c.parcelas || []).filter(function (x) { return !!x.rolagem; }).map(function (x) { return x.rolagem; });
+  }
+
+  /* UMA execução: sorteia as rolagens "a cada uso" da conta e devolve uma
+     conta nova, com elas como parcelas. Quem rola chama uma vez e usa a
+     conta devolvida em tudo daquele resultado. A original não muda. */
+  function rolarConta(c) {
+    if (!rolagensDaConta(c).length) return c;
+    var n = Object.assign({}, c, { parcelas: [], total: c.total });
+    c.parcelas.forEach(function (x) {
+      if (!x.rolagem) { n.parcelas.push(x); return; }
+      var p = EF().rolarUso(x.rolagem);
+      n.parcelas.push(p);
+      n.total += p.valor;
+    });
+    return n;
   }
 
   /* "Jogando sem Sanidade" (SAH p.104): PE e Sanidade saem, e os dois
@@ -806,6 +837,8 @@
       Array.isArray(ficha.sacrificios) ? ficha.sacrificios.length : -1,
       ficha.barganhaInsana, ficha.estadoDasOrigens, ficha.arquivo5, ficha.arquivo6, ficha.arquivo7, ficha.arquivo9,
       ficha.idade, ficha.idade ? JSON.stringify(ficha.idade) : "",
+      ficha.grausRevisados, ficha.excecoes,
+      ficha.heranca, Array.isArray(ficha.ajustes) ? ficha.ajustes.length : -1, MESA.versao,
     ];
   }
 
@@ -1183,8 +1216,8 @@
 
     /* Um ajuste da mesa nos PE é mecânica de PE: com a regra ligada, ele
        vale para os PD — e volta aos PE quando ela é desligada. */
-    if (qual === "pd") somarAjustes(c, ficha, "pe");
-    somarAjustes(c, ficha, qual);
+    if (qual === "pd") aplicarMesa(c, ficha, "pe");
+    aplicarMesa(c, ficha, qual);
 
     /* Desertor do Hexatombe (AS2 p. 11): "PV máximos são reduzidos pela
        metade" — depois de tudo, sobre o total. */
@@ -1229,7 +1262,7 @@
         : "NEX 0%: o livro não traz limite; vale o custo do Empenho");
       c.excecao = "Pelo menos uma habilidade pode ser usada no custo mínimo por turno, mesmo acima do limite.";
       somarLimiteDePe(c, ficha);
-      somarAjustes(c, ficha, "limitePe");
+      aplicarMesa(c, ficha, "limitePe");
       c.piso(1);
       return c;
     }
@@ -1241,7 +1274,7 @@
     });
     somarLimiteDePe(c, ficha);
 
-    somarAjustes(c, ficha, "limitePe");
+    aplicarMesa(c, ficha, "limitePe");
     c.piso(1);
     return c;
   }
@@ -1301,8 +1334,8 @@
       c.soma("Temporário", ficha.temporarios.defesa, "até o fim da cena");
     }
 
-    somarAjustes(c, ficha, "defesa");
     somarExtra(c, ficha, "defesa", "Bônus extra de Defesa");
+    aplicarMesa(c, ficha, "defesa", { inventario: inventario });
 
     /* Condições e efeitos: a Defesa geral entra na conta; a que depende
        de quem ataca (caído: −5 contra corpo a corpo, +5 contra à
@@ -1345,8 +1378,8 @@
     /* Bônus de Bloqueio de efeito (Homebrew: origem, trilha, poder,
        habilidade de classe). */
     efeitosDoTipo(ficha, "bloqueio", inventario).forEach(function (m) { c.soma(m.fonte, m.efeito.valor, m.detalhe); });
-    somarAjustes(c, ficha, "bloqueio");
     somarExtra(c, ficha, "bloqueio", "Bônus extra de Bloqueio");
+    aplicarMesa(c, ficha, "bloqueio", { inventario: inventario });
     /* v9.21.2: o Bloqueio é RD — nunca negativo, mesmo com Fortitude −5.
        Só o total para no 0: as parcelas continuam as de verdade, sem
        uma compensação inventada. */
@@ -1362,8 +1395,8 @@
     var reflexos = bonusDePericia(ficha, "reflexos", inventario, false);
     parcelasDaPericia(c, "Reflexos", reflexos);
     efeitosDoTipo(ficha, "esquiva", inventario).forEach(function (m) { c.soma(m.fonte, m.efeito.valor, m.detalhe); });
-    somarAjustes(c, ficha, "esquiva");
     somarExtra(c, ficha, "esquiva", "Bônus extra de Esquiva");
+    aplicarMesa(c, ficha, "esquiva", { inventario: inventario });
     c.defesa = def.total;
     c.pericia = reflexos.total;
     return c;
@@ -1405,7 +1438,7 @@
       c.soma("Sobrecarregado", C.REGRAS.penalidadeSobrecarga.deslocamento, "OPRPG p.53");
     }
 
-    somarAjustes(c, ficha, "deslocamento");
+    aplicarMesa(c, ficha, "deslocamento", { inventario: inventario });
     c.piso(0);
 
     var ef = efeitosDaFicha(ficha);
@@ -1481,7 +1514,7 @@
       else comp.soma(item.nome || "Item", d.capacidade, "item que aumenta a capacidade");
     });
 
-    somarAjustes(comp, ficha, "capacidade");
+    aplicarMesa(comp, ficha, "capacidade", { inventario: inventario });
 
     var calculada = Math.max(0, comp.total);
     var temporario = inteiro(ficha.temporarios ? ficha.temporarios.capacidade : 0, 0);
@@ -1511,7 +1544,8 @@
       });
       var ocupado = Math.max(0, Math.round((ocupacao.total - livreNaMao) * 100) / 100);
       var limiteG = B + S;
-      var maximoG = 2 * B + S;
+      var mesaMaxG = aplicarMesaNumero(ficha, "cargaMaxima", 2 * B + S, { limitar: true, inventario: inventario, incidental: true });
+      var maximoG = mesaMaxG.total;
       return {
         composicao: comp,
         calculada: calculada,
@@ -1525,6 +1559,7 @@
         itens: ocupacao.itens,
         sobrecarregado: ocupado > limiteG,
         acimaDoMaximo: ocupado > maximoG,
+        mesaMaximo: mesaMaxG.conta,
         forca: forca,
         grade: {
           B: B, S: S, somaMochilas: somaC, principal: 2 * B,
@@ -1534,6 +1569,9 @@
       };
     }
 
+    /* "Você não pode ultrapassar o dobro desse limite." — com a regra
+       da mesa para a carga máxima, quando houver. */
+    var mesaMax = aplicarMesaNumero(ficha, "cargaMaxima", final * 2, { limitar: true, inventario: inventario, incidental: true });
     return {
       composicao: comp,
       calculada: calculada,
@@ -1545,12 +1583,12 @@
       semTemporario: calculada,
 
       limite: final,
-      /* "Você não pode ultrapassar o dobro desse limite." */
-      maximo: final * 2,
+      maximo: mesaMax.total,
+      mesaMaximo: mesaMax.conta,
       ocupado: ocupacao.total,
       itens: ocupacao.itens,
       sobrecarregado: ocupacao.total > final,
-      acimaDoMaximo: ocupacao.total > final * 2,
+      acimaDoMaximo: ocupacao.total > mesaMax.total,
       forca: forca,
     };
   }
@@ -1587,7 +1625,13 @@
       var semanas = A3().bonusDaCouraca(ficha, item.id);
       if (semanas) ajustes = ajustes.concat([{ fonte: semanas + " semana(s) de uso", valor: semanas }]);
     }
-    return { base: base, ajustes: ajustes, total: base + somaDe(ajustes) };
+    var total = base + somaDe(ajustes);
+    var mesaItem = ficha && item && item.id ? aplicarMesaNumero(ficha, "item:" + item.id + ":defesa", total) : null;
+    if (mesaItem && mesaItem.mesa) {
+      ajustes = ajustes.concat([{ fonte: "Regra da mesa", valor: mesaItem.total - total }]);
+      total = mesaItem.total;
+    }
+    return { base: base, ajustes: ajustes, total: total, mesa: mesaItem && mesaItem.mesa ? mesaItem.mesa : null };
   }
 
   function protecaoEmUso(inventario) {
@@ -1691,6 +1735,17 @@
     return saida;
   }
 
+  function numeroCurto(v) { return String(Math.round(v * 100) / 100).replace(".", ","); }
+
+  /* Duas aplicações seguidas no mesmo número (todas as armas, depois
+     esta): o total da segunda, as duas contas. */
+  function encadearMesa(a, b) {
+    if (!b.mesa) return a;
+    if (!a.mesa) return b;
+    b.conta.mesas = (a.conta.mesas || []).concat(b.conta.mesas || []);
+    return b;
+  }
+
   function somaDe(lista) {
     return (lista || []).reduce(function (s, x) { return s + (Number(x.valor) || 0); }, 0);
   }
@@ -1726,6 +1781,13 @@
         ajustesEspaco.forEach(function (x) {
           notas.push(x.fonte + ": " + (x.valor > 0 ? "+" : "−") + Math.abs(x.valor) + " espaço por unidade");
         });
+      }
+
+      /* Regra da mesa nos espaços deste item, por unidade. */
+      var mesaEspaco = aplicarMesaNumero(ficha, "item:" + item.id + ":espacos", unitario, { limitar: true, inventario: inventario, incidental: true });
+      if (mesaEspaco.mesa) {
+        notas.push("Regra da mesa: " + numeroCurto(unitario) + " → " + numeroCurto(mesaEspaco.total) + " espaço(s) por unidade");
+        unitario = mesaEspaco.total;
       }
 
       /* Inventário Organizado: "itens [...] que normalmente ocupam meio
@@ -1922,7 +1984,64 @@
     return !!(d.acoplavel && d.acoplavel.acoplada && !d.acoplavel.principal);
   }
 
-  function armaEfetiva(ficha, inventario, item, periciasUniversais) {
+  /* As armas e os pacotes de munição de um inventário: onde um efeito como
+     Amaldiçoar Arma pode ficar. O livro (p. 124) pede arma corpo a corpo ou
+     munição; a arma à distância entra também porque há mesas que não contam
+     munição e põem o efeito direto nela. */
+  function alvosDeVinculo(inventario) {
+    var CO = global.RAMAOrdemConsumo;
+    var lista = itensDe(inventario).map(function (item) {
+      if (!item) return null;
+      if (CO && CO.ehMunicao(item)) return { id: item.id, nome: item.nome, tipo: "municao" };
+      return item.tipo === "arma" ? { id: item.id, nome: item.nome || "Arma sem nome", tipo: "arma" } : null;
+    }).filter(Boolean);
+    /* Duas Facas: a ordem no inventário diz qual é qual. */
+    var vistos = Object.create(null);
+    lista.forEach(function (x) { vistos[x.nome] = (vistos[x.nome] || 0) + 1; });
+    var posicao = Object.create(null);
+    lista.forEach(function (x) {
+      var n = x.nome;
+      if (vistos[n] < 2) return;
+      posicao[n] = (posicao[n] || 0) + 1;
+      x.nome = n + " (" + posicao[n] + "ª no inventário)";
+    });
+    return lista;
+  }
+
+  /* Os pacotes de munição com efeito que ESTE disparo pode ter usado.
+     `certa` só quando a ficha sabe de qual pacote o tiro saiu: munição
+     associada à arma, um pacote só e nenhuma carregada na arma. Nos
+     outros casos, quem rola responde. */
+  function municoesVinculadas(ficha, inventario, arma) {
+    var CO = global.RAMAOrdemConsumo;
+    var ef = efeitosDaFicha(ficha);
+    if (!ef || !CO || !CO.usaMunicao(arma)) return [];
+    var achada = CO.municaoDaArma(inventario, arma);
+    var d = I() ? I().dadosDoItem(arma) : {};
+    var associada = !!(d.contagem && d.contagem.municao && achada.item);
+    var pedida = chaveDeTexto(d.arma && d.arma.municao);
+    var vistos = {};
+    return (ef.cond.efeitos || []).map(function (inst) {
+      var v = inst.vinculo;
+      if (!v || v.tipo !== "municao" || !v.item || vistos[v.item] || !EF().ativa(inst)) return null;
+      var item = itensDe(inventario).filter(function (x) { return x && x.id === v.item; })[0];
+      if (!item) return null;
+      if (associada ? achada.item.id !== item.id : (pedida && chaveDeTexto(item.nome) !== pedida && item.origemCatalogoId !== d.arma.municao)) return null;
+      vistos[v.item] = true;
+      var quantos = Number((I() ? I().dadosDoItem(item) : {}).quantidade) || 1;
+      return { id: item.id, nome: item.nome, efeito: inst.nome,
+        certa: associada && CO.ligada(ficha, "contagemMunicao") && quantos === 1 && !CO.capacidade(arma) };
+    }).filter(Boolean);
+  }
+
+  /* As armas que um poder cobre, pelos dados da arma: { proficiencia,
+     tipos }. Ninja Urbano usa a mesma regra na proficiência e no dano. */
+  function armaCoberta(armas, a) {
+    return !!(armas && a && a.proficiencia === armas.proficiencia && armas.tipos.indexOf(a.tipo) >= 0);
+  }
+
+  /* `uso.municoes`: os pacotes que ESTE disparo usou, quando se sabe. */
+  function armaEfetiva(ficha, inventario, item, periciasUniversais, uso) {
     var d = I() ? I().dadosDoItem(item) : {};
     var a = d.arma || {};
     var aj = ajustesDoItem(item);
@@ -1956,7 +2075,9 @@
     if (velha && atributoDoTeste) parcelasDeDados.push({ rotulo: "Arma envelhecida", valor: velha, detalhe: "Escudo Espiral Temporal (AS6 p. 71)" });
     /* O contexto do ataque: corpo a corpo ou à distância. Um efeito que
        vale só num deles não vira bônus de todo ataque. */
-    var contexto = { ataque: a.tipo === "corpoACorpo" ? "corpo" : (a.tipo ? "distancia" : (chave === "luta" ? "corpo" : "distancia")) };
+    var contexto = { ataque: a.tipo === "corpoACorpo" ? "corpo" : (a.tipo ? "distancia" : (chave === "luta" ? "corpo" : "distancia")),
+      /* A arma e a munição deste uso: um efeito vinculado só vale nelas. */
+      item: item.id, municoes: (uso && uso.municoes) || [] };
     var dados = dadosDoTeste(ficha, chave, Object.assign({ atributo: atributoDoTeste, inventario: inventario, parcelasDeDados: parcelasDeDados }, contexto), quantosDados);
     var dado = atributoDoTeste ? dados.expressao : "-2d20";
 
@@ -1968,6 +2089,8 @@
     var acido = A5() ? A5().acidoNaArma(ficha, item, !!a.desarmado) : null;
     if (acido) ataque.soma("Ácido Corrosivo", acido.ataque, acido.afinidade ? "afinidade (AS5 p. 57)" : "até o fim da cena (AS5 p. 57)");
     aj.ataque.forEach(function (x) { ataque.soma(x.fonte, x.valor, "modificação da arma"); });
+    aplicarMesa(ataque, ficha, "armas:ataque", { inventario: inventario, incidental: true, para: item && item.id ? ["item:" + item.id + ":ataque"] : [] });
+    if (item && item.id) aplicarMesa(ataque, ficha, "item:" + item.id + ":ataque", { inventario: inventario, incidental: true });
 
     var maisDados = somaDe(aj.dadosDano);
     var acop = acoplamentoDe(inventario, item);
@@ -2011,8 +2134,18 @@
     }
     aj.dano.forEach(function (x) { extra.soma(x.fonte, x.valor, "modificação da arma"); });
     if (acido) extra.soma("Ácido Corrosivo", acido.dano, "dano químico até o fim da cena (AS5 p. 57)");
+    /* Dano com um grupo de armas (Ninja Urbano: +2). O mesmo poder duas
+       vezes conta uma. */
+    var somados = {};
+    efeitosDoTipo(ficha, "danoArma", inventario).forEach(function (m) {
+      if (somados[m.fonte] || !armaCoberta(m.efeito.armas, a)) return;
+      somados[m.fonte] = true;
+      extra.soma(m.fonte, m.efeito.valor, m.detalhe || "bônus de dano com a arma");
+    });
+    aplicarMesa(extra, ficha, "armas:dano", { inventario: inventario, incidental: true, para: item && item.id ? ["item:" + item.id + ":dano"] : [] });
+    if (item && item.id) aplicarMesa(extra, ficha, "item:" + item.id + ":dano", { inventario: inventario, incidental: true });
     var efDano = efeitosDaFicha(ficha);
-    if (efDano) somarEfeitos(extra, EF().bonusEm(efDano.cond, efDano.extra, ["dano", "dano:" + contexto.ataque]));
+    if (efDano) somarEfeitos(extra, EF().bonusEm(efDano.cond, efDano.extra, ["dano", "dano:" + contexto.ataque], contexto));
 
     var margemBase = inteiro(item.critico, 0);
     var margem = margemBase;
@@ -2031,6 +2164,18 @@
     }
     if (acop && acop.aprimoramento === "multiplicador") multiplicadorBase += 1;
     multiplicadorBase = Math.max(1, multiplicadorBase + somaDe(aj.multiplicador));
+    /* As regras da mesa nos parâmetros do crítico: a margem (o menor
+       resultado NATURAL que ameaça) e o multiplicador. O d20 rolado não
+       muda; muda o número com que ele é comparado. */
+    var mesaMargem = null, mesaMultiplicador = null;
+    if (margemBase > 0) {
+      mesaMargem = aplicarMesaNumero(ficha, "armas:margem", margem, { limitar: true, inventario: inventario, incidental: true, para: item && item.id ? ["item:" + item.id + ":margem"] : [] });
+      if (item && item.id) mesaMargem = encadearMesa(mesaMargem, aplicarMesaNumero(ficha, "item:" + item.id + ":margem", mesaMargem.total, { limitar: true, inventario: inventario, incidental: true }));
+      margem = mesaMargem.total;
+    }
+    mesaMultiplicador = aplicarMesaNumero(ficha, "armas:multiplicador", multiplicadorBase, { limitar: true, inventario: inventario, incidental: true, para: item && item.id ? ["item:" + item.id + ":multiplicador"] : [] });
+    if (item && item.id) mesaMultiplicador = encadearMesa(mesaMultiplicador, aplicarMesaNumero(ficha, "item:" + item.id + ":multiplicador", mesaMultiplicador.total, { limitar: true, inventario: inventario, incidental: true }));
+    multiplicadorBase = mesaMultiplicador.total;
 
     var alcance = a.alcance || "";
     var passos = somaDe(aj.alcance) + (a.tipo && a.tipo !== "corpoACorpo" ? somaDe(aj.alcanceSeDistancia) : 0);
@@ -2063,6 +2208,8 @@
       margem: margem,
       margemBase: margemBase,
       multiplicador: multiplicadorBase,
+      mesaMargem: mesaMargem && mesaMargem.mesa ? mesaMargem : null,
+      mesaMultiplicador: mesaMultiplicador && mesaMultiplicador.mesa ? mesaMultiplicador : null,
       alcance: alcance,
       alcanceBase: a.alcance || "",
       automatica: !!(a.automatica || aj.automatica),
@@ -2105,6 +2252,7 @@
     var proficiente = lista.some(function (p) {
       var t = chaveDeTexto(p.texto);
       if (t === alvo) return true;
+      if (p.armas) return armaCoberta(p.armas, a);
       if (a.proficiencia === "tatica" && t.indexOf("armas taticas") === 0) {
         if (/exceto de fogo/.test(t)) {
           return a.tipo !== "fogo" && ((/corpo a corpo/.test(t) && a.tipo === "corpoACorpo") || (/disparo/.test(t) && a.tipo === "disparo"));
@@ -2127,7 +2275,48 @@
      PERÍCIAS — OPRPG p.40
      ================================================================= */
 
+  /* O maior valor de atributo que a ficha representa. O livro para em 3 na
+     criação e em 5 nos aumentos; passar disso é exceção da mesa, com aviso. */
+  var ATRIBUTO_MAXIMO = 9;
+
+  /* A criação como ela foi: a distribuição dos atributos, a regra que valia
+     (pontos, base e teto de cada um) e a procedência das perícias que não
+     são da origem (as da origem estão em `periciasDaOrigem`). */
+  function normalizarCriacao(b) {
+    if (!b || typeof b !== "object" || Array.isArray(b)) return null;
+    var saida = {};
+    function lista(v) {
+      return (Array.isArray(v) ? v : []).filter(function (k, i, l) { return typeof k === "string" && !!C.pericia(k) && l.indexOf(k) === i; });
+    }
+    function numero(v, minimo, maximo, padrao) { return Math.max(minimo, Math.min(maximo, inteiro(v, padrao))); }
+    if (b.atributos && typeof b.atributos === "object") {
+      saida.atributos = {};
+      C.ATRIBUTOS.forEach(function (a) { saida.atributos[a.chave] = numero(b.atributos[a.chave], 0, ATRIBUTO_MAXIMO, 1); });
+    }
+    if (b.regra && typeof b.regra === "object") {
+      var porA = b.regra.porAtributo && typeof b.regra.porAtributo === "object" ? b.regra.porAtributo : {};
+      saida.regra = { pontos: numero(b.regra.pontos, 0, 30, 4), reducoes: numero(b.regra.reducoes, 0, 5, 1), pontoPorReducao: numero(b.regra.pontoPorReducao, 0, 5, 1),
+        fonte: String(b.regra.fonte || "").slice(0, 80), porAtributo: {} };
+      C.ATRIBUTOS.forEach(function (a) {
+        var x = porA[a.chave] || {};
+        saida.regra.porAtributo[a.chave] = { base: numero(x.base, 0, 5, 1), maximo: numero(x.maximo, 0, 5, 3) };
+      });
+    }
+    if (Array.isArray(b.classe) || Array.isArray(b.livres)) { saida.classe = lista(b.classe); saida.livres = lista(b.livres); }
+    if (b.herdadas && typeof b.herdadas === "object" && !Array.isArray(b.herdadas)) {
+      saida.herdadas = {};
+      Object.keys(b.herdadas).slice(0, 12).forEach(function (k) {
+        if (/^pericias:[a-z0-9-]{2,30}$/.test(k)) saida.herdadas[k] = String(b.herdadas[k] || "").slice(0, 400);
+      });
+      if (!Object.keys(saida.herdadas).length) delete saida.herdadas;
+    }
+    return Object.keys(saida).length ? saida : null;
+  }
+
   function grauBaseDaPericia(ficha, chave) {
+    /* Revisado pela mesa: é o ponto de partida da perícia (progressao.js). */
+    var rv = ficha.grausRevisados && ficha.grausRevisados[chave];
+    if (rv && rv.grau) return C.grau(rv.grau).chave;
     var g = ficha.pericias && ficha.pericias[chave];
     var base = C.grau(g).chave;
     /* Personagens de Idade Variada: a perícia da origem que Criança ou
@@ -2135,10 +2324,15 @@
     return global.RAMAOrdemIdade ? global.RAMAOrdemIdade.grauBase(ficha, chave, base) : base;
   }
 
+  /* O grau da ficha com a progressão, sem o que vale só por um tempo. */
+  function grauPermanente(ficha, chave) {
+    var est = estadoDe(ficha);
+    return (est && est.graus && est.graus[chave]) ? est.graus[chave] : grauBaseDaPericia(ficha, chave);
+  }
+
   /* O grau que vale: o da ficha, subido pelas escolhas de progressão. */
   function grauDaPericia(ficha, chave) {
-    var est = estadoDe(ficha);
-    var proprio = (est && est.graus && est.graus[chave]) ? est.graus[chave] : grauBaseDaPericia(ficha, chave);
+    var proprio = grauPermanente(ficha, chave);
     /* Dead Man Switch recebido (AS5 p. 57): o MESMO grau de quem
        transmitiu, enquanto valer — vale o maior dos dois, e a perícia
        própria não muda. */
@@ -2234,8 +2428,6 @@
       }
     }
 
-    somarAjustes(c, ficha, "pericia:" + chave);
-
     /* Desertor do Hexatombe: –1 em testes por sacrifício, até –6 (AS2
        p. 11), lançado com origem. */
     if (A2()) {
@@ -2247,6 +2439,11 @@
     var ajuste = ajusteDePericia(ficha, chave);
     if (ajuste.extra) c.soma("Bônus extra", ajuste.extra, "ajuste da ficha");
 
+    /* As regras da mesa: todas as perícias, depois esta. Os ajustes antigos
+       de uma perícia (os da importação do CRIS) são "somar" desta. */
+    aplicarMesa(c, ficha, "pericias", { inventario: inventario });
+    aplicarMesa(c, ficha, "pericia:" + chave, { inventario: inventario });
+
     /* Condições e efeitos aplicados — ao teste, com o contexto dele. Não
        tocam no grau nem no bônus extra: saem quando o efeito sai. */
     var ef = teste === false ? null : efeitosDaFicha(ficha);
@@ -2254,6 +2451,14 @@
       var t = Object.assign({ pericia: chave, atributo: atributoDaPericia(ficha, chave) }, teste || {});
       somarEfeitos(c, EF().bonusNoTeste(ef.cond, ef.extra, t));
     }
+    return c;
+  }
+
+  /* O que os efeitos somam num teste de atributo puro (sem perícia). */
+  function bonusDeAtributo(ficha, chave) {
+    var c = conta();
+    var ef = efeitosDaFicha(ficha);
+    if (ef) somarEfeitos(c, EF().bonusNoTeste(ef.cond, ef.extra, { atributoPuro: true, atributo: chave }));
     return c;
   }
 
@@ -2427,6 +2632,7 @@
 
     var aplicada = regraDePatente(ficha);
     var comum = faseDe(ficha).comum;
+    var semMesa = !!(arguments[1] && arguments[1].semMesa);
 
     return {
       aplicada: aplicada,
@@ -2438,7 +2644,7 @@
       creditoElevado: indiceCredito !== C.CREDITOS.indexOf(atual.credito),
       /* A tabela da patente, sempre disponível para mostrar. */
       itens: atual.itens,
-      limites: limitesPorCategoria(ficha, atual),
+      limites: semMesa ? limitesPorCategoria(ficha, atual) : comMesaNasCategorias(ficha, limitesPorCategoria(ficha, atual)),
       prestigio: pp,
     };
   }
@@ -2487,11 +2693,23 @@
     return saida;
   }
 
+  /* A regra da mesa no limite de cada categoria que tem um número. */
+  function comMesaNasCategorias(ficha, limites) {
+    [1, 2, 3, 4].forEach(function (n) {
+      var l = limites[n];
+      if (!l || typeof l.limite !== "number") return;
+      var r = aplicarMesaNumero(ficha, "categoria:" + ["", "I", "II", "III", "IV"][n], l.limite, { limitar: true, incidental: true });
+      if (!r.mesa) return;
+      limites[n] = Object.assign({}, l, { limite: r.total, mesa: r.mesa, conta: r.conta, texto: (l.texto ? l.texto + " " : "") + "Regra da mesa: " + l.limite + " → " + r.total + "." });
+    });
+    return limites;
+  }
+
   /* Os limites da patente atual, no formato manual — é com eles que a
      configuração manual começa na primeira vez que a regra é
      desligada, para nada mudar de uma hora para a outra. */
   function limitesDaTabela(ficha) {
-    var atual = patente(Object.assign({}, ficha, { patente: { aplicar: true } }));
+    var atual = patente(Object.assign({}, ficha, { patente: { aplicar: true } }), { semMesa: true });
     var saida = {};
     CATEGORIAS.forEach(function (n) { saida[String(n)] = atual.limites[n].limite; });
     return saida;
@@ -2671,6 +2889,18 @@
     efeitosDoTipo(ficha, "resistenciaTestesParanormal", inventario).forEach(function (m) {
       paranormal.soma(m.fonte, m.efeito.valor, m.detalhe);
     });
+    aplicarMesa(testes, ficha, "resistencia:testes", { inventario: inventario, incidental: true });
+    aplicarMesa(paranormal, ficha, "resistencia:paranormal", { inventario: inventario, incidental: true });
+
+    /* Resistência a um tipo de dano: a que a ficha tem e a que uma regra
+       da mesa cria (sobre 0). */
+    alvosComMesa(ficha).forEach(function (k) {
+      var m = /^rd:([a-z]+)$/.exec(k);
+      if (m) contaDe(m[1]);
+    });
+    Object.keys(dano).forEach(function (k) {
+      aplicarMesa(dano[k].conta, ficha, "rd:" + k, { inventario: inventario, limitar: true, incidental: true });
+    });
 
     return {
       dano: Object.keys(dano).map(function (k) { return dano[k]; }),
@@ -2685,7 +2915,7 @@
     var lista = classe ? classe.proficiencias.map(function (p) { return { texto: p, fonte: classe.nome }; }) : [];
     efeitosDoTipo(ficha, "proficiencia").forEach(function (m) {
       if (!lista.some(function (x) { return x.texto === m.efeito.texto; })) {
-        lista.push({ texto: m.efeito.texto, fonte: m.fonte });
+        lista.push(m.efeito.armas ? { texto: m.efeito.texto, fonte: m.fonte, armas: m.efeito.armas } : { texto: m.efeito.texto, fonte: m.fonte });
       }
     });
     return lista;
@@ -2800,14 +3030,333 @@
   }
 
   /* =================================================================
-     AJUSTES MANUAIS
+     AJUSTES E REGRAS DA MESA
+     -----------------------------------------------------------------
+     Os ajustes antigos (somar, com motivo) e as operações novas
+     (multiplicar, fórmula) moram em `ficha.ajustes`; as da campanha
+     chegam por definirRegrasDaCampanha (a página que abriu a ficha sabe
+     a campanha). js/ordem/mesa-regras.js monta a sequência de cada alvo e
+     faz a conta; aqui elas entram NO PONTO de cada número, sobre o total
+     que chegou até ali. Nada é guardado: recalcular refaz do zero.
+
+     O ponto de cada alvo é o do ajuste da mesa de sempre — então uma
+     ficha só com ajustes antigos dá o mesmo número de antes. Condições e
+     efeitos do momento entram depois (um teste com "Lento" parte do
+     deslocamento já com a regra da mesa).
      ================================================================= */
+
+  function MS() { return global.RAMAOrdemMesa || null; }
+
+  var MESA = { regras: null, campanhaId: "", nome: "", versao: 0 };
+
+  /* `regras`: o que a campanha guarda (regrasOrdem), ou null para ficha
+     sem campanha. `info`: { id, nome } da campanha, para a tela dizer de
+     onde veio. */
+  function definirRegrasDaCampanha(regras, info) {
+    var M = MS();
+    var norm = regras && M ? M.normalizarRegrasDaCampanha(regras) : null;
+    var campanhaId = info && info.id ? String(info.id) : "";
+    var nome = info && info.nome ? String(info.nome) : "";
+    /* As mesmas regras de novo (a tela chama a cada desenho): nada muda,
+       e a versão — que entra na marca do cálculo — também não. */
+    var chave = JSON.stringify([norm && norm.operacoes, campanhaId, nome]);
+    if (chave === MESA.chave) return;
+    MESA = { regras: norm, campanhaId: campanhaId, nome: nome, versao: MESA.versao + 1, chave: chave };
+  }
+  function contextoDaMesa() { return MESA; }
+  function operacoesDaCampanha() { return MESA.regras ? MESA.regras.operacoes : []; }
 
   function somarAjustes(c, ficha, alvo) {
     (ficha.ajustes || []).forEach(function (a) {
       if (!a || a.alvo !== alvo) return;
       c.soma(a.motivo || "Ajuste manual", a.valor, "ajuste da mesa");
     });
+  }
+
+  /* Tem operação (da campanha ou da ficha) para este alvo? É o que deixa
+     as contas sem regra no caminho de sempre, sem custo. */
+  function temMesa(ficha, alvo) {
+    var i, ops = operacoesDaCampanha();
+    for (i = 0; i < ops.length; i++) if (ops[i].alvo === alvo) return true;
+    var loc = ficha && Array.isArray(ficha.ajustes) ? ficha.ajustes : [];
+    for (i = 0; i < loc.length; i++) if (loc[i] && loc[i].alvo === alvo) return true;
+    return false;
+  }
+
+  /* Os nomes que a tela usa para os alvos de padrão. */
+  function nomesDaFicha(ficha) {
+    return function (tipo, chave) {
+      if (tipo === "pericia") return C.pericia(chave) ? C.pericia(chave).nome : "";
+      if (tipo === "rd") return C.elemento(chave) ? "dano de " + C.elemento(chave).nome : (ROTULOS_DANO[chave] ? ROTULOS_DANO[chave].toLowerCase() : "");
+      if (tipo === "item") {
+        var item = itensDe(inventarioVisto(ficha)).filter(function (x) { return x && x.id === chave; })[0];
+        return item ? item.nome : "";
+      }
+      return "";
+    };
+  }
+
+  function rotuloDoAlvo(alvo, ficha, nomeExtra) {
+    var M = MS();
+    var nomes = nomesDaFicha(ficha);
+    var a = M ? M.alvo(alvo, function (tipo, chave) { return (nomeExtra && nomeExtra(tipo, chave)) || nomes(tipo, chave); }) : null;
+    if (a) return a.rotulo;
+    var m = /^pericia:(.+)$/.exec(String(alvo || ""));
+    if (m) return "Perícia: " + (C.pericia(m[1]) ? C.pericia(m[1]).nome : m[1]);
+    return String(alvo || "");
+  }
+
+  /* Quem está sendo calculado agora por causa de uma fórmula. Entrar de
+     novo no mesmo alvo da mesma ficha é um ciclo. */
+  var PILHA_MESA = [];
+
+  function erroDeCiclo(ficha, alvo) {
+    var caminho = PILHA_MESA.filter(function (x) { return x.ficha === ficha; }).map(function (x) { return x.alvo; })
+      .filter(function (k, i, todos) { return i === 0 || todos[i - 1] !== k; });
+    var i = caminho.indexOf(alvo);
+    var nomes = caminho.slice(i < 0 ? 0 : i).concat([alvo]).map(function (k) { return rotuloDoAlvo(k, ficha); });
+    var e = new Error("Ciclo entre valores: " + nomes.join(" → ") + ". Uma fórmula não pode depender do próprio resultado.");
+    e.ciclo = true;
+    return e;
+  }
+
+  /* O valor que uma fórmula cita: atributo, progressão ou o valor
+     EFETIVO de outro alvo (com as regras da mesa dele). */
+  function valorDeReferencia(ficha, ref, inventario) {
+    var inv = inventario || inventarioVisto(ficha);
+    switch (ref) {
+      case "agi": case "for": case "int": case "pre": case "vig": return atributo(ficha, ref);
+      case "nex": return inteiro(ficha.nex, 0);
+      case "nivel": return inteiro(ficha.nivel, 1);
+      case "estagio": return inteiro(ficha.estagio, 1);
+      case "passos": return trilho(ficha).passos || 0;
+      case "prestigio": return Math.max(0, inteiro(ficha.prestigio, 0));
+    }
+    /* A marca diz qual valor a fórmula pediu: as contas que calculam
+       vários valores juntos (capacidade e carga máxima, resistências, os
+       números de uma arma) pulam a regra do que está em cálculo e não foi
+       pedido, em vez de acusar um ciclo que não existe. */
+    PILHA_MESA.push({ ficha: ficha, alvo: ref, referencia: true });
+    try {
+      return valorEfetivo(ficha, ref, inv);
+    } finally {
+      PILHA_MESA.pop();
+    }
+  }
+
+  /* O valor que a fórmula em cálculo pediu por último (ou ""). */
+  function pedidoDaFormula(ficha) {
+    for (var i = PILHA_MESA.length - 1; i >= 0; i--) {
+      if (PILHA_MESA[i].ficha === ficha && PILHA_MESA[i].referencia) return PILHA_MESA[i].alvo;
+    }
+    return "";
+  }
+
+  function valorEfetivo(ficha, ref, inv) {
+    switch (ref) {
+      case "pv": case "pe": case "san": case "pd": return maximoDeRecurso(ficha, ref).total;
+      case "defesa": return defesa(ficha, inv).total;
+      case "bloqueio": return bloqueio(ficha, inv).total;
+      case "esquiva": return esquiva(ficha, inv).total;
+      case "deslocamento": return deslocamento(ficha, inv).total;
+      case "capacidade": return capacidade(ficha, inv).limite;
+      case "cargaMaxima": return capacidade(ficha, inv).maximo;
+      case "limitePe": return limiteDeEsforco(ficha).total;
+      case "rituais:dt": {
+        var RT = global.RAMAOrdemRituais;
+        var dt = RT && RT.dtDeResistencia ? RT.dtDeResistencia(ficha) : null;
+        if (!dt) throw new Error("Esta ficha não tem DT de rituais.");
+        return dt.total;
+      }
+      case "resistencia:testes": return resistencias(ficha, inv).testes.total;
+      case "resistencia:paranormal": return resistencias(ficha, inv).testesParanormal.total;
+    }
+    var m = /^categoria:(I|II|III|IV)$/.exec(ref);
+    if (m) {
+      var n = ["", "I", "II", "III", "IV"].indexOf(m[1]);
+      var lim = patente(ficha).limites[n];
+      if (!lim || lim.limite === null) throw new Error("A categoria " + m[1] + " não tem limite nesta ficha.");
+      return lim.limite;
+    }
+    m = /^pericia:(.+)$/.exec(ref);
+    if (m) {
+      if (!C.pericia(m[1])) throw new Error("@{" + ref + "} não é uma perícia.");
+      return bonusDePericia(ficha, m[1], inv, false).total;
+    }
+    m = /^rd:(.+)$/.exec(ref);
+    if (m) {
+      var achado = resistencias(ficha, inv).dano.filter(function (x) { return x.tipo === m[1]; })[0];
+      return achado ? achado.conta.total : 0;
+    }
+    m = /^item:(.+):(ataque|dano|margem|multiplicador|defesa|espacos)$/.exec(ref);
+    if (m) {
+      var item = itensDe(inv).filter(function (x) { return x && x.id === m[1]; })[0];
+      if (!item) throw new Error("O item de @{" + ref + "} não está no inventário.");
+      if (m[2] === "defesa") return defesaDaProtecao(item, ficha).total;
+      if (m[2] === "espacos") {
+        var oc = ocupacaoDoInventario(ficha, inv).itens.filter(function (x) { return x.id === item.id; })[0];
+        return oc ? oc.unitarioEfetivo : 0;
+      }
+      var arma = armaEfetiva(ficha, inv, item);
+      if (m[2] === "ataque") return arma.ataque.total;
+      if (m[2] === "dano") return arma.extra.total;
+      return m[2] === "margem" ? arma.margem : arma.multiplicador;
+    }
+    throw new Error("@{" + ref + "} não pode ser citado numa fórmula.");
+  }
+
+  function textoDoPasso(p) {
+    var M = MS();
+    var op = p.op;
+    if (op.operacao === "multiplicar" || op.operacao === "formula") {
+      return (op.operacao === "formula" ? "Fórmula da mesa " : "Regra da mesa ") + M.descrever(op) + (op.motivo ? " — " + op.motivo : "");
+    }
+    return op.motivo || (p.origem === "campanha" ? "Regra da campanha" : "Ajuste manual");
+  }
+
+  /* Aplica a sequência do alvo na conta, no ponto em que é chamada.
+       opcoes.inventario  o inventário, para as fórmulas que citam valores
+       opcoes.limitar     aplica o mínimo/máximo do alvo aqui (quando a
+                          conta não tem um limite próprio depois)
+     A conta ganha uma parcela por operação (a diferença que ela fez) e
+     `mesa` com tudo o que a tela mostra. Os ajustes antigos aparecem como
+     sempre apareceram: o motivo, o valor, "ajuste da mesa". */
+  function aplicarMesa(c, ficha, alvo, opcoes) {
+    if (!ficha || !temMesa(ficha, alvo)) return c;
+    var M = MS();
+    if (!M) { somarAjustes(c, ficha, alvo); return c; }
+    var o = opcoes || {};
+    if (PILHA_MESA.some(function (x) { return x.ficha === ficha && x.alvo === alvo && !x.referencia; })) {
+      /* Calculado junto com o valor pedido, sem ser ele nem entrar
+         nele (`para`: os valores que partem deste): segue sem a regra
+         (o resultado aqui é descartado). O que foi pedido, ou o que a
+         conta de fato usa, é ciclo de verdade. */
+      var pedido = pedidoDaFormula(ficha);
+      if (o.incidental && pedido !== alvo && (o.para || []).indexOf(pedido) < 0) return c;
+      throw erroDeCiclo(ficha, alvo);
+    }
+    var def = Object.assign({}, M.alvo(alvo, nomesDaFicha(ficha)) || {});
+    var limites = { minimo: def.minimo, maximo: def.maximo };
+    if (!o.limitar) { delete def.minimo; delete def.maximo; }
+    var seq = M.sequencia(alvo, operacoesDaCampanha(), ficha.ajustes, ficha.heranca);
+    var original = c.total;
+    PILHA_MESA.push({ ficha: ficha, alvo: alvo });
+    var r;
+    try {
+      r = M.executar(original, seq.passos, def, function (ref) { return valorDeReferencia(ficha, ref, o.inventario); });
+    } finally {
+      PILHA_MESA.pop();
+    }
+    r.passos.forEach(function (p) {
+      if (p.inativa || p.erro) return;
+      var delta = Math.round((p.depois - p.antes) * 100) / 100;
+      if (p.op.operacao === "formula") c.parcelas.forEach(function (x) { x.substituida = true; });
+      if (!delta && p.op.operacao !== "formula" && p.op.operacao !== "multiplicar" && !(Number(p.op.valor))) return;
+      c.parcelas.push({
+        rotulo: textoDoPasso(p), valor: delta,
+        origem: p.origem === "campanha" ? "regra da campanha" : "ajuste da mesa",
+        mesa: { origem: p.origem, operacao: p.op.operacao || "somar", antes: p.antes, depois: p.depois, id: p.op.id },
+      });
+    });
+    if (r.limite) c.parcelas.push({ rotulo: "Limite do alvo (" + r.limite + ")", valor: Math.round((r.resultado - r.semLimite) * 100) / 100, origem: "" });
+    c.total = r.resultado;
+    var info = {
+      alvo: alvo, rotulo: def.rotulo || rotuloDoAlvo(alvo, ficha), modo: seq.modo, antes: seq.antes, escolhido: seq.escolhido,
+      original: original, resultado: r.resultado, semLimite: r.semLimite, passos: r.passos, guardadas: seq.guardadas,
+      erros: r.erros, limite: r.limite, limites: limites, casas: def.casas || 0,
+      campanha: MESA.nome || "",
+    };
+    c.mesas = (c.mesas || []).concat([info]);
+    c.mesa = info;
+    if (CAPTURA && CAPTURA.ficha === ficha && CAPTURA.alvo === alvo && !CAPTURA.mesa) CAPTURA.mesa = info;
+    return c;
+  }
+
+  /* A prévia de um alvo pede a conta dele e guarda a primeira `mesa`
+     que sair para esse alvo (a do valor pedido). */
+  var CAPTURA = null;
+
+  /* O mesmo, para um número que não vem de uma conta (DTs, margem). */
+  function aplicarMesaNumero(ficha, alvo, valor, opcoes) {
+    if (!ficha || !temMesa(ficha, alvo)) return { total: valor, mesa: null, conta: null };
+    var c = conta();
+    c.parcelas.push({ rotulo: "Cálculo das regras", valor: valor, origem: "" });
+    c.total = valor;
+    aplicarMesa(c, ficha, alvo, opcoes);
+    return { total: c.total, mesa: c.mesa || null, conta: c };
+  }
+
+  /* O que a ficha herda e o que ela tem, alvo por alvo, para a tela:
+     todos os alvos com alguma operação (da campanha ou da ficha). */
+  function alvosComMesa(ficha) {
+    var vistos = {}, lista = [];
+    operacoesDaCampanha().concat(ficha && Array.isArray(ficha.ajustes) ? ficha.ajustes : []).forEach(function (op) {
+      if (!op || !op.alvo || vistos[op.alvo]) return;
+      vistos[op.alvo] = true;
+      lista.push(op.alvo);
+    });
+    return lista;
+  }
+
+  /* A prévia de um alvo, para a tela das regras da mesa: o valor e a
+     sequência (original → cada operação → resultado). Os alvos que
+     valem para muitos (todas as perícias, todas as armas, a DT das
+     habilidades, a DT de um ritual) mostram um exemplo, e dizem qual.
+     Nada é gravado; com as regras de outra campanha, a tela troca o
+     contexto em volta (definirRegrasDaCampanha) e devolve depois. */
+  function previaDoAlvo(ficha, alvo, inventario) {
+    var inv = inventario || inventarioVisto(ficha);
+    var M = MS();
+    var def = M ? M.alvo(alvo, nomesDaFicha(ficha)) : null;
+    if (!def) return { ok: false, erro: "Alvo desconhecido." };
+    var antes = CAPTURA;
+    CAPTURA = { ficha: ficha, alvo: alvo, mesa: null };
+    try {
+      var valor = null, amostra = "";
+      var armas = function () {
+        return itensDe(inv).filter(function (x) { return x && x.tipo === "arma"; });
+      };
+      if (alvo === "pericias") {
+        valor = bonusDePericia(ficha, "luta", inv, false).total;
+        amostra = "exemplo: Luta";
+      } else if (/^armas:/.test(alvo)) {
+        var a = armas()[0];
+        if (!a) return { ok: true, valor: null, mesa: null, amostra: "", semAmostra: "Nenhuma arma no inventário para mostrar o exemplo." };
+        var ef = armaEfetiva(ficha, inv, a);
+        var campo = alvo.split(":")[1];
+        valor = campo === "ataque" ? ef.ataque.total : campo === "dano" ? ef.extra.total : campo === "margem" ? ef.margem : ef.multiplicador;
+        amostra = "exemplo: " + (a.nome || "a primeira arma");
+      } else if (alvo === "habilidades:dt") {
+        var maior = Math.max.apply(null, ["agi", "for", "int", "pre", "vig"].map(function (k) { return atributo(ficha, k); }));
+        valor = aplicarMesaNumero(ficha, alvo, 10 + (trilho(ficha).passos || 0) + maior).total;
+        amostra = "exemplo: 10 + nível de exposição + o maior atributo";
+      } else if (def.ritual) {
+        var RT = global.RAMAOrdemRituais;
+        var dt = RT && RT.dtDeResistencia ? RT.dtDeResistencia(ficha) : null;
+        if (!dt) return { ok: true, valor: null, mesa: null, amostra: "", semAmostra: "Esta ficha não tem DT de rituais." };
+        valor = aplicarMesaNumero(ficha, alvo, dt.total).total;
+        amostra = "sobre a DT dos rituais, sem os bônus próprios do ritual";
+      } else {
+        valor = valorDeReferencia(ficha, alvo, inv);
+      }
+      var mesa = CAPTURA.mesa;
+      return { ok: true, valor: mesa ? mesa.resultado : valor, final: valor, mesa: mesa, amostra: amostra };
+    } catch (e) {
+      return { ok: false, erro: e && e.message ? e.message : String(e) };
+    } finally {
+      CAPTURA = antes;
+    }
+  }
+
+  /* O valor efetivo de um alvo e a conta dele, para a prévia: a tela
+     muda a ficha (uma cópia) e pergunta de novo. */
+  function contaDoAlvo(ficha, alvo, inventario) {
+    var inv = inventario || inventarioVisto(ficha);
+    try {
+      return { ok: true, valor: valorDeReferencia(ficha, alvo, inv) };
+    } catch (e) {
+      return { ok: false, erro: e && e.message ? e.message : String(e) };
+    }
   }
 
   /* O bônus extra de Defesa, Bloqueio ou Esquiva: um número guardado na
@@ -3214,7 +3763,7 @@
 
     var atribBruto = (b.atributos && typeof b.atributos === "object") ? b.atributos : {};
     C.ATRIBUTOS.forEach(function (a) {
-      ficha.atributos[a.chave] = Math.max(0, Math.min(5, inteiro(atribBruto[a.chave], vazia.atributos[a.chave])));
+      ficha.atributos[a.chave] = Math.max(0, Math.min(ATRIBUTO_MAXIMO, inteiro(atribBruto[a.chave], vazia.atributos[a.chave])));
     });
 
     var periciasBruto = (b.pericias && typeof b.pericias === "object") ? b.pericias : {};
@@ -3255,6 +3804,21 @@
       ? E().normalizarExtras(b.extras)
       : (Array.isArray(b.extras) ? JSON.parse(JSON.stringify(b.extras)) : []);
     if (extras.length) ficha.extras = extras;
+
+    /* As revisões da mesa: o grau revisado de cada perícia, a criação (de
+       onde veio cada perícia e como os atributos foram distribuídos) e as
+       exceções aceitas. Só existem quando há algo; sem o módulo, passam
+       como vieram. */
+    var revisados = (E() && E().normalizarRevisados)
+      ? E().normalizarRevisados(b.grausRevisados)
+      : (b.grausRevisados && typeof b.grausRevisados === "object" ? JSON.parse(JSON.stringify(b.grausRevisados)) : null);
+    if (revisados) ficha.grausRevisados = revisados;
+    var criacao = normalizarCriacao(b.criacao);
+    if (criacao) ficha.criacao = criacao;
+    var ex = b.excecoes && typeof b.excecoes === "object" ? b.excecoes : {}, exLimpas = {};
+    if (C.trilha(ex.trilha)) exLimpas.trilha = String(ex.trilha);
+    if (ex.carga === true) exLimpas.carga = true;
+    if (Object.keys(exLimpas).length) ficha.excecoes = exLimpas;
 
     ficha.registrosDeRitual = (E() && E().normalizarRegistrosDeRitual)
       ? E().normalizarRegistrosDeRitual(b.registrosDeRitual)
@@ -3303,16 +3867,24 @@
       ? CS.normalizarRegistros(b.consumos)
       : (Array.isArray(b.consumos) ? JSON.parse(JSON.stringify(b.consumos)) : []);
 
-    (Array.isArray(b.ajustes) ? b.ajustes : []).forEach(function (a) {
-      if (!a || typeof a !== "object" || !a.alvo) return;
-      ficha.ajustes.push({
-        id: a.id || (global.RAMAUtil ? global.RAMAUtil.uuid() : String(Math.random())),
-        alvo: String(a.alvo).slice(0, 60),
-        valor: inteiro(a.valor, 0),
-        motivo: String(a.motivo || "").slice(0, 120),
-        manual: true,
+    /* Os ajustes e as regras da mesa desta ficha (js/ordem/mesa-regras.js):
+       um ajuste antigo — somar, com motivo — sai exatamente como entrou. */
+    if (MS()) ficha.ajustes = MS().normalizarOperacoes(b.ajustes, "ficha");
+    else {
+      (Array.isArray(b.ajustes) ? b.ajustes : []).forEach(function (a) {
+        if (!a || typeof a !== "object" || !a.alvo) return;
+        ficha.ajustes.push(Object.assign({}, a, {
+          id: a.id || (global.RAMAUtil ? global.RAMAUtil.uuid() : String(Math.random())),
+          alvo: String(a.alvo).slice(0, 120),
+          motivo: String(a.motivo || "").slice(0, 120),
+          manual: true,
+        }, a.operacao ? {} : { valor: inteiro(a.valor, 0) }));
       });
-    });
+    }
+    /* A modalidade de herança de cada alvo: só quando a pessoa escolheu
+       (sem o campo, a ficha antiga continua sem ele). */
+    var heranca = MS() ? MS().normalizarHeranca(b.heranca) : (b.heranca && typeof b.heranca === "object" ? JSON.parse(JSON.stringify(b.heranca)) : {});
+    if (Object.keys(heranca).length) ficha.heranca = heranca;
 
     /* Personagens de Idade Variada: só existe quando há algo — uma
        ficha antiga continua sem o campo e mecanicamente igual. Sem o
@@ -3931,6 +4503,12 @@
     defesaDaProtecao: defesaDaProtecao,
     ajustesDoItem: ajustesDoItem,
     armaEfetiva: armaEfetiva,
+    alvosDeVinculo: alvosDeVinculo,
+    rolarConta: rolarConta,
+    municoesVinculadas: municoesVinculadas,
+    textoDasRolagens: textoDasRolagens,
+    bonusDeAtributo: bonusDeAtributo,
+    rolagensDaConta: rolagensDaConta,
     periciaDaArma: periciaDaArma,
     proficienciaDaArma: proficienciaDaArma,
     patente: patente,
@@ -3943,6 +4521,9 @@
     proficiencias: proficiencias,
 
     grauDaPericia: grauDaPericia,
+    grauPermanente: grauPermanente,
+    ATRIBUTO_MAXIMO: ATRIBUTO_MAXIMO,
+    normalizarCriacao: normalizarCriacao,
     grauBaseDaPericia: grauBaseDaPericia,
     fontesDoGrau: fontesDoGrau,
     bonusDePericia: bonusDePericia,
@@ -3961,6 +4542,17 @@
     aumentarDados: aumentarDados,
 
     criarAjuste: criarAjuste,
+    /* Regras da mesa (operações sobre valores calculados). */
+    definirRegrasDaCampanha: definirRegrasDaCampanha,
+    contextoDaMesa: contextoDaMesa,
+    operacoesDaCampanha: operacoesDaCampanha,
+    aplicarMesa: aplicarMesa,
+    aplicarMesaNumero: aplicarMesaNumero,
+    alvosComMesa: alvosComMesa,
+    rotuloDoAlvo: rotuloDoAlvo,
+    contaDoAlvo: contaDoAlvo,
+    previaDoAlvo: previaDoAlvo,
+    temMesa: temMesa,
     recursoAtual: recursoAtual,
     aparar: aparar,
     ciclo: ciclo,

@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 38,
+  "schemaVersion": 41,
   "tipoFicha": "oblivio",
   "nome": "Lia Montenegro",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.486Z",
-  "atualizadoEm": "2026-11-28T04:02:19.486Z",
+  "atualizadoEm": "2026-12-11T16:25:33.248Z",
   "atributos": [
    {
-    "id": "c777adca-20f2-4988-9338-462f5165c637",
+    "id": "d5680ef4-8198-479d-910e-cebd7e8f1139",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "2db7b823-dc0e-4793-ad82-582dca5a416f",
+    "id": "a4a710e8-8235-4fae-980c-0000baadf6c9",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "a708ec02-dbbe-468f-91dc-09e8c7d3d0f7",
+    "id": "cab6e539-a3b6-4128-a74d-2d44cb041c34",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "38f025c9-f249-415d-9456-94d0d91ce411",
+    "id": "9937bb9c-e54d-45bf-92ac-56d91996e24c",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "094a08f7-4c56-48b7-b22c-9c471030b643",
+    "id": "c945a927-92fb-45a9-9ed7-42009cd8d8d3",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "39eddea0-49b3-40f9-bf1a-53a350755ba9",
+    "id": "a6e7aa62-d64f-4305-838b-6868a13dc28d",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "c8b3a273-0367-43de-93e9-d197f093fe89",
+    "id": "2544dc89-de61-466a-858f-95be0ca1dd20",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "abf86e92-0744-4ab5-87d9-301459f5f16b",
+    "id": "4d18c19d-d97b-4c13-8e2d-f504dd0e8957",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0
@@ -126,31 +126,31 @@
    },
    "especializacoes": [
     {
-     "id": "es-4d88ac58-dbd5-4a11-a962-44840487f3cb",
+     "id": "es-e71a6608-b517-409c-9dab-d8058e3c5f2c",
      "conhecimento": "saber",
      "origem": "papel",
      "ref": ""
     },
     {
-     "id": "es-23d11987-738c-4b59-8f1f-7e25f1c42d40",
+     "id": "es-bc5df917-6b25-446a-8b53-82de6d0f1692",
      "conhecimento": "mistico",
      "origem": "papel",
      "ref": ""
     },
     {
-     "id": "es-34a8b790-9f8f-490e-a9fe-3f4f2037ad9b",
+     "id": "es-698db60e-30ec-42be-a41e-b0129be0c7a9",
      "conhecimento": "mundo",
      "origem": "papel",
      "ref": ""
     },
     {
-     "id": "es-b1fd6ddc-4d2b-4bf1-8453-688943583ec9",
+     "id": "es-c61f0c07-a487-4a47-b688-5d0dc3116914",
      "conhecimento": "bandidagem",
      "origem": "mente",
      "ref": ""
     },
     {
-     "id": "es-d9126c95-e022-4827-aa97-68c83a802d3e",
+     "id": "es-72ca8fa9-550d-4f57-b7b4-50be82e84c2e",
      "conhecimento": "duelo",
      "origem": "mente",
      "ref": ""
@@ -210,7 +210,7 @@
    "coragemIniciada": true,
    "habilidades": [
     {
-     "id": "hb-6669200a-657d-4ff7-a2dd-2ee4bb0603fb",
+     "id": "hb-edfcd256-5223-49a3-8909-adcecfb8c84b",
      "chave": "repertorioDeConhecimento",
      "origem": "papel",
      "ref": "",
@@ -293,7 +293,8 @@
    "rituais": true,
    "inventario": true,
    "anotacoes": true,
-   "aliados": true
+   "aliados": true,
+   "progressao": false
   },
   "aliados": [],
   "aparencia": {

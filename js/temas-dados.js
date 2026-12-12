@@ -8,7 +8,8 @@
    Três responsabilidades, que não se misturam:
 
      a conta         POSSUI os temas desbloqueados (aba DESBLOQUEIOS,
-                     escrita só pelo resgate de código no servidor)
+                     escrita só pelo resgate de código no servidor) e pode
+                     usar também os públicos, que não se desbloqueiam
      o personagem    ESCOLHE qual usar nas próprias rolagens
                      (ficha.aparencia.dados = { id })
      o desenvolvedor CRIA os temas — aqui, com os assets em
@@ -23,6 +24,11 @@
 
      id        estável, minúsculas e hífen; nunca muda
      nome, descricao
+     acesso    "publico": toda conta usa, sem código;
+               "privado" (ou ausente): só quem desbloqueou com um código.
+               Pode mudar a qualquer momento: ninguém perde o que já
+               desbloqueou. Quem decide é o servidor: a configuração da
+               administração (console) ganha deste valor, que é o padrão
      versoes   cada versão é imutável: uma rolagem antiga guarda id e
                versão e continua sendo desenhada como era. Arte nova =
                versão nova, numa pasta nova (…/v2/)
@@ -60,6 +66,7 @@
   var CAMINHO = /^assets\/dados\/[a-z0-9][a-z0-9/_.-]{0,200}\.(png|webp|svg|jpg|jpeg|avif)$/;
   var MAX_CAMADAS = 8;
   var MODOS_DE_FUNDO = ["zoom-pela-altura"];
+  var ACESSOS = ["publico", "privado"];
 
   /* As cores que o cartão usa, na ordem em que a tela as lê. São estas, e
      só estas, que uma rolagem com o dado padrão leva para os outros. */
@@ -74,6 +81,7 @@
     {
       id: "modelo-tecnico",
       nome: "Modelo técnico",
+      acesso: "privado",
       descricao: "O exemplo do kit: base cinza, facetas claras e o fundo com as linhas de topo e base.",
       versoes: [{
         versao: 1,
@@ -101,6 +109,7 @@
     {
       id: "mandinha-linda",
       nome: "Meu Amorzinho",
+      acesso: "privado",
       descricao: "Amor da minha vida.",
       versoes: [{
         versao: 1,
@@ -145,6 +154,7 @@
     {
       id: "gender-fluid",
       nome: "Gênero Fluido",
+      acesso: "privado",
       descricao: "Eu sou o que eu quiser.",
       versoes: [{
         versao: 1,
@@ -190,6 +200,7 @@
     {
       id: "non-binary",
       nome: "Não-Binário",
+      acesso: "privado",
       descricao: "Eu sou algo.",
       versoes: [{
         versao: 1,
@@ -235,6 +246,7 @@
     {
       id: "trans",
       nome: "Transgênero",
+      acesso: "privado",
       descricao: "Just me.",
       versoes: [{
         versao: 1,
@@ -280,6 +292,7 @@
     {
       "id": "slowpoke",
       "nome": "Slowpoke",
+      "acesso": "privado",
       "descricao": "~~Sloooooowpooooke...",
       "versoes": [
         {
@@ -332,6 +345,7 @@
     {
       "id": "elemento-sangue",
       "nome": "Sangue",
+      "acesso": "privado",
       "descricao": "Tudo começa pelo Sangue. O Sangue é o fluxo que banha a eternidade do Outro Lado.",
       "versoes": [
         {
@@ -377,6 +391,7 @@
     {
       "id": "elemento-energia",
       "nome": "Energia",
+      "acesso": "privado",
       "descricao": "O Caos é inevitável.",
       "versoes": [
         {
@@ -423,6 +438,7 @@
     {
       "id": "elemento-morte",
       "nome": "Morte",
+      "acesso": "privado",
       "descricao": "Tudo tem um começo e um fim, e o Tempo leva todas as coisas. Nada que é levado pela Morte pode voltar ao que era antes.",
       "versoes": [
         {
@@ -470,6 +486,7 @@
     {
       "id": "elemento-conhecimento",
       "nome": "Conhecimento",
+      "acesso": "privado",
       "descricao": "Saber tudo é perder tudo.",
       "versoes": [
         {
@@ -517,6 +534,7 @@
     {
       id: "sigilo-violeta",
       nome: "Sigilo Violeta",
+      acesso: "privado",
       descricao: "Violeta com um sigilo gravado no dado, faíscas em volta e linhas de néon no fundo.",
       versoes: [{
         versao: 1,
@@ -620,7 +638,8 @@
     versoes = versoes.filter(function (v) { if (vistas[v.versao]) { lista.push(b.id + ": versão " + v.versao + " repetida"); return false; } vistas[v.versao] = true; return true; });
     if (!versoes.length) { lista.push(b.id + ": nenhuma versão válida"); return null; }
     versoes.sort(function (x, y) { return x.versao - y.versao; });
-    return { id: b.id, nome: texto(b.nome, 60) || b.id, descricao: texto(b.descricao, 240), versoes: versoes };
+    if (b.acesso !== undefined && ACESSOS.indexOf(b.acesso) < 0) lista.push(b.id + ": acesso deve ser \"publico\" ou \"privado\" (ficou privado)");
+    return { id: b.id, nome: texto(b.nome, 60) || b.id, descricao: texto(b.descricao, 240), acesso: b.acesso === "publico" ? "publico" : "privado", versoes: versoes };
   }
 
   var PROBLEMAS = [];
@@ -651,6 +670,49 @@
   }
   function conhecido(id, n) { return !!versaoDe(id, n); }
   function lista() { return CATALOGO.slice(); }
+
+  /* O acesso que VALE: o que a administração configurou no servidor
+     (`acessos`: { id: "publico" | "privado" }) ganha do catálogo; sem
+     configuração, vale o catálogo. Só o servidor tem esse mapa — o
+     navegador recebe dele a lista pronta dos públicos. */
+  function acessoDe(id, acessos) {
+    var t = tema(id);
+    if (!t) return "";
+    var c = acessos && Object.prototype.hasOwnProperty.call(acessos, t.id) ? acessos[t.id] : "";
+    return ACESSOS.indexOf(c) >= 0 ? c : t.acesso;
+  }
+  function publico(id, acessos) { return acessoDe(id, acessos) === "publico"; }
+  function publicos(acessos) { return CATALOGO.filter(function (t) { return publico(t.id, acessos); }).map(function (t) { return t.id; }); }
+
+  /* A última lista de públicos que o servidor deu a este navegador: é a
+     que vale quando ele não responde. Só ids do catálogo, nada da conta. */
+  var CHAVE_PUBLICOS = "rama.temasDados.publicos";
+  function lembrarPublicos(ids) {
+    if (!Array.isArray(ids)) return;
+    try { global.localStorage.setItem(CHAVE_PUBLICOS, JSON.stringify(ids.filter(tema))); } catch (e) { /* segue sem lembrar */ }
+  }
+  function publicosLembrados() {
+    try {
+      var l = JSON.parse(global.localStorage.getItem(CHAVE_PUBLICOS) || "null");
+      return Array.isArray(l) ? l.filter(tema) : null;
+    } catch (e) { return null; }
+  }
+
+  /* O que uma conta pode usar: [{ id, porCodigo }], sem repetir. Os
+     desbloqueados vêm primeiro. `doServidor`: os públicos que o servidor
+     informou; sem essa lista (ele não respondeu), valem os últimos que
+     ele informou e, sem nenhum, os deste arquivo. */
+  function disponiveis(desbloqueios, doServidor) {
+    var vistos = {}, saida = [];
+    function por(id, porCodigo) {
+      if (!id || vistos[id]) return;
+      vistos[id] = true;
+      saida.push({ id: id, porCodigo: porCodigo });
+    }
+    (desbloqueios || []).forEach(function (d) { por(d && d.id, true); });
+    (Array.isArray(doServidor) ? doServidor.filter(tema) : publicosLembrados() || publicos()).forEach(function (id) { por(id, false); });
+    return saida;
+  }
 
   /* =================================================================
      A ESCOLHA DO PERSONAGEM — ficha.aparencia.dados
@@ -690,7 +752,7 @@
 
      `tema` só com id e versão do catálogo (nunca caminho, CSS ou URL);
      `padrao` só com as cores conhecidas, em hexadecimal. O servidor
-     confere ainda se a conta dona da escolha tem o tema desbloqueado.
+     confere ainda se a conta dona da escolha pode usar o tema.
      ================================================================= */
 
   function normalizarAparenciaDaRolagem(bruto) {
@@ -710,6 +772,11 @@
     MAX_CAMADAS: MAX_CAMADAS,
     PROBLEMAS: PROBLEMAS,
     lista: lista,
+    acessoDe: acessoDe,
+    publico: publico,
+    publicos: publicos,
+    lembrarPublicos: lembrarPublicos,
+    disponiveis: disponiveis,
     tema: tema,
     versao: versaoDe,
     atual: atual,

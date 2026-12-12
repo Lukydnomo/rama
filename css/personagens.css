@@ -153,3 +153,92 @@ html.arrastando .pasta-lateral--nova { opacity: .5; }
   color: var(--cor-texto-3);
 }
 html.arrastando .pasta-lateral--sistema { opacity: .5; }
+
+/* ---------------------------------------------------- lista em linhas
+   (entrega em desenvolvimento) Os registros de uma lista são do mesmo
+   tipo e se comparam de cima para baixo: uma moldura só, com linhas
+   separadas por traço, em vez de um cartão emoldurado para cada um. O
+   nome nunca é cortado; a identidade (sistema, classe, origem) fica junto
+   dele, e o contexto (campanha, pasta) e o código de registro recuam. */
+.registros--personagens {
+  gap: 0;
+  border: var(--borda) solid var(--cor-traco-fraca);
+  background: var(--fundo-superficie);
+}
+.registros--personagens > .registro { border: 0; border-radius: 0; background: transparent; }
+.registros--personagens > .registro + .registro { border-top: var(--borda) solid var(--cor-traco-fraca); }
+.registros--personagens > .registro:hover,
+.registros--personagens > .registro:focus-within { background: var(--fundo-superficie-2); }
+.registros--personagens > .registro--movendo { outline: var(--borda) dashed var(--cor-traco-media); outline-offset: -4px; }
+.registros--personagens .registro__nome {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.25;
+}
+.registros--personagens .registro__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--e2);
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+  color: var(--cor-texto-2);
+}
+.registros--personagens .registro__marcas { margin-top: 0; }
+.registros--personagens .registro__campanha {
+  min-width: 0;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-3);
+  overflow-wrap: break-word;
+}
+.registros--personagens .registro__pasta { overflow-wrap: break-word; min-width: 0; }
+.registros--personagens .registro__data { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.registros--personagens .registro__codigo { opacity: .8; }
+.grupos-sistema .registros--personagens { margin-top: 0; }
+
+/* No celular a identidade ocupa a largura: o retrato fica no alto, ao
+   lado do nome, a alça logo abaixo dele (uma coluna só, estreita), o menu
+   no alto à direita e a data numa linha só, sob o contexto — em vez de
+   colunas altas e vazias espremendo o nome. */
+@media (max-width: 560px) {
+  .registros--personagens > .registro {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "foto corpo menu"
+      "foto data menu";
+    align-items: start;
+    column-gap: var(--e2);
+    padding-inline: var(--e2);
+  }
+  /* A alça fica ao lado do menu, estreita e com a altura do toque: empilhada
+     sob o retrato, ela e a linha da data somavam 80 px a cada ficha. O
+     "Mover para pasta…" do menu continua sendo o caminho pelo teclado. */
+  .registros--personagens > .registro--organizavel {
+    grid-template-columns: 40px minmax(0, 1fr) 28px auto;
+    grid-template-areas:
+      "foto corpo alca menu"
+      "foto data alca menu";
+  }
+  .registros--personagens > .registro > .r-avatar { width: 40px; height: 40px; }
+  .registros--personagens > .registro > .arrastar-alca { justify-self: center; align-self: start; width: 28px; min-width: 28px; }
+  .registros--personagens > .registro > .registro__data { align-self: end; }
+  .registros--personagens .registro__data { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e2); }
+  .registros--personagens > .registro { row-gap: 2px; }
+}
+
+/* Com a letra ampliada, o filtro de sistema cabe na largura: o
+   seletor encolhe em vez de empurrar a página para o lado. */
+@media (max-width: 560px) {
+  .filtros--personagens .filtro-sistema { min-width: 0; }
+  .filtros--personagens .filtro-sistema .r-selecao { width: 100%; }
+}
+
+/* A ajuda de mover é a ajuda recolhida comum (.r-ajuda-recolhida). */
+.pastas__ajuda { align-self: flex-start; }
+
+:root[data-densidade="compacta"] .registros--personagens > .registro { padding-block: var(--e2); }

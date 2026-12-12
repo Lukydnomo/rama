@@ -1,5 +1,40 @@
 # O banco
 
+## Console administrativo — entrega em desenvolvimento
+
+Duas abas, criadas por `configurarAdministrador()` ou `setupRama()`:
+
+- **ADMIN_OPERACOES** — uma linha por operação confirmada, com a marca dos argumentos, o
+  estado e o resultado. É o que impede aplicar duas vezes e permite retomar uma rotina.
+- **ADMIN_AUDITORIA** — autor, data do servidor, ação, alvo, operação, resultado e o antes e o
+  depois resumidos. Só recebe linhas.
+
+Nenhuma das duas guarda senha, token, código completo ou conteúdo de ficha.
+
+Propriedades do script: `RAMA_ADMIN_CONTA` (o id da conta), `RAMA_ADMIN_CREDENCIAL` (a senha
+derivada, com salt próprio), `RAMA_ADMIN_ELEVACOES`, `RAMA_ADMIN_FREIO` e `RAMA_ACESSO_SKINS`
+(o acesso das skins mudado pelo console; vale sobre o catálogo).
+
+## Regras da mesa (Ordem I) — entrega em desenvolvimento
+
+Nenhuma aba nova (**`setupRama()` não é necessário**). O `dadosJson` da
+campanha pode trazer `regrasOrdem: { operacoes, historico }` — operações
+`{ id, alvo, valor | operacao: "multiplicar", fator | operacao: "formula",
+formula, arredondar?, motivo, ativo? }` e até 60 linhas de histórico
+`{ em, autor, papel, mudancas }`. Na ficha, `ordem.ajustes` aceita as mesmas
+operações (os ajustes antigos continuam `{ id, alvo, valor, motivo, manual }`)
+e `ordem.heranca` guarda a modalidade por valor. Nenhum resultado é gravado;
+nenhum registro antigo é regravado.
+
+## TUTORIAIS_PROGRESSO — entrega em desenvolvimento
+
+Criada por `setupRama()`. Uma linha por conta, tutorial e capítulo
+(`id` = os três juntos): `roteiro, tentativa, rev, situacao, etapa, feitasJson,
+iniciadoEm, atualizadoEm, concluidoEm`. As pesadas são `opsJson` (as últimas
+operações, contra repetição) e `dadosJson` (as fichas de exercício e, em Ordem, o
+rascunho da criação e os planos; em BRUTAL, o rascunho e o Thriller fictício). Separada de
+`preferenciasJson`: concluir o tutorial inicial ou trocar o tema não mexe nela.
+
 ## Ações Homebrew nas fichas de sistema — v9.35
 
 Nenhuma aba nova. O item Universal com ações, numa ficha de sistema, fica
@@ -446,7 +481,7 @@ concessão.
 **CODIGOS_RESGATE** — `id · codigoHash · rotulo · recompensasJson · ativo ·
 criadoEm · atualizadoEm · nota`. Configuração privada: o código fica só como
 SHA-256(`RAMA_PEPPER` + "|codigo-resgate|" + código normalizado); `rotulo` é uma
-pista ("NE…26 (8)"). Mantida pelas funções do editor `cadastrarCodigo`,
+pista ("NE…26 (8)"). Mantida pelo console administrativo e pelas funções do editor `cadastrarCodigo`,
 `desativarCodigo`, `reativarCodigo` e `listarCodigos` (fora do roteamento).
 
 **RESGATES** — `id · userId · codigoId · operacaoId · criadoEm · recompensasJson`.

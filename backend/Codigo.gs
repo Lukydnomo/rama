@@ -327,6 +327,13 @@ function rotaDe(acao) {
       Object.keys(dosPacotes).forEach(function (chave) { CACHE_ROTAS[chave] = dosPacotes[chave]; });
     }
 
+    /* Admin.gs: o console administrativo. Mesmo contrato: sem o arquivo,
+       'acao_desconhecida' e nenhuma conta administra nada. */
+    if (typeof rotasDaAdministracao === 'function') {
+      var daAdministracao = rotasDaAdministracao();
+      Object.keys(daAdministracao).forEach(function (chave) { CACHE_ROTAS[chave] = daAdministracao[chave]; });
+    }
+
     /* Feedback.gs: o envio de feedback ao Discord. Mesmo contrato do
        Cris.gs — sem o arquivo, 'acao_desconhecida'. */
     if (typeof rotasDoFeedback === 'function') {
@@ -400,6 +407,10 @@ function rotasDoNucleo() {
   /* Tutorial inicial: a conclusão é da conta da sessão e só esta ação a
      grava (salvar_perfil recusa a chave). Repetir não muda nada. */
   concluir_tutorial:     { publica: false, fn: acaoConcluirTutorial },
+  /* Tutoriais voluntários: o avanço e a ficha de exercício da conta da
+     sessão. Não mexem na conclusão do inicial nem nas preferências. */
+  ler_progresso_tutorial:    { publica: false, fn: acaoLerProgressoTutorial },
+  salvar_progresso_tutorial: { publica: false, fn: acaoSalvarProgressoTutorial },
   /* Temas de dados (v2.40): o resgate é a ÚNICA porta que concede. */
   resgatar_codigo:       { publica: false, fn: acaoResgatarCodigo },
   listar_desbloqueios:   { publica: false, fn: acaoListarDesbloqueios },
@@ -977,7 +988,7 @@ function acaoLogout(corpo) {
 
 function perfilPublico(usuario) {
   var perfil = acharPor(ABAS.PERFIS, 'userId', usuario.id);
-  return {
+  var publico = {
     id: usuario.id,
     usuario: usuario.usuario,
     nome: usuario.nome || usuario.usuario,
@@ -990,6 +1001,10 @@ function perfilPublico(usuario) {
        de que este servidor sabe gravar a conclusão. */
     tutorial: { inicial: conclusaoDoTutorial(perfil) },
   };
+  /* Só para o menu mostrar a entrada do console. Não autoriza nada: cada
+     ação administrativa confere a conta, a sessão e a senha dela. */
+  if (typeof ehContaAdministrativa === 'function' && ehContaAdministrativa(usuario.id)) publico.administracao = true;
+  return publico;
 }
 
 /* ---- Tutorial inicial ----
@@ -1028,6 +1043,169 @@ function acaoConcluirTutorial(corpo, usuario) {
     perfil.atualizadoEm = agora;
     atualizarLinha(ABAS.PERFIS, perfil._linha, perfil);
     return { ok: true, tutorial: { inicial: agora } };
+  });
+}
+
+/* ---- Progresso dos tutoriais ----
+   O avanço num tutorial voluntário, por conta e por capítulo, numa aba
+   própria (TUTORIAIS_PROGRESSO). Contrato em docs/API.md.
+
+   A conta é sempre a da sessão. O que chega é só dado de exercício: a
+   lista de tutoriais e capítulos é fechada, o estado fica restrito às
+   partes da ficha do sistema dele, sem imagens, e nunca vira personagem.
+
+   Cada gravação leva a revisão que o aparelho conhecia e um operacaoId.
+   Revisão diferente é "conflito", com o que está guardado; envio repetido
+   é reconhecido e não aplica nada. A revisão só cresce, inclusive quando
+   a pessoa recomeça: uma gravação atrasada da tentativa anterior chega
+   com revisão velha e não passa. */
+var TUTORIAIS_COM_PROGRESSO = {
+  universal: ['essencial', 'formulas', 'subpericias', 'regras', 'padroes'],
+  ordem: ['sessao', 'criacao', 'progressao', 'formas', 'rituais', 'regras', 'grade', 'aliados', 'classes'],
+  brutal: ['sobrevivente', 'criacao', 'testes', 'apegos', 'encontro', 'diretora'],
+};
+var PARTES_DO_EXERCICIO = {
+  universal: ['schemaVersion', 'nome', 'classe', 'origem', 'atributos', 'status', 'defesa', 'pericias', 'testes',
+    'modulos', 'organizacao', 'habilidades', 'inventario', 'anotacoes', 'camposCustomizados'],
+  ordem: ['schemaVersion', 'nome', 'classe', 'origem', 'ordem', 'habilidades', 'rituais', 'inventario', 'anotacoes', 'aliados',
+    'suplementos', 'registrosDoSistema'],
+  /* O bloco `brutal` leva o treino da ficha (o Thriller de uma pessoa só). */
+  brutal: ['schemaVersion', 'nome', 'brutal', 'anotacoes'],
+};
+/* O que um exercício guarda fora da ficha: o rascunho da criação, os
+   planos da Ramificação e, em BRUTAL, o Thriller fictício dos capítulos de
+   Encontro e da Mesa da Diretora (várias Sobreviventes e um Assassino, que
+   nunca vira campanha). Só servem ao tutorial que os escreveu. */
+var APOIOS_DO_EXERCICIO = { universal: [], ordem: ['criacao', 'planos'], brutal: ['criacao', 'thriller'] };
+var MAX_CENARIOS_DO_EXERCICIO = 8;
+var MAX_OPS_TUTORIAL = 12;
+
+function ehObjeto(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+
+function idDoProgresso(usuario, tutorial, capitulo) { return String(usuario.id) + '.' + tutorial + '.' + capitulo; }
+
+function resumoDoProgresso(r) {
+  var feitas = lerJson(r.feitasJson, []);
+  return {
+    tutorial: String(r.tutorial), capitulo: String(r.capitulo), roteiro: Number(r.roteiro) || 1,
+    tentativa: String(r.tentativa), rev: Number(r.rev) || 0, situacao: String(r.situacao), etapa: String(r.etapa),
+    feitas: Array.isArray(feitas) ? feitas : [],
+    iniciadoEm: r.iniciadoEm || '', atualizadoEm: r.atualizadoEm || '', concluidoEm: r.concluidoEm || '',
+  };
+}
+function progressoInteiro(r) {
+  var ops = lerJson(r.opsJson, []);
+  return Object.assign(resumoDoProgresso(r), {
+    estado: lerJson(r.dadosJson, null),
+    operacaoId: Array.isArray(ops) && ops.length ? String(ops[ops.length - 1]) : '',
+  });
+}
+
+/* Só as partes conhecidas da ficha de exercício e as anotações curtas do
+   roteiro (os ids do que a pessoa criou). O resto não é guardado. */
+function fichaDeExercicio(bruto, tutorial) {
+  var ficha = { tipoFicha: tutorial };
+  PARTES_DO_EXERCICIO[tutorial].forEach(function (k) { if (bruto[k] !== undefined) ficha[k] = bruto[k]; });
+  return ficha;
+}
+function estadoDoExercicio(bruto, tutorial) {
+  if (!ehObjeto(bruto) || !ehObjeto(bruto.ficha)) return null;
+  var memo = {};
+  Object.keys(ehObjeto(bruto.memo) ? bruto.memo : {}).slice(0, 40).forEach(function (k) {
+    var v = bruto.memo[k];
+    if (!/^[A-Za-z]{1,30}$/.test(k)) return;
+    if (typeof v === 'string') memo[k] = v.slice(0, 80);
+    else if (typeof v === 'boolean' || (typeof v === 'number' && isFinite(v))) memo[k] = v;
+  });
+  var estado = { ficha: fichaDeExercicio(bruto.ficha, tutorial), memo: memo };
+  /* As outras fichas do capítulo (os cenários), como a pessoa as deixou. */
+  var fichas = ehObjeto(bruto.fichas) ? bruto.fichas : {};
+  var cenarios = Object.keys(fichas).filter(function (k) { return /^[a-z]{1,30}$/.test(k) && ehObjeto(fichas[k]); }).slice(0, MAX_CENARIOS_DO_EXERCICIO);
+  if (cenarios.length) {
+    estado.fichas = {};
+    cenarios.forEach(function (k) { estado.fichas[k] = fichaDeExercicio(fichas[k], tutorial); });
+  }
+  var apoio = ehObjeto(bruto.apoio) ? bruto.apoio : {};
+  var apoios = APOIOS_DO_EXERCICIO[tutorial].filter(function (k) { return ehObjeto(apoio[k]); });
+  if (apoios.length) {
+    estado.apoio = {};
+    apoios.forEach(function (k) { estado.apoio[k] = apoio[k]; });
+  }
+  return estado;
+}
+
+function tutorialPedido(corpo) {
+  var t = String(corpo.tutorial || ''), c = String(corpo.capitulo || '');
+  if (!Object.prototype.hasOwnProperty.call(TUTORIAIS_COM_PROGRESSO, t)) return null;
+  if (c && TUTORIAIS_COM_PROGRESSO[t].indexOf(c) < 0) return null;
+  return { tutorial: t, capitulo: c };
+}
+
+function faltaAbaDeTutoriais() {
+  try { aba(ABAS.TUTORIAIS_PROGRESSO); return null; }
+  catch (erro) { return { ok: false, erro: 'instalacao_incompleta', detalhe: 'TUTORIAIS_PROGRESSO' }; }
+}
+
+/* Sem `capitulo`: o resumo de cada capítulo começado, sem a ficha de
+   exercício. Com `capitulo`: aquele, inteiro (dados null = nunca começou). */
+function acaoLerProgressoTutorial(corpo, usuario) {
+  var alvo = tutorialPedido(corpo);
+  if (!alvo) return { ok: false, erro: 'dados_invalidos' };
+  var falta = faltaAbaDeTutoriais();
+  if (falta) return falta;
+  if (!alvo.capitulo) {
+    return { ok: true, dados: lerLeves(ABAS.TUTORIAIS_PROGRESSO).filter(function (r) {
+      return String(r.userId) === String(usuario.id) && String(r.tutorial) === alvo.tutorial;
+    }).map(resumoDoProgresso) };
+  }
+  var r = acharPor(ABAS.TUTORIAIS_PROGRESSO, 'id', idDoProgresso(usuario, alvo.tutorial, alvo.capitulo));
+  return { ok: true, rev: r ? Number(r.rev) || 0 : 0, dados: r ? progressoInteiro(r) : null };
+}
+
+function acaoSalvarProgressoTutorial(corpo, usuario) {
+  var alvo = tutorialPedido(corpo);
+  var d = ehObjeto(corpo.dados) ? corpo.dados : {};
+  var opId = String(corpo.operacaoId || ''), tentativa = String(d.tentativa || '');
+  var rev = Number(corpo.rev), roteiro = Number(d.roteiro);
+  var ETAPA = /^[a-z0-9-]{1,40}$/;
+  var feitas = Array.isArray(d.feitas) ? d.feitas.map(String).filter(function (x, i, l) { return l.indexOf(x) === i; }) : null;
+  if (!alvo || !alvo.capitulo || !/^[A-Za-z0-9_-]{8,80}$/.test(opId) || !/^[A-Za-z0-9_-]{8,80}$/.test(tentativa) ||
+      corpo.rev === null || Math.floor(rev) !== rev || rev < 0 || Math.floor(roteiro) !== roteiro || roteiro < 1 || roteiro > 9999 ||
+      !ETAPA.test(String(d.etapa || '')) || !feitas || feitas.length > 60 || !feitas.every(function (x) { return ETAPA.test(x); })) {
+    return { ok: false, erro: 'dados_invalidos' };
+  }
+  var estado = estadoDoExercicio(d.estado, alvo.tutorial);
+  var json = estado ? JSON.stringify(estado) : '';
+  if (!estado || /data:image\/|;base64,/i.test(json)) return { ok: false, erro: 'dados_invalidos' };
+  if (json.length > MAX_CELULA) return { ok: false, erro: 'dados_grandes' };
+
+  return comTrava(function () {
+    var falta = faltaAbaDeTutoriais();
+    if (falta) return falta;
+    var id = idDoProgresso(usuario, alvo.tutorial, alvo.capitulo);
+    var r = acharPor(ABAS.TUTORIAIS_PROGRESSO, 'id', id);
+    var revAtual = r ? Number(r.rev) || 0 : 0;
+    var ops = r ? lerJson(r.opsJson, []) : [];
+    if (!Array.isArray(ops)) ops = [];
+    if (ops.indexOf(opId) >= 0) return { ok: true, repetida: true, rev: revAtual, dados: resumoDoProgresso(r) };
+    if (rev !== revAtual) return { ok: false, erro: 'conflito', rev: revAtual, dados: r ? progressoInteiro(r) : null };
+
+    var agora = new Date().toISOString();
+    var concluida = d.concluida === true;
+    var novo = Object.assign({}, r || {}, {
+      id: id, userId: String(usuario.id), tutorial: alvo.tutorial, capitulo: alvo.capitulo,
+      roteiro: roteiro, tentativa: tentativa, rev: revAtual + 1, situacao: concluida ? 'concluida' : 'andamento',
+      etapa: String(d.etapa), feitasJson: JSON.stringify(feitas),
+      iniciadoEm: r && String(r.tentativa) === tentativa && r.iniciadoEm ? r.iniciadoEm : agora,
+      atualizadoEm: agora,
+      /* A primeira conclusão fica: recomeçar o exercício não a desfaz. */
+      concluidoEm: (r && r.concluidoEm) || (concluida ? agora : ''),
+      opsJson: JSON.stringify(ops.concat(opId).slice(-MAX_OPS_TUTORIAL)),
+      dadosJson: json,
+    });
+    if (r) atualizarLinha(ABAS.TUTORIAIS_PROGRESSO, r._linha, novo);
+    else inserir(ABAS.TUTORIAIS_PROGRESSO, novo);
+    return { ok: true, rev: revAtual + 1, dados: resumoDoProgresso(novo) };
   });
 }
 
@@ -1274,14 +1452,18 @@ function limparSessoesVelhas() {
 
   definirPropriedade('RAMA_FAXINA', String(agora));
 
-  var limite = agora - DIAS_SESSAO * 86400000;
-  var condenadas = lerTudo(ABAS.SESSOES).filter(function (s) {
+  return apagarLinhas(ABAS.SESSOES, linhasDeSessoesVelhas());
+}
+
+/* A política de retenção, num lugar só: vencidas há mais de DIAS_SESSAO,
+   ou encerradas e paradas por esse mesmo tempo. */
+function linhasDeSessoesVelhas() {
+  var limite = Date.now() - DIAS_SESSAO * 86400000;
+  return lerTudo(ABAS.SESSOES).filter(function (s) {
     var venceu = (Number(s.expiraEm) || 0) < limite;
     var morta = String(s.ativo) !== 'true' && (Number(s.ultimaAtividade) || 0) < limite;
     return venceu || morta;
   }).map(function (s) { return s._linha; });
-
-  return apagarLinhas(ABAS.SESSOES, condenadas);
 }
 
 /* =====================================================================
@@ -2532,6 +2714,60 @@ function lerFichasDosPersonagens(registros) {
 }
 
 /* ---------------------------------------------------------------------
+   OS REGISTROS DO SISTEMA (o histórico protegido da ficha)
+   ---------------------------------------------------------------------
+   `ficha.registrosDoSistema` só cresce: o que já foi confirmado não muda
+   nem some, venha o que vier no pedido (a regra é a de js/registros.js,
+   copiada no fim deste arquivo). Quem confere é publicarFicha, por onde
+   TODA gravação de ficha passa — inclusive as que ainda vão existir.
+
+   O manifesto guarda a marca do que está confirmado. A lista que chegou
+   bate com ela: não há o que conferir, e a gravação custa o de sempre.
+   Não bate (registro mudado, omitido, ou uma ficha gravada antes disto):
+   a versão anterior é lida, e é ela que vale.
+   --------------------------------------------------------------------- */
+function marcaDosRegistros(lista) {
+  var n = RAMARegistros.confirmados(lista).length;
+  return { n: n, hash: n ? resumoDoTexto(RAMARegistros.textoDosConfirmados(lista)) : '' };
+}
+
+function conferirRegistrosDoSistema(registro, ficha, o) {
+  var recebidos = RAMARegistros.normalizarLista(ficha.registrosDoSistema);
+  var armazenados = [];
+
+  if (o.inserir) {
+    /* Uma ficha nova não tem histórico aqui. A cópia que o servidor fez
+       leva o da original (criarCopiaDoPersonagem já o preparou). */
+    armazenados = o.registrosHerdados || [];
+  } else {
+    var m = manifestoDe(registro.armazenamento);
+    var marca = m && !m.invalido && m.registros && typeof m.registros === 'object' ? m.registros : null;
+    if (marca && !Number(marca.n)) {
+      armazenados = [];
+    } else if (marca && marcaDosRegistros(recebidos).hash === String(marca.hash)) {
+      armazenados = RAMARegistros.confirmados(recebidos);
+    } else if (marca || recebidos.length || ficha.ordem) {
+      var anterior = lerFichaDoPersonagem(registro);
+      if (!anterior.ok) return anterior;
+      armazenados = RAMARegistros.confirmados(anterior.ficha.registrosDoSistema);
+    }
+  }
+
+  var r = RAMARegistros.consolidar(armazenados, recebidos, o.autoria, new Date().toISOString());
+  ficha.registrosDoSistema = r.lista.length ? r.lista : undefined;
+  return { ok: true, devolver: r.devolver, marca: marcaDosRegistros(r.lista) };
+}
+
+/* Quem assina o que esta gravação confirmar: a conta da SESSÃO e o papel
+   dela nesta ficha. */
+function autoriaDe(usuario, acesso) {
+  return {
+    nome: String(usuario.nome || usuario.usuario || '').slice(0, 80),
+    papel: !acesso || acesso.dono ? 'dono' : (acesso.mestre ? 'mestre' : 'editor'),
+  };
+}
+
+/* ---------------------------------------------------------------------
    GRAVAR
    ---------------------------------------------------------------------
    Grava a ficha em blocos e troca o manifesto do personagem.
@@ -2543,6 +2779,8 @@ function lerFichasDosPersonagens(registros) {
 
    opcoes
      inserir    o registro é novo (criar, duplicar): a linha é acrescentada
+     autoria    { nome, papel } de quem grava, para os registros do
+                sistema que esta gravação confirmar
      operacao   o id desta gravação, para reconhecer uma repetição.
                 Ausente, fica o do manifesto anterior: é o caso de uma
                 gravação que NÃO sobe a revisão (o resumo de recursos)
@@ -2559,6 +2797,10 @@ function lerFichasDosPersonagens(registros) {
    --------------------------------------------------------------------- */
 function publicarFicha(registro, ficha, opcoes) {
   var o = opcoes || {};
+
+  var registros = conferirRegistrosDoSistema(registro, ficha, o);
+  if (!registros.ok) return registros;
+
   var texto = semSubstitutoSolto(JSON.stringify(ficha));
 
   if (texto.length > LIMITE_TOTAL_FICHA) {
@@ -2680,6 +2922,8 @@ function publicarFicha(registro, ficha, opcoes) {
     rev: Number(registro.rev) || 0,
     operacao: o.operacao !== undefined ? String(o.operacao || '') : (anterior ? String(anterior.operacao || '') : ''),
     gravadoEm: gravado.criadoEm,
+    /* A marca do histórico confirmado: ver conferirRegistrosDoSistema. */
+    registros: registros.marca,
     /* A geração que deixa de valer continua conferível: é o ponto de
        volta de restaurarGeracaoAnterior(). */
     anterior: anterior ? {
@@ -2727,7 +2971,7 @@ function publicarFicha(registro, ficha, opcoes) {
     console.warn('R.A.M.A.: limpeza dos blocos de ' + registro.id + ' adiada: ' + erro);
   }
 
-  return { ok: true, manifesto: manifesto };
+  return { ok: true, manifesto: manifesto, registros: registros.devolver };
 }
 
 /* Na exclusão do personagem: todas as gerações dele, e só dele. Uma
@@ -2761,8 +3005,15 @@ function acaoLerPersonagem(corpo, usuario) {
   var lido = lerFichaDoPersonagem(acesso.personagem);
   if (!lido.ok) return lido;
 
+  /* A skin escolhida pode ter deixado de ser pública: a escolha continua na
+     ficha (volta se voltar a valer), e a tela rola com o dado padrão. */
+  var skin = lido.ficha.aparencia && lido.ficha.aparencia.dados ? String(lido.ficha.aparencia.dados.id || '') : '';
+  /* O vínculo que vale é o da coluna (v2.15). */
+  var dados = comVinculoDaColuna(lido.ficha, lido.registro);
+
   return {
     ok: true,
+    skinIndisponivel: skin && !temTemaDeDados(lido.registro.ownerId, skin) ? skin : undefined,
     /* A revisão da linha de onde a ficha saiu — a mesma leitura. */
     rev: Number(lido.registro.rev) || 0,
     /* Quem abriu precisa saber se está como dono ou como mestre: a
@@ -2774,7 +3025,10 @@ function acaoLerPersonagem(corpo, usuario) {
        se orienta por aqui; o servidor confere de novo a cada gravação. */
     capacidades: acesso.capacidades,
     acesso: descricaoDoAcesso(acesso),
-    dados: comVinculoDaColuna(lido.ficha, lido.registro),
+    dados: dados,
+    /* As regras de Ordem da campanha da ficha (Campanhas.gs): a ficha
+       calcula com elas mesmo para quem não está na campanha. */
+    mesa: typeof regrasDaCampanhaDaFicha === 'function' ? regrasDaCampanhaDaFicha(dados) : undefined,
   };
 }
 
@@ -2884,7 +3138,7 @@ function acaoCriarPersonagem(corpo, usuario) {
       rev: 1,
     };
 
-    var publicado = publicarFicha(registro, ficha, { inserir: true, operacao: operacao });
+    var publicado = publicarFicha(registro, ficha, { inserir: true, operacao: operacao, autoria: autoriaDe(usuario, null) });
     if (!publicado.ok) return publicado;
 
     lembrarOperacao(usuario, operacao, id);
@@ -2928,7 +3182,21 @@ function acaoSalvarPersonagem(corpo, usuario) {
     if (Number.isFinite(revPedida) && revPedida !== revAtual) {
       /* A MESMA gravação chegando de novo: o servidor terminou, a
          resposta se perdeu, e o navegador repetiu. Já está aplicada. */
-      if (operacaoJaAplicada(registro, operacao)) return { ok: true, rev: revAtual, repetida: true };
+      if (operacaoJaAplicada(registro, operacao)) {
+        var repetida = { ok: true, rev: revAtual, repetida: true };
+        /* O carimbo dos registros que ela confirmou também se perdeu com a
+           resposta: volta agora, sem confirmar nada de novo. */
+        var pendentes = RAMARegistros.normalizarLista(ficha.registrosDoSistema).filter(function (x) { return !RAMARegistros.confirmado(x); });
+        if (pendentes.length) {
+          var gravada = lerFichaDoPersonagem(registro);
+          if (gravada.ok) {
+            repetida.registros = RAMARegistros.confirmados(gravada.ficha.registrosDoSistema).filter(function (x) {
+              return pendentes.some(function (p) { return p.ref === x.ref; });
+            });
+          }
+        }
+        return repetida;
+      }
 
       /* Conflito de verdade: vai junto o estado atual, para o navegador
          conciliar. Se nem o estado atual se monta, quem chamou precisa
@@ -3005,7 +3273,7 @@ function acaoSalvarPersonagem(corpo, usuario) {
     /* Conteúdo, revisão, espelhos e manifesto entram juntos, numa
        gravação de uma linha: não existe instante em que a revisão nova
        aponte para o conteúdo velho, nem o contrário. */
-    var publicado = publicarFicha(registro, ficha, { operacao: operacao });
+    var publicado = publicarFicha(registro, ficha, { operacao: operacao, autoria: autoriaDe(usuario, acesso) });
     if (!publicado.ok) return publicado;
 
     /* Só cria a linha do índice que falta (sem pasta). A pasta que já
@@ -3015,6 +3283,7 @@ function acaoSalvarPersonagem(corpo, usuario) {
     avisarMesas([campanhaAnterior, registro.campanhaId], ['personagens', 'combates']);
 
     var salvo = { ok: true, rev: registro.rev };
+    if (publicado.registros.length) salvo.registros = publicado.registros;
     if (avisoDosDados) salvo.avisos = [avisoDosDados];
     return salvo;
   });
@@ -3116,6 +3385,11 @@ function criarCopiaDoPersonagem(registro, usuario, o) {
   var id = novoId();
   var campanhaId = o.manterCampanha ? (registro.campanhaId || '') : '';
 
+  /* A cópia que sai da campanha leva as regras de Ordem da mesa como
+     operações da própria ficha (Campanhas.gs): os números da cópia são os
+     mesmos da original. Nenhum vínculo nem permissão vai junto. */
+  if (!campanhaId && registro.campanhaId && typeof levarRegrasDaCampanha === 'function') levarRegrasDaCampanha(ficha, registro.campanhaId);
+
   ficha.nome = String(ficha.nome || registro.nome || 'Sem nome') + ' (cópia)';
   ficha.criadoEm = agora;
   ficha.atualizadoEm = agora;
@@ -3137,7 +3411,11 @@ function criarCopiaDoPersonagem(registro, usuario, o) {
     rev: 1,
   };
 
-  var publicado = publicarFicha(novo, ficha, { inserir: true, operacao: o.operacao });
+  /* O histórico vai com a cópia, com o carimbo da original e o nome dela. */
+  var herdados = RAMARegistros.paraCopia(ficha.registrosDoSistema, registro.nome);
+  ficha.registrosDoSistema = undefined;
+
+  var publicado = publicarFicha(novo, ficha, { inserir: true, operacao: o.operacao, registrosHerdados: herdados });
   if (!publicado.ok) return publicado;
   lembrarOperacao(usuario, o.operacao, id);
 
@@ -3655,7 +3933,7 @@ function acaoExcluirImagemPersonagem(corpo, usuario) {
    HOMEBREW
    ===================================================================== */
 
-var TIPOS_HOMEBREW = ['item', 'arma', 'armadura', 'mochila', 'criatura', 'habilidade', 'ritual', 'classe', 'elemento', 'origem', 'trilha', 'raca', 'divindade', 'ocupacao', 'descritor', 'arquetipo', 'estilo', 'papel', 'motivacao', 'mazela', 'fardo', 'cla', 'predador', 'disciplina', 'vantagem', 'perfil', 'conhecimento', 'assassino', 'ameaca', 'apavoro', 'pokepraga', 'receita'];
+var TIPOS_HOMEBREW = ['item', 'arma', 'armadura', 'mochila', 'criatura', 'habilidade', 'ritual', 'classe', 'elemento', 'origem', 'trilha', 'raca', 'divindade', 'ocupacao', 'descritor', 'arquetipo', 'estilo', 'papel', 'motivacao', 'mazela', 'fardo', 'cla', 'predador', 'disciplina', 'vantagem', 'perfil', 'conhecimento', 'assassino', 'ameaca', 'apavoro', 'pokepraga', 'receita', 'progressao'];
 
 /* Até a v2.4.2, 'habilidade' faltava na lista acima e toda habilidade
    enviada à biblioteca era gravada com a coluna tipo = 'item' — mas o
@@ -3887,7 +4165,8 @@ function acaoSalvarHomebrew(corpo, usuario) {
 var GRUPOS_DE_HOMEBREW = ['item', 'habilidade', 'estrutural'];
 /* v9.8: os tipos estruturais que cada sistema já sabe usar de verdade
    (v9.9: Ordem ganhou origem e trilha; v9.10: Tormenta20, raça; v9.11: origem e divindade; v9.12: classe; v9.17: Goblins, ocupação e descritor; v9.18: BRUTAL, arquétipo e estilo; v9.19: Oblívio, papel, motivação, mazela e fardo; v9.20: Vampiro, clã, predador, disciplina e vantagem; v9.21: Ordem II, perfil e ocupação). */
-var ESTRUTURAIS_POR_SISTEMA = { ordem: ['classe', 'elemento', 'origem', 'trilha'], tormenta20: ['raca', 'origem', 'divindade', 'classe'], goblins: ['ocupacao', 'descritor', 'pokepraga', 'receita'], brutal: ['arquetipo', 'estilo', 'assassino', 'ameaca', 'apavoro'], oblivio: ['papel', 'motivacao', 'mazela', 'fardo'], vampiro: ['cla', 'predador', 'disciplina', 'vantagem', 'conhecimento'], ordem2: ['perfil', 'ocupacao'] };
+/* Schema 41: a Universal ganhou o modelo de progressão personalizada. */
+var ESTRUTURAIS_POR_SISTEMA = { universal: ['progressao'], ordem: ['classe', 'elemento', 'origem', 'trilha'], tormenta20: ['raca', 'origem', 'divindade', 'classe'], goblins: ['ocupacao', 'descritor', 'pokepraga', 'receita'], brutal: ['arquetipo', 'estilo', 'assassino', 'ameaca', 'apavoro'], oblivio: ['papel', 'motivacao', 'mazela', 'fardo'], vampiro: ['cla', 'predador', 'disciplina', 'vantagem', 'conhecimento'], ordem2: ['perfil', 'ocupacao'] };
 function conferirModeloDeHomebrew(dados, tipoPedido) {
   var m = dados.modelo;
   if (!m || typeof m !== 'object' || Array.isArray(m)) return { ok: false, erro: 'dados_invalidos', detalhe: 'modelo' };
@@ -4181,56 +4460,7 @@ function setupRama() {
   var relatorio = [];
 
   Object.keys(ABAS).forEach(function (chave) {
-    var definicao = ABAS[chave];
-    var folha = arquivo.getSheetByName(definicao.nome);
-
-    if (!folha) {
-      folha = arquivo.insertSheet(definicao.nome);
-      folha.appendRow(definicao.colunas);
-      folha.setFrozenRows(1);
-      folha.getRange(1, 1, 1, definicao.colunas.length).setFontWeight('bold');
-      relatorio.push('criada: ' + definicao.nome);
-      return;
-    }
-
-    var largura = Math.max(folha.getLastColumn(), 1);
-    var cabecalho = folha.getRange(1, 1, 1, largura).getValues()[0]
-      .map(function (v) { return String(v).trim(); });
-
-    /* Coluna nova entra no fim, e as linhas que já existem ficam com
-       ela vazia. Reordenar cabeçalho existente moveria dado de coluna
-       — o tipo de conserto que estraga mais do que arruma. */
-    var faltando = definicao.colunas.filter(function (c) { return cabecalho.indexOf(c) < 0; });
-
-    if (faltando.length) {
-      var inicio = cabecalho.filter(function (c) { return c !== ''; }).length + 1;
-      folha.getRange(1, inicio, 1, faltando.length).setValues([faltando]);
-      folha.getRange(1, 1, 1, inicio + faltando.length - 1).setFontWeight('bold');
-      relatorio.push('colunas acrescentadas em ' + definicao.nome + ': ' + faltando.join(', '));
-    } else {
-      relatorio.push('ok: ' + definicao.nome);
-    }
-
-    if (folha.getFrozenRows() < 1) folha.setFrozenRows(1);
-  });
-
-  /* As colunas de texto puro — o conteúdo dos blocos de ficha (v2.15).
-     O formato "@" faz a planilha guardar o que chega sem converter em
-     número, data ou fórmula. É defesa a mais: cada bloco já vai entre
-     marcadores e é conferido por SHA-256. Aplicar de novo não muda nada,
-     então roda sempre, inclusive numa aba que já existia. */
-  Object.keys(ABAS).forEach(function (chave) {
-    var definicao = ABAS[chave];
-    if (!definicao.somenteTexto) return;
-    var folha = arquivo.getSheetByName(definicao.nome);
-    if (!folha) return;
-    var nomes = folha.getRange(1, 1, 1, Math.max(folha.getLastColumn(), 1)).getValues()[0]
-      .map(function (v) { return String(v).trim(); });
-    definicao.somenteTexto.forEach(function (coluna) {
-      var posicao = nomes.indexOf(coluna) + 1;
-      if (!posicao) return;
-      folha.getRange(1, posicao, folha.getMaxRows(), 1).setNumberFormat('@');
-    });
+    relatorio.push(estruturarAba(ABAS[chave], arquivo).texto);
   });
 
   /* A aba padrão vazia que toda planilha nova traz só atrapalha. Sai,
@@ -4307,6 +4537,59 @@ function setupRama() {
   return texto;
 }
 
+/* Uma aba no lugar: criada se faltar, com as colunas que faltarem no fim.
+   Só acrescenta. Devolve { mudou, texto }. */
+function estruturarAba(definicao, arquivo) {
+  var folha = arquivo.getSheetByName(definicao.nome);
+  var mudou = true;
+  var texto;
+
+  if (!folha) {
+    folha = arquivo.insertSheet(definicao.nome);
+    folha.appendRow(definicao.colunas);
+    folha.setFrozenRows(1);
+    folha.getRange(1, 1, 1, definicao.colunas.length).setFontWeight('bold');
+    texto = 'criada: ' + definicao.nome;
+  } else {
+    var largura = Math.max(folha.getLastColumn(), 1);
+    var cabecalho = folha.getRange(1, 1, 1, largura).getValues()[0]
+      .map(function (v) { return String(v).trim(); });
+
+    /* Coluna nova entra no fim, e as linhas que já existem ficam com
+       ela vazia. Reordenar cabeçalho existente moveria dado de coluna
+       — o tipo de conserto que estraga mais do que arruma. */
+    var faltando = definicao.colunas.filter(function (c) { return cabecalho.indexOf(c) < 0; });
+
+    if (faltando.length) {
+      var inicio = cabecalho.filter(function (c) { return c !== ''; }).length + 1;
+      folha.getRange(1, inicio, 1, faltando.length).setValues([faltando]);
+      folha.getRange(1, 1, 1, inicio + faltando.length - 1).setFontWeight('bold');
+      texto = 'colunas acrescentadas em ' + definicao.nome + ': ' + faltando.join(', ');
+    } else {
+      mudou = false;
+      texto = 'ok: ' + definicao.nome;
+    }
+
+    if (folha.getFrozenRows() < 1) folha.setFrozenRows(1);
+  }
+
+  /* As colunas de texto puro — o conteúdo dos blocos de ficha (v2.15).
+     O formato "@" faz a planilha guardar o que chega sem converter em
+     número, data ou fórmula. É defesa a mais: cada bloco já vai entre
+     marcadores e é conferido por SHA-256. Aplicar de novo não muda nada,
+     então roda sempre, inclusive numa aba que já existia. */
+  if (definicao.somenteTexto) {
+    var nomes = folha.getRange(1, 1, 1, Math.max(folha.getLastColumn(), 1)).getValues()[0]
+      .map(function (v) { return String(v).trim(); });
+    definicao.somenteTexto.forEach(function (coluna) {
+      var posicao = nomes.indexOf(coluna) + 1;
+      if (posicao) folha.getRange(1, posicao, folha.getMaxRows(), 1).setNumberFormat('@');
+    });
+  }
+
+  return { mudou: mudou, texto: texto };
+}
+
 /* ---------------------------------------------------------------------
    indexarPersonagens()
    Põe no índice de organização (v2.26) as fichas que ainda não estão
@@ -4330,25 +4613,30 @@ function indexarPersonagens() {
 
   for (var i = 0; i < faltando.length; i += 20) {
     if (Date.now() - inicio > 4 * 60 * 1000) { restantes = faltando.length - i; break; }
-    var lote = faltando.slice(i, i + 20);
-    var lidas = lerFichasDosPersonagens(lote);
-    comTrava(function () {
-      var ja = {};
-      lerLeves(ABAS.PERSONAGENS_ORGANIZACAO).forEach(function (l) { ja[String(l.personagemId)] = true; });
-      var agora = new Date().toISOString();
-      var linhas = lote.filter(function (p) { return !ja[String(p.id)] && lidas[p.id] && lidas[p.id].ok; }).map(function (p) {
-        return { personagemId: p.id, ownerId: p.ownerId, sistema: sistemaDaFicha(lidas[p.id].ficha), pastaId: '', atualizadoEm: agora };
-      });
-      if (linhas.length) inserirLinhas(ABAS.PERSONAGENS_ORGANIZACAO, linhas);
-      feitos += linhas.length;
-      return { ok: true };
-    });
+    var r = indexarFichas(faltando.slice(i, i + 20));
+    if (r.ok) feitos += r.feitos;
   }
 
   var texto = 'R.A.M.A. — índice de pastas e sistemas: ' + feitos + ' ficha(s) indexada(s)' +
     (restantes ? '; faltam ' + restantes + ' — rode de novo.' : '; nada pendente.');
   console.log(texto);
   return texto;
+}
+
+/* Um lote: lê as fichas fora da trava e grava só as que, dentro dela,
+   continuam fora do índice. */
+function indexarFichas(lote) {
+  var lidas = lerFichasDosPersonagens(lote);
+  return comTrava(function () {
+    var ja = {};
+    lerLeves(ABAS.PERSONAGENS_ORGANIZACAO).forEach(function (l) { ja[String(l.personagemId)] = true; });
+    var agora = new Date().toISOString();
+    var linhas = lote.filter(function (p) { return !ja[String(p.id)] && lidas[p.id] && lidas[p.id].ok; }).map(function (p) {
+      return { personagemId: p.id, ownerId: p.ownerId, sistema: sistemaDaFicha(lidas[p.id].ficha), pastaId: '', atualizadoEm: agora };
+    });
+    if (linhas.length) inserirLinhas(ABAS.PERSONAGENS_ORGANIZACAO, linhas);
+    return { ok: true, feitos: linhas.length };
+  });
 }
 
 /* ---------------------------------------------------------------------
@@ -4394,28 +4682,34 @@ function criarUsuario(usuario, nome, senha) {
     throw new Error('Já existe um usuário com esse nome.');
   }
 
-  var iteracoes = Number(propriedade('RAMA_ITERACOES', '10000'));
-  var salt = novoSegredo().slice(0, 32);
-  var agora = new Date().toISOString();
-  var id = novoId();
-
-  inserir(ABAS.USUARIOS, {
-    id: id,
-    usuario: login,
-    nome: String(nome || login).trim().slice(0, 80),
-    hashSenha: derivarSenha(texto, salt, iteracoes),
-    salt: salt,
-    iteracoes: iteracoes,
-    ativo: 'true',
-    criadoEm: agora,
-    atualizadoEm: agora,
-  });
-
-  inserir(ABAS.PERFIS, { userId: id, avatar: '', preferenciasJson: '{}', atualizadoEm: agora });
+  inserirConta(novoId(), login, nome, credencialNova(texto));
 
   var ok = 'Usuário "' + login + '" criado. Apague a senha deste editor depois de rodar.';
   console.log(ok);
   return ok;
+}
+
+/* Salt próprio e a derivação com as iterações de hoje. */
+function credencialNova(senha) {
+  var iteracoes = Number(propriedade('RAMA_ITERACOES', '10000'));
+  var salt = novoSegredo().slice(0, 32);
+  return { salt: salt, iteracoes: iteracoes, hashSenha: derivarSenha(senha, salt, iteracoes) };
+}
+
+function inserirConta(id, login, nome, credencial) {
+  var agora = new Date().toISOString();
+  inserir(ABAS.USUARIOS, {
+    id: id,
+    usuario: login,
+    nome: String(nome || login).trim().slice(0, 80),
+    hashSenha: credencial.hashSenha,
+    salt: credencial.salt,
+    iteracoes: credencial.iteracoes,
+    ativo: 'true',
+    criadoEm: agora,
+    atualizadoEm: agora,
+  });
+  inserir(ABAS.PERFIS, { userId: id, avatar: '', preferenciasJson: '{}', atualizadoEm: agora });
 }
 
 /* Ajuste os três valores e rode uma vez. Depois APAGUE a senha daqui —
@@ -4438,12 +4732,7 @@ function trocarSenha(usuario, novaSenha) {
   var registro = acharPor(ABAS.USUARIOS, 'usuario', login);
   if (!registro) throw new Error('Usuário não encontrado.');
 
-  var iteracoes = Number(propriedade('RAMA_ITERACOES', '10000'));
-  var salt = novoSegredo().slice(0, 32);
-
-  registro.salt = salt;
-  registro.iteracoes = iteracoes;
-  registro.hashSenha = derivarSenha(texto, salt, iteracoes);
+  Object.assign(registro, credencialNova(texto));
   registro.atualizadoEm = new Date().toISOString();
 
   atualizarLinha(ABAS.USUARIOS, registro._linha, registro);
@@ -4481,16 +4770,23 @@ function desativarUsuario(usuario) {
    O CacheService não deixa listar nem apagar por prefixo, então não há
    como achar as entradas dessa conta. Avançar a época invalida as de
    todo mundo de uma vez — grosseiro, mas é a operação que existe, e o
-   preço é uma leitura a mais para quem estava online. */
+   preço é uma leitura a mais para quem estava online.
+
+   A planilha vem antes da época, com flush: sem ele, um pedido que chegasse
+   no meio leria a sessão ainda ativa e a guardaria no cache já com a época
+   nova. */
 function encerrarSessoesDe(userId) {
-  lerTudo(ABAS.SESSOES).forEach(function (s) {
-    if (String(s.userId) === String(userId) && String(s.ativo) === 'true') {
-      s.ativo = 'false';
-      atualizarLinha(ABAS.SESSOES, s._linha, s);
-    }
+  var abertas = lerTudo(ABAS.SESSOES).filter(function (s) {
+    return String(s.userId) === String(userId) && String(s.ativo) === 'true';
+  });
+  abertas.forEach(function (s) {
+    s.ativo = 'false';
+    atualizarLinha(ABAS.SESSOES, s._linha, s);
   });
 
+  SpreadsheetApp.flush();
   avancarEpoca();
+  return abertas.length;
 }
 
 /* ---------------------------------------------------------------------
@@ -4510,8 +4806,30 @@ function conferirInstalacao() {
   }
 
   reiniciarExecucao();
-  var problemas = [];
-  var avisos = [];
+  var achados = { problemas: [], avisos: [] };
+  conferirServidor(achados);
+  conferirAbas(Object.keys(ABAS), achados);
+  conferirContas(achados);
+  conferirArmazenamento(achados);
+  var problemas = achados.problemas;
+  var avisos = achados.avisos;
+
+  var texto = problemas.length
+    ? 'PENDÊNCIAS:\n' + problemas.map(function (p) { return '· ' + p; }).join('\n')
+    : 'Instalação completa. Publique como app da Web e copie a URL /exec.';
+
+  if (avisos.length) texto += '\n\nAVISOS:\n' + avisos.map(function (a) { return '· ' + a; }).join('\n');
+
+  console.log(texto);
+  return texto;
+}
+
+/* As partes da conferência. Cada uma acrescenta em `a.problemas` e
+   `a.avisos`: o editor roda todas de uma vez; o console administrativo, uma
+   por requisição. Nenhuma grava nada. */
+function conferirServidor(a) {
+  var problemas = a.problemas;
+  var avisos = a.avisos;
 
   if (typeof rotasDeCampanha !== 'function') {
     problemas.push('Campanhas.gs não está no projeto — as ações de campanha vão responder erro.');
@@ -4538,7 +4856,17 @@ function conferirInstalacao() {
 
   if (!propriedade('RAMA_PEPPER', '')) problemas.push('RAMA_PEPPER não definido — rode gerarPepper().');
 
-  Object.keys(ABAS).forEach(function (chave) {
+  var iteracoes = Number(propriedade('RAMA_ITERACOES', '10000'));
+  if (iteracoes < 5000) {
+    avisos.push('RAMA_ITERACOES está em ' + iteracoes + '. Abaixo de 5000 a derivação fica fraca.');
+  }
+}
+
+function conferirAbas(chaves, a) {
+  var problemas = a.problemas;
+  var avisos = a.avisos;
+
+  chaves.forEach(function (chave) {
     try {
       aba(ABAS[chave]);
     } catch (erro) {
@@ -4549,7 +4877,7 @@ function conferirInstalacao() {
   /* Cabeçalho incompleto é a falha mais traiçoeira que esta planilha
      pode ter: tudo parece no lugar, e a coluna some da leitura. Numa
      aba USUARIOS isso faz toda senha ser recusada. */
-  Object.keys(ABAS).forEach(function (chave) {
+  chaves.forEach(function (chave) {
     try {
       var ilegiveis = colunasIlegiveis(ABAS[chave]);
       if (ilegiveis.length) {
@@ -4565,7 +4893,10 @@ function conferirInstalacao() {
       }
     } catch (erro) { /* aba ausente, já reportada acima */ }
   });
+}
 
+function conferirContas(a) {
+  var problemas = a.problemas;
   try {
     var usuarios = lerTudo(ABAS.USUARIOS);
     if (!usuarios.length) problemas.push('Nenhum usuário cadastrado — rode criarUsuario().');
@@ -4579,7 +4910,11 @@ function conferirInstalacao() {
   } catch (erro) {
     /* já reportado acima */
   }
+}
 
+function conferirArmazenamento(a) {
+  var problemas = a.problemas;
+  var avisos = a.avisos;
   /* A ficha em blocos (v2.15): a aba e a coluna do manifesto precisam
      existir para gravar. Sem elas, fichas antigas ainda abrem, mas
      nenhuma ficha salva. */
@@ -4622,20 +4957,6 @@ function conferirInstalacao() {
   } catch (erro) {
     /* a falta da aba já foi reportada acima */
   }
-
-  var iteracoes = Number(propriedade('RAMA_ITERACOES', '10000'));
-  if (iteracoes < 5000) {
-    avisos.push('RAMA_ITERACOES está em ' + iteracoes + '. Abaixo de 5000 a derivação fica fraca.');
-  }
-
-  var texto = problemas.length
-    ? 'PENDÊNCIAS:\n' + problemas.map(function (p) { return '· ' + p; }).join('\n')
-    : 'Instalação completa. Publique como app da Web e copie a URL /exec.';
-
-  if (avisos.length) texto += '\n\nAVISOS:\n' + avisos.map(function (a) { return '· ' + a; }).join('\n');
-
-  console.log(texto);
-  return texto;
 }
 
 /* ---------------------------------------------------------------------
@@ -4767,48 +5088,14 @@ function reconstruirResumos(quantos) {
   var limite = Math.max(1, Math.min(200, Number(quantos) || RESUMOS_POR_LOTE));
   var desde = String(propriedade(CHECKPOINT_DOS_RESUMOS, ''));
 
-  var todos = lerLeves(ABAS.PERSONAGENS).slice().sort(function (a, b) {
-    return String(a.id).localeCompare(String(b.id));
-  });
-  var resumos = lerCelulas(ABAS.PERSONAGENS, todos, 'resumo');
-
-  var pendentes = todos.filter(function (p) {
-    if (desde && String(p.id) <= desde) return false;
-    return !projecaoDoRegistro(p, resumos[p._linha]);
-  });
-
+  var pendentes = fichasSemResumo(desde);
   var lote = pendentes.slice(0, limite);
   var feitos = 0;
   var antigas = 0;
   var ilegiveis = 0;
 
   lote.forEach(function (p) {
-    var r = comTrava(function () {
-      var atual = acharPor(ABAS.PERSONAGENS, 'id', p.id);
-      if (!atual) return { ok: true, pulado: true };
-
-      var m = manifestoDe(atual.armazenamento);
-      /* Ficha ainda no formato antigo: a projeção nasce com a primeira
-         gravação em blocos, junto com o manifesto. Forçar aqui seria
-         gravar uma projeção sem geração para conferir contra. */
-      if (!m || m.invalido) return { ok: true, antiga: true };
-
-      var lido = lerFichaDoPersonagem(atual);
-      if (!lido.ok) return { ok: true, ilegivel: true };
-
-      var registro = lido.registro;
-      registro.resumo = textoDaProjecao(lido.ficha, m.geracao, Number(registro.rev) || 0);
-      if (!registro.resumo) return { ok: true, pulado: true };
-
-      try {
-        atualizarCampos(ABAS.PERSONAGENS, registro, ['resumo']);
-      } catch (erro) {
-        console.warn('R.A.M.A.: resumo de ' + p.id + ' não gravado: ' + erro);
-        return { ok: true, pulado: true };
-      }
-      return { ok: true, feito: true };
-    });
-
+    var r = refazerResumo(p.id);
     if (!r || !r.ok) return;
     if (r.feito) feitos++;
     if (r.antiga) antigas++;
@@ -4831,6 +5118,47 @@ function reconstruirResumos(quantos) {
   return texto;
 }
 
+/* As fichas sem projeção em dia, em ordem de id, depois de `desde`. */
+function fichasSemResumo(desde) {
+  var todos = lerLeves(ABAS.PERSONAGENS).slice().sort(function (a, b) {
+    var x = String(a.id), y = String(b.id);
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+  var resumos = lerCelulas(ABAS.PERSONAGENS, todos, 'resumo');
+  return todos.filter(function (p) {
+    if (desde && String(p.id) <= desde) return false;
+    return !projecaoDoRegistro(p, resumos[p._linha]);
+  });
+}
+
+function refazerResumo(personagemId) {
+  return comTrava(function () {
+    var atual = acharPor(ABAS.PERSONAGENS, 'id', personagemId);
+    if (!atual) return { ok: true, pulado: true };
+
+    var m = manifestoDe(atual.armazenamento);
+    /* Ficha ainda no formato antigo: a projeção nasce com a primeira
+       gravação em blocos, junto com o manifesto. Forçar aqui seria
+       gravar uma projeção sem geração para conferir contra. */
+    if (!m || m.invalido) return { ok: true, antiga: true };
+
+    var lido = lerFichaDoPersonagem(atual);
+    if (!lido.ok) return { ok: true, ilegivel: true };
+
+    var registro = lido.registro;
+    registro.resumo = textoDaProjecao(lido.ficha, m.geracao, Number(registro.rev) || 0);
+    if (!registro.resumo) return { ok: true, pulado: true };
+
+    try {
+      atualizarCampos(ABAS.PERSONAGENS, registro, ['resumo']);
+    } catch (erro) {
+      console.warn('R.A.M.A.: resumo de ' + personagemId + ' não gravado: ' + erro);
+      return { ok: true, pulado: true };
+    }
+    return { ok: true, feito: true };
+  });
+}
+
 
 
 /* ---------------------------------------------------------------------
@@ -4841,15 +5169,17 @@ function reconstruirResumos(quantos) {
    --------------------------------------------------------------------- */
 function diagnosticarPersonagem(personagemId) {
   reiniciarExecucao();
+  var registro = acharPor(ABAS.PERSONAGENS, 'id', personagemId);
+  var texto = registro
+    ? 'R.A.M.A. — diagnóstico de ficha\n\n' + linhasDoDiagnosticoDaFicha(registro).join('\n')
+    : 'R.A.M.A. — diagnóstico: nenhum personagem com o id ' + personagemId + '.';
+  console.log(texto);
+  return texto;
+}
+
+function linhasDoDiagnosticoDaFicha(registro) {
   var linhas = [];
   function diz(rotulo, valor) { linhas.push(rotulo + ': ' + valor); }
-
-  var registro = acharPor(ABAS.PERSONAGENS, 'id', personagemId);
-  if (!registro) {
-    var nada = 'R.A.M.A. — diagnóstico: nenhum personagem com o id ' + personagemId + '.';
-    console.log(nada);
-    return nada;
-  }
 
   diz('personagem', registro.nome + ' (' + registro.id + ')');
   diz('rev', registro.rev);
@@ -4886,9 +5216,7 @@ function diagnosticarPersonagem(personagemId) {
     });
   }
 
-  var texto = 'R.A.M.A. — diagnóstico de ficha\n\n' + linhas.join('\n');
-  console.log(texto);
-  return texto;
+  return linhas;
 }
 
 /* ---------------------------------------------------------------------
@@ -4909,29 +5237,69 @@ function restaurarGeracaoAnterior(personagemId, forcar) {
   var r = comTrava(function () {
     var registro = acharPor(ABAS.PERSONAGENS, 'id', personagemId);
     if (!registro) return { ok: false, texto: 'nenhum personagem com este id' };
+    var feito = restaurarGeracaoDoRegistro(registro, { forcar: forcar === true });
+    if (feito.erro === 'ativa_confere') feito.texto += '. Para desfazer a última gravação assim mesmo, rode restaurarGeracaoAnterior("' + registro.id + '", true)';
+    return feito;
+  });
 
-    var m = manifestoDe(registro.armazenamento);
-    if (!m || m.invalido) return { ok: false, texto: 'a ficha não está em blocos que esta versão entenda' };
-    if (!m.anterior || !m.anterior.geracao) return { ok: false, texto: 'não há geração anterior guardada' };
+  var texto = 'R.A.M.A. — restauração de ficha: ' + (r.texto || ('a trava não foi obtida (' + r.erro + ')'));
+  console.log(texto);
+  return texto;
+}
 
-    var id = String(registro.id);
-    var atual = conteudoDoRegistro(registro);
-    if (atual.ok && forcar !== true) {
-      return { ok: false, texto: 'a geração ativa confere. Para desfazer a última gravação assim mesmo, ' +
-        'rode restaurarGeracaoAnterior("' + id + '", true)' };
-    }
+/* As duas gerações de uma ficha, conferidas: o que há para restaurar.
+   { ok, m, atual, anterior, ficha } ou { ok: false, erro, texto }. Só lê.
+   `atual` vem sempre que há geração anterior guardada. */
+function geracoesParaRestaurar(registro) {
+  var m = manifestoDe(registro.armazenamento);
+  if (!m || m.invalido) return { ok: false, erro: 'sem_blocos', texto: 'a ficha não está em blocos que esta versão entenda' };
+  if (!m.anterior || !m.anterior.geracao) return { ok: false, erro: 'sem_anterior', texto: 'não há geração anterior guardada' };
 
-    var anterior = Object.assign({ formato: m.formato, versao: m.versao }, m.anterior);
-    var lida = lerGeracoes(ABAS.PERSONAGENS_BLOCOS, [{ id: id, manifesto: anterior }])[id];
-    var ficha = lida && lida.ok ? interpretarFicha(lida.texto, 'blocos', anterior) : null;
-    if (!ficha || !ficha.ok) {
-      return { ok: false, texto: 'a geração anterior também não confere (' + ((lida && lida.motivo) || (ficha && ficha.motivo)) + '). ' +
-        'Nada foi mudado. Recupere pela cópia exportada ou pelo histórico de versões da planilha.' };
-    }
+  var id = String(registro.id);
+  var atual = conteudoDoRegistro(registro);
+  var anterior = Object.assign({ formato: m.formato, versao: m.versao }, m.anterior);
+  var lida = lerGeracoes(ABAS.PERSONAGENS_BLOCOS, [{ id: id, manifesto: anterior }])[id];
+  var ficha = lida && lida.ok ? interpretarFicha(lida.texto, 'blocos', anterior) : null;
+  if (!ficha || !ficha.ok) {
+    return { ok: false, erro: 'anterior_ilegivel', atual: atual, texto: 'a geração anterior também não confere (' + ((lida && lida.motivo) || (ficha && ficha.motivo)) + '). ' +
+      'Nada foi mudado. Recupere pela cópia exportada ou pelo histórico de versões da planilha.' };
+  }
+  return { ok: true, m: m, atual: atual, anterior: anterior, ficha: ficha.ficha };
+}
 
-    var agora = new Date().toISOString();
-    registro.rev = (Number(registro.rev) || 0) + 1;
-    registro.atualizadoEm = agora;
+/* Só DENTRO da trava, com o registro lido lá dentro.
+     o.forcar    desfaz mesmo com a geração ativa íntegra
+     o.operacao  fica no manifesto: quem repetir a operação a reconhece
+
+   O histórico protegido (registrosDoSistema) não volta atrás: se a geração
+   ativa se lê e tem registros confirmados que a anterior não tinha, o
+   conteúdo anterior é publicado como geração nova, com eles. Nos outros
+   casos o manifesto só troca de geração. */
+function restaurarGeracaoDoRegistro(registro, o) {
+  var g = geracoesParaRestaurar(registro);
+  if (g.atual && g.atual.ok && !o.forcar) return { ok: false, erro: 'ativa_confere', texto: 'a geração ativa confere' };
+  if (!g.ok) return g;
+
+  var m = g.m;
+  var anterior = g.anterior;
+  var agora = new Date().toISOString();
+  registro.rev = (Number(registro.rev) || 0) + 1;
+  registro.atualizadoEm = agora;
+  /* Os espelhos da ficha nas colunas acompanham o conteúdo. criadoEm, dono
+     e campanha são da linha, e ficam. */
+  registro.nome = String(g.ficha.nome || registro.nome || 'Sem nome').slice(0, 120);
+  registro.classe = String(g.ficha.classe || '').slice(0, 80);
+  registro.origem = String(g.ficha.origem || '').slice(0, 80);
+
+  var tem = {};
+  RAMARegistros.confirmados(g.ficha.registrosDoSistema).forEach(function (r) { tem[r.ref] = true; });
+  var aPreservar = g.atual.ok && RAMARegistros.confirmados(g.atual.ficha.registrosDoSistema).some(function (r) { return !tem[r.ref]; });
+
+  if (aPreservar) {
+    g.ficha.campanhaId = registro.campanhaId || null;
+    var publicado = publicarFicha(registro, g.ficha, { operacao: o.operacao || '' });
+    if (!publicado.ok) return { ok: false, erro: publicado.erro, texto: 'a ficha não foi restaurada (' + publicado.erro + '). Nada foi mudado' };
+  } else {
     registro.armazenamento = JSON.stringify({
       formato: m.formato,
       versao: m.versao,
@@ -4940,9 +5308,10 @@ function restaurarGeracaoAnterior(personagemId, forcar) {
       tamanho: anterior.tamanho,
       hash: anterior.hash,
       rev: registro.rev,
-      operacao: '',
+      operacao: o.operacao || '',
       gravadoEm: agora,
       restauradaEm: agora,
+      registros: marcaDosRegistros(g.ficha.registrosDoSistema),
       /* Onde a geração restaurada está, para a leitura ir direto. */
       local: anterior.local || null,
       anterior: { geracao: m.geracao, blocos: m.blocos, tamanho: m.tamanho, hash: m.hash,
@@ -4956,20 +5325,16 @@ function restaurarGeracaoAnterior(personagemId, forcar) {
        cartão da mesa ficaria mostrando a gravação desfeita até alguém
        salvar a ficha. */
     registro.resumo = (typeof textoDaProjecao === 'function')
-      ? textoDaProjecao(ficha.ficha, anterior.geracao, registro.rev)
+      ? textoDaProjecao(g.ficha, anterior.geracao, registro.rev)
       : '';
 
     atualizarLinha(ABAS.PERSONAGENS, registro._linha, registro);
+  }
 
-    if (typeof marcarMesa === 'function' && registro.campanhaId) marcarMesa(registro.campanhaId, ['personagens', 'combates']);
+  if (typeof marcarMesa === 'function' && registro.campanhaId) marcarMesa(registro.campanhaId, ['personagens', 'combates']);
 
-    return { ok: true, texto: 'restaurada a geração ' + anterior.geracao + ' (' + anterior.tamanho +
-      ' caracteres); rev ' + registro.rev + '. A geração que valia continua guardada como anterior.' };
-  });
-
-  var texto = 'R.A.M.A. — restauração de ficha: ' + (r.texto || ('a trava não foi obtida (' + r.erro + ')'));
-  console.log(texto);
-  return texto;
+  return { ok: true, rev: registro.rev, texto: 'restaurada a geração ' + anterior.geracao + ' (' + anterior.tamanho +
+    ' caracteres); rev ' + registro.rev + '. A geração que valia continua guardada como anterior.' };
 }
 
 /* ---------------------------------------------------------------------
@@ -4993,13 +5358,7 @@ function diagnosticarLogin(usuario) {
     return 'Dados.gs não está no projeto. Nenhuma leitura funciona.';
   }
 
-  diz('RAMA_PEPPER definido', propriedade('RAMA_PEPPER', '') ? 'sim' : 'NÃO — rode gerarPepper()');
-  diz('RAMA_ITERACOES', propriedade('RAMA_ITERACOES', '10000 (padrão)'));
-
-  var ilegiveis = colunasIlegiveis(ABAS.USUARIOS);
-  var recuperadas = colunasRecuperadas(ABAS.USUARIOS);
-  diz('colunas ilegíveis em USUARIOS', ilegiveis.length ? ilegiveis.join(', ') : 'nenhuma');
-  diz('colunas lidas pela posição', recuperadas.length ? recuperadas.join(', ') : 'nenhuma');
+  linhasDoServidorNoLogin().forEach(function (l) { linhas.push(l); });
 
   if (!login) {
     linhas.push('');
@@ -5020,7 +5379,29 @@ function diagnosticarLogin(usuario) {
     return texto1;
   }
 
-  diz('conta "' + login + '"', 'encontrada na linha ' + registro._linha);
+  var texto = linhas.concat(linhasDaContaNoLogin(registro)).join('\n');
+  console.log(texto);
+  return texto;
+}
+
+/* O que vale para todas as contas. Nenhum segredo: só se cada peça existe. */
+function linhasDoServidorNoLogin() {
+  var linhas = [];
+  function diz(rotulo, valor) { linhas.push(rotulo + ': ' + valor); }
+  diz('RAMA_PEPPER definido', propriedade('RAMA_PEPPER', '') ? 'sim' : 'NÃO — rode gerarPepper()');
+  diz('RAMA_ITERACOES', propriedade('RAMA_ITERACOES', '10000 (padrão)'));
+
+  var ilegiveis = colunasIlegiveis(ABAS.USUARIOS);
+  var recuperadas = colunasRecuperadas(ABAS.USUARIOS);
+  diz('colunas ilegíveis em USUARIOS', ilegiveis.length ? ilegiveis.join(', ') : 'nenhuma');
+  diz('colunas lidas pela posição', recuperadas.length ? recuperadas.join(', ') : 'nenhuma');
+  return linhas;
+}
+
+function linhasDaContaNoLogin(registro) {
+  var linhas = [];
+  function diz(rotulo, valor) { linhas.push(rotulo + ': ' + valor); }
+  diz('conta "' + registro.usuario + '"', 'encontrada na linha ' + registro._linha);
   diz('ativo', String(registro.ativo) === 'true' ? 'sim' : 'NÃO — a conta está desativada');
   diz('tamanho do hash', String(registro.hashSenha || '').length + ' (o esperado é 64)');
   diz('tamanho do salt', String(registro.salt || '').length + ' (o esperado é 32)');
@@ -5037,10 +5418,7 @@ function diagnosticarLogin(usuario) {
   } catch (erro) {
     diz('a derivação roda', 'NÃO — ' + erro.message);
   }
-
-  var texto = linhas.join('\n');
-  console.log(texto);
-  return texto;
+  return linhas;
 }
 
 /* ---------------------------------------------------------------------
@@ -5092,7 +5470,8 @@ function realTrocarSenha() {
          ela já fez. Dentro da trava: dois pedidos ao mesmo tempo não
          concedem duas vezes.
      listar_desbloqueios
-         os temas desta conta.
+         os temas que esta conta desbloqueou e, à parte, os públicos do
+         catálogo (que toda conta usa, sem desbloqueio nenhum).
 
    O CÓDIGO
    ---------------------------------------------------------------------
@@ -5152,13 +5531,25 @@ function desbloqueiosDe(userId) {
   return lidos;
 }
 
+/* O acesso que a administração configurou (console): { id: "publico" |
+   "privado" }. Numa propriedade do script, que toda requisição já lê de uma
+   vez: mudar o acesso vale na requisição seguinte, sem cache a esperar.
+   Sem configuração para uma skin, vale o catálogo (RAMATemasDados.acessoDe). */
+var PROPRIEDADE_ACESSO_DAS_SKINS = 'RAMA_ACESSO_SKINS';
+function acessosDasSkins() {
+  return lerJson(propriedade(PROPRIEDADE_ACESSO_DAS_SKINS, ''), {});
+}
+
+/* A conta pode usar o tema: ele é público neste servidor, ou ela o
+   desbloqueou. O público não grava nada na conta. */
 function temTemaDeDados(userId, temaId) {
   var id = String(temaId || '');
-  return !!id && desbloqueiosDe(userId).some(function (d) { return d.id === id; });
+  if (!id) return false;
+  return RAMATemasDados.publico(id, acessosDasSkins()) || desbloqueiosDe(userId).some(function (d) { return d.id === id; });
 }
 
 /* A escolha de tema de dados que a ficha traz: só fica se a conta DONA
-   a tem. Um tema que saiu do catálogo mas foi desbloqueado continua (a
+   pode usá-lo. Um tema que saiu do catálogo mas foi desbloqueado continua (a
    tela usa a reserva); um que a conta não tem sai, com aviso. */
 function conferirTemaDosDados(ficha, donoId) {
   var ap = ficha && ficha.aparencia;
@@ -5286,7 +5677,7 @@ function acaoResgatarCodigo(corpo, usuario) {
 }
 
 function acaoListarDesbloqueios(corpo, usuario) {
-  return { ok: true, dados: { temasDados: desbloqueiosDe(usuario.id) } };
+  return { ok: true, dados: { temasDados: desbloqueiosDe(usuario.id), publicos: RAMATemasDados.publicos(acessosDasSkins()) } };
 }
 
 /* ---------------------------------------------------------------------
@@ -5372,6 +5763,227 @@ function testarCatalogo() {
   console.log("Sangue:", RAMATemasDados.tema("elemento-sangue"));
 }
 
+/* >>> js/registros.js */
+/* =====================================================================
+   R.A.M.A. — registros do sistema (o histórico protegido da ficha)
+   ---------------------------------------------------------------------
+   Uma lista na própria ficha (`ficha.registrosDoSistema`) com as exceções
+   aceitas na criação e as revisões de escolhas mecânicas. Ela só cresce.
+
+   PENDENTE E CONFIRMADO
+   ---------------------------------------------------------------------
+     pendente     nasceu nesta tela e ainda não foi gravado: sem `em` e
+                  sem `autor`
+     confirmado   o servidor gravou e carimbou: `em` (a data dele),
+                  `autor` e `papel` (da sessão)
+
+   O registro viaja na gravação normal da ficha — nenhuma requisição a
+   mais. O servidor une pelo `ref` o que já tinha com o que chegou: o que
+   já estava confirmado fica EXATAMENTE como estava, mesmo que o pedido o
+   tenha mudado ou omitido, e o mesmo `ref` nunca entra duas vezes (é o
+   que faz repetir uma gravação, ou juntar dois aparelhos, não duplicar).
+
+   IMPORTADO E COPIADO
+   ---------------------------------------------------------------------
+   Um arquivo importado traz registros que ESTE R.A.M.A. não confirmou: a
+   autoria e a data do arquivo ficam em `importado`, como informação, e o
+   carimbo novo diz quem importou e quando. Uma cópia feita pelo servidor
+   mantém o carimbo da ficha original e guarda o nome dela em `copiadoDe`.
+
+   Este arquivo é copiado em backend/Codigo.gs (entre os marcadores
+   ">>> js/registros.js" e "<<<"): as duas pontas leem e escrevem o
+   registro do mesmo jeito. Só cálculo: nada aqui toca na tela.
+   ===================================================================== */
+
+(function (global) {
+  "use strict";
+
+  var TIPOS = {
+    criacao: "Criação",
+    revisao: "Revisão",
+    evolucao: "Evolução",
+    ajuste: "Ajuste da mesa",
+    restauracao: "Cálculo restaurado",
+  };
+  var PAPEIS = { dono: "Dono da ficha", mestre: "Mestre", editor: "Editor" };
+  var REF = /^[A-Za-z0-9_-]{8,80}$/;
+  var MAX_MUDANCAS = 80;
+  var MAX_DIVERGENCIAS = 60;
+
+  function texto(v, n) {
+    return String(v === undefined || v === null ? "" : v).replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+  }
+  function data(v) {
+    if (typeof v !== "string" || !v || v.length > 40) return "";
+    var d = new Date(v);
+    return isNaN(d.getTime()) ? "" : d.toISOString();
+  }
+  function lista(v) { return Array.isArray(v) ? v : []; }
+
+  /* As chaves saem sempre na mesma ordem e só quando há o que guardar:
+     a marca do servidor compara o texto. */
+  function normalizar(b) {
+    if (!b || typeof b !== "object" || Array.isArray(b) || !REF.test(String(b.ref || ""))) return null;
+    var r = { ref: String(b.ref), tipo: TIPOS[b.tipo] ? b.tipo : "revisao", titulo: texto(b.titulo, 160) || "Revisão da ficha" };
+    var etapa = texto(b.etapa, 60);
+    if (etapa) r.etapa = etapa;
+    var motivo = texto(b.motivo, 300);
+    if (motivo) r.motivo = motivo;
+    var mudancas = lista(b.mudancas).slice(0, MAX_MUDANCAS).map(function (m) {
+      if (!m || typeof m !== "object") return null;
+      var x = { alvo: texto(m.alvo, 100), rotulo: texto(m.rotulo, 120), de: texto(m.de, 300), para: texto(m.para, 300) };
+      return x.rotulo ? x : null;
+    }).filter(Boolean);
+    if (mudancas.length) r.mudancas = mudancas;
+    var divergencias = lista(b.divergencias).slice(0, MAX_DIVERGENCIAS).map(function (d) {
+      if (!d || typeof d !== "object") return null;
+      var x = { regra: texto(d.regra, 300), esperado: texto(d.esperado, 200), escolhido: texto(d.escolhido, 300), fonte: texto(d.fonte, 120) };
+      var codigo = texto(d.codigo, 100);
+      if (codigo) x.codigo = codigo;
+      return x.regra ? x : null;
+    }).filter(Boolean);
+    if (divergencias.length) r.divergencias = divergencias;
+    var relacionados = lista(b.relacionados).map(String).filter(function (x, i, l) { return REF.test(x) && x !== r.ref && l.indexOf(x) === i; }).slice(0, 20);
+    if (relacionados.length) r.relacionados = relacionados;
+    var quando = data(b.quando);
+    if (quando) r.quando = quando;
+    var em = data(b.em);
+    if (em) {
+      r.em = em;
+      r.autor = texto(b.autor, 80);
+      if (PAPEIS[b.papel]) r.papel = b.papel;
+    }
+    if (b.importado && typeof b.importado === "object") r.importado = { em: data(b.importado.em), autor: texto(b.importado.autor, 80) };
+    var copia = texto(b.copiadoDe, 120);
+    if (copia) r.copiadoDe = copia;
+    return r;
+  }
+
+  /* Um registro por `ref`. Se a lista trouxer o mesmo duas vezes (uma
+     conciliação antiga), o confirmado vale. */
+  function normalizarLista(bruto) {
+    var saida = [], onde = Object.create(null);
+    lista(bruto).forEach(function (b) {
+      var r = normalizar(b);
+      if (!r) return;
+      if (onde[r.ref] === undefined) { onde[r.ref] = saida.length; saida.push(r); return; }
+      if (r.em && !saida[onde[r.ref]].em) saida[onde[r.ref]] = r;
+    });
+    return saida;
+  }
+
+  function confirmado(r) { return !!(r && r.em); }
+  function confirmados(l) { return normalizarLista(l).filter(confirmado); }
+
+  /* O texto do que está confirmado — é dele que o servidor tira a marca
+     que guarda no manifesto, para só reler a ficha anterior quando o que
+     chegou não bate. */
+  function textoDosConfirmados(l) { return JSON.stringify(confirmados(l)); }
+
+  /* A ÚNICA regra de gravação.
+       armazenados   os confirmados que o servidor tem
+       recebidos     a lista que veio no pedido
+     Devolve a lista que fica e, em `devolver`, os registros que o pedido
+     mandou como pendentes, já com o carimbo: é o que o navegador precisa
+     para deixar de mostrá-los como pendentes. */
+  function consolidar(armazenados, recebidos, autoria, agora) {
+    var a = autoria || {};
+    var saida = normalizarLista(armazenados).filter(confirmado);
+    var tem = Object.create(null);
+    saida.forEach(function (r) { tem[r.ref] = r; });
+    var devolver = [];
+    normalizarLista(recebidos).forEach(function (r) {
+      if (tem[r.ref]) { if (!r.em) devolver.push(tem[r.ref]); return; }
+      /* Diz-se confirmado, mas não está aqui: veio de fora. */
+      if (r.em && !r.importado) r.importado = { em: r.em, autor: r.autor || "" };
+      r.em = agora;
+      r.autor = texto(a.nome, 80);
+      if (PAPEIS[a.papel]) r.papel = a.papel; else delete r.papel;
+      var novo = normalizar(r);
+      tem[novo.ref] = novo;
+      saida.push(novo);
+      devolver.push(novo);
+    });
+    return { lista: saida, devolver: devolver };
+  }
+
+  /* A importação de um arquivo: o que ele diz vira informação. */
+  function paraImportacao(l) {
+    return normalizarLista(l).map(function (r) {
+      if (!r.importado) r.importado = { em: r.em || r.quando || "", autor: r.autor || "" };
+      delete r.em; delete r.autor; delete r.papel; delete r.quando;
+      return r;
+    });
+  }
+
+  /* A cópia feita pelo servidor: o carimbo é verdadeiro, mas é da ficha
+     original. O que ainda estava pendente não existe na original. */
+  function paraCopia(l, nomeDaOriginal) {
+    return confirmados(l).map(function (r) {
+      if (!r.copiadoDe) r.copiadoDe = texto(nomeDaOriginal, 120) || "outra ficha";
+      return normalizar(r);
+    });
+  }
+
+  /* O que o servidor devolveu entra na lista da tela (e na base do
+     salvador), no lugar dos pendentes. Devolve true se algo mudou. */
+  function aplicarConfirmacao(l, vindos) {
+    if (!Array.isArray(l)) return false;
+    var mudou = false;
+    normalizarLista(vindos).forEach(function (v) {
+      for (var i = 0; i < l.length; i++) {
+        if (l[i] && l[i].ref === v.ref && !l[i].em) { l[i] = v; mudou = true; return; }
+      }
+    });
+    return mudou;
+  }
+
+  function novoRef() {
+    var U = global.RAMAUtil;
+    var id = U && U.uuid ? U.uuid() : String(Date.now()) + String(Math.random()).slice(2);
+    return ("reg-" + id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60);
+  }
+
+  /* Acrescenta um registro pendente à ficha. Os anteriores que tratam do
+     mesmo alvo ficam ligados a ele: corrigir e restaurar contam de onde
+     vieram. */
+  function acrescentar(ficha, dados) {
+    if (!ficha || typeof ficha !== "object") return null;
+    var atuais = normalizarLista(ficha.registrosDoSistema);
+    var b = Object.assign({}, dados || {}, { ref: novoRef(), quando: new Date().toISOString() });
+    delete b.em; delete b.autor; delete b.papel;
+    var ligados = lista(b.relacionados).slice();
+    lista(b.mudancas).map(function (m) { return m && m.alvo; }).concat(lista(b.divergencias).map(function (d) { return d && d.codigo; })).filter(Boolean).forEach(function (alvo) {
+      var ultimo = ultimoDoAlvo(atuais, alvo.replace(/^resolvida:/, ""));
+      if (ultimo && ligados.indexOf(ultimo.ref) < 0) ligados.push(ultimo.ref);
+    });
+    b.relacionados = ligados;
+    var r = normalizar(b);
+    if (!r) return null;
+    if (!Array.isArray(ficha.registrosDoSistema)) ficha.registrosDoSistema = [];
+    ficha.registrosDoSistema.push(r);
+    return r;
+  }
+
+  function ultimoDoAlvo(l, alvo) {
+    var achado = null;
+    lista(l).forEach(function (r) {
+      if (r && (lista(r.mudancas).some(function (m) { return m.alvo === alvo || m.alvo === "resolvida:" + alvo; }) ||
+        lista(r.divergencias).some(function (d) { return d.codigo === alvo; }))) achado = r;
+    });
+    return achado;
+  }
+
+  global.RAMARegistros = {
+    TIPOS: TIPOS, PAPEIS: PAPEIS,
+    normalizar: normalizar, normalizarLista: normalizarLista,
+    confirmado: confirmado, confirmados: confirmados, textoDosConfirmados: textoDosConfirmados,
+    consolidar: consolidar, paraImportacao: paraImportacao, paraCopia: paraCopia,
+    aplicarConfirmacao: aplicarConfirmacao, acrescentar: acrescentar, ultimoDoAlvo: ultimoDoAlvo,
+  };
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));
+/* <<< js/registros.js */
+
 /* >>> js/temas-dados.js */
 /* =====================================================================
    R.A.M.A. — temas de dados (v2.40)
@@ -5383,7 +5995,8 @@ function testarCatalogo() {
    Três responsabilidades, que não se misturam:
 
      a conta         POSSUI os temas desbloqueados (aba DESBLOQUEIOS,
-                     escrita só pelo resgate de código no servidor)
+                     escrita só pelo resgate de código no servidor) e pode
+                     usar também os públicos, que não se desbloqueiam
      o personagem    ESCOLHE qual usar nas próprias rolagens
                      (ficha.aparencia.dados = { id })
      o desenvolvedor CRIA os temas — aqui, com os assets em
@@ -5398,6 +6011,11 @@ function testarCatalogo() {
 
      id        estável, minúsculas e hífen; nunca muda
      nome, descricao
+     acesso    "publico": toda conta usa, sem código;
+               "privado" (ou ausente): só quem desbloqueou com um código.
+               Pode mudar a qualquer momento: ninguém perde o que já
+               desbloqueou. Quem decide é o servidor: a configuração da
+               administração (console) ganha deste valor, que é o padrão
      versoes   cada versão é imutável: uma rolagem antiga guarda id e
                versão e continua sendo desenhada como era. Arte nova =
                versão nova, numa pasta nova (…/v2/)
@@ -5435,6 +6053,7 @@ function testarCatalogo() {
   var CAMINHO = /^assets\/dados\/[a-z0-9][a-z0-9/_.-]{0,200}\.(png|webp|svg|jpg|jpeg|avif)$/;
   var MAX_CAMADAS = 8;
   var MODOS_DE_FUNDO = ["zoom-pela-altura"];
+  var ACESSOS = ["publico", "privado"];
 
   /* As cores que o cartão usa, na ordem em que a tela as lê. São estas, e
      só estas, que uma rolagem com o dado padrão leva para os outros. */
@@ -5449,6 +6068,7 @@ function testarCatalogo() {
     {
       id: "modelo-tecnico",
       nome: "Modelo técnico",
+      acesso: "privado",
       descricao: "O exemplo do kit: base cinza, facetas claras e o fundo com as linhas de topo e base.",
       versoes: [{
         versao: 1,
@@ -5476,6 +6096,7 @@ function testarCatalogo() {
     {
       id: "mandinha-linda",
       nome: "Meu Amorzinho",
+      acesso: "privado",
       descricao: "Amor da minha vida.",
       versoes: [{
         versao: 1,
@@ -5520,6 +6141,7 @@ function testarCatalogo() {
     {
       id: "gender-fluid",
       nome: "Gênero Fluido",
+      acesso: "privado",
       descricao: "Eu sou o que eu quiser.",
       versoes: [{
         versao: 1,
@@ -5565,6 +6187,7 @@ function testarCatalogo() {
     {
       id: "non-binary",
       nome: "Não-Binário",
+      acesso: "privado",
       descricao: "Eu sou algo.",
       versoes: [{
         versao: 1,
@@ -5610,6 +6233,7 @@ function testarCatalogo() {
     {
       id: "trans",
       nome: "Transgênero",
+      acesso: "privado",
       descricao: "Just me.",
       versoes: [{
         versao: 1,
@@ -5655,6 +6279,7 @@ function testarCatalogo() {
     {
       "id": "slowpoke",
       "nome": "Slowpoke",
+      "acesso": "privado",
       "descricao": "~~Sloooooowpooooke...",
       "versoes": [
         {
@@ -5707,6 +6332,7 @@ function testarCatalogo() {
     {
       "id": "elemento-sangue",
       "nome": "Sangue",
+      "acesso": "privado",
       "descricao": "Tudo começa pelo Sangue. O Sangue é o fluxo que banha a eternidade do Outro Lado.",
       "versoes": [
         {
@@ -5752,6 +6378,7 @@ function testarCatalogo() {
     {
       "id": "elemento-energia",
       "nome": "Energia",
+      "acesso": "privado",
       "descricao": "O Caos é inevitável.",
       "versoes": [
         {
@@ -5798,6 +6425,7 @@ function testarCatalogo() {
     {
       "id": "elemento-morte",
       "nome": "Morte",
+      "acesso": "privado",
       "descricao": "Tudo tem um começo e um fim, e o Tempo leva todas as coisas. Nada que é levado pela Morte pode voltar ao que era antes.",
       "versoes": [
         {
@@ -5845,6 +6473,7 @@ function testarCatalogo() {
     {
       "id": "elemento-conhecimento",
       "nome": "Conhecimento",
+      "acesso": "privado",
       "descricao": "Saber tudo é perder tudo.",
       "versoes": [
         {
@@ -5892,6 +6521,7 @@ function testarCatalogo() {
     {
       id: "sigilo-violeta",
       nome: "Sigilo Violeta",
+      acesso: "privado",
       descricao: "Violeta com um sigilo gravado no dado, faíscas em volta e linhas de néon no fundo.",
       versoes: [{
         versao: 1,
@@ -5995,7 +6625,8 @@ function testarCatalogo() {
     versoes = versoes.filter(function (v) { if (vistas[v.versao]) { lista.push(b.id + ": versão " + v.versao + " repetida"); return false; } vistas[v.versao] = true; return true; });
     if (!versoes.length) { lista.push(b.id + ": nenhuma versão válida"); return null; }
     versoes.sort(function (x, y) { return x.versao - y.versao; });
-    return { id: b.id, nome: texto(b.nome, 60) || b.id, descricao: texto(b.descricao, 240), versoes: versoes };
+    if (b.acesso !== undefined && ACESSOS.indexOf(b.acesso) < 0) lista.push(b.id + ": acesso deve ser \"publico\" ou \"privado\" (ficou privado)");
+    return { id: b.id, nome: texto(b.nome, 60) || b.id, descricao: texto(b.descricao, 240), acesso: b.acesso === "publico" ? "publico" : "privado", versoes: versoes };
   }
 
   var PROBLEMAS = [];
@@ -6026,6 +6657,49 @@ function testarCatalogo() {
   }
   function conhecido(id, n) { return !!versaoDe(id, n); }
   function lista() { return CATALOGO.slice(); }
+
+  /* O acesso que VALE: o que a administração configurou no servidor
+     (`acessos`: { id: "publico" | "privado" }) ganha do catálogo; sem
+     configuração, vale o catálogo. Só o servidor tem esse mapa — o
+     navegador recebe dele a lista pronta dos públicos. */
+  function acessoDe(id, acessos) {
+    var t = tema(id);
+    if (!t) return "";
+    var c = acessos && Object.prototype.hasOwnProperty.call(acessos, t.id) ? acessos[t.id] : "";
+    return ACESSOS.indexOf(c) >= 0 ? c : t.acesso;
+  }
+  function publico(id, acessos) { return acessoDe(id, acessos) === "publico"; }
+  function publicos(acessos) { return CATALOGO.filter(function (t) { return publico(t.id, acessos); }).map(function (t) { return t.id; }); }
+
+  /* A última lista de públicos que o servidor deu a este navegador: é a
+     que vale quando ele não responde. Só ids do catálogo, nada da conta. */
+  var CHAVE_PUBLICOS = "rama.temasDados.publicos";
+  function lembrarPublicos(ids) {
+    if (!Array.isArray(ids)) return;
+    try { global.localStorage.setItem(CHAVE_PUBLICOS, JSON.stringify(ids.filter(tema))); } catch (e) { /* segue sem lembrar */ }
+  }
+  function publicosLembrados() {
+    try {
+      var l = JSON.parse(global.localStorage.getItem(CHAVE_PUBLICOS) || "null");
+      return Array.isArray(l) ? l.filter(tema) : null;
+    } catch (e) { return null; }
+  }
+
+  /* O que uma conta pode usar: [{ id, porCodigo }], sem repetir. Os
+     desbloqueados vêm primeiro. `doServidor`: os públicos que o servidor
+     informou; sem essa lista (ele não respondeu), valem os últimos que
+     ele informou e, sem nenhum, os deste arquivo. */
+  function disponiveis(desbloqueios, doServidor) {
+    var vistos = {}, saida = [];
+    function por(id, porCodigo) {
+      if (!id || vistos[id]) return;
+      vistos[id] = true;
+      saida.push({ id: id, porCodigo: porCodigo });
+    }
+    (desbloqueios || []).forEach(function (d) { por(d && d.id, true); });
+    (Array.isArray(doServidor) ? doServidor.filter(tema) : publicosLembrados() || publicos()).forEach(function (id) { por(id, false); });
+    return saida;
+  }
 
   /* =================================================================
      A ESCOLHA DO PERSONAGEM — ficha.aparencia.dados
@@ -6065,7 +6739,7 @@ function testarCatalogo() {
 
      `tema` só com id e versão do catálogo (nunca caminho, CSS ou URL);
      `padrao` só com as cores conhecidas, em hexadecimal. O servidor
-     confere ainda se a conta dona da escolha tem o tema desbloqueado.
+     confere ainda se a conta dona da escolha pode usar o tema.
      ================================================================= */
 
   function normalizarAparenciaDaRolagem(bruto) {
@@ -6085,6 +6759,11 @@ function testarCatalogo() {
     MAX_CAMADAS: MAX_CAMADAS,
     PROBLEMAS: PROBLEMAS,
     lista: lista,
+    acessoDe: acessoDe,
+    publico: publico,
+    publicos: publicos,
+    lembrarPublicos: lembrarPublicos,
+    disponiveis: disponiveis,
     tema: tema,
     versao: versaoDe,
     atual: atual,

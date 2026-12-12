@@ -9,10 +9,11 @@
    por sintoma; um tutorial (artigo + percurso + ficha de exemplo) para
    cada sistema registrado em js/sistemas.js, e cada ficha de exemplo
    normalizando no próprio sistema; o "Ajuda desta tela" apontando para
-   guias que existem; e o roteiro do tutorial inicial com as oito etapas.
+   guias que existem; o roteiro do tutorial inicial, com o que cada prática
+   aceita e o que corrige; e as poses do assistente com as reservas.
    ===================================================================== */
 
-import { carregarMotores, receitas } from "./gerar-demos-ajuda.js";
+import { carregarMotores, demoGravada, preservarCriacao, receitas } from "./gerar-demos-ajuda.js";
 
 const VERDE = "\x1b[32m", VERMELHO = "\x1b[31m", CINZA = "\x1b[90m", FORTE = "\x1b[1m", FIM = "\x1b[0m";
 let passaram = 0, falharam = 0; const falhas = [];
@@ -75,7 +76,9 @@ const TS = globalThis.RAMAAjudaTutoriaisSistemas;
 for (const id of sistemas) {
   const art = A.artigo("tutorial-" + id);
   const p = TS.percurso(id);
-  t.ok(S.de(id).nome + (S.de(id).edicao ? " (" + S.de(id).edicao + ")" : "") + ": artigo, percurso com etapa de teste e fim", !!art && !!p && p.passos.length >= 4 && p.passos.some((x) => x.id === "teste") && p.passos[p.passos.length - 1].final);
+  /* Cursos em capítulos (testes/executar-tutorial-<sistema>.js). */
+  if (A.CAPITULOS[id]) t.ok(S.de(id).nome + ": artigo com os capítulos, sem percurso simples", art.capitulos === id && A.CAPITULOS[id].length >= 5 && !p);
+  else t.ok(S.de(id).nome + (S.de(id).edicao ? " (" + S.de(id).edicao + ")" : "") + ": artigo, percurso com etapa de teste e fim", !!art && !!p && p.passos.length >= 4 && p.passos.some((x) => x.id === "teste") && p.passos[p.passos.length - 1].final);
   t.ok("  o artigo aponta para a ficha de exemplo do sistema", (art.acoes || []).some((x) => x.href === "ficha/?demo=" + id));
   t.ok("  o nome no artigo traz a edição", !S.de(id).edicao || art.titulo.includes(S.de(id).edicao.replace("3ª ed.", "3ª ed")) || art.titulo.includes(S.de(id).edicao), art.titulo);
 }
@@ -111,15 +114,94 @@ globalThis.RAMAAuth = { tutorialPendente: () => true };
 (0, eval)(await Deno.readTextFile(new URL("js/ajuda/tutorial-inicial.js", RAIZ)));
 const TI = globalThis.RAMAAjudaTutorialInicial;
 const passos = TI.passos({ revisao: false });
-t.ok("oito etapas, a última com a conclusão", passos.length === 8 && passos[7].final);
-t.ok("práticas: recurso, rolagem, habilidade e item, permissão, personalização", ["modos", "rolagem", "habilidade-item", "campanhas", "personalizar"].every((id) => passos.find((p) => p.id === id && p.tarefa)));
-t.ok("a abertura fala do livro do sistema", /livro ou o PDF/.test(passos[0].texto.join(" ")));
+const etapa = (id) => passos.find((p) => p.id === id);
+t.ok("doze etapas com id único, a última com a conclusão", passos.length === 12 && new Set(passos.map((p) => p.id)).size === 12 && passos[11].final && passos[11].id === "conclusao");
+t.ok("uma tarefa por prática; só abertura, áreas e conclusão são sem tarefa", passos.filter((p) => !p.tarefa).map((p) => p.id).join() === "boas-vindas,areas,conclusao");
+t.ok("toda prática feita na ficha tem dica e reconhece quando falta o controle", ["recurso", "rolagem", "habilidade", "item"].every((id) => etapa(id).dica && etapa(id).disponivel));
+t.ok("a abertura fala do livro do sistema e do modelo livre", /livro ou o PDF/.test(passos[0].texto.join(" ")) && /modelo é livre/.test(passos[0].texto.join(" ")));
+
+/* Uma página de mentira: o bastante para as etapas ouvirem a ficha. */
+function ensaio(p) {
+  const r = { feito: 0, corrigir: [], orientar: [] }, ouvintes = [];
+  const api = {
+    feito: () => r.feito++, corrigir: (x) => r.corrigir.push(x), orientar: (x) => r.orientar.push(x),
+    destacar() {}, redesenhar() {}, jaFeito: () => r.feito > 0, ouvir: (tipo, fn) => ouvintes.push([tipo, fn]),
+  };
+  if (p.aoEntrar) p.aoEntrar(api);
+  if (p.esperar) p.esperar(api);
+  r.emitir = (tipo, d) => ouvintes.filter((o) => o[0] === tipo).forEach((o) => o[1](Object.assign({ tipo }, d)));
+  return r;
+}
+const fichaDemo = globalThis.RAMAAjudaDemos.universal().ficha;
+let abaDemo = "geral", modoDemo = "normal";
+globalThis.document.querySelector = () => null;
+globalThis.document.querySelectorAll = () => [];
+globalThis.RAMAFichaDemo = { ctx: () => ({ ficha: fichaDemo }), aba: () => abaDemo, modo: () => modoDemo };
+const status = (n) => fichaDemo.status.find((x) => x.nome === n);
+
+const rec = ensaio(etapa("recurso"));
+status("PE").atual--; rec.emitir("alterou", {});
+t.ok("PV: mexer em outro recurso não conclui nem repreende", !rec.feito && !rec.corrigir.length);
+status("PV").atual++; rec.emitir("alterou", {});
+t.ok("  subir o PV explica e deixa tentar de novo", !rec.feito && rec.corrigir.length === 1);
+status("PV").atual--; rec.emitir("alterou", {});
+t.ok("  tirar 1 conclui", rec.feito === 1);
+
+const rol = ensaio(etapa("rolagem"));
+rol.emitir("aba", { aba: "inventario" });
+t.ok("rolagem: explorar outra aba não é erro", !rol.feito && !rol.corrigir.length && !rol.orientar.length);
+abaDemo = "pericias";
+rol.emitir("rolagem", { aba: "pericias", nome: "Percepção (PRE)", resultado: { total: 9, natural: 4, rolagens: [4] } });
+t.ok("  outra perícia orienta, sem corrigir nem concluir", !rol.feito && !rol.corrigir.length && rol.orientar.length === 1);
+rol.emitir("rolagem", { aba: "pericias", nome: "Investigação (INT)", resultado: { total: 6, natural: 1, rolagens: [1, 1, 1] } });
+t.ok("  Investigação com resultado baixo conclui, sem correção", rol.feito === 1 && !rol.corrigir.length);
+t.ok("  o resultado lido separa total, dado e bônus", (() => { const x = TI.lerRolagem({ total: 22, natural: 17, rolagens: [13, 17, 6] }); return x.total === 22 && x.dado === 17 && x.somado === 5; })());
+
+const mod = ensaio(etapa("modos"));
+mod.emitir("modo", { modo: "normal" });
+t.ok("modos: só conclui depois de ir a Edição e voltar", !mod.feito && (mod.emitir("modo", { modo: "edicao" }), !mod.feito) && (mod.emitir("modo", { modo: "normal" }), mod.feito === 1));
+
+fichaDemo.status = fichaDemo.status.filter((x) => x.nome !== "PV");
+t.ok("recurso apagado na demonstração: a etapa sabe que falta", etapa("recurso").disponivel() === false);
+
+const fonteTI = await Deno.readTextFile(new URL("js/ajuda/tutorial-inicial.js", RAIZ));
+t.ok("permissão: Leitor é a resposta; Editor tem motivo", /valor: "leitor", rotulo: "Leitor", certa: true/.test(fonteTI) && /valor: "editor", rotulo: "Editor", motivo:/.test(fonteTI));
+t.ok("a busca praticada aponta para um guia que existe", ids.includes("compartilhar-ficha") && /a\.id === "compartilhar-ficha"/.test(fonteTI));
+const motor = await Deno.readTextFile(new URL("js/tutorial.js", RAIZ));
+t.ok("nenhum progresso intermediário é guardado", !/localStorage|sessionStorage/.test(fonteTI + motor));
+
+t.grupo("Assistente dos tutoriais");
+(0, eval)(await Deno.readTextFile(new URL("js/ajuda/assistente.js", RAIZ)));
+const X = globalThis.RAMAAssistente, skin = X.atual();
+const FINS = ["esperar", "falar", "apontar", "corrigir"];
+t.ok("a skin atual tem uma pose própria para cada finalidade", new Set(FINS.map((f) => X.resolver(skin, f))).size === 4);
+for (const c of Object.keys(skin.poses)) t.ok("  existe a arte de " + c, await Deno.stat(new URL(skin.poses[c].arquivo, RAIZ)).then(() => true, () => false));
+const duas = { poses: { a: { arquivo: "a" }, b: { arquivo: "b" } }, finalidades: { esperar: "a", falar: "b" } };
+t.ok("skin com duas poses: as outras finalidades usam a de falar", X.resolver(duas, "apontar") === "b" && X.resolver(duas, "corrigir") === "b");
+t.ok("imagem que não carregou: a próxima assume", X.resolver(skin, "corrigir", { corrigindo: true }) === "falando");
+t.ok("finalidade apontando para pose inexistente: cai na reserva", X.resolver({ poses: { z: { arquivo: "z" } }, finalidades: { falar: "x" }, reserva: "z" }, "falar") === "z");
+t.ok("sem nenhuma arte: só o texto", X.resolver({ poses: {} }, "falar") === "");
+
+t.grupo("Voltar ao destino pedido");
 globalThis.location = { search: "?voltar=" + encodeURIComponent("ficha/?id=abc") };
 t.igual = (n, a, b) => t.ok(n, a === b, a + " ≠ " + b);
 t.igual("voltar: destino do próprio site é aceito", TI.destino(), "ficha/?id=abc");
 for (const ruim of ["https://outro.site/", "//outro.site", "/ficha/?id=1", "ficha/?tutorial=inicial", "javascript:alert(1)"]) {
   globalThis.location = { search: "?voltar=" + encodeURIComponent(ruim) };
   t.igual("voltar: recusa " + ruim, TI.destino(), "");
+}
+
+
+t.grupo("Regenerar as demos preserva a data de criação");
+{
+  const nota = (quando, conteudo) => ({ id: "n", titulo: "T", conteudo, criadoEm: quando, atualizadoEm: quando });
+  const demo = (quando, conteudo) => ({ criadoEm: quando, atualizadoEm: quando, anotacoes: { soltas: [nota(quando, conteudo)] } });
+  const igual = preservarCriacao(demo("novo", "a"), demo("antigo", "a"));
+  t.igual("demo existente: criadoEm fica, atualizadoEm muda", [igual.criadoEm, igual.atualizadoEm].join(), "antigo,novo");
+  t.igual("  a nota que não mudou mantém as duas datas", [igual.anotacoes.soltas[0].criadoEm, igual.anotacoes.soltas[0].atualizadoEm].join(), "antigo,antigo");
+  t.igual("  a que mudou atualiza só a segunda", Object.values(preservarCriacao(demo("novo", "b"), demo("antigo", "a")).anotacoes.soltas[0]).slice(3).join(), "antigo,novo");
+  const inedita = preservarCriacao(demo("novo", "a"), await demoGravada(new URL("assets/ajuda/demos/nao-existe.json", RAIZ)));
+  t.igual("demo inédita: as duas datas são as da geração", [inedita.criadoEm, inedita.atualizadoEm].join(), "novo,novo");
 }
 
 console.log(`\n${FORTE}${passaram} ok${FIM}${falharam ? `, ${VERMELHO}${falharam} falharam${FIM}: ${falhas.join("; ")}` : ""}`);

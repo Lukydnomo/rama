@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 38,
+  "schemaVersion": 41,
   "tipoFicha": "goblins",
   "nome": "Gnarlo Pé-de-Lama",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.502Z",
-  "atualizadoEm": "2026-11-28T04:02:19.502Z",
+  "atualizadoEm": "2026-12-11T16:25:33.269Z",
   "atributos": [
    {
-    "id": "7672a77e-e4ce-4a4d-b4c4-4547370b06c6",
+    "id": "f528a19f-3171-42d7-849d-247d0291252d",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "c9543942-c2b7-4696-987e-01b267236480",
+    "id": "c41dbbab-a5b9-4166-b33e-b27391676efd",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "a497bba3-1cb2-4a05-93c0-0974b4541325",
+    "id": "2db9b968-f6b3-40c0-ac3d-c32ab8a66d21",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "64463b76-1684-472d-877a-c28fe675d21f",
+    "id": "94c96e88-5b9c-4c93-9d90-fb18b0c9c647",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "66fb8818-160e-4c68-8868-901fa809c93b",
+    "id": "96b2896f-6c51-4973-b2c7-9e472753c732",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "8903a744-b348-4b66-9531-b36ec95155ec",
+    "id": "47749301-317c-443e-8cbe-111cc0991b8e",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "85500937-45c7-4eb0-92a5-cda8d9879ab5",
+    "id": "272bf4ab-cd87-4b0f-b873-73d7ef224928",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "5b4eabf1-5be5-43bc-9044-fc2bd845def7",
+    "id": "11f6a330-05df-410b-8de0-6452b5f49e7e",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0
@@ -142,7 +142,7 @@
    "ferimentos": 0,
    "itens": [
     {
-     "id": "it-b1b4bafa42584d9f",
+     "id": "it-6355ced2899a4ffe",
      "chave": "espada",
      "categoria": "arma",
      "nome": "Espada",
@@ -160,7 +160,7 @@
      "aceso": null
     },
     {
-     "id": "it-4e342c9ce6d741e0",
+     "id": "it-0b8f3c18794e47e2",
      "chave": "escudo",
      "categoria": "protecao",
      "nome": "Escudo",
@@ -296,7 +296,8 @@
    "rituais": true,
    "inventario": true,
    "anotacoes": true,
-   "aliados": true
+   "aliados": true,
+   "progressao": false
   },
   "aliados": [],
   "aparencia": {

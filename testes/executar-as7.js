@@ -22,11 +22,11 @@ globalThis.location = globalThis.location || { search: "" };
 for (const caminho of ["js/config.js", "js/util.js", "js/sistemas.js", "js/suplementos.js", "js/dados.js", "js/habilidades.js",
   "js/ordem/catalogo.js", "js/ordem/pericias-usos.js", "js/ordem/poderes.js", "js/ordem/opcionais.js", "js/ordem/efeitos.js", "js/ordem/condicoes.js",
   "js/ordem/consumo.js", "js/ordem/inventario.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js",
-  "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/regras.js",
+  "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/mesa-regras.js", "js/ordem/regras.js",
   "js/ordem/itens-dados.js", "js/ordem/itens.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js",
   "js/ordem/arquivo3.js", "js/ordem/arquivo4.js", "js/ordem/arquivo5.js", "js/ordem/arquivo6.js", "js/ordem/arquivo7.js",
   "js/ordem/fontes-em-uso.js",
-  "js/criaturas.js", "js/ficha.js", "js/validacao.js", "js/sync.js",
+  "js/criaturas.js", "js/testes-universais.js", "js/ficha.js", "js/validacao.js", "js/sync.js",
   "js/ordem/criaturas-dados.js", "js/ordem/criaturas.js"]) {
   (0, eval)(await Deno.readTextFile(new URL("../" + caminho, import.meta.url)));
 }
@@ -457,7 +457,7 @@ t.grupo("Ameaças (p. 40–45, 65–73)");
 
 t.grupo("Persistência · schema 33 (desde as fórmulas nos atributos), exportar e importar");
 {
-  t.igual("schema 32 (o AS7 entrou no 29; o AS9 subiu para 30; as patentes, para 31; BRUTAL, para 32; as fórmulas nos atributos, para 33; Tormenta20, para 34; Ordem II, para 35; imagens da ficha, para 36; a reconstrução da importação, para 37; o AS11, para 38)", F.VERSAO_SCHEMA, 38);
+  t.igual("schema 32 (o AS7 entrou no 29; o AS9 subiu para 30; as patentes, para 31; BRUTAL, para 32; as fórmulas nos atributos, para 33; Tormenta20, para 34; Ordem II, para 35; imagens da ficha, para 36; a reconstrução da importação, para 37; o AS11, para 38; os testes da universal, para 39; os campos personalizados da universal, para 40; a progressão personalizada, para 41)", F.VERSAO_SCHEMA, 41);
   const antiga = F.normalizarFicha({ schemaVersion: 28, nome: "Antiga", tipoFicha: "ordem", ordem: { classe: "combatente" } });
   t.ok("ficha 28 abre com o estado vazio, sem conversão destrutiva", !!antiga.ordem.arquivo7 && antiga.ordem.arquivo7.procedimento.registros.length === 0);
   const o = monstruoso("especialista", 40, "sangue");

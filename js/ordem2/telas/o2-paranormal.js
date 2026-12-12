@@ -318,7 +318,8 @@
   /* O formulário da configuração do módulo (Mestre e ficha local). */
   function formConfigParanormal(cfg, salvar) {
     var st = copiar(cfg);
-    var corpo = el("div.pilha");
+    /* data-persistido: a configuração guardada, gravada pelo botão. */
+    var corpo = el("div.pilha", { dataset: { persistido: "paranormal" } });
     function desenhar() {
       U.trocar(corpo, [
         marca("Ligar o módulo paranormal experimental", st.ativo, function (v) { st.ativo = v; }),

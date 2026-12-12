@@ -25,7 +25,7 @@ const MOTORES = [
   "js/ordem/catalogo.js", "js/ordem/elementos.js", "js/ordem/poderes.js", "js/ordem/opcionais.js", "js/ordem/efeitos.js",
   "js/ordem/condicoes.js", "js/ordem/consumo.js", "js/ordem/inventario.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js",
   "js/ordem/progressao.js", "js/ordem/ramificacao.js", "js/ordem/biblioteca.js", "js/ordem/homebrew-ordem.js", "js/ordem/grade.js",
-  "js/ordem/regras.js", "js/ordem/itens.js", "js/ordem/rituais.js", "js/ordem/maldicoes.js",
+  "js/ordem/mesa-regras.js", "js/ordem/regras.js", "js/ordem/itens.js", "js/ordem/rituais.js", "js/ordem/maldicoes.js",
   "js/ordem/arquivo2.js", "js/ordem/arquivo3.js", "js/ordem/arquivo4.js", "js/ordem/arquivo5.js", "js/ordem/arquivo6.js", "js/ordem/arquivo7.js", "js/ordem/arquivo9.js",
   "js/oblivio/catalogo.js", "js/oblivio/ameacas-dados.js", "js/oblivio/buraco-dados.js", "js/oblivio/regras.js", "js/oblivio/combate.js", "js/oblivio/habilidades.js",
   "js/vampiro/catalogo.js", "js/vampiro/disciplinas-dados.js", "js/vampiro/antagonistas-dados.js", "js/vampiro/dados.js", "js/vampiro/regras.js", "js/vampiro/poderes.js",
@@ -36,7 +36,7 @@ const MOTORES = [
   "js/tormenta20/magias.js", "js/tormenta20/magias-1.js", "js/tormenta20/magias-2.js", "js/tormenta20/magias-3.js", "js/tormenta20/magias-4.js",
   "js/tormenta20/magias-5.js", "js/tormenta20/parceiros.js", "js/tormenta20/itens-magicos.js", "js/tormenta20/itens-magicos-2.js", "js/tormenta20/regras.js",
   "js/ordem2/catalogo.js", "js/ordem2/regras.js", "js/ordem2/motor.js", "js/ordem2/evolucao.js", "js/ordem2/paranormal.js",
-  "js/criaturas.js", "js/ordem/companheiro.js", "js/ficha.js",
+  "js/criaturas.js", "js/ordem/companheiro.js", "js/testes-universais.js", "js/ficha.js",
 ];
 const RAIZ = new URL("../", import.meta.url);
 export async function carregarMotores() {
@@ -159,6 +159,31 @@ export function receitas() {
   };
 }
 
+/* A demo já gravada, ou null quando ela ainda não existe. Um arquivo
+   ilegível interrompe: tratá-lo como novo perderia a data de criação. */
+export async function demoGravada(url) {
+  let texto;
+  try { texto = await Deno.readTextFile(url); } catch (e) { if (e instanceof Deno.errors.NotFound) return null; throw e; }
+  const ficha = JSON.parse(texto).ficha;
+  if (!ficha || !ficha.criadoEm) throw new Error(url + ": demo existente sem criadoEm");
+  return ficha;
+}
+
+/* Regenerar é atualizar: a ficha mantém o criadoEm gravado e fica com o
+   atualizadoEm de agora. A nota que não mudou mantém as duas datas. */
+export function preservarCriacao(ficha, anterior) {
+  if (!anterior) return ficha;
+  ficha.criadoEm = anterior.criadoEm;
+  const antigas = anterior.anotacoes?.soltas || [];
+  (ficha.anotacoes?.soltas || []).forEach((n) => {
+    const a = antigas.find((x) => x.id === n.id);
+    if (!a) return;
+    n.criadoEm = a.criadoEm;
+    if (a.titulo === n.titulo && a.conteudo === n.conteudo) n.atualizadoEm = a.atualizadoEm;
+  });
+  return ficha;
+}
+
 if (import.meta.main) {
   await carregarMotores();
   const pasta = new URL("assets/ajuda/demos/", RAIZ);
@@ -167,8 +192,10 @@ if (import.meta.main) {
   for (const sistema of Object.keys(r)) {
     const { ficha, foto } = r[sistema]();
     if (ficha.tipoFicha !== sistema) throw new Error(sistema + ": tipoFicha " + ficha.tipoFicha);
+    const destino = new URL(sistema + ".json", pasta);
+    preservarCriacao(ficha, await demoGravada(destino));
     const texto = JSON.stringify({ gerado: "testes/gerar-demos-ajuda.js", ficha, foto }, null, 1) + "\n";
-    await Deno.writeTextFile(new URL(sistema + ".json", pasta), texto);
+    await Deno.writeTextFile(destino, texto);
     console.log(sistema.padEnd(11), (texto.length / 1024).toFixed(1) + " KB", ficha.nome);
   }
 }

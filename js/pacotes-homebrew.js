@@ -52,6 +52,7 @@
     { chave: "ameaca", rotulo: "Ameaças", um: "Ameaça" },
     { chave: "apavoro", rotulo: "Apavoros", um: "Apavoro" },
     { chave: "perfil", rotulo: "Perfis", um: "Perfil" },
+    { chave: "progressao", rotulo: "Modelos de progressão", um: "Modelo de progressão" },
   ];
   var GENERICOS = ["item", "arma", "armadura", "mochila", "habilidade"];
   var NATIVOS = ["oblivio", "vampiro", "goblins", "tormenta20", "ordem2"];

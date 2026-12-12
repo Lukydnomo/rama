@@ -119,7 +119,8 @@
       },
     ];
 
-    C.trilhasDaClasse(aba).forEach(function (t) {
+    /* Só as trilhas dos livros: o Homebrew tem o painel dele. */
+    C.trilhasDaClasse(aba).filter(function (t) { return !C.ehHomebrew(t); }).forEach(function (t) {
       lista.push({
         chave: "trilha." + t.chave,
         titulo: "Trilha · " + t.nome,

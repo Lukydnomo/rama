@@ -479,7 +479,15 @@
     var controle = CS().ligada(o, "controleComponentes");
     var complexa = OPC() && OPC().ligada(o, "conjuracaoComplexa");
     var afinidade = afinidadeDe(o);
-    var elemento = elementoDoRitual(ritual);
+    /* Amaldiçoar Arma (js/ordem/rituais.js): no modo Dinâmico, o elemento
+       é desta conjuração; no Fixo, só se pergunta quando falta. Daqui em
+       diante `ritual` é a cópia com o elemento escolhido — o guardado na
+       ficha não muda com o uso. */
+    var modoEl = RT() && RT().modoDoElemento ? RT().modoDoElemento(ritual, o) : "";
+    var guardado = ritual;
+    var elemento = modoEl === "dinamico" ? "" : elementoDoRitual(ritual);
+    var escolherElemento = !!modoEl && !elemento;
+    if (escolherElemento) ritual = RT().naVisao(ritual, o);
     var versoes = (ritual.versoes && ritual.versoes.length) ? ritual.versoes : [{ nome: "Normal" }];
     /* Selo de um ritual que o usuário não conhece: só a versão normal
        (as avançadas pedem conhecer o ritual — OPRPG p. 151 —, salvo Selo
@@ -487,19 +495,25 @@
     if (selo && !selo.plano.podeAvancado) versoes = versoes.slice(0, 1);
     var custoPeExtra = 0;
     (c.efeitos ? c.efeitos.contextuais : []).forEach(function (x) { if (x.alvo === "custoPe") custoPeExtra += x.valor; });
+    /* Custo que se rola a cada uso: quem conjura manda rolar, uma vez. */
+    var custoARolar = (c.efeitos ? c.efeitos.contextuais : []).filter(function (x) { return x.alvo === "custoPe" && x.sorteio; });
     /* Arquivos Secretos 3: Torvo tira 1 PE dos rituais de Sangue; o Poder
        do Flagelo paga PE com PV (js/ordem/telas/ficha-arquivo3.js). */
     var AS3 = global.RAMAFichaArquivo3 || null;
-    var ajuste3 = AS3 ? AS3.ajusteDoRitual(ctx, elemento) : { menosPe: 0, notas: [] };
-    /* Arquivos Secretos 4: Explorador da Névoa tira 1 PE nesta cena. */
-    var ajuste4 = global.RAMAFichaArquivo4 ? global.RAMAFichaArquivo4.ajusteDoRitual(ctx, elemento) : { menosPe: 0, notas: [] };
-    /* Arquivos Secretos 5: Paralinguística Ampliada tira 1 PE de
-       Compreensão Paranormal já conhecida (uma vez, nunca somado). */
-    var ajuste5 = global.RAMAFichaArquivo5 ? global.RAMAFichaArquivo5.ajusteDoRitual(ctx, elemento, ritual) : { menosPe: 0, notas: [] };
-    if (selo) ajuste5 = { menosPe: 0, notas: [] };
-    /* Arquivos Secretos 7: Tatuagem Ritualística ampliada (marcados na
-       pele), o Cajado da Cruz de Sangue e Cicatrização de Ser Rasgado. */
-    var ajuste7 = global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.ajusteDoRitual(ctx, elemento, ritual) : { menosPe: 0, notas: [] };
+    var ajuste3, ajuste4, ajuste5, ajuste7;
+    function ajustar() {
+      ajuste3 = AS3 ? AS3.ajusteDoRitual(ctx, elemento) : { menosPe: 0, notas: [] };
+      /* Arquivos Secretos 4: Explorador da Névoa tira 1 PE nesta cena. */
+      ajuste4 = global.RAMAFichaArquivo4 ? global.RAMAFichaArquivo4.ajusteDoRitual(ctx, elemento) : { menosPe: 0, notas: [] };
+      /* Arquivos Secretos 5: Paralinguística Ampliada tira 1 PE de
+         Compreensão Paranormal já conhecida (uma vez, nunca somado). */
+      ajuste5 = global.RAMAFichaArquivo5 ? global.RAMAFichaArquivo5.ajusteDoRitual(ctx, elemento, ritual) : { menosPe: 0, notas: [] };
+      if (selo) ajuste5 = { menosPe: 0, notas: [] };
+      /* Arquivos Secretos 7: Tatuagem Ritualística ampliada (marcados na
+         pele), o Cajado da Cruz de Sangue e Cicatrização de Ser Rasgado. */
+      ajuste7 = global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.ajusteDoRitual(ctx, elemento, ritual) : { menosPe: 0, notas: [] };
+    }
+    ajustar();
     var estado7 = { alvo: "", rasgado: false };
     var estado3 = { peComPv: 0 };
     /* Arquivos Secretos 6: Grão-Mestre em Elemento soma +1 PE por um efeito. */
@@ -516,6 +530,47 @@
     var usado = false;
     var corpo = el("div.pilha--curta.consumo-confirmacao", { class: "pilha" });
     var janela = UI.modal({ titulo: (selo ? "Usar selo — " : "Usar ") + ritual.nome, conteudo: [corpo] });
+
+    /* O elemento desta conjuração: tudo o que depende dele é refeito, e o
+       que estava marcado por causa do anterior é desmarcado. */
+    function definirElemento(k) {
+      elemento = k;
+      ritual = k ? RT().comElemento(guardado, k) : RT().naVisao(guardado, o);
+      ajustar();
+      as1 = extrasDoArquivo(o, c, ritual, inv);
+      estado.placas = !!as1.placas;
+      estado.catalisador = "";
+      estado.entregar = false;
+      estado7 = { alvo: "", rasgado: false };
+      estado6 = { ligado: false, maisPe: 0, elemento: "", alvo: "aliado" };
+      estado.marca = k && modoEl === "dinamico" ? " (" + RT().nomeDoElemento(k) + ")" : "";
+      pintar();
+      var campo = corpo.querySelector('[data-foco="usar-ritual-elemento"]');
+      if (campo) campo.focus();
+    }
+
+    function campoDoElemento() {
+      return el("label.ordenacao", {}, [
+        el("span.ordenacao__rotulo", { texto: modoEl === "dinamico" ? "Elemento desta conjuração" : "Elemento do ritual" }),
+        el("select.r-selecao", { dataset: { foco: "usar-ritual-elemento" }, onchange: function (ev) { definirElemento(ev.target.value); } },
+          [el("option", { value: "", texto: "Escolha…", selected: !elemento })].concat(RT().ELEMENTOS_DE_AMALDICOAR.map(function (k) {
+            return el("option", { value: k, texto: RT().nomeDoElemento(k), selected: k === elemento });
+          }))),
+      ]);
+    }
+
+    /* O que a versão exige, com a afinidade conferida no elemento DESTA
+       conjuração. Aviso, como os outros: quem decide é a mesa. */
+    function linhasDoRequisito(v) {
+      if (!modoEl || !v.requisito || !elemento) return [];
+      var nome = RT().nomeDoElemento(elemento);
+      var linhas = [el("p.t-mini", { texto: v.nome + " requer " + v.requisito + (/afinidade/i.test(v.requisito) ? " com " + nome : "") + "." })];
+      if (/afinidade/i.test(v.requisito) && afinidade !== elemento) {
+        linhas.push(el("p.t-aviso", { texto: (afinidade ? "A afinidade desta ficha é com " + RT().nomeDoElemento(afinidade) : "Esta ficha não tem afinidade") +
+          ": falta a afinidade com " + nome + " para a versão " + v.nome + "." }));
+      }
+      return linhas;
+    }
 
     function plano() {
       var v = versoes[estado.versao];
@@ -552,11 +607,24 @@
           })),
         ]));
       }
+      if (escolherElemento) {
+        partes.push(campoDoElemento());
+        partes.push(el("p.t-mini", { texto: modoEl === "dinamico"
+          ? "Dinâmico (adaptação da mesa): vale só para esta conjuração."
+          : "Este ritual ainda não tem elemento. A escolha fica guardada nele e vale para as próximas conjurações (Ordem Paranormal RPG, p. 124)." }));
+      }
+      if (escolherElemento && !elemento) {
+        partes.push(el("p.t-aviso", { texto: "Escolha o elemento para ver o custo e os componentes e poder conjurar." }));
+        partes.push(botoes(pl));
+        U.trocar(corpo, partes);
+        return;
+      }
+      partes = partes.concat(linhasDoRequisito(pl.v));
       if (pl.custo) {
         var total = pl.p.custo;
         var detalhes = [pl.custo.base + " do círculo"];
         if (pl.custo.adicional) detalhes.push("+" + pl.custo.adicional + " da versão");
-        if (custoPeExtra) detalhes.push((custoPeExtra > 0 ? "+" : "") + custoPeExtra + " de condição (alquebrado)");
+        if (custoPeExtra) detalhes.push((custoPeExtra > 0 ? "+" : "") + custoPeExtra + " de condições e efeitos");
         if (pl.semBase && !selo) detalhes.push("–" + pl.semBase + " da Mácula Ritualística");
         if (estado.dispensa === "camuflar") detalhes.push("+2 de Camuflar Ocultismo");
         if (ajuste3.menosPe && pl.custo) detalhes.push("–" + ajuste3.menosPe + " de Torvo");
@@ -577,6 +645,11 @@
       } else {
         partes.push(el("p.t-mini", { texto: "O custo deste ritual não está nos dados dele: registre o gasto à mão, nos recursos." }));
       }
+
+      custoARolar.forEach(function (x) {
+        partes.push(el("button.r-botao.r-botao--mini", { type: "button", texto: "Rolar o custo: " + EF().textoDaRolagem(x.sorteio) + " " + recurso.toUpperCase() + " (" + x.fonte + ")",
+          onclick: function () { custoPeExtra += EF().rolarUso(x.sorteio).valor; custoARolar.splice(custoARolar.indexOf(x), 1); pintar(); } }));
+      });
 
       if (controle) {
         partes.push(el("p.t-mini", { texto: pl.p.exigencia.motivo }));
@@ -633,22 +706,45 @@
           el("input", { type: "checkbox", checked: estado.emMim, dataset: { foco: "usar-ritual-em-mim" }, onchange: function (ev) { estado.emMim = ev.target.checked; } }),
           el("span", { texto: "Registrar o efeito em " + (ctx.ficha.nome || "mim") + " (se este personagem for o alvo). Em outro personagem, quem registra é o alvo ou o mestre." }),
         ]));
+        if (efeito.dados.vinculo) {
+          var alvosDeArma = R().alvosDeVinculo(inv);
+          partes.push(el("label.ordenacao", {}, [
+            el("span.ordenacao__rotulo", { texto: "Arma ou munição" }),
+            el("select.r-selecao", { onchange: function (ev) {
+              var x = alvosDeArma.filter(function (a) { return a.id === ev.target.value; })[0];
+              estado.vinculo = x ? { tipo: x.tipo, item: x.id, nome: x.nome } : null;
+              /* A arma é desta ficha: escolhê-la já é dizer onde o efeito fica. */
+              if (x && !estado.emMim) {
+                estado.emMim = true;
+                var marca = corpo.querySelector('[data-foco="usar-ritual-em-mim"]');
+                if (marca) marca.checked = true;
+              }
+            } }, [el("option", { value: "", texto: "Escolher depois" })].concat(alvosDeArma.map(function (x) {
+              return el("option", { value: x.id, texto: x.nome + (x.tipo === "municao" ? " (munição)" : ""), selected: !!(estado.vinculo && estado.vinculo.item === x.id) });
+            }))),
+          ]));
+        }
       }
 
-      partes.push(el("div.faixa.consumo-confirmacao__botoes", {}, [
+      partes.push(botoes(pl));
+      U.trocar(corpo, partes);
+    }
+
+    function botoes(pl) {
+      return el("div.faixa.consumo-confirmacao__botoes", {}, [
         el("button.r-botao.r-botao--principal", {
           type: "button", texto: "Usar ritual", dataset: { foco: "usar-ritual-confirmar" },
+          disabled: escolherElemento && !elemento,
           onclick: function () { concluir(pl); },
         }),
         el("button.r-botao.r-botao--fantasma", { type: "button", texto: "Cancelar", onclick: function () { janela.fechar(); } }),
-      ]));
-      U.trocar(corpo, partes);
+      ]);
     }
 
     /* O uso confirmado: gasta o que a pessoa viu e marcou, uma vez só.
        O mesmo opId, se o clique se repetir, não gasta de novo. */
     function concluir(pl) {
-      if (usado) return;
+      if (usado || (escolherElemento && !elemento)) return;
       usado = true;
       var peComPv = estado.gastar && pl.custo ? Math.min(estado3.peComPv, pl.p.custo) : 0;
       var planoPago = peComPv ? Object.assign({}, pl.p, { custo: pl.p.custo - peComPv }) : pl.p;
@@ -666,8 +762,12 @@
         var flag = AS3.pagarFlagelo(ctx, peComPv);
         if (flag) r.partes = (r.partes || []).concat([flag]);
       }
+      /* Modo Fixo sem elemento: a escolha passa a ser a do ritual. */
+      if (!r.repetido && escolherElemento && modoEl === "fixo" && ctx.ficha.rituais) {
+        RT().fixarElemento((ctx.ficha.rituais.itens || []).filter(function (x) { return x && x.id === guardado.id; })[0], elemento);
+      }
       var registro = "";
-      if (!r.repetido && efeito && estado.emMim && !estado.naAntena) registro = registrarEfeito(ctx, ritual, efeito, pl.v.nome);
+      if (!r.repetido && efeito && estado.emMim && !estado.naAntena) registro = registrarEfeito(ctx, ritual, efeito, pl.v.nome, estado.vinculo);
       if (!r.repetido) {
         var extras = aplicarDoArquivo(ctx, o, c, ritual, as1, estado, pl, recurso);
         if (extras) registro = (registro ? registro + " " : "") + extras;
@@ -692,7 +792,7 @@
       if (!r.repetido) ctx.alterou();
       ctx.redesenhar();
       var gasto = r.partes && r.partes.length ? "Gasto: " + r.partes.join("; ") + "." : "Nenhum gasto registrado.";
-      UI.avisoOk(ritual.nome + " (" + pl.v.nome + ") usado. " + gasto + (registro ? " " + registro : ""), { duracao: 7000 });
+      UI.avisoOk(ritual.nome + " (" + pl.v.nome + (estado.marca ? ", " + RT().nomeDoElemento(elemento) : "") + ") usado. " + gasto + (registro ? " " + registro : ""), { duracao: 7000 });
     }
 
     pintar();
@@ -806,7 +906,7 @@
       if (!Array.isArray(o.retencoes)) o.retencoes = [];
       var pe = pl.p ? Math.max(0, pl.p.custo) : 0;
       o.retencoes.push({
-        id: novoOpId("retido"), ritualId: ritual.id, nome: ritual.nome, versao: pl.v.nome, pe: pe, circulo: x.circulo,
+        id: novoOpId("retido"), ritualId: ritual.id, nome: ritual.nome + (estado.marca || ""), versao: pl.v.nome, pe: pe, circulo: x.circulo,
         recurso: recurso, negativo: !!estado.negativo, cena: x.cena, desde: new Date().toISOString(),
       });
       /* "sempre que retiver um ritual, você perde 1 SAN" — com Jogando
@@ -830,7 +930,7 @@
     }
     if (x.antena && estado.naAntena && !x.antena.ocupada) {
       if (!x.antena.item.ordem) x.antena.item.ordem = {};
-      x.antena.item.ordem.antena = { ritualId: ritual.id, nome: ritual.nome, versao: pl.v.nome, custo: pl.p ? pl.p.custo : 0, em: new Date().toISOString() };
+      x.antena.item.ordem.antena = { ritualId: ritual.id, nome: ritual.nome + (estado.marca || ""), versao: pl.v.nome, custo: pl.p ? pl.p.custo : 0, em: new Date().toISOString() };
       notas.push(ritual.nome + " ficou contido n’A Antena: o efeito acontece quando você o libertar.");
     }
     if (x.placas && estado.placas && EF()) {
@@ -1000,22 +1100,27 @@
   /* Registra o efeito estruturado do ritual nesta ficha. O mesmo ritual
      não se soma a si mesmo: na mesma versão, a aplicação é renovada; em
      outra versão, a anterior é encerrada e a nova entra. */
-  function registrarEfeito(ctx, ritual, efeito, versao) {
+  function registrarEfeito(ctx, ritual, efeito, versao, vinculo) {
     var o = ordemDe(ctx);
-    var mods = efeito.dados.versoes[versao] || efeito.dados.versoes.Normal || [];
+    var chaveEl = elementoDoRitual(ritual);
+    var elemento = (efeito.dados.elementos || []).filter(function (x) { return U.chaveDeBusca(x) === chaveEl; })[0] || "";
+    var mods = EF().modificadoresDoRitual(efeito.id, versao, elemento);
     var dur = EF().duracaoDoRitual(ritual.duracao) || { tipo: "cena" };
     var ag = global.RAMAAuth && global.RAMAAuth.agente ? global.RAMAAuth.agente() : null;
     var inst = EF().criarInstancia({
       modelo: "ritual:" + efeito.id, nome: ritual.nome, versao: versao,
       descricao: U.texto(ritual.efeito || ritual.descricao || "").slice(0, 1000),
-      origem: { tipo: "ritual", nome: ritual.nome }, modificadores: JSON.parse(JSON.stringify(mods)),
+      origem: { tipo: "ritual", nome: ritual.nome }, modificadores: mods, vinculo: vinculo || undefined,
       acumula: !!efeito.dados.acumulaComRituais, duracao: dur, alvoNome: ctx.ficha.nome, cena: o.condicoes.cena.id,
       aplicadoPor: { id: ag ? ag.id : "", nome: ag ? (ag.nome || ag.usuario || "") : "", papel: ctx.ehDono && !ctx.ehDono() ? "mestre" : "jogador" },
     });
     var av = EF().avaliarAplicacao(o.condicoes, inst);
     var modo = "nova";
     if (av.ok && av.conflito) {
-      if (av.conflito.existente.versao === versao) modo = "renovar";
+      if (av.conflito.existente.versao === versao && !av.conflito.substitui) modo = "renovar";
+      /* Outro elemento é outra conjuração: a anterior segue com o dela até
+         acabar. No dano não somam — vale uma (js/ordem/efeitos.js). */
+      else if (av.conflito.outroElemento) modo = "nova";
       else EF().encerrar(o.condicoes, av.conflito.existente.id, "manual", inst.aplicadoPor.nome || "");
     }
     var r = EF().aplicar(o.condicoes, inst, modo);

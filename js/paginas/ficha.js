@@ -41,10 +41,14 @@
      ?demo=<sistema> abre a ficha de exemplo daquele sistema com o
      percurso dele. A ficha mora só nesta página: não há registro, a
      camada de API recusa toda gravação (RAMAApi.modoDemonstracao), o
-     histórico da mesa não é ligado e nada sobe. Recarregar recomeça. */
+     histórico da mesa não é ligado e nada sobe. Recarregar recomeça, menos
+     nos cursos em capítulos (EXERCICIO, abaixo). */
   var TUTORIAL = U.parametro("tutorial") === "inicial";
   var DEMO = !TUTORIAL && !PAINEL ? U.parametro("demo").replace(/[^a-z0-9]/g, "").slice(0, 20) : "";
   var DEMONSTRACAO = TUTORIAL || !!DEMO;
+  /* Os cursos em capítulos guardam o exercício na conta (nunca como
+     personagem): quem diz se está salvo é o painel deles. */
+  var EXERCICIO = !!(DEMO && global.RAMATutorial && global.RAMATutorial.CURSOS[DEMO]);
 
   /* As abas são do SISTEMA da ficha, declaradas no registro central
      (js/sistemas.js): cada sistema diz quais seções a ficha dele mostra,
@@ -209,6 +213,9 @@
     estado.ficha = F.normalizarFicha(rFicha.dados);
     estado.foto = (rFoto.ok && rFoto.dados && rFoto.dados.imagem) || "";
     estado.campanhas = (rCampanhas.ok && rCampanhas.dados) || [];
+    /* As regras de Ordem da campanha da ficha, para quem não é da mesa
+       (ficha compartilhada): quem é recebe também em listar_campanhas. */
+    estado.mesaDaFicha = rFicha.mesa || null;
     estado.capacidades = capacidadesDe(rFicha);
     estado.acesso = rFicha.acesso || null;
 
@@ -241,7 +248,9 @@
     if (global.RAMAAparenciaRolagem) {
       global.RAMAAparenciaRolagem.fonte(function () {
         var d = estado.ficha && estado.ficha.aparencia && estado.ficha.aparencia.dados;
-        return d && d.id ? d.id : null;
+        /* Deixou de ser pública e esta conta não a desbloqueou: o servidor
+           avisou ao abrir, e a rolagem sai com o dado padrão. */
+        return d && d.id && d.id !== rFicha.skinIndisponivel ? d.id : null;
       });
     }
 
@@ -316,6 +325,8 @@
       foto = demo.foto || "";
     } catch (e) {
       console.error("[R.A.M.A.] a demonstração não abriu", e);
+      /* Sem ficha não há o que proteger, e o recado manda usar o Feedback. */
+      global.RAMAApi.modoDemonstracao(false);
       U.trocar(alvo, falhaDaDemonstracao());
       return;
     }
@@ -337,7 +348,7 @@
       var original = R.mostrar;
       R.mostrar = function (resultado, opcoes) {
         var cartao = original.apply(this, arguments);
-        avisarDemo("rolagem", { aba: estado.aba, nome: (opcoes && opcoes.nome) || (resultado && resultado.nome) || "" });
+        avisarDemo("rolagem", { aba: estado.aba, nome: (opcoes && opcoes.nome) || (resultado && resultado.nome) || "", resultado: resultado });
         return cartao;
       };
       R.mostrar.__demo = true;
@@ -361,6 +372,31 @@
       irParaAba: function (chave) { trocarAba(chave); },
       trocarModo: function (m) { trocarModo(m); },
       sistema: function () { return sistemaDaFicha(); },
+      /* Uma ficha de exemplo nova no lugar desta: quem apagou o que a etapa
+         usa volta a ter o que fazer, sem recomeçar o tutorial. */
+      restaurar: async function () {
+        var nova = await global.RAMAAjudaDemos.ficha(TUTORIAL ? "universal" : DEMO);
+        estado.ficha = F.normalizarFicha(nova.ficha);
+        estado.foto = nova.foto || "";
+        estado.modo = "normal";
+        desenhar();
+        ctx.alterou();
+      },
+      /* A ficha de exercício de um curso, com os ids que ela já tinha. O
+         que vem de fora não escolhe sistema nem campanha: a página continua
+         sendo uma demonstração. */
+      trocarFicha: function (ficha) {
+        if (!EXERCICIO) return;
+        estado.ficha = F.normalizarFicha(Object.assign({}, ficha, { tipoFicha: DEMO, campanhaId: null }));
+        estado.foto = "";
+        estado.modo = "normal";
+        estado.aba = DEMO === "universal" ? "pericias" : "geral";
+        if (global.RAMATestes) global.RAMATestes.esquecerUltimos();
+        /* É outra ficha: a diferença para a anterior não é uma revisão. */
+        if (revisoes()) revisoes().iniciar(ctx);
+        desenhar();
+        atualizarTitulo();
+      },
     };
     try {
       await T.iniciarNaFicha({ tipo: TUTORIAL ? "inicial" : "sistema", sistema: TUTORIAL ? "universal" : DEMO });
@@ -460,6 +496,10 @@
         }
         ctx.alterou();
         aplicarSuplementos();
+        /* A herança acompanha o vínculo: as regras da campanha nova (ou
+           nenhuma) passam a valer já, e os ajustes desta ficha ficam. */
+        aplicarRegrasDaMesa();
+        ctx.redesenhar();
         atualizarTitulo();
       },
     };
@@ -475,11 +515,29 @@
          como conteúdo novo (v2.46). */
       ignorarNaComparacao: ["atualizadoEm"],
 
-      instantaneo: function () { return estado.ficha; },
+      /* Ordem: o que mudou na construção vira registro do sistema AGORA, na
+         mesma gravação (js/ordem/telas/ficha-revisao.js). */
+      instantaneo: function () {
+        if (revisoes()) revisoes().antesDeGravar(ctx);
+        return estado.ficha;
+      },
+
+      /* O servidor carimbou os registros que esta gravação confirmou: o
+         carimbo entra na ficha da tela e na base, sem outra viagem. */
+      aoConfirmar: function (r, enviado) {
+        if (!r.registros || !global.RAMARegistros) return false;
+        global.RAMARegistros.aplicarConfirmacao(estado.ficha.registrosDoSistema, r.registros);
+        var mudou = global.RAMARegistros.aplicarConfirmacao(enviado.registrosDoSistema, r.registros);
+        if (mudou && estado.aba === "anotacoes" && !editandoAlgo()) atualizar(["conteudo"]);
+        return mudou;
+      },
 
       enviar: function (dados, revisao, operacaoId) {
         /* Demonstração: a "gravação" termina aqui mesmo. */
-        if (DEMONSTRACAO) return Promise.resolve({ ok: true, rev: U.inteiro(revisao, 0) + 1 });
+        if (DEMONSTRACAO) {
+          var assinados = global.RAMARegistros ? global.RAMARegistros.consolidar([], dados.registrosDoSistema, { nome: "Demonstração", papel: "dono" }, U.agoraISO()).devolver : [];
+          return Promise.resolve({ ok: true, rev: U.inteiro(revisao, 0) + 1, registros: assinados });
+        }
         return global.RAMAApi.salvarPersonagem(estado.personagemId, revisao, comResumo(dados), operacaoId);
       },
 
@@ -500,16 +558,30 @@
       },
 
       aplicar: function (conciliada) {
+        var antes = estado.ficha;
         estado.ficha = F.normalizarFicha(conciliada);
+        if (revisoes()) revisoes().aoConciliar(ctx, antes);
         desenhar();
       },
 
       aoSalvar: function (rev) { avisarPaginaDeFora("rama:ficha-salva", { rev: rev }); },
+
+      /* A conciliação recusou algo desta aba sozinha (uma compra da
+         progressão sem saldo ou com a oferta mudada noutro aparelho): o
+         aviso oferece conferir de novo. */
+      aoAvisosDaMescla: function (m) {
+        if (global.RAMASecaoProgressao && global.RAMASecaoProgressao.avisarRecusas) global.RAMASecaoProgressao.avisarRecusas(ctx, m);
+        else UI.avisoAtencao(m.avisos.join(" "), { duracao: 15000 });
+      },
     });
 
     estado.salvador.definirBase(estado.ficha, rev);
     estado.indicador.salvoAgora();
+    if (revisoes()) revisoes().iniciar(ctx);
   }
+
+  /* As revisões e os registros do sistema são de Ordem I. */
+  function revisoes() { return F.ehDeOrdem(estado.ficha) ? global.RAMAFichaRevisao || null : null; }
 
   /* O aviso fica até a pessoa fechar, com a saída à mão: exportar o que
      está na tela. Exportar não substitui salvar — é a garantia de que,
@@ -587,7 +659,9 @@
 
     var rolagem = global.scrollY;
     estado.ficha = F.normalizarFicha(r.dados);
+    estado.mesaDaFicha = r.mesa || null;
     if (r.acesso) estado.acesso = r.acesso;
+    if (revisoes()) revisoes().iniciar(ctx);
     if (s && !somenteLeitura()) s.definirBase(estado.ficha, U.inteiro(r.rev, 0));
     else { estado.revLeitura = U.inteiro(r.rev, 0); estado.baseLeitura = U.copiar(estado.ficha); }
     desenhar();
@@ -710,6 +784,21 @@
     SUP.definirContexto({ sistema: tipo, ficha: estado.ficha.suplementos === undefined ? undefined : estado.ficha.suplementos, campanha: camp ? SUP.daCampanha(camp.suplementos, tipo) : undefined });
   }
 
+  /* Regras da mesa sobre valores calculados (Ordem I): as da campanha
+     da ficha valem em toda conta desta página — ficha, ações, rolagens,
+     resumo e exportação. Da lista de campanhas (quem é da mesa) ou do
+     que veio com a ficha (quem a abre de fora); sem campanha, nenhuma. */
+  function aplicarRegrasDaMesa() {
+    var R = global.RAMAOrdemRegras;
+    if (!R || !R.definirRegrasDaCampanha || !estado.ficha) return;
+    var id = estado.ficha.campanhaId;
+    if (!id || F.sistemaDe(estado.ficha).id !== "ordem") { R.definirRegrasDaCampanha(null, null); return; }
+    var camp = campanhaDaFicha();
+    var veio = estado.mesaDaFicha && estado.mesaDaFicha.campanhaId === id ? estado.mesaDaFicha : null;
+    var regras = camp && camp.regrasOrdem ? camp.regrasOrdem : veio;
+    R.definirRegrasDaCampanha(regras, regras ? { id: id, nome: camp ? camp.nome : veio.nome } : null);
+  }
+
   function abrirSuplementos() {
     var SUP = global.RAMASuplementos;
     var tipo = F.sistemaDe(estado.ficha).id;
@@ -739,6 +828,7 @@
     var m = medicao();
     var inicio = m ? m.agora() : 0;
     aplicarSuplementos();
+    aplicarRegrasDaMesa();
     sincronizarTema();
     var alvo = U.$("#ficha");
     var memoria = lembrarTela(estado.raiz);
@@ -751,9 +841,11 @@
         ORDEM_DAS_REGIOES.map(function (n) { return (regioes[n] = regiao(n, secao)); }));
     });
 
-    U.trocar(alvo, estado.raiz);
-    aplicarLeitura(estado.raiz);
-    devolverTela(memoria);
+    U.manterLugar(alvo, function () {
+      U.trocar(alvo, estado.raiz);
+      aplicarLeitura(estado.raiz);
+      devolverTela(memoria);
+    });
     manterNaTela();
     if (m) { m.contar("ficha.desenho.completo"); m.tempo("ficha.desenho.completo", m.agora() - inicio); }
   }
@@ -777,19 +869,20 @@
     var fotoDoMovimento = Mv ? Mv.lembrar(estado.raiz) : null;
     var feitas = [];
 
-    emCiclo(function () {
-      var secao = secaoAtual();
-      lista.forEach(function (n) {
-        if (n === "conteudo" && o.estadoDeJogo && secao.independente) return;
-        var novo = regiao(n, secao);
-        regioes[n].replaceWith(novo);
-        regioes[n] = novo;
-        aplicarLeitura(novo);
-        feitas.push(n);
+    U.manterLugar(estado.raiz, function () {
+      emCiclo(function () {
+        var secao = secaoAtual();
+        lista.forEach(function (n) {
+          if (n === "conteudo" && o.estadoDeJogo && secao.independente) return;
+          var novo = regiao(n, secao);
+          regioes[n].replaceWith(novo);
+          regioes[n] = novo;
+          aplicarLeitura(novo);
+          feitas.push(n);
+        });
       });
+      devolverTela(memoria);
     });
-
-    devolverTela(memoria);
     manterNaTela();
     if (Mv && fotoDoMovimento) Mv.continuar(estado.raiz, fotoDoMovimento);
     if (m) {
@@ -917,7 +1010,7 @@
   function cabecalho() {
     /* O elemento nasce de novo a cada desenho; o objeto que cuida dele
        continua sendo o mesmo, porque é ele que o salvador segura. */
-    var indicador = el("span.r-estado", { "aria-live": "polite" });
+    var indicador = el("span.r-estado", { "aria-live": "polite", hidden: EXERCICIO || null });
     estado.indicador.apontar(indicador);
 
     return el("header.ficha-topo", {}, [
@@ -950,13 +1043,16 @@
             : null,
           DEMONSTRACAO ? UI.menu([
             { rotulo: "Exportar ficha", aoClicar: exportar },
+          ].concat(EXERCICIO && global.RAMASuplementos && global.RAMASuplementos.temSuplementos(DEMO) ? [
+            { rotulo: "Suplementos…", aoClicar: abrirSuplementos },
+          ] : []).concat([
             /* Mostrado para o tutorial bater com a ficha de verdade; na
                demonstração não abre (a ficha só existe na página). */
             { rotulo: "Compartilhar…", aoClicar: function () {
               avisarDemo("compartilhar", {});
               UI.aviso("Numa ficha sua, Compartilhar… abre aqui a janela para dar acesso de Leitor ou Editor. Na demonstração ele fica desligado: esta ficha só existe nesta página.", { duracao: 8000 });
             } },
-          ], { rotulo: "Opções da ficha", icone: "tresPontos" }) : UI.menu([
+          ]), { rotulo: "Opções da ficha", icone: "tresPontos" }) : UI.menu([
             { rotulo: "Exportar ficha", aoClicar: exportar },
           ].concat(global.RAMASuplementos && global.RAMASuplementos.temSuplementos(sistemaDaFicha().id) ? [
             { rotulo: "Suplementos…", aoClicar: abrirSuplementos },
@@ -984,7 +1080,7 @@
       ? global.RAMAOblivioCatalogo.papel[estado.ficha.oblivio.papel] : null;
     if (papel) partes.push(papel.nome);
     if (estado.ficha.origem) partes.push(estado.ficha.origem);
-    partes.push(DEMONSTRACAO ? "Demonstração — nada é gravado" : "Registro // " + U.codigoCurto(estado.personagemId));
+    partes.push(EXERCICIO ? "Exercício do tutorial — não vira personagem" : DEMONSTRACAO ? "Demonstração — nada é gravado" : "Registro // " + U.codigoCurto(estado.personagemId));
     return partes.join(" · ");
   }
 
@@ -1137,10 +1233,16 @@
   function trocarModo(novo) {
     if (estado.modo === novo) return;
     if (novo === "edicao" && somenteLeitura()) return;
+    /* Uma revisão por confirmar (atributos, graus) pergunta antes de sair. */
+    if (estado.modo === "edicao" && !somenteLeitura() && revisoes()) { revisoes().aoSairDaEdicao(ctx, function () { mudarModo(novo); }); return; }
+    mudarModo(novo);
+  }
+  function mudarModo(novo) {
     estado.modo = novo;
     desenhar();
     avisarDemo("modo", { modo: novo });
-    UI.aviso(novo === "edicao"
+    /* No tutorial quem comenta a troca é o painel, sem cobrir a ficha. */
+    if (!DEMONSTRACAO) UI.aviso(novo === "edicao"
       ? "Modo edição ativo. A estrutura da ficha está destravada."
       : "Modo normal. A estrutura está travada de novo.");
   }
@@ -1607,6 +1709,13 @@
     }
   }
 
+  /* A ficha calcula com regras da campanha agora? (o arquivo as leva) */
+  function regrasDaCampanhaNaFicha() {
+    var R = global.RAMAOrdemRegras;
+    var c = R && R.contextoDaMesa ? R.contextoDaMesa() : null;
+    return !!(c && c.regras && c.regras.operacoes.length && estado.ficha.campanhaId && c.campanhaId === String(estado.ficha.campanhaId));
+  }
+
   function exportar() {
     var pacote = global.RAMAValidacao.exportar("personagem", estado.ficha);
     var texto = JSON.stringify(pacote, null, 2);
@@ -1633,6 +1742,7 @@
         el("p", { texto: "Copie o conteúdo abaixo e guarde num arquivo .json. Ele pode ser importado no Perfil, aqui ou em outra conta." }),
         area,
         el("p.t-mini", { texto: "Dono, identificadores e revisão ficam de fora do arquivo de propósito: quem importa recebe um registro novo, da própria conta." }),
+        regrasDaCampanhaNaFicha() ? el("p.t-mini", { texto: "As regras da mesa da campanha vão no arquivo como operações da própria ficha (substituindo as da campanha naqueles valores), para os números serem os mesmos fora da mesa. O arquivo não dá vínculo nem permissão na campanha." }) : null,
       ],
       botoes: [
         {

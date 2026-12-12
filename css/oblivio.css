@@ -43,6 +43,13 @@
   min-width: 0;
 }
 
+/* O retrato no tamanho de um cabeçalho, como em Vampiro e Goblins. Sem
+   esta medida, a foto (largura 100%, quadrada) crescia até a largura do
+   bloco: vazia, ocupava a primeira tela inteira e empurrava Coragem, as
+   abas e o corpo para baixo da dobra. */
+.oblivio-bloco__identidade .ficha-foto { width: 6.5rem; flex: none; }
+.oblivio-bloco__identidade .ficha-foto__vazio svg { max-width: 2.5rem; }
+
 .oblivio-bloco__textos { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
 
 .oblivio-bloco__papel {
@@ -149,6 +156,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--e1);
+  /* Numa tela larga a barra ia de um lado a outro e o "0/4" ficava longe
+     do nome da região. A lista para numa largura de leitura: nome, barra e
+     número na mesma vista, cada um na linha da sua região. */
+  max-width: 34em;
 }
 
 .oblivio-corpo__regiao {
@@ -306,6 +317,12 @@ button.oblivio-corpo__regiao:disabled { cursor: not-allowed; opacity: 0.6; }
 
 .oblivio-criar-janela { width: min(960px, 100%); }
 .oblivio-criar__topo { display: flex; gap: var(--e3); align-items: center; margin-bottom: var(--e3); }
+/* A navegação compacta (.criacao-nav) só no celular, no lugar da trilha. */
+.oblivio-criar__topo > .oblivio-criar__nav { display: none; }
+@media (max-width: 560px) {
+  .oblivio-criar__topo > .oblivio-criar__trilha { display: none; }
+  .oblivio-criar__topo > .oblivio-criar__nav { display: flex; flex: 1 1 auto; min-width: 0; }
+}
 
 .oblivio-criar__trilha {
   list-style: none;
@@ -454,6 +471,7 @@ button.oblivio-corpo__regiao:disabled { cursor: not-allowed; opacity: 0.6; }
    ================================================================= */
 
 @media (max-width: 640px) {
+  .oblivio-bloco__identidade .ficha-foto { width: 4.5rem; }
   .oblivio-bloco { grid-template-columns: minmax(0, 1fr); }
   .oblivio-bloco__atributos { justify-content: flex-start; }
   .oblivio-corpo { grid-template-columns: minmax(0, 1fr); }
@@ -462,8 +480,13 @@ button.oblivio-corpo__regiao:disabled { cursor: not-allowed; opacity: 0.6; }
   .oblivio-dado { grid-template-columns: minmax(0, 1fr) auto; }
   .oblivio-dado > .faixa { grid-column: 1 / -1; }
   .oblivio-criar__corpo { grid-template-columns: minmax(0, 1fr); }
-  .oblivio-criar__atributo { grid-template-columns: minmax(0, 1fr) auto; }
-  .oblivio-criar__atributo > .t-mini { grid-column: 1 / -1; }
+  /* O nome nunca encolhe abaixo da própria palavra ("Determinação" partia
+     no meio com a letra ampliada): sem lugar ao lado, o seletor desce
+     para a linha de baixo, à direita. */
+  .oblivio-criar__atributo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e3); }
+  .oblivio-criar__atr-nome { flex: 1 0 auto; }
+  .oblivio-criar__atributo > .r-passo { flex: none; margin-left: auto; }
+  .oblivio-criar__atributo > .t-mini { flex-basis: 100%; }
   .oblivio-criar__levado { grid-template-columns: minmax(0, 1fr) auto; }
   .oblivio-criar__levado > .r-campo { grid-column: 1 / -1; grid-row: 2; }
   .oblivio-ordem__item, .oblivio-fileira__casa { flex: 1 1 100%; }

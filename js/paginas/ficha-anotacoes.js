@@ -35,6 +35,11 @@
     }
     if (!notaAberta && todas.length) notaAberta = todas[0].nota.id;
 
+    /* Ordem I: o histórico protegido, separado do que se edita. */
+    var REV = global.RAMAFichaRevisao;
+    var registros = REV ? REV.painelDeRegistros(ctx) : null;
+    if (registros) registros.classList.add("anotacoes__registros");
+
     return el("div.anotacoes", {}, [
       UI.painel("Arquivo", arvore(ctx, anotacoes), {
         acoes: [
@@ -47,6 +52,7 @@
         ],
       }),
       editor(ctx),
+      registros,
     ]);
   }
 

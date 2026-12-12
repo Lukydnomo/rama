@@ -860,9 +860,9 @@
      aba por classe, os poderes gerais e os paranormais. A aba da classe
      da ficha abre primeiro.
 
-     O que vem dos livros entra como CÓPIA DE TEXTO, igual à Homebrew. Os
-     efeitos nas contas continuam sendo da aba Progressão; a janela diz
-     isso, e avisa quando a habilidade já está na ficha.
+     Poderes de classe, gerais, paranormais e de trilha entram VALENDO, como
+     aquisição extra. O resto dos livros entra como cópia de texto; a
+     janela diz isso, e avisa quando a habilidade já está na ficha.
      ================================================================= */
 
   function daBibliotecaDeOrdem(ctx, pastaId, fonte) {
@@ -1040,7 +1040,7 @@
         el("p.t-mini", {
           texto: estado.aba === "sacrificio"
               ? "Consulta e cópia de texto. Trazer daqui NÃO concede o poder: ele vem do estigma registrado pela mesa no painel do Arquivos Secretos 3 (regra opcional Poderes de Sacrifício)."
-              : "Trazer daqui copia o texto para a lista de habilidades. Nada entra nas contas por este caminho: poderes com efeito são escolhidos na aba Progressão.",
+              : "Poderes de classe, gerais, paranormais e de trilha entram valendo, sem ocupar vaga da Progressão. O resto entra como texto, para consulta.",
         }),
         el("div.faixa.faixa--entre", {}, [contagem, botaoLimpar]),
         lista,
@@ -1083,6 +1083,18 @@
     }
 
     async function escolher(x, ja) {
+      /* Um poder dos livros entra sempre valendo. Se só havia a
+         cópia de texto dele, intacta, o poder de verdade toma o lugar. */
+      if ((!ja || ja === "arvore" || ja === "regras") && fonte.registrarExtra && ["classe", "geral", "paranormal", "trilha"].indexOf(x.entrada.tipo) >= 0) {
+        fechar();
+        fonte.registrarExtra(x.entrada.chave, ja === "regras", function () {
+          var modelo = B.modelo(x.entrada, x.classe);
+          H.todasAsHabilidades(ctx.ficha.habilidades).forEach(function (h) {
+            if (h.nome === modelo.nome && U.aparar(h.texto) === U.aparar(modelo.texto)) H.remover(ctx.ficha.habilidades, h.id);
+          });
+        });
+        return;
+      }
       if (x.entrada.tipo === "sacrificio" && !ja) {
         var okS = await UI.confirmar({
           titulo: "Trazer " + x.entrada.nome + "?",

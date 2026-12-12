@@ -2,12 +2,14 @@
    R.A.M.A. — Tormenta20 — Jogo do Ano (v8.0) · Modern20
    ---------------------------------------------------------------------
    As MESMAS classes de css/tormenta20.css na linguagem Modern20: canto
-   leve, traço discreto, sombra só no que flutua. O vermelho de Tormenta
+   leve, traço discreto, sombra só no que sai do plano. O vermelho de Tormenta
    continua nos traços e acentos (--cor-vida); o estado continua com
    texto e forma ("●", "✓", "▶", risco na derrota).
    ===================================================================== */
 
 :where(:root[data-interface="modern20"]) {
+
+  & .t20-pc + .t20-pc { border-top-color: var(--m20-borda); }
 
   & .t20-painel,
   & .t20-atr,
@@ -55,7 +57,6 @@
   & .t20-select { border-color: var(--m20-borda-controle); border-radius: var(--m20-raio-controle); }
 
   & .t20-ordem__vez { background: var(--m20-selecao-suave); }
-  & .t20-ameaca { box-shadow: var(--m20-sombra-1); }
   & .t20-ameaca--derrotada { box-shadow: none; }
 
   @media (max-width: 720px) {

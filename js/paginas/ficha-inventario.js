@@ -477,15 +477,16 @@
 
     /* A perícia rola como na aba dela: pela fórmula, se houver (v2.43). */
     var r = F.rolarPericia(ctx.ficha, pericia);
-    if (!r.ok) { UI.avisoErro(F.temFormula(pericia) ? pericia.nome + ": " + r.mensagem : r.mensagem); return; }
+    if (!r.ok) { UI.avisoErro(r.mensagem.indexOf(pericia.nome) === 0 ? r.mensagem : pericia.nome + ": " + r.mensagem); return; }
 
     /* O crítico olha o natural principal, não o total. Um bônus de +5
        não pode transformar um 13 em crítico. */
     var critico = D.ehCritico(r.natural, arma.critico);
 
     global.RAMARolagens.mostrar(r, {
-      nome: arma.nome + " · Ataque",
+      nome: arma.nome + " · Ataque" + (pericia.paiId ? " (" + global.RAMATestes.rotulo(ctx.ficha, pericia) + ")" : ""),
       critico: critico,
+      notas: r.notas,
       acao: arma.dano
         ? {
             rotulo: critico ? "Rolar dano crítico" : "Rolar dano",
@@ -637,7 +638,8 @@
         tipo: "selecao",
         valor: atual.periciaId || "",
         opcoes: [{ valor: "", rotulo: "Nenhuma" }].concat(
-          (ctx.ficha.pericias || []).map(function (p) { return { valor: p.id, rotulo: p.nome }; })
+          /* A subperícia vem com a principal no nome: duas "Espadas" não se confundem. */
+          global.RAMATestes.agrupar(ctx.ficha, ctx.ficha.pericias || []).map(function (p) { return { valor: p.id, rotulo: global.RAMATestes.rotulo(ctx.ficha, p) }; })
         ),
       });
       extras.dano = UI.campo({ rotulo: "Dano", valor: atual.dano, limite: 12, ajuda: "NdX, ex. 2d10" });

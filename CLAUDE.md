@@ -32,13 +32,24 @@ conversa nova continua o trabalho, sem depender do histórico do chat.
    - classifique sozinho, pela política do comentário de `js/versao.js`, o
      **efeito coletivo** das mudanças efetivas desde a versão pública anterior
      (major, minor ou revisão — nunca a maior mudança isolada, nunca pelo
-     volume) e calcule o número com `RAMAVersion.proxima(numero, classe)`:
+     volume). Agrupe as partes de uma mesma funcionalidade antes de contar
+     evoluções (pedidos, arquivos e telas não contam); com cinco ou mais
+     evoluções independentes de nível minor, reavalie explicitamente se o
+     conjunto chega a major — sem promoção automática — e escreva a
+     conclusão. Calcule o número com `RAMAVersion.proxima(numero, classe)`:
      formato `X.Y`, revisão em letras (`10.2a`); antigos `X.Y.Z` valem como
      posição da revisão (9.26.0 → 9.26a / 9.27 / 10.0). Não pergunte o nível
      à pessoa; justifique a classe em poucas linhas no resumo do fechamento;
    - escreva **um único** registro em `js/versao.js` para a entrega inteira:
      codinome inédito (`grep -c '"NOME"' js/versao.js` tem de dar 0 antes de
      gravar) e a **data real do dia**;
+   - **com comentário** — `Fecha a versão com comentário "<mensagem>"` (ou
+     equivalente): grave a mensagem **literal** em `notaDev` desse registro
+     novo, fora de `mudancas` (parágrafos, aspas e acentos como vieram; quebras
+     de linha como `\n` na string). Não resuma, não corrija, não traduza. Sem
+     comentário, o registro sai sem `notaDev` — nunca copie a nota de uma
+     versão anterior. A nota não muda a classe nem o número da versão. A tela
+     mostra «Nota do dev» no aviso de atualização e no cartão da versão;
    - a nota da versão no README (seção “Atualizar o backend”, dizendo se só o
      site muda ou quais `.gs` atualizar) e a linha “o que a pessoa vê: vX” na
      seção Versionamento;
@@ -84,8 +95,8 @@ versões já publicadas nunca mudam.
   `testes/executar-*.js` da área tocada; Ajuda e tutoriais:
   `deno run --allow-read testes/executar-ajuda.js`; exportação em PDF/PNG:
   `deno run --allow-read testes/executar-exportar.js`; habilidades de classe
-  Homebrew de Ordem: `deno run --allow-read testes/executar-habilidades-classe.js`; Personagens de Idade Variada (Ordem): `deno run --allow-read testes/executar-idade.js`); módulo compartilhado
-  com o backend (perigos, hacking, viagens) mudou → `deno run --allow-read
+  Homebrew de Ordem: `deno run --allow-read testes/executar-habilidades-classe.js`; Personagens de Idade Variada (Ordem): `deno run --allow-read testes/executar-idade.js`; atributos, perícias e regras da Universal: `deno run --allow-read testes/executar-testes-universais.js`; efeitos com rolagem, Ninja Urbano e filtro de armas (Ordem): `deno run --allow-read testes/executar-rolagens-efeitos.js`; exceções, revisões e registros do sistema (Ordem): `deno run --allow-read testes/executar-revisoes.js`; console administrativo: `deno run --allow-read testes/executar-admin.js`; curso da Universal e avanço dos tutoriais: `deno run --allow-read testes/executar-tutorial-universal.js`; curso de Ordem Paranormal: `deno run --allow-read testes/executar-tutorial-ordem.js`; curso de BRUTAL: `deno run --allow-read testes/executar-tutorial-brutal.js`; regras da mesa sobre valores calculados (Ordem): `deno run --allow-read testes/executar-mesa-regras.js`; progressão personalizada (Universal): `deno run --allow-read testes/executar-progressao.js`); módulo compartilhado
+  com o backend (perigos, hacking, viagens; `js/ordem/mesa-regras.js` → `backend/Ordem.gs`; `js/registros.js` → `backend/Codigo.gs`; `js/admin/comandos.js` → `backend/Admin.gs`) mudou → `deno run --allow-read
   --allow-write testes/copiar-modulo-gs.js js/ordem/viagens.js backend/Ordem.gs`;
   o ambiente de testes em si:
   `deno run --allow-run --allow-read --allow-write --allow-net --allow-env testes/executar-servidor-testes.js`.
@@ -98,7 +109,8 @@ versões já publicadas nunca mudam.
 - Imagens novas em `assets/rituais`, `assets/criaturas` ou `assets/dados`:
   converter para WebP e regenerar o mapa (`python testes/otimizar-imagens.py
   --aplicar <pasta>` e `deno run --allow-read --allow-write
-  testes/gerar-mapa-imagens.js`), sem esperar pedido.
+  testes/gerar-mapa-imagens.js`), sem esperar pedido. Símbolo de ritual novo:
+  também `python testes/aparar-simbolos.py --aplicar` (margem transparente).
 - Git: não apague `.git/packed-refs.lock` (o aviso de `pack-refs` depois do
   commit é inofensivo); evite `git stash`; nunca faça `amend` de commit que não
   seja seu.

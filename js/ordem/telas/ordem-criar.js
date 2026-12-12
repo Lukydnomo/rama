@@ -36,6 +36,21 @@
    personagem de alguém.
 
    ---------------------------------------------------------------------
+   FORA DAS REGRAS
+   ---------------------------------------------------------------------
+
+   As quantidades do livro são a referência, não uma trava. Cada etapa diz
+   o que está fora delas, e "Continuar" vira "Continuar mesmo assim". A
+   Revisão reúne tudo, e criar confirma de uma vez: os valores ficam, a
+   distribuição prevista vai junto (ordem.criacao) e a ficha nasce com o
+   registro das exceções (js/registros.js). Quem diz o que diverge é
+   js/ordem/revisao.js — o mesmo que a ficha usa depois.
+
+   Continuam obrigatórios o que não é quantidade do jogo: o nome, a classe
+   e a idade quando as regras de idade estão ligadas. NEX, nível e estágio
+   seguem os limites da progressão.
+
+   ---------------------------------------------------------------------
    COMEÇAR ADIANTADO
    ---------------------------------------------------------------------
 
@@ -60,6 +75,15 @@
    escolhido (1 nível por 5%), e desligar devolve ao NEX o equivalente ao
    nível — o personagem continua no mesmo degrau. O NEX por exposição
    fica editável enquanto a regra estiver ligada.
+
+   ---------------------------------------------------------------------
+   EXERCÍCIO (tutorial de Ordem)
+   ---------------------------------------------------------------------
+
+   opcoes.exercicio = { rascunho, aoMudar(rascunho), aoCriar(ficha) }
+   rascunho = { d, etapa, fora }: os campos, a etapa e o que está fora das regras
+   As etapas são estas mesmas. O rascunho fica com quem chamou, e no fim a
+   ficha volta para ele: nada é criado na conta e a página não muda.
    ===================================================================== */
 
 (function (global) {
@@ -73,12 +97,18 @@
   var E = global.RAMAOrdemProgressao;
   var ES = global.RAMAOrdemEscolhas;
   var OP = global.RAMAOrdemOpcionais;
+  var RV = global.RAMAOrdemRevisao;
   var el = U.el;
 
   function abrir(opcoes) {
     var o = opcoes || {};
     var campanhas = o.campanhas || [];
     var SUP = global.RAMASuplementos;
+    var EX = o.exercicio || null;
+    var contextoDeAntes = EX && SUP ? SUP.contexto() : {};
+    /* As regras da mesa de quem abriu (a ficha atrás, por exemplo) voltam
+       quando a criação fecha. */
+    var mesaDeAntes = R.contextoDaMesa ? R.contextoDaMesa() : null;
 
     /* O rascunho. Nada é gravado até a última etapa. */
     var d = {
@@ -91,6 +121,9 @@
       perfil: "agente",
       estagio: 1,
       atributos: { agi: 1, "for": 1, int: 1, pre: 1, vig: 1 },
+      /* Os que a pessoa tirou da base. Os outros acompanham a base que
+         valer (ajustarBases): o 1 inicial não é um ponto gasto. */
+      atributosMexidos: {},
       origem: "",
       /* Amnésico deixa as duas perícias à escolha do mestre; a tela
          precisa de um lugar para guardá-las. */
@@ -122,7 +155,9 @@
       /* Personagens de Idade Variada (js/ordem/idade.js): a idade, opcional
          enquanto informativa; com a regra ligada (d.opcionais.idadeVariada),
          as decisões da faixa — benefícios da origem e desvantagens. */
-      idade: { anos: null, beneficiosOrigem: null, desvantagens: [] },
+      idade: { anos: null, beneficiosOrigem: null, desvantagens: [], mesa: null },
+      /* O motivo das exceções, se a pessoa quiser escrever. */
+      motivo: "",
     };
 
     /* O que vale aqui: a seleção da criação ∩ o que a campanha escolhida
@@ -132,15 +167,40 @@
       var camp = campanhas.filter(function (c) { return c.id === d.campanhaId; })[0];
       SUP.definirContexto({ sistema: "ordem", ficha: d.suplementos, campanha: camp ? SUP.daCampanha(camp.suplementos, "ordem") : undefined });
     }
+    /* As regras da campanha escolhida valem nos números da criação e da
+       revisão, como valerão na ficha. */
+    function aplicarRegrasDaMesa() {
+      if (!R.definirRegrasDaCampanha) return;
+      var camp = campanhas.filter(function (c) { return c.id === d.campanhaId; })[0];
+      R.definirRegrasDaCampanha(camp && camp.regrasOrdem ? camp.regrasOrdem : null, camp ? { id: camp.id, nome: camp.nome } : null);
+    }
+    var etapa = 0;
+    /* O exercício volta de onde parou: só os campos deste rascunho. */
+    if (EX && EX.rascunho && EX.rascunho.d && typeof EX.rascunho.d === "object") {
+      Object.keys(d).concat("excecoes", "homebrewClasse").forEach(function (k) {
+        var v = EX.rascunho.d[k];
+        if (v === undefined || v === null || (d[k] !== undefined && (typeof v !== typeof d[k] || Array.isArray(v) !== Array.isArray(d[k])))) return;
+        d[k] = JSON.parse(JSON.stringify(v));
+      });
+      etapa = Math.max(0, Math.min(5, parseInt(EX.rascunho.etapa, 10) || 0));
+    }
+    function avisarExercicio() {
+      if (EX) EX.aoMudar({ d: JSON.parse(JSON.stringify(d)), etapa: etapa, fora: foraDasRegras().map(function (x) { return x.codigo; }) });
+    }
     aplicarSuplementos();
+    aplicarRegrasDaMesa();
 
     function liberada(x, atual) { return !C.fonteLiberada || C.fonteLiberada(x) || (atual && x.chave === atual); }
 
-    var etapa = 0;
     var corpo = el("div.pilha", {});
-    var rodapeInfo = el("p.t-mini", {});
+    /* O que está sendo digitado no Conceito ainda não passou por "Continuar". */
+    if (EX) corpo.addEventListener("input", function () { if (etapa === 0) { guardarCamposDoConceito(); guardarParametrosDoConceito(); } avisarExercicio(); });
+    /* O que o Continuar tem a dizer (um impedimento, o aviso de fora das
+       regras) mora no rodapé, ao lado dele: à vista mesmo com o corpo
+       rolado. */
+    var rodapeInfo = el("p.t-mini.criacao-rodape__info", { role: "status" });
 
-    var voltar = el("button.r-botao.r-botao--fantasma", {
+    var voltar = el("button.r-botao", {
       type: "button", texto: "Voltar",
       onclick: function () { if (etapa > 0) { etapa--; pintar(); } },
     });
@@ -158,30 +218,82 @@
 
     var ETAPAS = [
       { chave: "conceito", titulo: "Conceito", desenhar: etapaConceito, conferir: conferirConceito },
-      { chave: "atributos", titulo: "Atributos", desenhar: etapaAtributos, conferir: conferirAtributos },
-      { chave: "origem", titulo: "Origem", desenhar: etapaOrigem, conferir: conferirOrigem },
+      { chave: "atributos", titulo: "Atributos", desenhar: etapaAtributos, conferir: semImpedimento },
+      { chave: "origem", titulo: "Origem", desenhar: etapaOrigem, conferir: semImpedimento },
       { chave: "classe", titulo: "Classe", desenhar: etapaClasse, conferir: conferirClasse },
-      { chave: "pericias", titulo: "Perícias", desenhar: etapaPericias, conferir: conferirPericias },
-      { chave: "revisao", titulo: "Revisão", desenhar: etapaRevisao, conferir: function () { return null; } },
+      { chave: "pericias", titulo: "Perícias", desenhar: etapaPericias, conferir: semImpedimento },
+      { chave: "revisao", titulo: "Revisão", desenhar: etapaRevisao, conferir: semImpedimento },
     ];
+    function semImpedimento() { return null; }
 
     /* v9.17: só a troca de etapa anima, e só o miolo dela (a trilha de
        passos fica parada); escolher uma opção redesenha sem movimento. */
     var etapaPintada = null;
+    /* A etapa mais adiante já alcançada: até ela dá para ir pelo seletor
+       (passando pelas mesmas conferências do Continuar). */
+    var alcancada = etapa;
     function pintar() {
       var e = ETAPAS[etapa];
+      alcancada = Math.max(alcancada, etapa);
+      ajustarBases();
       var miolo = e.desenhar();
+      if (etapa === ETAPAS.length - 1) veioDaRevisao = false;
       U.trocar(corpo, [
         trilhaDeEtapas(),
-        el("h3.t-secao", { texto: (etapa + 1) + ". " + e.titulo }),
+        veioDaRevisao ? faixaDeVolta() : null,
+        navegacaoDeEtapas(),
+        el("h3.t-secao.criacao-etapa__titulo", { id: "criacao-etapa-titulo", tabindex: "-1", texto: e.titulo }),
         miolo,
       ]);
       var Mv = global.RAMAMovimento;
       if (Mv && etapaPintada !== null && etapaPintada !== etapa) Mv.entrar(miolo, { de: etapa > etapaPintada ? "direita" : "esquerda" });
+      if (etapaPintada !== null && etapaPintada !== etapa) U.aoTopo(corpo);
       etapaPintada = etapa;
       voltar.disabled = etapa === 0;
-      avancar.textContent = etapa === ETAPAS.length - 1 ? "Criar personagem" : "Continuar";
-      rodapeInfo.textContent = "";
+      pedido = "";
+      atualizarRodape();
+    }
+
+    /* =================================================================
+       O QUE ESTÁ FORA DAS REGRAS
+       ================================================================= */
+
+    var DA_ETAPA = {
+      atributos: /^atributos?:/,
+      origem: /^(pericias:origem|idade:beneficios)/,
+      classe: /^pericias:classe/,
+      pericias: /^pericias:livres/,
+    };
+
+    function foraDasRegras() {
+      return RV.ativas(rascunhoParaRegras(), { inventario: { itens: [] }, rituais: d.rituais });
+    }
+    function foraDaEtapa(chave) {
+      var er = DA_ETAPA[chave];
+      return er ? foraDasRegras().filter(function (x) { return er.test(x.codigo); }) : [];
+    }
+    function assinatura(lista) { return lista.map(function (x) { return x.codigo + "=" + x.escolhido; }).join("|"); }
+
+    /* A pessoa já viu o aviso desta etapa, com estes valores? Mudar a
+       escolha pede de novo; voltar e avançar sem mudar nada, não. */
+    var aceitas = {};
+    var pedido = "";
+
+    function atualizarRodape() {
+      avisarExercicio();
+      var ultima = etapa === ETAPAS.length - 1;
+      if (ultima) {
+        var n = foraDasRegras().length;
+        avancar.textContent = n ? "Criar mesmo assim" : EX ? "Criar ficha de exercício" : "Criar personagem";
+        rodapeInfo.textContent = n ? n + (n === 1 ? " exceção fica registrada" : " exceções ficam registradas") + " nas Anotações." : "";
+        return;
+      }
+      if (pedido && pedido !== assinatura(foraDaEtapa(ETAPAS[etapa].chave))) pedido = "";
+      if (!pedido) {
+        avancar.textContent = "Continuar"; rodapeInfo.textContent = ""; rodapeInfo.classList.remove("t-aviso");
+        var volta = corpo.querySelector(".criacao-volta button");
+        if (volta) volta.textContent = "Voltar à revisão";
+      }
     }
 
     /* Redesenha e devolve o foco a um controle que nasceu de novo com o
@@ -192,14 +304,125 @@
       if (alvo) alvo.focus();
     }
 
-    function trilhaDeEtapas() {
-      return el("ol.criacao-trilha", {}, ETAPAS.map(function (e, i) {
-        return el("li.criacao-trilha__passo", {
-          class: i === etapa ? "criacao-trilha__passo--atual" : (i < etapa ? "criacao-trilha__passo--feito" : ""),
-          texto: e.titulo,
-          "aria-current": i === etapa ? "step" : null,
+    /* Onde se está, por extenso ("Etapa 2 de 6"), e — no celular, no
+       lugar da trilha — um seletor com o NOME de cada etapa: o destino se
+       lê antes de ir. As etapas ainda não alcançadas aparecem, desligadas. */
+    function navegacaoDeEtapas() {
+      var seletor = el("select.r-selecao.criacao-nav__seletor", {
+        id: "criacao-nav-etapa",
+        onchange: function (ev) {
+          var i = parseInt(ev.target.value, 10);
+          if (!isNaN(i) && i !== etapa) irPara(i);
+        },
+      }, [el("option", { value: "", texto: "Ir para outra etapa…", selected: true })].concat(ETAPAS.map(function (x, i) {
+        var atual = i === etapa;
+        return el("option", {
+          value: String(i), disabled: atual || i > alcancada,
+          texto: (i + 1) + ". " + x.titulo + (atual ? " (atual)" : i > alcancada ? " (ainda não)" : ""),
         });
+      })));
+      return el("div.criacao-nav", {}, [
+        el("p.criacao-nav__atual", { texto: "Etapa " + (etapa + 1) + " de " + ETAPAS.length }),
+        el("label.criacao-nav__ir", {}, [el("span.so-leitor", { texto: "Ir para outra etapa" }), seletor]),
+      ]);
+    }
+
+    /* Voltar a uma etapa já feita não confere nada (nada se perde); ir
+       adiante confere cada etapa do caminho, como o Continuar. Depois de
+       ver a Revisão, a etapa aberta oferece "Voltar à revisão". */
+    function irPara(destino) {
+      if (destino < etapa) {
+        if (alcancada === ETAPAS.length - 1) veioDaRevisao = true;
+        etapa = destino;
+        pintar();
+        var t = document.getElementById("criacao-etapa-titulo");
+        if (t) t.focus();
+        return;
+      }
+      irParaRevisao(destino);
+    }
+
+    function trilhaDeEtapas() {
+      return el("ol.criacao-trilha", { "aria-label": "Etapas da criação" }, ETAPAS.map(function (e, i) {
+        /* Etapa já alcançada (e não a atual) vira botão: o mesmo irPara do
+           seletor do celular — voltar mantém o rascunho, avançar valida. */
+        var atual = i === etapa, alcancavel = !atual && i <= alcancada;
+        return el("li.criacao-trilha__passo", {
+          class: atual ? "criacao-trilha__passo--atual" : (alcancavel ? "criacao-trilha__passo--feito criacao-trilha__passo--link" : ""),
+          "aria-current": atual ? "step" : null,
+        }, [alcancavel
+          ? el("button.criacao-trilha__ir", { type: "button", onclick: function () { irPara(i); } }, [el("span.criacao-trilha__nome", { texto: e.titulo })])
+          : el("span.criacao-trilha__nome", { texto: e.titulo })]);
       }));
+    }
+
+    /* =================================================================
+       EDITAR A PARTIR DA REVISÃO
+       -----------------------------------------------------------------
+       "Editar" abre a etapa sem mexer nas outras escolhas; "Voltar à
+       revisão" confere, da etapa aberta até a Revisão, o mesmo que o
+       Continuar conferiria (impedimentos e o aviso de fora das regras de
+       cada etapa, com a mesma aceitação). Parou numa etapa, o aviso
+       aparece ali, como no caminho normal.
+       ================================================================= */
+
+    var veioDaRevisao = false;
+
+    function etapaDaDivergencia(x) {
+      var achada = null;
+      Object.keys(DA_ETAPA).forEach(function (chave) { if (!achada && DA_ETAPA[chave].test(x.codigo)) achada = chave; });
+      return achada;
+    }
+
+    function editarEtapa(chave, foco) {
+      var i = ETAPAS.map(function (e) { return e.chave; }).indexOf(chave);
+      if (i < 0) return;
+      etapa = i;
+      veioDaRevisao = true;
+      pintar();
+      var alvo = (foco && document.getElementById(foco)) || document.getElementById("criacao-etapa-titulo");
+      if (alvo) alvo.focus();
+    }
+
+    function faixaDeVolta() {
+      return el("div.criacao-volta", { role: "note" }, [
+        el("span.t-mini", { texto: "Editando a partir da Revisão. As outras escolhas continuam como estavam." }),
+        el("button.r-botao.r-botao--mini", {
+          type: "button", texto: pedido ? "Voltar à revisão mesmo assim" : "Voltar à revisão",
+          onclick: function () { irParaRevisao(); },
+        }),
+      ]);
+    }
+
+    function irParaRevisao(destino) {
+      var ultima = typeof destino === "number" ? destino : ETAPAS.length - 1;
+      for (var i = etapa; i < ultima; i++) {
+        var e = ETAPAS[i];
+        var problema = e.conferir();
+        if (problema) {
+          if (i !== etapa) { etapa = i; pintar(); }
+          rodapeInfo.textContent = problema;
+          return;
+        }
+        var fora = foraDaEtapa(e.chave);
+        var sinal = assinatura(fora);
+        var jaViu = i === etapa && pedido === sinal;
+        if (fora.length && aceitas[e.chave] !== sinal && !jaViu) {
+          if (i !== etapa) { etapa = i; pintar(); }
+          pedido = sinal;
+          rodapeInfo.textContent = "Fora das regras: " + fora.map(function (x) { return x.regra + " Escolhido: " + x.escolhido + "."; }).join(" ");
+          rodapeInfo.classList.add("t-aviso");
+          avancar.textContent = "Continuar mesmo assim";
+          var volta = corpo.querySelector(".criacao-volta button");
+          if (volta) volta.textContent = "Voltar à revisão mesmo assim";
+          return;
+        }
+        aceitas[e.chave] = sinal;
+      }
+      etapa = ultima;
+      pintar();
+      var titulo = document.getElementById("criacao-etapa-titulo");
+      if (titulo) titulo.focus();
     }
 
     async function seguir() {
@@ -207,7 +430,21 @@
       var problema = e.conferir();
       if (problema) { rodapeInfo.textContent = problema; return; }
 
-      if (etapa < ETAPAS.length - 1) { etapa++; pintar(); return; }
+      if (etapa < ETAPAS.length - 1) {
+        var fora = foraDaEtapa(e.chave);
+        var sinal = assinatura(fora);
+        if (fora.length && aceitas[e.chave] !== sinal && pedido !== sinal) {
+          pedido = sinal;
+          rodapeInfo.textContent = "Fora das regras: " + fora.map(function (x) { return x.regra + " Escolhido: " + x.escolhido + "."; }).join(" ");
+          rodapeInfo.classList.add("t-aviso");
+          avancar.textContent = "Continuar mesmo assim";
+          return;
+        }
+        aceitas[e.chave] = sinal;
+        etapa++;
+        pintar();
+        return;
+      }
 
       if (criando) return;
       criando = true;
@@ -269,6 +506,22 @@
       var f = faixaQueVale();
       return IDd() ? IDd().geracaoDosAtributos(f ? f.chave : "", geracao()) : null;
     }
+    function baseDe(chave) { var p = geracaoPorAtributo(); return p ? p[chave].base : geracao().inicial; }
+    /* Idade, perfil ou regra mudou: o atributo em que ninguém mexeu vai
+       para a base nova. O que foi distribuído fica como está. */
+    function ajustarBases() {
+      C.ATRIBUTOS.forEach(function (a) { if (!d.atributosMexidos[a.chave]) d.atributos[a.chave] = baseDe(a.chave); });
+    }
+    function fonteDosAtributos() { return comum() ? (d.perfil === "sobrevivente" ? "Sobrevivendo ao Horror, p. 30" : "Ordem Paranormal RPG, p. 171") : "Ordem Paranormal RPG, p. 14"; }
+    /* A regra que valeu para os atributos, guardada na ficha: é por ela que
+       a distribuição continua comparável depois. */
+    function regraDosAtributos() {
+      var g = geracao(), porA = geracaoPorAtributo(), por = {};
+      C.ATRIBUTOS.forEach(function (a) {
+        por[a.chave] = porA ? { base: porA[a.chave].base, maximo: porA[a.chave].maximo } : { base: g.inicial, maximo: g.maximoInicial };
+      });
+      return { pontos: g.pontos, reducoes: g.reducoesPermitidas, pontoPorReducao: g.pontoPorReducao, fonte: fonteDosAtributos(), porAtributo: por };
+    }
 
     var PERFIS = [
       { chave: "agente", nome: "Agente da Ordem", texto: "Combatente, especialista ou ocultista, a partir de NEX 5%.", fonte: "Ordem Paranormal RPG, p. 22-35" },
@@ -285,6 +538,7 @@
       if (campoEstagio) d.estagio = R.estagioValido(campoEstagio.entrada.value);
       if (campoIdade && IDd()) d.idade.anos = IDd().anosValidos(campoIdade.entrada.value);
       aplicarSuplementos();
+      aplicarRegrasDaMesa();
     }
 
     function escolherPerfil(chave) {
@@ -453,7 +707,7 @@
       if (visiveis.length < 2) return null;
       return el("div.pilha--curta", { class: "pilha" }, [
         el("h4.t-secao", { id: "criacao-forma-titulo", texto: "Forma de progressão" }),
-        el("p.t-mini", { texto: "Decida primeiro: ela define os campos de NEX e nível abaixo e as escolhas das próximas etapas. Combine com a mesa — dá para trocar depois na aba Regras da ficha." }),
+        el("p.t-mini", { texto: "Decida primeiro: define os campos de NEX e nível e as escolhas das próximas etapas. Combine com a mesa; dá para trocar depois na aba Regras da ficha." }),
         el("div.criacao-lista.criacao-perfis", { role: "group", "aria-labelledby": "criacao-forma-titulo" }, visiveis.map(function (f) {
           var marcado = atual === f.chave;
           return el("button.criacao-opcao", {
@@ -541,7 +795,7 @@
     }
 
     function somaDeAtributosMexida() {
-      return C.ATRIBUTOS.some(function (a) { return d.atributos[a.chave] !== 1; });
+      return C.ATRIBUTOS.some(function (a) { return d.atributosMexidos[a.chave]; });
     }
 
     function etapaConceito() {
@@ -618,15 +872,15 @@
 
     /* A seleção da escolha do tipo, ajustável aqui sem gravar nada. */
     function seletorDeSuplementos() {
-      var total = SUP.doSistema("ordem").length;
-      var n = d.suplementos.length;
-      return el("div.faixa.criacao-suplementos", {}, [
-        el("span.t-mini", { texto: "Suplementos: " + (n === total ? "todos os " + total + " ligados" : !n ? "só o livro básico" : n + " de " + total + " ligados") + "." }),
-        el("button.r-botao.r-botao--mini", { type: "button", texto: "Suplementos…", onclick: function () {
-          guardarCamposDoConceito();
-          SUP.abrir({ sistema: "ordem", selecao: d.suplementos, titulo: "Suplementos desta ficha", aoSalvar: function (sel) { d.suplementos = sel; aplicarSuplementos(); pintar(); } });
-        } }),
-      ]);
+      return SUP.linhaDeResumo("ordem", d.suplementos, function () {
+        guardarCamposDoConceito();
+        var camp = campanhas.filter(function (c) { return c.id === d.campanhaId; })[0];
+        SUP.abrir({
+          sistema: "ordem", selecao: d.suplementos, titulo: "Suplementos desta ficha",
+          campanha: camp ? SUP.daCampanha(camp.suplementos, "ordem") : null,
+          aoSalvar: function (sel) { d.suplementos = sel; aplicarSuplementos(); pintar(); },
+        });
+      });
     }
 
     function nivelDeExposicaoOpcoes() {
@@ -643,6 +897,7 @@
       d.conceito = campoConceito.entrada.value.trim();
       d.campanhaId = campoCampanha.entrada.value || "";
       aplicarSuplementos();
+      aplicarRegrasDaMesa();
       if (campoEstagio) d.estagio = R.estagioValido(campoEstagio.entrada.value);
       if (comum()) {
         /* NEX 0%: sem campo. Com NEX & Experiência, a exposição continua
@@ -733,25 +988,28 @@
         aviso.textContent = s.reducoesDemais
           ? "Só um atributo pode ir a 0 para dar um ponto extra. Os outros que estiverem em 0 não rendem ponto."
           : (s.acimaDoTeto.length ? s.acimaDoTeto.join("; ") + "." : "");
-        aviso.className = "t-mini " + (s.reducoesDemais || s.acimaDoTeto.length ? "t-erro" : "");
+        aviso.className = "t-mini " + (s.reducoesDemais || s.acimaDoTeto.length ? "t-aviso" : "");
+        atualizarRodape();
 
         var porA = geracaoPorAtributo();
-        var fI = faixaQueVale();
         U.trocar(linhas, C.ATRIBUTOS.map(function (a) {
           var valor = d.atributos[a.chave];
           var teto = porA ? porA[a.chave].maximo : g.maximoInicial;
-          var daIdade = !!(porA && porA[a.chave].daIdade && fI);
           return el("div.criacao-atributo", {}, [
             el("span.criacao-atributo__sigla", { texto: a.sigla }),
             el("span.criacao-atributo__nome", { texto: a.nome }),
             UI.passo({
-              /* O valor acima do teto (veio de antes da idade) não é
-                 cortado sozinho: dá para baixar, e o aviso diz. */
-              valor: valor, minimo: 0, maximo: Math.max(teto, valor),
+              /* Acima do teto é exceção: o aviso diz, e o valor fica. */
+              valor: valor, minimo: 0, maximo: R.ATRIBUTO_MAXIMO,
               rotulo: a.nome,
-              aoMudar: function (v) { d.atributos[a.chave] = v; atualizar(); },
+              aoMudar: function (v) {
+                /* Sair do campo sem mudar o valor não é uma escolha. */
+                if (v !== d.atributos[a.chave]) d.atributosMexidos[a.chave] = v !== baseDe(a.chave);
+                d.atributos[a.chave] = v;
+                atualizar();
+              },
             }),
-            el("span.t-mini", { texto: (valor === 0 ? "rola 2d20 e pega o pior" : valor + "d20") + (daIdade ? " · " + fI.nome + ": começa em " + porA[a.chave].base + ", até " + teto : "") + (valor > teto ? " · acima do máximo" : "") }),
+            el("span.t-mini", { texto: (valor === 0 ? "rola 2d20 e pega o pior" : valor + "d20") + (valor > teto ? " · acima do máximo" : "") }),
           ]);
         }));
       }
@@ -759,27 +1017,22 @@
       atualizar();
 
       var fA = faixaQueVale();
+      var daIdade = fA && fA.atributos ? fA.tracos.filter(function (t) { return /^atributos/.test(t.chave); }).map(function (t) { return t.texto; }).join(" ") : "";
       return el("div.pilha", {}, [
         el("p", {
-          texto: "Todo atributo começa em 1. Você tem " + g.pontos + " pontos para distribuir, e o " +
-                 "máximo inicial é " + g.maximoInicial + ". Baixar um atributo para 0 devolve 1 ponto — " +
+          texto: (daIdade ? "Os atributos começam em 1, menos os que a idade muda." : "Todo atributo começa em 1.") +
+                 " Você tem " + g.pontos + " pontos para distribuir, e o " +
+                 "máximo inicial é " + g.maximoInicial + ". Baixar um atributo de 1 para 0 devolve 1 ponto — " +
                  "mas só um deles." + (comum() ? " Sem o treinamento de agente, são 3 pontos, não 4." : ""),
         }),
-        fA && fA.atributos ? el("p.t-mini", { texto: fA.nome + " (regras de idade): " + fA.tracos.filter(function (t) { return /^atributos/.test(t.chave); }).map(function (t) { return t.texto; }).join(" ") + " O zero obrigatório não conta como redução e não rende ponto extra." }) : null,
-        resumo,
+        el("div.criacao-pontos", {}, [
+          resumo,
+          daIdade ? el("p.t-mini", { texto: fA.nome + ": " + daIdade + " Esse 0 não rende ponto extra." }) : null,
+        ]),
         linhas,
         aviso,
-        referencia(comum() ? (d.perfil === "sobrevivente" ? "Sobrevivendo ao Horror, p. 30" : "Ordem Paranormal RPG, p. 171") : "Ordem Paranormal RPG, p. 14"),
+        referencia(fonteDosAtributos()),
       ]);
-    }
-
-    function conferirAtributos() {
-      var s = saldoDeAtributos();
-      if (s.reducoesDemais) return "Só um atributo pode ir a 0 para render um ponto extra.";
-      if (s.acimaDoTeto.length) return s.acimaDoTeto[0] + ".";
-      if (s.gastos > s.disponivel) return "Você gastou mais pontos do que tem.";
-      if (s.gastos < s.disponivel) return "Ainda faltam pontos para distribuir.";
-      return null;
     }
 
     /* =================================================================
@@ -787,34 +1040,23 @@
        ================================================================= */
 
     var buscaOrigem;
-    /* Uma aba por livro (v2.32.1). v9.15: "Todas" vem primeiro e é a de
-       partida — reúne as origens de todos os livros, suplementos ligados e
-       Homebrew acessíveis, em ordem alfabética. O filtro e a busca só
-       mudam o que aparece: a origem escolhida (e as perícias dela) ficam. */
-    var TODAS = "TODAS";
-    var abaOrigem = TODAS;
+    /* O filtro de livro: "Todas" é o de partida e reúne as origens
+       oficiais dos livros liberados, em ordem alfabética; as Homebrew
+       ficam na opção própria. O filtro e a busca só mudam o que aparece:
+       a origem escolhida (e as perícias dela) ficam. */
+    var livroDaOrigem = "";
 
     function etapaOrigem() {
       var termoAntes = buscaOrigem ? buscaOrigem.entrada.value : "";
       buscaOrigem = UI.campo({ rotulo: "Buscar origem", valor: termoAntes, limite: 40, dica: "nome da origem ou do poder" });
-      /* v9.9: as Origens Homebrew (suas e públicas) entram numa aba própria. */
+      /* v9.9: as Origens Homebrew (suas e públicas) entram na opção Homebrew. */
       var Hb = global.RAMAOrdemHomebrew;
       if (Hb && !bibliotecaHb) Hb.carregarBiblioteca().then(function (b) { bibliotecaHb = b; if (b.origens && b.origens.length && ETAPAS[etapa] && ETAPAS[etapa].chave === "origem") pintar(); });
       var origens = (C.origensDisponiveis ? C.origensDisponiveis() : C.ORIGENS).filter(function (org) { return liberada(org, d.origem); });
-      /* A origem aparece na aba de cada livro que a traz e está liberado
-         (republicada no AS11: na do original e na do AS11). */
-      var noLivro = function (org, sigla) {
-        var fs = C.fontesDe ? C.fontesDe(org) : [org.fonte || "OPRPG"];
-        var livres = fs.filter(function (f) { return !C.fonteLiberada || C.fonteLiberada(f); });
-        return (livres.length ? livres : [fs[0]]).indexOf(sigla) >= 0;
-      };
-      var livros = [{ sigla: TODAS, curto: "Todas" }].concat(C.LIVROS.concat([{ sigla: "HOMEBREW", curto: "Homebrew" }]).filter(function (l) {
-        return origens.some(function (org) { return noLivro(org, l.sigla); });
-      }));
       /* Um livro que saiu (suplemento desligado): volta para Todas. */
-      if (!livros.some(function (l) { return l.sigla === abaOrigem; })) abaOrigem = TODAS;
+      livroDaOrigem = C.livroDoFiltro(origens, livroDaOrigem);
       var porNome = function (a, b) { return String(a.nome).localeCompare(String(b.nome), "pt-BR", { sensitivity: "base" }); };
-      var abas = el("div.r-abas.r-abas--rolavel.biblioteca-abas", { role: "group", "aria-label": "Livro das origens" });
+      var filtro = el("div.faixa.biblioteca-filtros");
       var lista = el("div.criacao-lista", {});
       var dica = el("p.t-mini", { "aria-live": "polite" });
 
@@ -827,24 +1069,15 @@
 
       function pintarLista() {
         var todas = achadas();
-        U.trocar(abas, livros.map(function (l, i) {
-          var n = l.sigla === TODAS ? todas.length : todas.filter(function (org) { return noLivro(org, l.sigla); }).length;
-          return el("button.r-aba", {
-            type: "button", "aria-pressed": String(l.sigla === abaOrigem), texto: l.curto + " (" + n + ")",
-            onclick: function () { abaOrigem = l.sigla; pintarLista(); },
-            onkeydown: function (ev) {
-              if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
-              ev.preventDefault();
-              abaOrigem = livros[(i + (ev.key === "ArrowRight" ? 1 : -1) + livros.length) % livros.length].sigla;
-              pintarLista();
-              var b = abas.querySelector('[aria-pressed="true"]');
-              if (b) b.focus();
-            },
-          });
+        U.trocar(filtro, ES.seletorDeLivro({
+          entradas: origens, valor: livroDaOrigem, todos: "Todas",
+          contar: function (livro) { return todas.filter(function (org) { return C.noLivro(org, livro); }).length; },
+          aoMudar: function (v) { livroDaOrigem = v; pintarLista(); ES.focarFiltroDeLivro(filtro); },
         }));
-        var emTodas = abaOrigem === TODAS;
-        var doLivro = emTodas ? todas.slice().sort(porNome) : todas.filter(function (org) { return noLivro(org, abaOrigem); });
-        var outras = livros.filter(function (l) { return l.sigla !== TODAS && l.sigla !== abaOrigem && todas.some(function (org) { return noLivro(org, l.sigla); }); });
+        var emTodas = !livroDaOrigem;
+        var doLivro = todas.filter(function (org) { return C.noLivro(org, livroDaOrigem); });
+        if (emTodas) doLivro.sort(porNome);
+        var outras = C.livrosDoFiltro(todas).filter(function (l) { return l.sigla !== livroDaOrigem; });
         U.trocar(lista, doLivro.map(cartaoDeOrigem));
         var termo = U.aparar(buscaOrigem.entrada.value);
         var avisos = [];
@@ -858,8 +1091,6 @@
           avisos.push("Origem escolhida: " + esc.nome + " (" + (C.referencia(esc) || "Homebrew") + ") — fora da lista atual (filtro ou busca), continua escolhida.");
         }
         dica.textContent = avisos.join(" ");
-        var ativa = abas.querySelector('[aria-pressed="true"]');
-        if (ativa && ativa.scrollIntoView) setTimeout(function () { ativa.scrollIntoView({ block: "nearest", inline: "nearest" }); }, 0);
       }
 
       buscaOrigem.entrada.addEventListener("input", pintarLista);
@@ -868,7 +1099,7 @@
       return el("div.pilha", {}, [
         el("p", { texto: "A origem diz o que você fazia antes da Ordem. Ela dá duas perícias treinadas e um poder." }),
         buscaOrigem,
-        abas,
+        filtro,
         dica,
         lista,
         periciasAEscolherDaOrigem(),
@@ -917,19 +1148,16 @@
         el("h4.t-secao", { texto: "Perícias da origem (" + d.periciasDaOrigem.length + " de " + alvo + ")" }),
         el("p.t-mini", { texto: org.periciasObservacao || "Escolha as perícias." }),
         fixas.length ? el("p.t-mini", { texto: "Já vem da origem: " + fixas.map(function (k) { return C.nomeComEspecialidade(org, k); }).join(", ") + "." }) : null,
-        el("div.criacao-pericias", {}, C.PERICIAS.filter(function (p) {
-          return fixas.indexOf(p.chave) < 0 && (!org.periciasOpcoes || org.periciasOpcoes.indexOf(p.chave) >= 0);
-        }).map(function (p) {
+        el("div.criacao-pericias", {}, C.PERICIAS.filter(function (p) { return fixas.indexOf(p.chave) < 0; }).map(function (p) {
           var marcada = d.periciasDaOrigem.indexOf(p.chave) >= 0;
-          var cheia = !marcada && d.periciasDaOrigem.length >= alvo;
+          var motivo = org.periciasOpcoes && org.periciasOpcoes.indexOf(p.chave) < 0 ? "fora da lista da origem"
+            : (!marcada && d.periciasDaOrigem.length >= alvo ? "a mais" : "");
           return el("button.criacao-pericia", {
             type: "button",
             "aria-pressed": String(marcada),
-            "aria-disabled": cheia ? "true" : null,
-            class: marcada ? "criacao-pericia--marcada" : (cheia ? "criacao-pericia--bloqueada" : ""),
-            title: cheia ? "Já há " + alvo + " escolhidas." : "",
+            class: marcada ? "criacao-pericia--marcada" : (motivo ? "criacao-pericia--fora" : ""),
+            title: motivo ? "Fora das regras: " + motivo + "." : "",
             onclick: function () {
-              if (cheia) { UI.avisoAtencao("Já há " + alvo + " perícias escolhidas. Desmarque uma antes."); return; }
               var i = d.periciasDaOrigem.indexOf(p.chave);
               if (i >= 0) d.periciasDaOrigem.splice(i, 1); else d.periciasDaOrigem.push(p.chave);
               d.periciasEscolhidas = d.periciasEscolhidas.filter(function (x) { return x !== p.chave; });
@@ -972,20 +1200,6 @@
       ]);
     }
 
-    function conferirOrigem() {
-      if (!d.origem) return "Escolha uma origem.";
-      var org = C.origem(d.origem);
-      if (org && org.periciasAEscolher && d.periciasDaOrigem.length !== org.periciasAEscolher) {
-        return "Escolha as " + org.periciasAEscolher + " perícias da origem.";
-      }
-      var lim = limiteDeBeneficios();
-      if (lim) {
-        var c = IDd().conferirBeneficios(lim, periciasDaOrigemDoRascunho(), d.idade.beneficiosOrigem);
-        if (!c.ok) return c.motivo;
-      }
-      return null;
-    }
-
     /* =================================================================
        4. CLASSE — OPRPG p.24-35
        ================================================================= */
@@ -1010,7 +1224,8 @@
               type: "button",
               class: atual === chave ? "r-botao--principal" : "r-botao--fantasma",
               texto: p.nome,
-              onclick: function () { d.escolhasDeClasse[i] = chave; pintar(); },
+              "aria-pressed": String(atual === chave),
+              onclick: function () { d.escolhasDeClasse[i] = atual === chave ? "" : chave; pintar(); },
             });
           })));
         });
@@ -1132,13 +1347,7 @@
     }
 
     function conferirClasse() {
-      if (!d.classe) return "Escolha uma classe.";
-      var classe = periciasDeClasse();
-      var faltando = classe.periciasEscolhaObrigatoria.some(function (par, i) {
-        return !d.escolhasDeClasse[i];
-      });
-      if (faltando) return "Escolha uma perícia de cada par da classe.";
-      return null;
+      return d.classe ? null : "Escolha uma classe.";
     }
 
     /* =================================================================
@@ -1181,33 +1390,38 @@
 
     function etapaPericias() {
       var jaTem = periciasJaTreinadas();
+      /* Trocar a origem ou a classe pode ter trazido uma que estava entre as livres. */
+      d.periciasEscolhidas = d.periciasEscolhidas.filter(function (k) { return !jaTem[k]; });
       var alvo = quantasLivres();
+      var ordemAgora = rascunhoParaRegras();
+      var repetidas = RV.livresPorRepeticao(ordemAgora, RV.procedencia(ordemAgora));
       var resumo = el("p.t-secao", {});
       var lista = el("div.criacao-pericias", {});
 
       function atualizar() {
         var faltam = alvo - d.periciasEscolhidas.length;
-        resumo.textContent = faltam === 0
-          ? "Perícias escolhidas."
-          : (faltam > 0 ? "Escolha mais " + faltam + " perícia(s)." : "Você escolheu " + (-faltam) + " a mais.");
-        resumo.className = "t-secao " + (faltam === 0 ? "" : "t-aviso");
+        var sobram = -faltam - repetidas;
+        resumo.textContent = faltam > 0 ? "Escolha mais " + faltam + " perícia(s)."
+          : (sobram > 0 ? "Você escolheu " + sobram + " a mais." : "Perícias escolhidas.");
+        resumo.className = "t-secao " + (faltam > 0 || sobram > 0 ? "t-aviso" : "");
+        atualizarRodape();
 
         U.trocar(lista, C.PERICIAS.map(function (p) {
           var origemDela = jaTem[p.chave];
           var escolhida = d.periciasEscolhidas.indexOf(p.chave) >= 0;
-          var cheio = !escolhida && d.periciasEscolhidas.length >= alvo;
+          var amais = !escolhida && !origemDela && d.periciasEscolhidas.length >= alvo + repetidas;
 
-          /* Quando uma opção não pode ser escolhida, a tela diz por quê
-             em vez de só desabilitar. */
+          /* A repetida não tem o que escolher, e a tela diz por quê. Passar
+             da quantidade é exceção: a opção avisa e continua valendo. */
           var motivo = origemDela
             ? "já treinada pela " + origemDela.toLowerCase()
-            : (cheio ? "não há mais escolhas" : "");
+            : (amais ? "a mais" : "");
 
           return el("button.criacao-pericia", {
             type: "button",
-            disabled: !!origemDela || cheio,
+            disabled: !!origemDela,
             "aria-pressed": String(escolhida || !!origemDela),
-            class: (escolhida || origemDela) ? "criacao-pericia--marcada" : "",
+            class: (escolhida || origemDela) ? "criacao-pericia--marcada" : (amais ? "criacao-pericia--fora" : ""),
             title: motivo,
             onclick: function () {
               var i = d.periciasEscolhidas.indexOf(p.chave);
@@ -1231,18 +1445,11 @@
                  " perícia(s) a mais — " + (C.classe(d.classe) ? periciasDeClasse().periciasLivres.base : 0) +
                  " da classe mais " + (d.atributos.int || 0) + " do Intelecto.",
         }),
+        repetidas ? el("p.t-mini", { texto: "A origem já treinou " + repetidas + " do que a classe daria: você pode escolher mais " + repetidas + " no lugar (Ordem Paranormal RPG, p. 22)." }) : null,
         resumo,
         lista,
         referencia("Ordem Paranormal RPG, p. 39"),
       ]);
-    }
-
-    function conferirPericias() {
-      var alvo = quantasLivres();
-      if (d.periciasEscolhidas.length !== alvo) {
-        return "Escolha exatamente " + alvo + " perícia(s).";
-      }
-      return null;
     }
 
     /* =================================================================
@@ -1300,26 +1507,29 @@
       /* As decisões de idade feitas na revisão (O Peso da Idade, benefícios). */
       var id = ordem.idade || {};
       d.idade.desvantagens = (id.desvantagens || []).slice();
+      d.idade.mesa = id.mesa || null;
+      d.excecoes = ordem.excecoes || null;
       if (id.beneficiosOrigem) d.idade.beneficiosOrigem = JSON.parse(JSON.stringify(id.beneficiosOrigem));
     }
 
     /* Os rituais escolhidos aparecem na revisão como aparecerão na
        ficha: com a concessão que cada um ocupa. */
-    function resumoDosRituais() {
-      if (!d.rituais.length) return null;
+    function textosDosRituais() {
+      if (!d.rituais.length) return [];
       var est = E.estado(rascunhoParaRegras(), { inventario: { itens: [] }, rituais: d.rituais });
-      return el("div.pilha--curta", { class: "pilha" }, [
-        el("h4.t-secao", { texto: "Rituais escolhidos (" + d.rituais.length + ")" }),
-        el("ul.bib-lista-textos", {}, d.rituais.map(function (r) {
-          var v = est.rituais.porRitual[r.id];
-          return el("li.t-mini", {
-            texto: r.nome + (v ? " — " + v.nomePoder + " · " + v.rotuloEtapa +
-              (v.destino === "grimorio" ? " · grimório" : "") : " — sem concessão"),
-          });
-        })),
-      ]);
+      return d.rituais.map(function (r) {
+        var v = est.rituais.porRitual[r.id];
+        return { nome: r.nome, detalhe: v ? v.nomePoder + " · " + v.rotuloEtapa + (v.destino === "grimorio" ? " · grimório" : "") : "sem concessão" };
+      });
     }
 
+    /* A Revisão como um dossiê, em faixas lidas de cima para baixo:
+       identidade, números, escolhas e a conferência final. Só LÊ o
+       rascunho e os cálculos do fluxo — nada aqui escolhe, confirma ou
+       preenche. Toda ação de edição fica no canto direito do cabeçalho do
+       seu bloco e leva à etapa, com as outras escolhas intactas; "Voltar à
+       revisão" passa pelas mesmas conferências do Continuar
+       (irParaRevisao). */
     function etapaRevisao() {
       var rascunho = rascunhoParaRegras();
       var previa = R.calcular(rascunho, { itens: [] });
@@ -1328,79 +1538,232 @@
       var cl = C.classe(d.classe);
       var jaTem = periciasJaTreinadas();
 
-      var todasPericias = Object.keys(jaTem).concat(d.periciasEscolhidas);
+      /* As perícias com o grau que a ficha vai ter (o aumento de grau
+         decidido aqui já conta) e de onde veio o treino. */
+      var chavesPericias = Object.keys(jaTem).concat(d.periciasEscolhidas)
+        .filter(function (k, i, l) { return l.indexOf(k) === i; });
+      var pericias = chavesPericias.map(function (k) {
+        var g = C.grau(R.grauDaPericia ? R.grauDaPericia(rascunho, k) : "treinado");
+        if (!g.bonus) g = C.grau("treinado");
+        return { nome: C.pericia(k).nome, grau: g, origem: jaTem[k] || "" };
+      }).sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt-BR"); });
+      var proficiencias = cl ? cl.proficiencias : [];
       var trilha = C.trilha(d.trilha);
       /* A trilha abre no segundo degrau: NEX 10%, ou nível 2. */
       var semTrilha = trilho.passos >= 2 ? "a escolher" : (trilho.separado ? "a partir do nível 2" : "a partir de NEX 10%");
       var feitas = (d.escolhas || []).map(function (r) {
         var tipo = E.TIPOS[r.tipo];
-        return (tipo ? tipo.rotulo + ": " : "") + (r.nome || "");
+        return { tipo: tipo ? tipo.rotulo : "", nome: r.nome || "" };
       });
+      var rituais = textosDosRituais();
 
       var pend = pendencias();
+      var fora = foraDasRegras();
+      var temIdade = d.idade.anos !== null && d.idade.anos !== undefined;
+      var f = formaAtual();
 
-      return el("div.pilha", {}, [
-        el("dl.r-dados", {}, [
-          el("dt", { texto: "Nome" }), el("dd", { texto: d.nome }),
-          el("dt", { texto: "Origem" }), el("dd", { texto: org ? org.nome : "—" }),
-          el("dt", { texto: "Classe" }), el("dd", { texto: cl ? previa.rotulo : "—" }),
-          trilho.separado ? el("dt", { texto: "Nível de experiência" }) : el("dt", { texto: "NEX" }),
-          trilho.separado ? el("dd", { texto: String(trilho.comum ? 0 : rascunho.nivel) + textoDoBonusNaRevisao(rascunho) })
-            : el("dd", { texto: (trilho.comum ? 0 : rascunho.nex) + "%" + textoDoBonusNaRevisao(rascunho) }),
-          trilho.separado ? el("dt", { texto: "NEX por exposição" }) : null,
-          trilho.separado ? el("dd", { texto: rascunho.nex + "%" }) : null,
-          d.idade.anos !== null && d.idade.anos !== undefined ? el("dt", { texto: "Idade" }) : null,
-          d.idade.anos !== null && d.idade.anos !== undefined ? el("dd", { texto: IDd() ? IDd().resumo(rascunho) : d.idade.anos + " anos" }) : null,
-          el("dt", { texto: "Atributos" }), el("dd", {
-            texto: C.ATRIBUTOS.map(function (a) { return a.sigla + " " + d.atributos[a.chave]; }).join(" · "),
-          }),
-          el("dt", { texto: "Pontos de vida" }), el("dd", { texto: String(previa.pv.total) }),
-          el("dt", { texto: "Pontos de esforço" }), el("dd", { texto: String(previa.pe.total) }),
-          el("dt", { texto: "Sanidade" }), el("dd", { texto: String(previa.san.total) }),
-          el("dt", { texto: "Defesa" }), el("dd", { texto: String(previa.defesa.total) }),
-          el("dt", { texto: "Perícias treinadas" }), el("dd", {
-            texto: todasPericias.map(function (p) { return C.pericia(p).nome; }).sort().join(", ") || "—",
-          }),
-          el("dt", { texto: "Proficiências" }), el("dd", { texto: cl ? cl.proficiencias.join(", ") : "—" }),
-          trilho.comum ? null : el("dt", { texto: "Trilha" }), trilho.comum ? null : el("dd", { texto: trilha ? trilha.nome : semTrilha }),
-          trilho.comum ? el("dt", { texto: "Equipamento" }) : null,
-          trilho.comum ? el("dd", { texto: "Sem patente: um item de categoria I e itens de categoria 0 que a origem permita (decisão da mesa)." }) : null,
-          feitas.length ? el("dt", { texto: "Já decidido" }) : null,
-          feitas.length ? el("dd", { texto: feitas.join(" · ") }) : null,
+      function botao(texto, rotulo, chave, foco, fantasma, descrito) {
+        return el("button.r-botao.r-botao--mini", {
+          type: "button", texto: texto, class: fantasma ? "r-botao--fantasma criacao-revisao__alterar" : "criacao-revisao__acao",
+          "aria-label": texto + " " + rotulo, "aria-describedby": descrito || null,
+          onclick: function () { editarEtapa(chave, foco); },
+        });
+      }
+      /* O cabeçalho de toda seção: título (e uma linha sobre como mudar)
+         à esquerda, a ação à direita. */
+      function secao(id, titulo, o, conteudo) {
+        o = o || {};
+        var dica = o.dica ? el("p.t-mini.criacao-revisao__dica", { id: id + "-dica", texto: o.dica }) : null;
+        return el("section.criacao-revisao__secao", { class: o.classe || "", "aria-labelledby": id }, [
+          el("div.criacao-revisao__cabeca", {}, [
+            el("div.criacao-revisao__titulos", {}, [el("h4.t-secao", { id: id, texto: titulo }), dica]),
+            o.edicao ? botao(o.edicao.texto || "Editar", o.edicao.rotulo || titulo.toLowerCase(), o.edicao.chave, o.edicao.foco, false, dica ? id + "-dica" : null) : null,
+          ]),
+        ].concat(conteudo));
+      }
+      /* Um dado da ficha: rótulo em cima, valor embaixo e, quando dá para
+         mudar só ele, "Alterar" à direita. */
+      function item(rotulo, valor, o) {
+        o = o || {};
+        return el("div.criacao-revisao__item", { class: o.largo ? "criacao-revisao__item--largo" : "" }, [
+          el("dt", { texto: rotulo }),
+          el("dd", { texto: valor }),
+          o.alterar ? el("dd.criacao-revisao__item-acao", {}, [botao("Alterar", o.alterar.rotulo, o.alterar.chave, o.alterar.foco, true)]) : null,
+        ]);
+      }
+      function lista(textos, classe) {
+        return el("ul.criacao-revisao__lista", { class: classe || "" }, textos.map(function (t) {
+          return el("li", {}, [el("span", { texto: t.nome }), t.detalhe ? el("span.criacao-revisao__origem", { texto: t.detalhe }) : null]);
+        }));
+      }
+
+      /* ---- 1. Identidade: o nome em destaque, depois quem é e como
+         progride. Nível, NEX de exposição, estágio e patente nunca viram
+         um só. */
+      var quem = [
+        item("Origem", org ? org.nome : "—", { alterar: { chave: "origem", rotulo: "origem" } }),
+        item(trilho.comum ? "Perfil" : "Classe", cl ? cl.nome : "—", {
+          alterar: { chave: trilho.comum ? "conceito" : "classe", rotulo: trilho.comum ? "perfil" : "classe", foco: trilho.comum ? "criacao-perfil-" + d.perfil : "" },
+        }),
+        trilho.comum
+          ? item("Equipamento", "Sem patente: um item de categoria I e itens de categoria 0 que a origem permita (decisão da mesa).", { largo: true })
+          : item("Trilha", trilha ? trilha.nome : semTrilha),
+      ];
+      var progressao = [item("Forma de progressão", nomeDaForma(f))];
+      if (trilho.comum && d.perfil === "sobrevivente") progressao.push(item("Estágio", (trilho.estagio || rascunho.estagio) + "º"));
+      if (trilho.porPatente) progressao.push(item("Patente", trilho.rotulo));
+      else if (trilho.separado) progressao.push(item("Nível de experiência", String(trilho.comum ? 0 : rascunho.nivel)));
+      else progressao.push(item("NEX", (trilho.comum ? 0 : rascunho.nex) + "%"));
+      if (trilho.separado || trilho.porPatente) progressao.push(item("NEX de exposição", rascunho.nex + "%"));
+      if (temIdade) progressao.push(item("Idade", IDd() ? IDd().resumo(rascunho) : d.idade.anos + " anos"));
+      var bonus = IDd() ? IDd().resumoDoBonus(rascunho) : null;
+      if (bonus) progressao.push(item("Bônus de idade", bonus.texto, { largo: true }));
+
+      var identidade = secao("criacao-revisao-identidade", "Identidade e progressão", {
+        classe: "criacao-revisao__identidade",
+        dica: "Trocar a forma de progressão muda as pendências.",
+        edicao: { chave: "conceito", rotulo: "identidade e progressão", foco: formasVisiveis().length > 1 ? "criacao-forma-" + f : "" },
+      }, [
+        el("p.criacao-revisao__nome", { texto: d.nome || "Sem nome" }),
+        d.conceito ? el("p.criacao-revisao__conceito", { texto: d.conceito }) : null,
+        el("dl.criacao-revisao__ficha", {}, quem),
+        el("dl.criacao-revisao__ficha.criacao-revisao__ficha--progressao", { "aria-label": "Progressão" }, progressao),
+      ]);
+
+      /* ---- 2. Números: recursos e Defesa em destaque; atributos numa
+         linha mais enxuta, ao lado quando cabe. */
+      var recursos = [{ sigla: "PV", nome: "Pontos de vida", valor: previa.pv.total }];
+      if (previa.determinacao && previa.pd) recursos.push({ sigla: "PD", nome: "Pontos de determinação", valor: previa.pd.total });
+      else recursos.push({ sigla: "PE", nome: "Pontos de esforço", valor: previa.pe.total }, { sigla: "SAN", nome: "Sanidade", valor: previa.san.total });
+      recursos.push({ sigla: "DEF", nome: "Defesa", valor: previa.defesa.total });
+      function indicador(x) {
+        return el("li.criacao-revisao__indicador", {}, [
+          el("span.criacao-revisao__numero", { texto: String(x.valor) }),
+          el("span.criacao-revisao__rotulo", {}, [el("abbr", { title: x.nome, "aria-hidden": "true", texto: x.sigla }), el("span.so-leitor", { texto: x.nome })]),
+        ]);
+      }
+      /* As siglas ficam compactas; o nome de cada uma se consulta numa
+         ajuda recolhida (toque, clique ou teclado), sem botão por sigla e
+         sem mudar nada. Só os recursos que este personagem usa. */
+      var siglas = recursos.concat(C.ATRIBUTOS.map(function (a) { return { sigla: a.sigla, nome: a.nome }; }));
+      var legenda = el("details.r-ajuda-recolhida.criacao-revisao__legenda", {}, [
+        el("summary.t-mini", { texto: "O que significam as siglas" }),
+        el("dl.criacao-revisao__siglas", {}, siglas.map(function (x) {
+          return el("div", {}, [el("dt", { texto: x.sigla }), el("dd", { texto: x.nome })]);
+        })),
+      ]);
+      var numeros = el("div.criacao-revisao__faixa.criacao-revisao__numeros", {}, [
+        secao("criacao-revisao-valores", "Recursos e Defesa", {
+          dica: previa.determinacao
+            ? (trilho.porPatente ? "Com Evolução por Patentes, PD substitui PE e Sanidade." : "Jogando sem Sanidade: PD substitui PE e Sanidade.")
+            : null,
+        }, [el("ul.criacao-revisao__indicadores", {}, recursos.map(indicador))]),
+        secao("criacao-revisao-atributos", "Atributos", { edicao: { chave: "atributos" } }, [
+          el("ul.criacao-revisao__indicadores.criacao-revisao__indicadores--atributos", {}, C.ATRIBUTOS.map(function (a) {
+            return indicador({ sigla: a.sigla, nome: a.nome, valor: d.atributos[a.chave] });
+          })),
         ]),
+        legenda,
+      ]);
 
-        resumoDaForma(),
-        resumoDosRituais(),
+      /* ---- 3. Escolhas: perícias por grau, com nome completo; as
+         proficiências; e, quando houver, os rituais e as decisões de
+         progressão já tomadas. */
+      var porGrau = [];
+      pericias.forEach(function (p) {
+        var g = porGrau.filter(function (x) { return x.grau.chave === p.grau.chave; })[0];
+        if (!g) { g = { grau: p.grau, itens: [] }; porGrau.push(g); }
+        g.itens.push({ nome: p.nome, detalhe: p.origem ? p.origem.toLowerCase() : "" });
+      });
+      porGrau.sort(function (a, b) { return b.grau.bonus - a.grau.bonus; });
+      var blocoPericias = secao("criacao-revisao-pericias", "Perícias e proficiências", {
+        edicao: { chave: "pericias", rotulo: "perícias" },
+      }, [].concat(
+        pericias.length ? porGrau.map(function (g) {
+          return el("div.criacao-revisao__grupo", {}, [
+            el("h5.criacao-revisao__subtitulo", { texto: g.grau.nome + " (" + g.itens.length + ")" }),
+            lista(g.itens),
+          ]);
+        }) : [el("p.t-mini", { texto: "Nenhuma perícia treinada." })],
+        [el("div.criacao-revisao__grupo", {}, [
+          el("h5.criacao-revisao__subtitulo", { texto: "Proficiências (" + proficiencias.length + ")" }),
+          proficiencias.length ? lista(proficiencias.map(function (n) { return { nome: n }; })) : el("p.t-mini", { texto: "—" }),
+        ])]
+      ));
+      var extras = [];
+      if (rituais.length) extras.push(secao("criacao-revisao-rituais", "Rituais escolhidos (" + rituais.length + ")", {
+        dica: "Com a concessão que cada um ocupa, como na ficha.",
+      }, [lista(rituais, "criacao-revisao__lista--uma")]));
+      if (feitas.length) extras.push(secao("criacao-revisao-feitas", "Já decidido (" + feitas.length + ")", {
+        dica: "Decisões de progressão tomadas nesta revisão.",
+      }, [lista(feitas.map(function (x) { return { nome: x.nome, detalhe: x.tipo }; }), "criacao-revisao__lista--uma")]));
+      var escolhas = el("div.criacao-revisao__faixa.criacao-revisao__escolhas", {}, [
+        blocoPericias,
+        extras.length ? el("div.criacao-revisao__extras", {}, extras) : null,
+      ]);
 
+      /* ---- 4. Conferência final: a situação para criar, perto do botão
+         de criar; cada pendência e cada exceção com o caminho da correção. */
+      var unidade = trilho.comum && d.perfil === "sobrevivente" ? "estágio" : (trilho.separado ? "nível" : "NEX");
+      /* Uma linha diz a situação; os grupos abaixo dizem o que fazer com
+         cada coisa. Exceção aceita não é erro: a ficha pode ser criada. */
+      var situacao;
+      if (!pend.length && !fora.length) {
+        situacao = el("p.criacao-revisao__estado.criacao-revisao__estado--pronta", { texto: "Pronta para criar: nada pendente, tudo dentro das regras. A ficha nasce completa para este " + unidade + "." });
+      } else {
+        situacao = el("p.criacao-revisao__estado", {
+          class: pend.length ? "criacao-revisao__estado--pendente" : "criacao-revisao__estado--excecao",
+          texto: "Dá para criar agora. " + (pend.length
+            ? pend.length + (pend.length === 1 ? " decisão pendente fica" : " decisões pendentes ficam") + " na aba Progressão"
+            : "Nada pendente: a ficha nasce completa para este " + unidade) +
+            (fora.length ? (pend.length ? "; " : ". ") + fora.length + (fora.length === 1 ? " exceção aceita fica registrada" : " exceções aceitas ficam registradas") + " nas Anotações." : "."),
+        });
+      }
+
+      var conferencia = secao("criacao-revisao-situacao", "Conferência final", { classe: "criacao-revisao__conferencia" }, [
+        el("div.criacao-revisao__estados", { role: "status" }, [situacao]),
+        fora.length ? secaoForaDasRegras(fora) : null,
         pend.length
-          ? el("div.pilha--curta", { class: "pilha" }, [
-              el("h4.t-secao.t-aviso", { texto: "Falta decidir (" + pend.length + ")" }),
-              el("p.t-mini", {
-                texto: "O R.A.M.A. não escolhe isto por você. Resolva aqui, uma a uma, ou crie o personagem " +
-                       "agora: as pendências ficam na aba Progressão, com o mesmo botão.",
-              }),
-              el("div.pilha--curta", { class: "pilha" }, pend.map(function (p) {
+          ? el("div.criacao-revisao__grupo.criacao-revisao__falta", {}, [
+              el("h5.criacao-revisao__subtitulo.t-aviso", { texto: "Falta decidir (" + pend.length + ")" }),
+              el("p.t-mini.criacao-revisao__nota", { texto: "Resolva aqui ou depois, na aba Progressão, com o mesmo botão. O R.A.M.A. não escolhe por você." }),
+              el("div.criacao-revisao__pendencias", {}, pend.map(function (p) {
                 return ES.cartaoDePendencia(p, resolverNoRascunho);
               })),
             ])
-          : el("p.t-mini", { texto: "Nada pendente: a ficha nasce completa para este " + (trilho.comum && d.perfil === "sobrevivente" ? "estágio." : (trilho.separado ? "nível." : "NEX.")) }),
+          : null,
+      ]);
+
+      return el("div.criacao-revisao", {}, [identidade, numeros, escolhas, conferencia]);
+    }
+
+    /* Tudo o que a criação deixou fora das regras, num lugar só: criar
+       confirma. Cada item leva à etapa onde se corrige. */
+    function secaoForaDasRegras(fora) {
+      var motivo = UI.campo({ rotulo: "Motivo (opcional)", valor: d.motivo, limite: 300, dica: "O que a mesa combinou" });
+      motivo.entrada.addEventListener("input", function () { d.motivo = motivo.entrada.value.trim(); });
+      return el("div.revisao-fora.criacao-revisao__fora", {}, [
+        el("h5.criacao-revisao__subtitulo.t-aviso", { texto: "Fora das regras (" + fora.length + ")" }),
+        el("ul.revisao-lista", {}, fora.map(function (x) {
+          var chave = etapaDaDivergencia(x);
+          var alvo = chave ? ETAPAS.filter(function (e) { return e.chave === chave; })[0] : null;
+          return el("li.revisao-divergencia.criacao-revisao__divergencia", {}, [
+            el("div.criacao-revisao__divergencia-texto", {}, [
+              el("span", { texto: x.regra }),
+              el("span.t-mini", { texto: "Pelas regras: " + x.esperado + " · Escolhido: " + x.escolhido + (x.fonte ? " · " + x.fonte : "") }),
+            ]),
+            alvo ? el("button.r-botao.r-botao--mini.r-botao--fantasma.criacao-revisao__alterar", {
+              type: "button", texto: "Rever em " + alvo.titulo, onclick: function () { editarEtapa(chave); },
+            }) : null,
+          ]);
+        })),
+        motivo,
       ]);
     }
 
     function textoDoBonusNaRevisao(rascunho) {
       var b = IDd() ? IDd().resumoDoBonus(rascunho) : null;
       return b ? " (" + b.texto.replace(/\.$/, "") + ")" : "";
-    }
-
-    /* A forma de progressão escolhida na etapa Conceito, como resumo, com
-       a volta para trocá-la (a troca muda as pendências abaixo). */
-    function resumoDaForma() {
-      var f = formaAtual();
-      return el("div.faixa.criacao-forma-resumo", {}, [
-        el("span.t-mini", {}, [el("strong", { texto: "Forma de progressão: " + nomeDaForma(f) + "." }),
-          el("span", { texto: " Trocar muda o que conta como progressão — e as pendências abaixo." })]),
-        formasVisiveis().length < 2 ? null : el("button.r-botao.r-botao--mini", { type: "button", texto: "Alterar na etapa Conceito", onclick: function () { etapa = 0; pintarFocando("criacao-forma-" + f); } }),
-      ]);
     }
 
     /* O que muda NO RASCUNHO. Não é o texto da aba Regras da ficha:
@@ -1526,6 +1889,17 @@
       /* O que a origem treinou — é por isto que trocar a origem depois
          sabe o que tirar. */
       ordem.periciasDaOrigem = Object.keys(jaTem).filter(function (p) { return jaTem[p] === "Origem"; });
+      /* A criação como foi feita: revisar depois, com a procedência de cada
+         perícia, parte daqui. A classe guarda também o que a origem repete. */
+      var pc = C.classe(d.classe) ? periciasDeClasse() : null;
+      ordem.criacao = {
+        atributos: Object.assign({}, d.atributos), regra: regraDosAtributos(),
+        classe: pc ? pc.periciasFixas.concat(d.escolhasDeClasse.filter(function (k, i) {
+          return k && i < pc.periciasEscolhaObrigatoria.length && pc.periciasEscolhaObrigatoria[i].entre.indexOf(k) >= 0;
+        })) : [],
+        livres: d.periciasEscolhidas.filter(function (k) { return !jaTem[k]; }),
+      };
+      if (d.excecoes && d.excecoes.trilha && d.excecoes.trilha === d.trilha) E.definirExcecao(ordem, "trilha", d.trilha);
 
       /* Personagens de Idade Variada: a idade, a procedência da criação
          (faixa e perfil) e as decisões. As perícias da origem que a
@@ -1554,6 +1928,10 @@
             naoRec.forEach(function (k) { ordem.pericias[k] = "treinado"; if (ordem.periciasDaOrigem.indexOf(k) < 0) ordem.periciasDaOrigem.push(k); });
             if (naoRec.length) id.periciasNaoRecebidas = naoRec;
           }
+          var mesa = Object.assign({}, d.idade.mesa);
+          delete mesa.beneficios;
+          if (id.beneficiosOrigem && !X.conferirBeneficios(lim, periciasDaOrigemDoRascunho(), id.beneficiosOrigem).ok) mesa.beneficios = true;
+          if (Object.keys(mesa).length) id.mesa = mesa;
         }
         if (Object.keys(id).length) ordem.idade = id;
         if (!semBonusIdade && ordem.idade) X.sincronizarBonus(ordem);
@@ -1585,6 +1963,14 @@
          que `ordem.escolhas` guarda aponta para o id de cada um, e
          criar outra cópia aqui quebraria esse vínculo. */
       d.rituais.forEach(function (r) { ficha.rituais.itens.push(r); });
+      /* As exceções aceitas na criação nascem com a ficha, num registro só. */
+      var fora = foraDasRegras();
+      if (fora.length && global.RAMARegistros) {
+        global.RAMARegistros.acrescentar(ficha, {
+          tipo: "criacao", titulo: "Exceções aceitas na criação", etapa: R.trilho(ordem).rotulo, motivo: d.motivo,
+          divergencias: fora.map(function (x) { return { codigo: x.codigo, regra: x.regra, esperado: x.esperado, escolhido: x.escolhido, fonte: x.fonte }; }),
+        });
+      }
       /* A mesa já vê a vida do personagem novo — ver "Resumo de
          recursos" em backend/Campanhas.gs. */
       if (R.resumoDeRecursos) ficha.resumoRecursos = R.resumoDeRecursos(ordem);
@@ -1598,6 +1984,8 @@
           conteudo: d.conceito,
         });
       }
+
+      if (EX) { m.fechar(); EX.aoCriar(ficha); return; }
 
       var r = await global.RAMAApi.criarPersonagem(ficha);
       if (!r.ok) { UI.avisoDeFalha(r, "criação de personagem"); return; }
@@ -1634,14 +2022,23 @@
        ================================================================= */
 
     var m = UI.modal({
-      titulo: "Novo personagem de Ordem",
+      titulo: "Novo personagem de Ordem" + (EX ? " (exercício)" : ""),
       largo: true,
-      conteudo: [corpo, rodapeInfo],
+      classe: "criacao-janela",
+      conteudo: [corpo],
       botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }],
-      aoFechar: function () { if (SUP) SUP.definirContexto({}); },
+      aoFechar: function () {
+        if (SUP) SUP.definirContexto({ sistema: contextoDeAntes.sistema, ficha: contextoDeAntes.ficha || undefined, campanha: contextoDeAntes.campanha || undefined });
+        if (mesaDeAntes && R.definirRegrasDaCampanha) R.definirRegrasDaCampanha(mesaDeAntes.regras, { id: mesaDeAntes.campanhaId, nome: mesaDeAntes.nome });
+      },
     });
 
     var rodape = m.janela.querySelector(".r-modal__rodape");
+    var cancelar = rodape.querySelector(".r-botao");
+    if (cancelar) cancelar.classList.add("criacao-rodape__cancelar");
+    voltar.classList.add("criacao-rodape__voltar");
+    avancar.classList.add("criacao-rodape__avancar");
+    rodape.insertBefore(rodapeInfo, rodape.firstChild);
     rodape.appendChild(voltar);
     rodape.appendChild(avancar);
 

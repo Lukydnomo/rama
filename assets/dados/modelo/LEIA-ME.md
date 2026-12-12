@@ -62,13 +62,20 @@ legível.
    `recortar` e `opacidade`, fundo, `ajusteFundo`, cores e véu). Rode
    `deno run --allow-read testes/executar-dados.js`: ele confere os arquivos e as
    telas.
-5. **Cadastrar um código.** No editor do Apps Script, rode
+   **Público ou privado:** `acesso: "publico"` deixa o tema para todas as contas, sem
+   código; `"privado"` (ou sem o campo) pede desbloqueio. Dá para mudar num tema que já
+   existe, sem trocar o id: ninguém perde o que resgatou. Vale depois do passo 6.
+   Para mudar sem publicar nada: `/skin acesso` no console administrativo, que vale sobre
+   este campo (`padrao` volta a seguir o catálogo).
+5. **Cadastrar um código** (tema privado). No editor do Apps Script, rode
    `cadastrarCodigo('MEU-CODIGO', ['<id>'], 'uma nota')`. O código não fica em
    texto em lugar nenhum: a planilha guarda o hash com o `RAMA_PEPPER` e um rótulo.
    Espaços, hífens, pontos, sublinhados e maiúsculas não importam
    (`meu codigo` = `MEU-CODIGO`); sobram de 4 a 40 letras e números.
 6. **Atualizar frontend e backend.** Publique o site com o catálogo e os assets.
-   No Apps Script, troque o `Codigo.gs` (ele leva uma cópia de
+   Copie o catálogo para o backend (`deno run --allow-read --allow-write
+   testes/copiar-modulo-gs.js js/temas-dados.js backend/Codigo.gs`) e, no Apps Script,
+   troque o `Codigo.gs` (ele leva uma cópia de
    `js/temas-dados.js` entre os marcadores `>>> js/temas-dados.js` e
    `<<< js/temas-dados.js`; o teste do backend confere que é idêntica) e crie uma
    nova versão da implantação. Um código só pode apontar para um tema que o

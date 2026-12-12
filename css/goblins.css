@@ -30,6 +30,8 @@
   margin-left: var(--e1);
   white-space: nowrap;
 }
+.gob-fonte--texto { white-space: normal; min-width: 0; }
+.gob-fonte__pagina { white-space: nowrap; }
 .gob-regra {
   background: none;
   border: 1px solid var(--cor-traco-media);
@@ -43,6 +45,17 @@
 }
 .gob-regra:hover { color: var(--cor-link); border-color: var(--cor-link); }
 .gob-regra:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+/* No toque: o nome do atributo (rola o teste) na altura do alvo de toque;
+   a página da regra, uma pílula no meio do texto, ganha ao menos os 24 px
+   do mínimo de alvo (tinha 18). */
+@media (pointer: coarse) {
+  button.gob-atributo__nome { min-height: var(--alvo-toque); }
+  .gob-regra { min-height: 24px; }
+}
+/* Fora do texto corrido — numa faixa de botões, como as regras do Covil —
+   a pílula tem a altura de qualquer botão da faixa: o toque não cai no
+   vizinho. No meio de uma frase ela continua pequena. */
+.faixa > .gob-regra { min-height: var(--alvo-toque); display: inline-flex; align-items: center; }
 
 .gob-flags {
   border: var(--borda) solid var(--cor-traco-media);
@@ -54,6 +67,23 @@
   min-width: 0;
 }
 .gob-flags legend { font-size: var(--texto-mini); color: var(--cor-texto-2); padding: 0 var(--e1); }
+
+/* As regras opcionais da campanha, recolhidas no painel "Regras e tempo":
+   o resumo é uma ação de texto com a altura do alvo de toque e diz
+   quantas estão ligadas. */
+.gob-regras-opcionais > summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: var(--alvo-toque);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+.gob-regras-opcionais__n { color: var(--cor-texto-3); white-space: pre; }
+.gob-regras-opcionais[open] > summary { margin-bottom: var(--e2); }
+.gob-regras-opcionais > .faixa { margin-top: var(--e2); }
 
 .gob-composicao summary { cursor: pointer; font-size: var(--texto-mini); color: var(--cor-texto-2); }
 .gob-composicao ul, .gob-composicao ol { margin: var(--e1) 0 0; padding-left: var(--e4); font-size: var(--texto-mini); }

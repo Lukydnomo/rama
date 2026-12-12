@@ -85,7 +85,7 @@
 
     t.grupo("Tema da ficha · schema 16 (v2.36)");
     var TEMA16 = { nome: "Roxo", base: "escuro", valores: { fundo: { tipo: "radial", forma: "circulo", x: 20, y: 30, pontos: [{ cor: "#08080a", pos: 0 }, { cor: "#3a1030", alfa: 0.8, pos: 100 }] } } };
-    t.igual("o schema subiu para 38 (Arquivos Secretos 11; 37: reconstrução da importação e aquisições extras, v9.16)", S.VERSAO_SCHEMA, 38);
+    t.igual("o schema subiu para 41 (progressão personalizada da universal)", S.VERSAO_SCHEMA, 41);
     t.iguais("ficha nova usa o tema da conta", S.criarFicha({ nome: "Nova" }).aparencia, { v: 1, modo: "conta" });
     t.iguais("ficha antiga (sem o campo) também", S.normalizarFicha({ schemaVersion: 15, nome: "Legado" }).aparencia, { v: 1, modo: "conta" });
     ["ordem", "universal"].forEach(function (tipo) {
@@ -112,7 +112,7 @@
     t.grupo("Módulos e aliados · schema 14");
     var C14 = global.RAMACriaturas, U14 = global.RAMAUtil, Sync14 = global.RAMASync;
     var antiga14 = S.normalizarFicha({ schemaVersion: 13, nome: "Legado", pericias: [] });
-    t.ok("ficha antiga mantém todos os módulos disponíveis", Object.keys(S.MODULOS).every(function (k) { return S.moduloAtivo(antiga14, k); }));
+    t.ok("ficha antiga mantém todos os módulos disponíveis (o opcional, a progressão, só quando ligado)", Object.keys(S.MODULOS).every(function (k) { return S.moduloAtivo(antiga14, k) === !S.MODULOS_OPCIONAIS[k]; }));
     t.igual("perícias vazias do legado continuam vazias", antiga14.pericias.length, 0);
     var modelo14 = C14.normalizar({ id: "modelo", nome: "Corvo", visibilidade: "publico", categoria: "Animal", descricao: "Companheiro",
       status: [{ id: "vida", nome: "Vida", atual: 8, maximo: 12 }],
@@ -142,7 +142,7 @@
     t.ok("módulos desligados persistem ao recarregar", Object.keys(S.MODULOS).every(function (k) { return !S.moduloAtivo(modular14, k); }));
     Object.keys(S.MODULOS).forEach(function (k) {
       t.iguais("ocultar preserva conteúdo de " + k, modular14[k], antes14[k]);
-      modular14.modulos[k] = true;
+      modular14.modulos[k] = antes14.modulos[k];
     });
     t.iguais("reativar restaura toda a ficha", S.normalizarFicha(modular14), S.normalizarFicha(antes14));
     t.igual("imagem do aliado não é truncada na normalização", modular14.aliados[0].imagem, imagem14);
@@ -1548,17 +1548,17 @@
 
       /* v2.20: + contagem de munição (OPRPG p. 174) e controle de
          componentes ritualísticos (da mesa). */
-      t.igual("34 regras opcionais: uma do livro básico (Idade Variada), treze do SAH, duas do AS1, quatro do AS2, oito do AS3, duas do AS5, uma do AS6, uma do AS7, uma dos Extras e uma do AS11", OP.REGRAS.length, 34);
+      t.igual("35 regras opcionais: duas do livro básico (Idade Variada e o elemento de Amaldiçoar Arma), treze do SAH, duas do AS1, quatro do AS2, oito do AS3, duas do AS5, uma do AS6, uma do AS7, uma dos Extras e uma do AS11", OP.REGRAS.length, 35);
       t.iguais("  as duas do AS1 começam desligadas", ["reterRitual", "transcenderComItens"].map(function (k) { return OP.ligada(R.fichaVazia(), k); }), [false, false]);
 
       /* v2.48.3: as categorias da aba Regras, de um registro só. */
       var naTela = ["patente"].concat(OP.REGRAS.map(function (r) { return r.chave; }));
       var grupos = OP.categorizar(naTela);
       var todasNaTela = grupos.reduce(function (l, g) { return l.concat(g.regras); }, []);
-      t.igual("categorias: as 34 regras e o cartão de patente, cada um uma vez só", todasNaTela.length + "/" + naTela.length + "/" + new Set(todasNaTela).size, "35/35/35");
+      t.igual("categorias: as 35 regras e o cartão de patente, cada um uma vez só", todasNaTela.length + "/" + naTela.length + "/" + new Set(todasNaTela).size, "36/36/36");
       t.ok("  nenhuma regra atual cai em “Outras regras”", grupos.every(function (g) { return g.chave !== "outras"; }));
       t.iguais("  oito categorias, na ordem do registro", grupos.map(function (g) { return g.nome + " " + g.regras.length; }),
-        ["Personagem e progressão 5", "Rituais e paranormal 8", "Combate e sobrevivência 5", "Poderes e trilhas 6", "Aliados e vínculos 4",
+        ["Personagem e progressão 5", "Rituais e paranormal 9", "Combate e sobrevivência 5", "Poderes e trilhas 6", "Aliados e vínculos 4",
           "Exploração e transporte 3", "Equipamento e carga 1", "Hexatombe e desafios 3"]);
       t.iguais("  a patente abre Personagem e progressão; as do AS5 em Poderes e em Aliados",
         [grupos[0].regras[0], OP.categoriaDe("poderesDeTransmissao").chave, OP.categoriaDe("beneficiosDeAliados").chave], ["patente", "poderes", "aliados"]);
@@ -3063,8 +3063,8 @@
       }) && opcoesArmas.elementos.length === 0);
       t.ok("  e a aba de amaldiçoados oferece elementos", IT.opcoesDeFiltro(catalogo, "amaldicoados").elementos.length >= 5);
       var secoesArmas = IT.secoes("armas", IT.filtrar(catalogo, { aba: "armas" }));
-      t.iguais("seções de Armas sem abas a mais: simples, táticas, pesadas, modificações",
-        secoesArmas.map(function (s) { return s.chave; }), ["simples", "taticas", "pesadas", "modificacoes"]);
+      t.iguais("Armas numa lista só, com as modificações à parte",
+        secoesArmas.map(function (s) { return s.chave; }), ["armas", "modificacoes"]);
       t.ok("  cada seção em ordem alfabética", secoesArmas.every(function (s) {
         return s.entradas.every(function (e, i, l) { return i === 0 || l[i - 1].nome.localeCompare(e.nome, "pt-BR") <= 0; });
       }));
@@ -5023,12 +5023,28 @@
         return Ver.comparar(r.versao, "2.49.2") <= 0;
       }).every(function (r) { return !("destaque" in r); });
       t.ok("os registros até a v2.49.2 ficam como foram publicados (sem destaque)", semCampoNovo);
-      var chavesConhecidas = ["versao", "codinome", "data", "mudancas", "destaque"];
+      var chavesConhecidas = ["versao", "codinome", "data", "mudancas", "destaque", "notaDev"];
       var estranhas = [];
       Ver.changelog.forEach(function (r) {
         Object.keys(r).forEach(function (k) { if (chavesConhecidas.indexOf(k) < 0) estranhas.push(r.versao + ":" + k); });
       });
-      t.ok("nenhum registro tem campo além de versão, codinome, data, mudanças e destaque", estranhas.length === 0, estranhas.join(", "));
+      t.ok("nenhum registro tem campo além de versão, codinome, data, mudanças, destaque e nota do dev", estranhas.length === 0, estranhas.join(", "));
+
+      t.grupo("Versionamento — Nota do dev");
+      var doisParagrafos = "Obrigado pela paciência com o atraso.\n\nA “próxima” vem com ‘aspas’ e acentuação: é, ç, ã.";
+      t.igual("nota de dois parágrafos volta literal", Ver.notaDev({ versao: "10.0", notaDev: doisParagrafos }), doisParagrafos);
+      t.igual("sem o campo, nada", Ver.notaDev({ versao: "9.28" }), null);
+      t.igual("vazia, nada", Ver.notaDev({ versao: "9.28", notaDev: "" }), null);
+      t.igual("só espaços e linhas, nada", Ver.notaDev({ versao: "9.28", notaDev: "  \n\t " }), null);
+      t.igual("o que não é texto, nada", Ver.notaDev({ versao: "9.28", notaDev: 42 }), null);
+      t.igual("linhas em branco das pontas saem; o miolo fica", Ver.notaDev({ versao: "9.28", notaDev: "\n  Oi.\n\n  Tchau.  \n" }), "  Oi.\n\n  Tchau.");
+      Ver.changelog.forEach(function (r) {
+        if (!("notaDev" in r)) return;
+        t.ok("v" + r.versao + ": notaDev é texto com conteúdo", Ver.notaDev(r) !== null);
+        t.ok("  fora de mudanças", !r.mudancas || !("notaDev" in r.mudancas));
+      });
+      var notas = Ver.changelog.map(function (r) { return Ver.notaDev(r); }).filter(Boolean);
+      t.ok("nenhuma nota repetida de uma versão para outra", notas.length === new Set(notas).size);
 
       t.grupo("Versionamento — os números de baixo zeram");
 
@@ -5288,7 +5304,7 @@
     remoto.pericias[0].bonus = 5;
     var m = S.mesclar(base, local, remoto, S.ESQUEMA_FICHA);
     t.ok("sincronizar: a fórmula daqui e o bônus de lá", m.estado.pericias[0].formula === "@STR d8" && m.estado.pericias[0].bonus === 5 && !m.conflitos.length);
-    t.igual("o schema da ficha é o atual (38)", n.schemaVersion, 38);
+    t.igual("o schema da ficha é o atual (41)", n.schemaVersion, 41);
 
     t.grupo("v7.1 · fórmulas nos atributos da ficha universal");
     var fa = F.criarFicha({ nome: "Atributos com fórmula", tipoFicha: "universal" });
@@ -5364,7 +5380,7 @@
     var m = S.mesclar(base, local, remoto, S.ESQUEMA_FICHA);
     t.ok("sincronizar: o modo daqui e o bônus de lá, sem conflito",
       m.estado.organizacao.pericias.modo === "maior" && m.estado.pericias[1].bonus === 4 && !m.conflitos.length);
-    t.igual("o schema da ficha é o atual (38)", n.schemaVersion, 38);
+    t.igual("o schema da ficha é o atual (41)", n.schemaVersion, 41);
   }
 
   /* =================================================================
@@ -5557,7 +5573,7 @@
     t.ok("exportar e importar leva pendentes (com o dado já rolado) e resolvidas", volta.ok &&
       volta.dados.ordem.barganhaInsana.pendentes[0].d4 === 2 && volta.dados.ordem.barganhaInsana.resolvidas.length === 1);
     t.ok("  mesmo sem o ritual na lista de conhecidos", volta.dados.rituais.itens.length === 0);
-    t.igual("o schema da ficha é o atual (38)", F.normalizarFicha(ficha).schemaVersion, 38);
+    t.igual("o schema da ficha é o atual (41)", F.normalizarFicha(ficha).schemaVersion, 41);
   }
 
   /* =================================================================
@@ -5598,7 +5614,7 @@
     t.iguais("  um tema de dados que este navegador não conhece também fica (a tela usa a reserva)", MT.normalizarAparencia({ dados: { id: "tema-do-futuro" } }).dados, { id: "tema-do-futuro" });
     var ficha = F.normalizarFicha(F.criarFicha({ nome: "Lia", tipoFicha: "universal", aparencia: { v: 1, modo: "conta", dados: { id: "sigilo-violeta" } } }));
     t.iguais("a ficha normalizada mantém a escolha", ficha.aparencia.dados, { id: "sigilo-violeta" });
-    t.igual("o schema da ficha é o atual (38)", ficha.schemaVersion, 38);
+    t.igual("o schema da ficha é o atual (41)", ficha.schemaVersion, 41);
     var pacote = V.exportar("personagem", ficha);
     t.ok("exportar leva a escolha sem `id` (atravessa como `tema`)", pacote.dados.aparencia.dados.tema === "sigilo-violeta" && JSON.stringify(pacote).indexOf('"id"') < 0);
     var volta = V.importado(JSON.parse(JSON.stringify(pacote)));

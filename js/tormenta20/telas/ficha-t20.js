@@ -179,14 +179,32 @@
           botao("Manobra", function () { dialogoManobra(ctx); }, { dica: "Agarrar, derrubar, desarmar, empurrar ou quebrar (p. 234)" }),
         ]),
         pode(ctx) ? el("span.t20-acoes__grupo.t20-acoes__grupo--turno", {}, [
-          b.recursos.sangrando ? botao("Sangrando: Con CD 15", function () { testeSangramento(ctx); }, { classe: "r-botao--principal" }) : null,
-          botao("Início do turno", function () { inicioDoTurno(ctx); }, { dica: "Cobra 1 PM de cada efeito sustentado; sem PM, ele termina (p. 224)", classe: "r-botao--fantasma" }),
-          botao("Fim de cena", function () { op(ctx, function (t) { var r = R().fimDeCena(t); UI().avisoOk("Fim de cena: " + r.efeitos + " efeito(s) e " + r.condicoes + " condição(ões) terminaram."); return ok(); }); }, { classe: "r-botao--fantasma" }),
-          botao("Descansar", function () { dialogoDescanso(ctx); }, { classe: "r-botao--fantasma" }),
-          botao("Condição", function () { dialogoCondicao(ctx); }, { classe: "r-botao--fantasma" }),
-        ]) : null,
+          b.recursos.sangrando ? botao("Sangrando: Con CD 15", function () { testeSangramento(ctx); }, { classe: "r-botao--principal.t20-acoes__sangrando" }) : null,
+        ].concat(acoesDeTurno(ctx).map(function (a) { return botao(a.rotulo, a.aoClicar, { dica: a.dica, classe: "r-botao--fantasma.t20-acoes__turno" }); }))) : null,
+        /* Na tela estreita a barra fixa rola de lado, e o que ficava no
+           fim dela (fim de cena, descanso, condição) não se via. Lá, essas
+           quatro moram num menu com nome, sempre à vista no fim da barra;
+           o menu abre para cima. */
+        pode(ctx) ? el("span.t20-acoes__mais", {}, [menuDeTurno(ctx)]) : null,
       ]),
     ]);
+  }
+
+  function acoesDeTurno(ctx) {
+    return [
+      { rotulo: "Início do turno", dica: "Cobra 1 PM de cada efeito sustentado; sem PM, ele termina (p. 224)", aoClicar: function () { inicioDoTurno(ctx); } },
+      { rotulo: "Fim de cena", aoClicar: function () { op(ctx, function (t) { var r = R().fimDeCena(t); UI().avisoOk("Fim de cena: " + r.efeitos + " efeito(s) e " + r.condicoes + " condição(ões) terminaram."); return ok(); }); } },
+      { rotulo: "Descansar", aoClicar: function () { dialogoDescanso(ctx); } },
+      { rotulo: "Condição", aoClicar: function () { dialogoCondicao(ctx); } },
+    ];
+  }
+
+  function menuDeTurno(ctx) {
+    var m = UI().menu(acoesDeTurno(ctx).map(function (a) { return { rotulo: a.rotulo, aoClicar: a.aoClicar }; }), { rotulo: "Turno e cena: início do turno, fim de cena, descansar e condição" });
+    var gatilho = m.querySelector("button");
+    gatilho.className = "r-botao r-botao--mini r-botao--fantasma t20-acoes__mais-gatilho";
+    U.trocar(gatilho, [el("span", { texto: "Turno e cena" }), el("span", { "aria-hidden": "true", texto: " ▴" })]);
+    return m;
   }
 
   /* Manobra de combate (p. 234): teste de ataque corpo a corpo oposto.

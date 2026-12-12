@@ -69,7 +69,7 @@ def reduzir(arr, modo, alvo):
     f = alvo / (max(w, h) if modo == "lado" else h)
     if f >= 1:
         return arr
-    return np.asarray(im.resize((max(1, round(w * f)), max(1, round(h * f))), Image.LANCZOS), dtype=np.uint8)
+    return np.asarray(im.resize((max(1, round(w * f)), max(1, round(h * f))), Image.Resampling.LANCZOS), dtype=np.uint8)
 
 
 def sobre(arr, fundo):
@@ -80,7 +80,7 @@ def sobre(arr, fundo):
 def qualidade(orig, cand, rel):
     modo, alvo = exibicao(rel, orig.shape[1], orig.shape[0])
     o, c = reduzir(orig, modo, alvo), reduzir(cand, modo, alvo)
-    medidas = {"comparado": [modo, alvo]}
+    medidas: dict = {"comparado": [modo, alvo]}
     aceita = True
     for nome, fundo in (("escuro", (24, 24, 28)), ("claro", (240, 240, 236))):
         A, B = sobre(o, fundo), sobre(c, fundo)
@@ -141,7 +141,7 @@ def processar(caminho):
 
 def main():
     try:
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
     except Exception:
         pass
     aplicar = "--aplicar" in sys.argv

@@ -101,7 +101,7 @@
     vm.ataques = (inv.itens || []).filter(function (i) { return i && i.tipo === "arma"; }).map(function (item) {
       var ef = tentar(function () { return R.armaEfetiva(o, inv, item, ficha.pericias); }, null);
       if (!ef) return { arma: item.nome, teste: "—", dano: txt(item.dano) || "—", critico: "", alcance: "" };
-      var dano = ef.dano ? ef.dano + (ef.extra && ef.extra.total ? sinal(ef.extra.total) : "") + (ef.danoExtraManual ? " " + ef.danoExtraManual : "") : (ef.tabelaD6 ? "1d6: " + ef.tabelaD6.join("/") : "—");
+      var dano = ef.dano ? ef.dano + (ef.extra && ef.extra.total ? sinal(ef.extra.total) : "") + (ef.extra ? R.textoDasRolagens(ef.extra) : "") + (ef.danoExtraManual ? " " + ef.danoExtraManual : "") : (ef.tabelaD6 ? "1d6: " + ef.tabelaD6.join("/") : "—");
       return {
         arma: item.nome,
         teste: ef.pericia ? ef.periciaNome + " " + ef.dado + " " + sinal(ef.ataque.total) : "—",
@@ -122,7 +122,11 @@
       };
     }).concat(X.itensDaArvore(ficha.habilidades));
 
-    vm.rituais = X.itensDosRituais(ficha.rituais);
+    /* Como a ficha mostra: o elemento de Amaldiçoar Arma no modo Dinâmico. */
+    var RTx = global.RAMAOrdemRituais;
+    vm.rituais = X.itensDosRituais(RTx && RTx.naVisao && ficha.rituais ? Object.assign({}, ficha.rituais, {
+      itens: (ficha.rituais.itens || []).map(function (r) { return RTx.naVisao(r, ficha.ordem); }),
+    }) : ficha.rituais);
     vm.rotuloRituais = (ficha.rituais && ficha.rituais.rotuloSecao) || "Rituais";
 
     vm.inventario = (inv.itens || []).filter(Boolean).map(function (item) {

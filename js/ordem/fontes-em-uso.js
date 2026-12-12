@@ -81,7 +81,7 @@
       var s = S.daFonte("ordem", f);
       if (!s) return;
       var l = u[f];
-      saida[s.id] = "Em uso nesta ficha: " + l.slice(0, 4).join("; ") + (l.length > 4 ? " e mais " + (l.length - 4) : "") + ". Continua valendo mesmo desligado.";
+      saida[s.id] = "Em uso nesta ficha: " + l.slice(0, 4).join("; ") + (l.length > 4 ? " e mais " + (l.length - 4) : "") + ". Continua valendo mesmo desativado.";
     });
     return saida;
   }

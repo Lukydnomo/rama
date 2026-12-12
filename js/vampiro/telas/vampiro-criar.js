@@ -58,10 +58,15 @@
     var o = ctx ? R().normalizar(R().copiar(ctx.ficha.vampiro)) : R().fichaVazia("vampiro");
     var info = { nome: ctx ? ctx.ficha.nome : "", campanhaId: "", foto: "" };
     var campanhas = op.campanhas || [];
-    var etapa = 0;
+    var etapa = 0, desenhada = 0;
     var criando = false;
     var corpo = el("div.vamp-criar");
     var trilha = el("ol.vamp-criar__trilha", { "aria-label": "Etapas da criação" });
+    /* No celular, no lugar das 12 etapas (cinco linhas a 375 px): "Etapa N
+       de 12" e um seletor com o nome de cada uma — o padrão da criação de
+       Ordem (.criacao-nav). A navegação continua livre: toda etapa está no
+       seletor, com a mesma marca de pendente ou feita da trilha. */
+    var navCompacta = el("div.criacao-nav.vamp-criar__nav");
 
     function validar() { return R().validarCriacao(o); }
     function pendenciasDa(n) {
@@ -81,6 +86,24 @@
           onclick: function () { etapa = i; desenhar(); },
         }, [el("span.vamp-criar__n", { texto: String(e.n) }), el("span", { texto: e.nome + (pend && i < etapa ? " · pendente" : "") })])]);
       }));
+      var seletor = el("select.r-selecao.criacao-nav__seletor", {
+        id: "vamp-criar-nav-etapa",
+        onchange: function (ev) {
+          var i = parseInt(ev.target.value, 10);
+          if (isNaN(i) || i === etapa) return;
+          etapa = i; desenhar();
+          var s = document.getElementById("vamp-criar-nav-etapa");
+          if (s) s.focus();
+        },
+      }, [el("option", { value: "", texto: "Ir para outra etapa…", selected: true })].concat(ETAPAS.map(function (e, i) {
+        var pend = pendenciasDa(e.n).length;
+        var atual = i === etapa;
+        return el("option", { value: String(i), disabled: atual, texto: e.n + ". " + e.nome + (atual ? " (atual)" : i < etapa ? (pend ? " · pendente" : " ✓") : "") });
+      })));
+      U.trocar(navCompacta, [
+        el("p.criacao-nav__atual", { texto: "Etapa " + ETAPAS[etapa].n + " de " + ETAPAS.length }),
+        el("label.criacao-nav__ir", {}, [el("span.so-leitor", { texto: "Ir para outra etapa" }), seletor]),
+      ]);
     }
 
     function estadoDaEtapa(n) {
@@ -535,6 +558,8 @@
     function desenhar() {
       desenharTrilha();
       U.trocar(corpo, [CONSTRUTORES[etapa]()]);
+      if (desenhada !== etapa) U.aoTopo(corpo);
+      desenhada = etapa;
       if (botaoVoltar) botaoVoltar.disabled = etapa === 0;
       if (botaoSeguir) botaoSeguir.textContent = etapa === ETAPAS.length - 1 ? (ctx ? "Salvar na ficha" : "Criar personagem") : "Seguir";
     }
@@ -568,12 +593,12 @@
       titulo: ctx ? "Continuar a criação" : "Nova personagem de Vampiro",
       largo: true,
       classe: "vamp-criar-janela",
-      conteudo: [el("div.vamp-criar__topo", {}, [global.RAMACapaSistema ? global.RAMACapaSistema.elemento("vampiro", { tamanho: "p" }) : null, trilha]), corpo],
+      conteudo: [el("div.vamp-criar__topo", {}, [global.RAMACapaSistema ? global.RAMACapaSistema.elemento("vampiro", { tamanho: "p" }) : null, trilha, navCompacta]), corpo],
       podeFechar: function () { return !criando; },
       botoes: [
         { rotulo: "Voltar", classe: "r-botao--fantasma", aoClicar: function () { if (etapa > 0) { etapa--; desenhar(); } } },
         { rotulo: "Seguir", classe: "r-botao--principal", aoClicar: function (fechar) {
-          if (etapa < ETAPAS.length - 1) { etapa++; desenhar(); m.corpo.scrollTop = 0; return; }
+          if (etapa < ETAPAS.length - 1) { etapa++; desenhar(); return; }
           return criar(fechar);
         } },
       ],

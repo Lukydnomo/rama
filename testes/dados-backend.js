@@ -117,6 +117,43 @@ export async function testarDadosBackend({ t, preparar, novaConta, comoFn }) {
   const repete = rolar(A, "rol-dados-aaaaaaaa1", { v: 1, tema: { id: "modelo-tecnico", versao: 1 } }, lia);
   t.ok("a repetição do envio não cria linha nem troca a aparência gravada", repete.ok && repete.dados.repetida &&
     B({ acao: "listar_rolagens", campanhaId: mesa, limite: 10 }).dados.rolagens.find((l) => l.id === "rol-dados-aaaaaaaa1").resultado.aparencia.tema.id === "sigilo-violeta");
+
+  t.grupo("Temas de dados · públicos e privados");
+  {
+    const TD = globalThis.RAMATemasDados;
+    const exige = TD.lista()[0].versoes;
+    const forma = (acesso) => { const p = []; const x = TD.normalizarTema(Object.assign({ id: "sintetico", versoes: exige }, acesso === undefined ? {} : { acesso }), p); return x.acesso + ":" + p.length; };
+    t.igual("sem classificação: privado", forma(undefined), "privado:0");
+    t.igual("público só com o valor exato; outro valor fica privado e avisa", [forma("publico"), forma("sim")].join(), "publico:0,privado:1");
+    const tema = TD.tema("modelo-tecnico"), antes = tema.acesso;
+    const linhas = () => globalThis.lerTudo(globalThis.ABAS.DESBLOQUEIOS).length;
+    const n0 = linhas();
+    const ab = { v: 1, tema: { id: "modelo-tecnico", versao: 1 }, padrao: corPadrao };
+    tema.acesso = "privado";
+    const forjada = ficha("Forjada", { id: "modelo-tecnico", acesso: "publico" });
+    forjada.acesso = "publico";
+    t.igual("privado: classificação enviada pela ficha não libera", (B({ acao: "criar_personagem", dados: forjada }).avisos || [])[0], "tema_dados_indisponivel");
+    tema.acesso = "publico";
+    const doBeto = B({ acao: "criar_personagem", dados: ficha("Público", { id: "modelo-tecnico" }) });
+    t.ok("público: conta sem resgate salva na ficha, mesmo com a lista de desbloqueios em cache", doBeto.ok && !doBeto.avisos && ler(B, doBeto.dados.id).aparencia.dados.id === "modelo-tecnico");
+    rolar(B, "rol-dados-bbbbbbbb1", ab);
+    const aparencia = (id) => A({ acao: "listar_rolagens", campanhaId: mesa, limite: 20 }).dados.rolagens.find((l) => l.id === id).resultado.aparencia;
+    t.ok("  e os outros recebem a rolagem com ele", aparencia("rol-dados-bbbbbbbb1").tema.id === "modelo-tecnico");
+    const listaB = B({ acao: "listar_desbloqueios" }).dados;
+    t.ok("  sem virar desbloqueio nem gravar linha na conta", linhas() === n0 && listaB.publicos.includes("modelo-tecnico") && !listaB.temasDados.some((d) => d.id === "modelo-tecnico"));
+    const daAna = A({ acao: "listar_desbloqueios" }).dados;
+    const uniao = TD.disponiveis(daAna.temasDados, daAna.publicos).filter((d) => d.id === "modelo-tecnico");
+    t.ok("quem já tinha resgatado vê uma entrada só, com a concessão", uniao.length === 1 && uniao[0].porCodigo === true);
+    t.ok("sem resposta do servidor, os públicos do catálogo continuam", TD.disponiveis(null, null).some((d) => d.id === "modelo-tecnico" && !d.porCodigo));
+    t.ok("o público não abre a ficha de outra pessoa", !B({ acao: "salvar_personagem", personagemId: lia, rev: 1, dados: ficha("Invasão", { id: "modelo-tecnico" }) }).ok);
+    globalThis.reativarCodigo("VELHO001");
+    t.ok("resgatar código de um tema público ainda concede", B({ acao: "resgatar_codigo", codigo: "VELHO001", operacaoId: op() }).ok && linhas() === n0 + 1);
+    tema.acesso = "privado";
+    t.ok("de volta a privado: quem resgatou continua, quem não resgatou não usa", !B({ acao: "criar_personagem", dados: ficha("B2", { id: "modelo-tecnico" }) }).avisos &&
+      (M({ acao: "criar_personagem", dados: ficha("M2", { id: "modelo-tecnico" }) }).avisos || [])[0] === "tema_dados_indisponivel");
+    t.ok("  e a rolagem antiga conserva a aparência", aparencia("rol-dados-bbbbbbbb1").tema.id === "modelo-tecnico");
+    tema.acesso = antes;
+  }
   t.ok("ler_campanha traz a hora do servidor (para não notificar o que é antigo)", typeof A({ acao: "ler_campanha", campanhaId: mesa }).dados.agora === "string");
 }
 

@@ -19,8 +19,8 @@ globalThis.navigator = globalThis.navigator || { onLine: true };
 globalThis.location = globalThis.location || { search: "" };
 const ARQ = ["js/config.js", "js/util.js", "js/sistemas.js", "js/dados.js", "js/habilidades.js",
   "js/ordem/catalogo.js", "js/ordem/elementos.js", "js/ordem/pericias-usos.js", "js/ordem/poderes.js", "js/ordem/opcionais.js", "js/ordem/efeitos.js", "js/ordem/condicoes.js",
-  "js/ordem/consumo.js", "js/ordem/inventario.js", "js/ficha.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js", "js/ordem/progressao.js", "js/ordem/ramificacao.js",
-  "js/ordem/habilidades-classe.js", "js/ordem/homebrew-ordem.js", "js/ordem/biblioteca.js", "js/ordem/regras.js", "js/ordem/rituais.js", "js/criaturas.js", "js/validacao.js", "js/homebrew-adaptadores.js"];
+  "js/ordem/consumo.js", "js/ordem/inventario.js", "js/testes-universais.js", "js/ficha.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js", "js/ordem/progressao.js", "js/ordem/ramificacao.js",
+  "js/ordem/habilidades-classe.js", "js/ordem/homebrew-ordem.js", "js/ordem/biblioteca.js", "js/ordem/mesa-regras.js", "js/ordem/regras.js", "js/ordem/rituais.js", "js/criaturas.js", "js/validacao.js", "js/homebrew-adaptadores.js"];
 for (const c of ARQ) {
   try { (0, eval)(await Deno.readTextFile(new URL("../" + c, import.meta.url))); } catch (e) { console.error("Falhou ao carregar " + c + ": " + e.message); Deno.exit(1); }
 }
@@ -587,6 +587,22 @@ t.grupo("Habilidade criada à mão com efeitos na conta (ficha de Ordem)");
   invP.itens[0].ordem.emUso = true;
   t.iguais("proteção: o efeito vale quando ela está em uso (+1 Esquiva além da Defesa)", R.calcular(oE, invP).esquiva.total - pFora, 3);
   t.ok("munição e consumível não têm o campo", !A.especDoSubtipo || ["municao", "consumivel"].every((k) => !(A.especDoSubtipo("ordem", "item", k).campos || []).some((c) => c.chave === "efeitos")));
+}
+
+t.grupo("Filtro de livro: oficial e Homebrew separados");
+{
+  const todas = C.origensDisponiveis();
+  const oficiais = todas.filter((x) => C.noLivro(x, ""));
+  const hb = todas.filter((x) => C.noLivro(x, "HOMEBREW"));
+  t.iguais("Todas reúne só as oficiais, e elas são todas", oficiais.map((x) => x.chave), C.ORIGENS.map((x) => x.chave));
+  t.ok("Homebrew reúne só as personalizadas", hb.length > 0 && hb.length === C.origensHomebrew().length && oficiais.length + hb.length === todas.length);
+  const copiaDaOficial = Object.assign(copia(C.ORIGENS[0]), { homebrew: true });
+  t.ok("a cópia personalizada de uma oficial é Homebrew, mesmo com a fonte do livro", !C.noLivro(copiaDaOficial, "") && !C.noLivro(copiaDaOficial, copiaDaOficial.fonte || "OPRPG") && C.noLivro(copiaDaOficial, "HOMEBREW"));
+  t.ok("Homebrew não aparece em nenhum livro", C.LIVROS.every((l) => !hb.some((x) => C.noLivro(x, l.sigla))));
+  t.iguais("o filtro vazio volta para Todas; uma lista só de Homebrew fica em Homebrew", [C.livroDoFiltro(C.ORIGENS, "HOMEBREW"), C.livroDoFiltro(todas, "HOMEBREW"), C.livroDoFiltro(hb, "")], ["", "HOMEBREW", "HOMEBREW"]);
+  C.registrarTrilhaHomebrew(lap);
+  const B = G.RAMAOrdemBiblioteca;
+  t.ok("a biblioteca oficial de Habilidades não traz trilhas Homebrew", ["combatente", "especialista", "ocultista"].every((k) => B.secoes(k).every((s) => s.chave.indexOf("trilha.hbt-") !== 0)) && C.trilhasHomebrew().length > 0);
 }
 
 console.log(`\n${FORTE}${passaram} ok${FIM}, ${falharam ? VERMELHO : ""}${falharam} falha(s)${FIM}.`);

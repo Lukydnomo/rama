@@ -85,11 +85,16 @@
     var alvo = el("div.pilha.oblivio-mesa", {}, [UI.carregando("Abrindo a mesa de Oblívio", { forma: "mesa", recursos: 2 })]);
     var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, ocupado: false, buracoAberto: "" };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerOblivio(ctx.campanhaId, "", { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.rev)) return;
       receber(r);
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     function receber(r) {
       mem.rev = U.inteiro(r.rev, 0);
@@ -99,7 +104,7 @@
     }
 
     ctx.aoAtualizar("oblivio", function () { if (!mem.ocupado) carregar(true); });
-    ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) pintar(); });
+    ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) U.manterRascunhos(alvo, pintar); });
 
     /* As Personas de Oblívio da campanha (o painel já as tem). */
     function personas() { return ctx.personagens.filter(function (p) { return p.tipoFicha === "oblivio"; }); }
@@ -114,7 +119,13 @@
 
     /* Uma operação: cópia → regra → gravação → momentos nas fichas. */
     async function operar(fn, aoTerminar) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (mem.ocupado) return false;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return false;
+      var envio = U.prepararEnvio(alvo);
       var copia = M().normalizar(U.copiar(mem.estado));
       var r = fn(copia);
       if (!r || r.ok === false) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return false; }
@@ -123,16 +134,21 @@
       try {
         var g = await global.RAMAApi.salvarOblivio(ctx.campanhaId, mem.rev, id, copia);
         if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) { receber(g); pintar(); UI.avisoAtencao("Outra janela mudou a mesa antes. A tela foi atualizada: confira e refaça."); return false; }
+          if (g.erro === "conflito" && g.dados) { if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar); UI.avisoAtencao("Outra janela mudou a mesa antes. A tela foi atualizada: confira e refaça."); return false; }
           UI.avisoDeFalha(g, "gravação da mesa de Oblívio");
           return false;
         }
-        receber(g);
+        /* Confirmado: revisão, estado e envio valem desde já — uma leitura
+           antiga que chegue enquanto os momentos vão às fichas não volta a
+           tela nem a revisão da próxima gravação; a confirmação atrasada não
+           volta uma leitura mais nova já aceita. */
+        if (leituras.gravou(g.rev)) receber(g);
+        U.confirmarEnvio(envio);
         narrar(r.eventos);
         var momentos = (r.momentos || []).filter(function (m) { return MOMENTOS_DAS_FICHAS.indexOf(m.tipo) >= 0; });
         if (momentos.length) await aplicarMomentos(id + "-m", momentos);
         if (aoTerminar) aoTerminar(r);
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return true;
       } finally {
         mem.ocupado = false;
@@ -153,6 +169,9 @@
 
     /* Repinta a aba sem tirar a Testemunha do lugar em que estava. */
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":oblivio:" + (mem.mestre ? "mestre" : "jogador"));
       var y = global.scrollY;
       U.trocar(alvo, mem.mestre ? vistaDaTestemunha(mem.estado) : vistaDoJogador(mem.vista));
       if (alvo.isConnected) global.scrollTo(0, y);
@@ -377,7 +396,7 @@
       var quem = selecao("Farol (quem leva a luz)", [{ valor: "", rotulo: "—" }].concat(e.fileiras.personas.map(function (id) { return { valor: id, rotulo: nomeDe(id) }; })), f.persona);
       var efet = el("label.r-marca", {}, [el("input", { type: "checkbox" }), el("span", { texto: "Combustível com Efetividade (dobra)" })]);
       return el("div.pilha.pilha--curta", {}, base.concat([
-        el("div.faixa", {}, [quem, mini("Definir Farol", function () { operar(function (m) { return M().definirFarol(m, quem.entrada.value, ""); }); })]),
+        el("div.faixa", { dataset: { persistido: "farol" } }, [quem, mini("Definir Farol", function () { operar(function (m) { return M().definirFarol(m, quem.entrada.value, ""); }); })]),
         efet,
         el("div.faixa", {}, [
           mini(f.aceso ? "Abastecer" : "Acender", function () {
@@ -462,7 +481,7 @@
         UI.aviso("Recompensa de " + a.nome + ": 1D6 = " + r.d6 + " — " + (r.itens.length ? r.itens.map(function (x) { var c = C().equipamento[x.item]; return (x.qtd > 1 ? x.qtd + "× " : "") + (c ? c.nome : x.item + " (a Testemunha decide)"); }).join(", ") : "nada"), { duracao: 12000 });
       }));
       botoes.push(mini("Tirar", function () { operar(function (m) { m.encontro.ameacas = m.encontro.ameacas.filter(function (x) { return x.id !== a.id; }); m.fileiras.ameacas = m.fileiras.ameacas.filter(function (x) { return x !== a.id; }); delete m.encontro.protecoes[a.id]; return { ok: true, eventos: [] }; }); }));
-      return el("li.oblivio-ameaca", { dataset: { estado: a.estado } }, [
+      return el("li.oblivio-ameaca", { dataset: { estado: a.estado, registro: "ameaca:" + a.id } }, [
         el("div.oblivio-ameaca__topo", {}, [
           el("span.oblivio-ameaca__nome", { texto: a.nome + " · Grau " + a.grau }),
           el("span.r-etiqueta" + (a.estado === "ativa" ? "" : ".r-etiqueta--aviso"), { texto: { ativa: "ativa", derrotada: "derrotada", destruida: "destruída", unida: "unida" }[a.estado] || a.estado }),

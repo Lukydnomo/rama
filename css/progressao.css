@@ -1,0 +1,128 @@
+/* =====================================================================
+   R.A.M.A. — progressão personalizada da ficha Universal (Legacy)
+   ---------------------------------------------------------------------
+   A aba Progressão e o editor do modelo (ficha e Homebrew). Etiquetas
+   distinguem Automático, Escolha e Aplicação manual pela forma (sólida,
+   contorno, tracejada) e pelo texto — nunca só pela cor. Descrições
+   preservam os parágrafos (white-space) sem virar HTML.
+   ===================================================================== */
+
+.prog-aba { min-width: 0; }
+.prog-texto { white-space: pre-wrap; overflow-wrap: break-word; margin: 0; line-height: 1.45; }
+.prog-texto--ganho { margin-top: 2px; font-size: 0.92em; color: var(--cor-texto-2); }
+.prog-descricao > summary { cursor: pointer; list-style: none; color: var(--cor-texto-3); }
+.prog-descricao > summary::-webkit-details-marker { display: none; }
+.prog-descricao > summary::before { content: "▸ "; }
+.prog-descricao[open] > summary::before { content: "▾ "; }
+.prog-descricao > .prog-texto, .prog-descricao > ul, .prog-descricao > ol { margin-top: var(--e1); }
+
+/* ---------------- etiquetas ---------------- */
+.prog-etiqueta { display: inline-block; white-space: nowrap; vertical-align: baseline; }
+.prog-etiqueta--automatico { background: var(--cor-texto); color: var(--cor-fundo); border: var(--borda) solid var(--cor-texto); }
+.prog-etiqueta--escolha { border: var(--borda) solid var(--cor-texto); }
+.prog-etiqueta--manual { border: var(--borda) dashed var(--cor-texto-3); color: var(--cor-texto-2); }
+.prog-etiqueta--ok { border: var(--borda) solid var(--cor-ok); color: var(--cor-ok); }
+
+/* ---------------- resumo ---------------- */
+.prog-resumo { display: grid; gap: var(--e3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.prog-eixo-cartao { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e3); border: var(--borda) solid var(--cor-traco-fraca); min-width: 0; }
+.prog-eixo-cartao--disponivel { border-color: var(--cor-traco-forte); box-shadow: inset 3px 0 0 var(--cor-traco-forte); }
+.prog-eixo-cartao__topo { display: flex; justify-content: space-between; align-items: baseline; gap: var(--e2); flex-wrap: wrap; }
+.prog-eixo-cartao__valor { display: flex; align-items: baseline; gap: var(--e2); flex-wrap: wrap; }
+.prog-numero { font-size: 1.8em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.prog-eixo-cartao__nome { color: var(--cor-texto-2); }
+.prog-situacao { margin: 0; }
+.prog-situacao--impedida { color: var(--cor-aviso); }
+.prog-barra { position: relative; height: 18px; border: var(--borda) solid var(--cor-traco-media); background: var(--cor-superficie-2); overflow: hidden; }
+.prog-barra__cheio { position: absolute; inset: 0 auto 0 0; background: var(--cor-traco-media); opacity: 0.45; }
+.prog-barra__texto { position: relative; display: block; text-align: center; font-size: 0.8em; line-height: 16px; font-variant-numeric: tabular-nums; }
+
+/* ---------------- listas ---------------- */
+.prog-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e2); }
+/* O histórico é uma lista ordenada sem número (o recuo seria espaço
+   perdido no celular). */
+ol.prog-lista.prog-historico__lista { list-style: none; padding-left: 0; }
+.prog-item { display: flex; flex-direction: column; gap: var(--e1); padding: var(--e2) var(--e3); border: var(--borda) solid var(--cor-traco-fraca); min-width: 0; }
+.prog-item > * { margin: 0; }
+.prog-item--disponivel { border-color: var(--cor-traco-forte); }
+.prog-item--pendente { border-style: solid; border-left: 3px solid var(--cor-aviso); }
+.prog-item--desfeita, .prog-item--inativa { opacity: 0.72; }
+.prog-item--lancamento { border-style: dotted; }
+.prog-item__topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e1) var(--e2); }
+.prog-item__topo > .t-mini { margin-left: auto; }
+.prog-ganhos-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e1); }
+.prog-ganhos-lista > li { overflow-wrap: break-word; }
+.prog-ganhos-lista .r-botao { margin-left: var(--e2); }
+.prog-nota { color: var(--cor-texto-3); font-style: italic; }
+.prog-futuras > summary { cursor: pointer; }
+.prog-futuras > ol { margin-top: var(--e2); }
+.prog-problemas { margin: var(--e1) 0 0; padding-left: var(--e4); }
+.prog-problema--aviso { color: var(--cor-texto-3); }
+.prog-problema--erro { color: var(--cor-erro); }
+.prog-aviso > * { margin: 0; }
+
+/* ---------------- conferência e escolhas ---------------- */
+.prog-conferencia, .prog-adocao { min-width: 0; }
+.prog-previsto { padding: var(--e2) var(--e3); border: var(--borda) solid var(--cor-traco-forte); }
+.prog-previsto > p { margin: 0; font-variant-numeric: tabular-nums; }
+.prog-passo { display: flex; flex-direction: column; gap: var(--e1); padding: var(--e2) 0 var(--e2) var(--e3); border-left: 3px solid var(--cor-traco-media); }
+.prog-passo > * { margin: 0; }
+.prog-escolher { display: flex; flex-direction: column; gap: var(--e1); margin: var(--e1) 0 0; padding: var(--e2); border: var(--borda) solid var(--cor-traco-fraca); min-width: 0; }
+.prog-escolher > legend { padding: 0 var(--e1); font-weight: 700; }
+.prog-alternativa-opcao { display: flex; gap: var(--e2); align-items: flex-start; cursor: pointer; }
+.prog-alternativa-opcao > input { margin-top: 3px; flex: 0 0 auto; }
+.prog-distribuir { align-items: center; }
+.prog-distribuir > .r-entrada { flex: 0 0 72px; width: 72px; }
+.prog-aviso-escolha:empty { display: none; }
+.prog-aviso-escolha { color: var(--cor-aviso); }
+.prog-biblioteca { text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+
+/* ---------------- editor ---------------- */
+.prog-editor { min-width: 0; }
+.prog-secao > summary { cursor: pointer; display: flex; gap: var(--e2); align-items: baseline; font-weight: 700; padding: var(--e1) 0; }
+.prog-secao { border-top: var(--borda) solid var(--cor-traco-fraca); }
+.prog-secao > :not(summary) { margin-bottom: var(--e3); }
+.prog-cartao { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e3); border: var(--borda) solid var(--cor-traco-fraca); margin-bottom: var(--e2); min-width: 0; }
+.prog-cartao > summary { cursor: pointer; }
+.prog-etapa, .prog-opcao { border-style: dashed; }
+.prog-grade { display: grid; gap: var(--e2) var(--e3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); align-items: end; }
+.prog-campo { min-width: 0; }
+.prog-campo > .r-entrada, .prog-campo > .r-selecao { width: 100%; min-width: 0; }
+.prog-area { width: 100%; resize: vertical; min-height: 3em; }
+.prog-marca { display: flex; gap: var(--e2); align-items: flex-start; }
+.prog-marca > input { margin-top: 3px; flex: 0 0 auto; }
+.prog-bloco { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e2) var(--e3); border: var(--borda) solid var(--cor-traco-fraca); margin: 0; min-width: 0; }
+.prog-bloco > legend { padding: 0 var(--e1); font-weight: 700; }
+.prog-bloco > .r-botao { align-self: flex-start; }
+.prog-rotulo { align-items: flex-end; }
+.prog-rotulo > .prog-campo { flex: 1 1 120px; }
+.prog-acoes { justify-content: flex-end; }
+.prog-ganhos { display: flex; flex-direction: column; gap: var(--e2); }
+.prog-ganho { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e2) var(--e3); border-left: 3px solid var(--cor-traco-forte); background: var(--cor-superficie-2); min-width: 0; }
+.prog-ganho--escolha { border-left-style: double; border-left-width: 4px; }
+.prog-ganho--manual { border-left-style: dashed; background: transparent; }
+.prog-ganho__topo { display: flex; flex-wrap: wrap; gap: var(--e2); align-items: center; }
+.prog-ganho__topo > .r-selecao { flex: 1 1 200px; width: auto; min-width: 0; }
+.prog-ganho__resumo { flex: 1 1 100%; }
+.prog-alternativa { padding: var(--e2); border: var(--borda) dashed var(--cor-traco-media); display: flex; flex-direction: column; gap: var(--e2); margin-top: var(--e2); }
+.prog-requisito { display: flex; flex-direction: column; gap: var(--e1); }
+.prog-requisito > .r-botao { align-self: flex-start; }
+.prog-requisito__texto { margin: 0; }
+.prog-grupo { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; flex: 1 1 auto; }
+.prog-grupo--dentro { padding: var(--e2); border: var(--borda) dashed var(--cor-traco-media); }
+.prog-grupo > .r-selecao { align-self: flex-start; }
+.prog-condicao { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e2); }
+.prog-condicao > .r-selecao, .prog-condicao > .r-entrada { flex: 1 1 140px; width: auto; min-width: 0; max-width: 100%; }
+.prog-condicao > .prog-req-valor { flex: 0 1 100px; }
+.prog-validacao > p { margin: 0; }
+.teste-regra--concedida { border-style: dashed; }
+
+@media (max-width: 620px) {
+  .prog-grade { grid-template-columns: 1fr 1fr; }
+  .prog-item__topo > .t-mini { margin-left: 0; flex-basis: 100%; }
+  .prog-acoes { justify-content: flex-start; }
+}
+@media (max-width: 400px) {
+  .prog-grade { grid-template-columns: 1fr; }
+  .prog-resumo { grid-template-columns: 1fr; }
+}

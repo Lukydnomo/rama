@@ -1132,13 +1132,17 @@
   overflow-wrap: break-word;
 }
 
+/* Os botões dividem a linha pelo tamanho do rótulo; um terceiro que não
+   cabe ("Dano · duas mãos") desce inteiro para a linha de baixo, em vez
+   de quebrar o texto em três linhas dentro de um botão estreito. */
 .item__acoes {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--e2);
 }
 
 .item__acoes .r-botao {
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 /* a arma é o único item com dois botões de disparo, então ganha traço
@@ -1410,15 +1414,22 @@
   display: inline-flex;
   gap: var(--e1);
   white-space: nowrap;
+  max-width: 100%;
 }
 
 .item-dados__rotulo {
   color: var(--cor-paranormal);
 }
 
+/* O par fica numa linha quando cabe; um valor mais largo que a linha
+   ("até chegar ao solo ou cena, o que vier primeiro") quebra dentro dela,
+   em vez de alargar o cartão e a janela no celular. */
 .item-dados__valor {
   color: var(--cor-texto);
   font-weight: 700;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .item-dados__tipo {
@@ -1512,163 +1523,158 @@
 }
 
 /* =====================================================================
-   ORDEM PARANORMAL — ESCOLHA DO TIPO DE FICHA
+   ESCOLHA DO TIPO DE FICHA
    ---------------------------------------------------------------------
-   Dois cartões lado a lado, cada um dizendo o que aquele modelo entrega.
-   A escolha é do tipo que não se desfaz, então ela precisa ser feita com
-   a informação na frente, não depois.
+   Cartões compactos: capa, nome, edição e uma frase; o resto do texto
+   fica em Detalhes. Os cartões de uma fileira têm a mesma altura e o
+   conteúdo começa no alto, alinhado entre vizinhos: as opções se
+   comparam lado a lado. O aviso de que a escolha não muda depois vem
+   antes da grade.
    ===================================================================== */
 
+.tipos-ficha__aviso { margin: 0; color: var(--cor-texto-2); }
 .tipos-ficha {
   display: grid;
   gap: var(--e3);
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  align-items: stretch;
 }
 
 .tipo-ficha {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: var(--e2);
+  align-items: flex-start;
+  gap: var(--e3);
   padding: var(--e3);
-  text-align: left;
   background: var(--fundo-superficie);
   border: var(--borda) solid var(--cor-traco-fraca);
   color: var(--cor-texto);
-  cursor: pointer;
   min-width: 0;
 }
+.tipo-ficha:hover { border-color: var(--cor-traco-forte); background: var(--fundo-superficie-2); }
 
-.tipo-ficha:hover,
-.tipo-ficha:focus-visible {
-  border-color: var(--cor-traco-forte);
-  background: var(--fundo-superficie-2);
-}
+.tipo-ficha__cabeca { display: flex; align-items: center; gap: var(--e3); min-width: 0; }
+.tipo-ficha__titulos { flex: 1 1 0; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 
-.tipo-ficha__nome {
-  font-weight: 700;
-  letter-spacing: var(--espaco-letra-titulo);
-  text-transform: uppercase;
-}
-
-.tipo-ficha__resumo {
-  color: var(--cor-texto-2);
-}
-
-.tipo-ficha__lista {
-  margin: 0;
-  padding-left: var(--e3);
-  font-family: var(--fonte-mini);
-  font-size: var(--texto-mini);
-  color: var(--cor-texto-3);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* v3.0: a capa do sistema ao lado do nome (componente capa-sistema). */
-.tipo-ficha__cabeca {
-  display: flex;
-  align-items: center;
-  gap: var(--e3);
-  min-width: 0;
-}
-.tipo-ficha__titulos { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
-
-/* O cartão escolhido (com os suplementos abertos logo depois). */
-.tipo-ficha--escolhido { border-color: var(--cor-traco-forte); box-shadow: inset 0 0 0 1px var(--cor-traco-forte); background: var(--fundo-superficie-2); }
-.tipo-ficha__suplementos { font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-2); }
-.tipo-ficha__suplementos::before { content: "▸ "; }
-.tipo-ficha[aria-expanded="true"] .tipo-ficha__suplementos::before { content: "▾ "; }
-.tipos-ficha__suplementos {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--e2);
-  padding: var(--e3);
-  border: var(--borda) solid var(--cor-traco-forte);
-  background: var(--fundo-superficie);
-  min-width: 0;
-}
-.tipos-ficha__suplementos > .t-secao { margin: 0; }
-.tipos-ficha__continuar { justify-content: flex-end; }
-
-/* =====================================================================
-   SUPLEMENTOS (v6.1, js/suplementos.js)
-   ---------------------------------------------------------------------
-   O livro principal à esquerda, como referência; os suplementos em
-   volumes menores, cada um com capa, nome, descrição e um switch. Ao
-   abrir, os volumes saem de trás do livro (--de-x/--de-y: o caminho de
-   volta até ele) e se acomodam. Estado nunca só por cor: o switch diz
-   "Ligado/Desligado", e o volume desligado fica esmaecido e tracejado.
-   ===================================================================== */
-
-.suplementos { min-width: 0; }
-.suplementos__corpo {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--e4);
-  align-items: start;
-}
-.suplementos__principal {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--e1);
-}
-.suplementos__principal .capa-sistema { --capa-largura: calc(96px * var(--escala)); }
-.suplementos__basico { text-align: center; max-width: 9rem; color: var(--cor-texto-2); }
-.suplementos__lista { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
-.suplementos__volumes {
-  list-style: none;
-  margin: 0;
+/* O botão principal: a área dele cobre o cartão inteiro. */
+.tipo-ficha__abrir {
+  max-width: 100%;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
-  gap: var(--e2);
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.suplemento {
-  position: relative;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  grid-template-areas: "capa textos" "capa chave";
-  gap: var(--e1) var(--e2);
-  align-items: start;
-  padding: var(--e2);
-  border: var(--borda) dashed var(--cor-traco-media);
-  background: var(--fundo-superficie);
-  min-width: 0;
-}
-.suplemento--clicavel { cursor: pointer; }
-.suplemento--ligado { border-style: solid; border-color: var(--cor-traco-forte); background: var(--fundo-superficie-2); }
-.suplemento:not(.suplemento--ligado) .suplemento__capa { filter: grayscale(.85); opacity: .55; }
-.suplemento__capa { grid-area: capa; --capa-largura: calc(46px * var(--escala)); aspect-ratio: 1210 / 1623; }
-.suplemento__textos { grid-area: textos; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.suplemento__nome { font-weight: 700; overflow-wrap: break-word; }
-.suplemento__descricao { font-size: var(--texto-mini); color: var(--cor-texto-2); overflow-wrap: break-word; }
-.suplemento__nota { font-size: var(--texto-mini); color: var(--cor-aviso); overflow-wrap: break-word; }
+.tipo-ficha__abrir::after { content: ""; position: absolute; inset: 0; }
+.tipo-ficha__abrir:focus-visible { outline: none; }
+.tipo-ficha__abrir:focus-visible::after { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.tipo-ficha__nome { font-weight: 700; letter-spacing: var(--espaco-letra-titulo); text-transform: uppercase; }
+.tipo-ficha__resumo { display: block; margin-top: var(--e1); color: var(--cor-texto-2); }
 
-/* O switch: forma além de cor (a bola muda de lado) e o texto. */
-.suplemento__switch {
-  grid-area: chave;
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--e1);
-  padding: 2px;
+/* As ações secundárias, por cima da área do botão principal. */
+.tipo-ficha__acoes { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--e4); font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-2); }
+.tipo-ficha__acao {
+  position: relative;
+  z-index: 1;
+  min-height: calc(var(--alvo-toque) - 8px);
+  padding: 0;
   background: none;
   border: 0;
   color: var(--cor-texto);
   font: inherit;
-  font-size: var(--texto-mini);
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
-  min-height: 32px;
-  text-transform: none;
-  letter-spacing: normal;
-  box-shadow: none;
 }
-.suplemento__switch:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.tipo-ficha__acao::before { content: ""; position: absolute; inset: 0 -8px; }
+.tipo-ficha__acao:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+
+.tipo-ficha__lista { margin: 0; padding-left: var(--e4); list-style: square; display: flex; flex-direction: column; gap: var(--e1); }
+
+/* =====================================================================
+   SUPLEMENTOS (js/suplementos.js)
+   ---------------------------------------------------------------------
+   Uma linha por suplemento, em grupos recolhíveis. À esquerda, o que abre
+   os detalhes; à direita, o switch. Estado nunca só por cor: a bola muda
+   de lado, e a capa do desativado fica esmaecida.
+   ===================================================================== */
+
+.suplementos { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
+.suplementos__resumo { margin: 0; font-weight: 700; }
+.suplementos__achados { margin: 0; }
+.suplementos__grupos { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
+.suplementos__grupo { border: var(--borda) solid var(--cor-traco-fraca); min-width: 0; }
+.suplementos__grupo-cabeca { display: flex; align-items: center; background: var(--fundo-superficie-2); }
+.suplementos__grupo-titulo { flex: 1 1 auto; min-width: 0; margin: 0; font: inherit; letter-spacing: normal; text-transform: none; }
+.suplementos__itens { list-style: none; margin: 0; padding: 0; }
+
+/* Os botões que abrem (grupo e detalhes) são linhas, não botões à parte. */
+.suplementos__grupo-topo,
+.suplemento__abrir {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  min-width: 0;
+  min-height: var(--alvo-toque);
+  padding: var(--e1) var(--e2);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--cor-texto);
+  font: inherit;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+.suplementos__grupo-topo { width: 100%; flex-wrap: wrap; }
+.suplemento__abrir:hover { background: var(--fundo-superficie-2); }
+.suplementos__grupo-topo:focus-visible,
+.suplemento__abrir:focus-visible,
+.suplemento__switch:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -2px; }
+.suplementos__grupo-nome { font-weight: 700; margin-right: auto; }
+.suplementos__conta,
+.suplementos__notas { font-size: var(--texto-mini); color: var(--cor-texto-2); }
+.suplementos__notas { flex-basis: 100%; padding-left: calc(10px + var(--e2)); color: var(--cor-aviso); }
+
+.suplementos__seta { flex: 0 0 auto; width: 10px; color: var(--cor-texto-3); }
+.suplementos__seta::before { content: "\25B8"; }
+[aria-expanded="true"] > .suplementos__seta { transform: rotate(90deg); }
+
+.suplemento {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  border-top: var(--borda) solid var(--cor-traco-fraca);
+  min-width: 0;
+}
+.suplementos__basico { display: flex; align-items: center; gap: var(--e2); padding: var(--e1) var(--e2); border: var(--borda) solid var(--cor-traco-fraca); }
+.suplemento__capa { flex: 0 0 auto; --capa-largura: calc(28px * var(--escala)); }
+.suplemento:not(.suplemento--ativo) .suplemento__capa { filter: grayscale(.85); opacity: .55; }
+.suplemento__textos { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--e2); min-width: 0; }
+.suplemento__nome { overflow-wrap: break-word; min-width: 0; }
+.suplemento__marcas { display: inline-flex; flex-wrap: wrap; gap: var(--e1); }
+.suplemento__detalhe { grid-column: 1 / -1; padding: var(--e1) var(--e3) var(--e2); font-size: var(--texto-mini); color: var(--cor-texto-2); overflow-wrap: break-word; }
+.suplemento__detalhe p { margin: 0 0 var(--e1); }
+
+.suplemento__switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--e2);
+  min-height: var(--alvo-toque);
+  padding: 2px var(--e2);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--cor-texto-2);
+  font: inherit;
+  font-size: var(--texto-mini);
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
 .suplemento__switch:disabled { cursor: default; opacity: .7; }
 .suplemento__trilho {
   width: 40px;
@@ -1683,19 +1689,11 @@
 .suplemento__botao { width: 14px; height: 14px; background: var(--cor-traco-media); }
 .suplemento__switch[aria-checked="true"] .suplemento__trilho { justify-content: flex-end; border-color: var(--cor-paranormal); }
 .suplemento__switch[aria-checked="true"] .suplemento__botao { background: var(--cor-paranormal); }
-.suplementos__atalhos { gap: var(--e1); }
-.suplementos__resumo { margin: 0; }
-
-/* A saída de trás do livro. */
+/* Parcial: um traço no meio. */
+.suplemento__switch[aria-checked="mixed"] .suplemento__trilho { justify-content: center; border-color: var(--cor-paranormal); }
+.suplemento__switch[aria-checked="mixed"] .suplemento__botao { height: 4px; border-radius: 0; background: var(--cor-paranormal); }
 @media (prefers-reduced-motion: no-preference) {
-  .suplementos--guardados .suplemento {
-    transform: translate(var(--de-x, 0), var(--de-y, 0)) scale(.4);
-    opacity: 0;
-    transition: none;
-  }
-  .suplementos--abrindo .suplemento {
-    transition: transform 520ms var(--curva) calc(var(--i, 0) * 55ms), opacity 280ms var(--curva) calc(var(--i, 0) * 55ms);
-  }
+  .suplementos__seta { transition: transform var(--tempo-curto) var(--curva); }
   .suplemento__trilho, .suplemento__botao { transition: background var(--tempo-curto) var(--curva), border-color var(--tempo-curto) var(--curva); }
 }
 
@@ -1703,18 +1701,14 @@
 .suplementos-em-uso { padding: var(--e2); border-left: 3px solid var(--cor-aviso); background: var(--fundo-superficie-2); }
 .suplementos-em-uso p { margin: 0 0 var(--e1); }
 .suplementos-em-uso__lista { margin: 0; padding-left: var(--e4); display: flex; flex-direction: column; gap: 2px; }
-.criacao-suplementos { align-items: center; }
+.suplementos-resumo { align-items: center; }
 
 @media (max-width: 640px) {
-  .suplementos__corpo { grid-template-columns: minmax(0, 1fr); }
-  .suplementos__principal { flex-direction: row; justify-content: flex-start; }
-  .suplementos__principal .capa-sistema { --capa-largura: calc(56px * var(--escala)); }
-  .suplementos__basico { text-align: left; max-width: none; }
-  .tipos-ficha__continuar { flex-direction: column-reverse; align-items: stretch; }
+  .suplemento__estado { display: none; }
 }
 
 @media (forced-colors: active) {
-  .suplemento__switch[aria-checked="true"] .suplemento__botao { background: CanvasText; }
+  .suplemento__switch:is([aria-checked="true"], [aria-checked="mixed"]) .suplemento__botao { background: CanvasText; }
 }
 
 /* =====================================================================
@@ -1848,14 +1842,15 @@
   text-transform: uppercase;
   color: var(--cor-texto-2);
 }
+.capa-sistema__titulo--longo { font-size: max(7px, calc(var(--capa-largura) * .13)); letter-spacing: 0; }
 .capa-sistema--p .capa-sistema__titulo { display: none; }
 /* No cartão selecionável, o volume acompanha o estado do cartão. */
 .tipo-ficha:hover .capa-sistema,
-.tipo-ficha:focus-visible .capa-sistema { box-shadow: 2px 2px 0 var(--cor-traco-media), 4px 4px 0 var(--cor-traco-forte); }
+.tipo-ficha:focus-within .capa-sistema { box-shadow: 2px 2px 0 var(--cor-traco-media), 4px 4px 0 var(--cor-traco-forte); }
 @media (prefers-reduced-motion: no-preference) {
   .tipo-ficha .capa-sistema { transition: transform var(--tempo-seco) var(--curva), box-shadow var(--tempo-seco) var(--curva); }
   .tipo-ficha:hover .capa-sistema,
-  .tipo-ficha:focus-visible .capa-sistema { transform: translate(-1px, -1px); }
+  .tipo-ficha:focus-within .capa-sistema { transform: translate(-1px, -1px); }
 }
 
 /* =====================================================================
@@ -2095,6 +2090,17 @@
 
 .efeitos-mod select:nth-child(3) { min-width: 0; }
 .efeitos-mod .r-entrada--numero { width: 5em; }
+.efeitos-mod--rolagem { padding-bottom: var(--e2); }
+.efeitos-mod__rolagem {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e1);
+  width: 100%;
+  min-width: 0;
+}
+.efeitos-mod__rolagem > * { flex: 1 1 9em; min-width: 0; width: auto; }
+.efeitos-mod__rolagem > p { flex-basis: 100%; margin: 0; }
 
 .efeitos-janela__linha {
   display: grid;
@@ -2113,6 +2119,7 @@
 
 @media (max-width: 560px) {
   .efeitos-mod { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .efeitos-mod--rolagem { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
   .efeitos-janela__linha { grid-template-columns: minmax(0, 1fr); }
 }
 .rolagem__parcela span:last-child { color: var(--cor-texto-2); font-variant-numeric: tabular-nums; }
@@ -2286,6 +2293,9 @@
 .ordem-regras-aba > .r-gaveta { margin: 0; }
 .ordem-regras-aba .filtros { flex-wrap: wrap; }
 
+/* Regra de duas alternativas com nome (Fixo | Dinâmico). */
+.ordem-alternativas { display: inline-flex; flex-wrap: wrap; gap: var(--e1); }
+
 /* O interruptor é forma além de cor: a bola muda de lado, e continua
    legível para quem não distingue cores. */
 .r-interruptor {
@@ -2317,13 +2327,19 @@
    ORDEM PARANORMAL — CRIAÇÃO GUIADA
    ===================================================================== */
 
+/* A trilha diz onde se está: cada passo numerado (o número vem do CSS,
+   e o leitor de tela o lê junto do nome), o atual marcado. Na criação de
+   Ordem, no celular, a trilha dá lugar a "Etapa N de 6" e a um seletor
+   com o nome de cada etapa (.criacao-nav). */
 .criacao-trilha {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--e1);
   margin: 0;
   padding: 0;
   list-style: none;
+  counter-reset: criacao-passo;
   font-family: var(--fonte-mini);
   font-size: var(--texto-mini);
   text-transform: uppercase;
@@ -2331,19 +2347,369 @@
 }
 
 .criacao-trilha__passo {
+  counter-increment: criacao-passo;
   padding: 2px var(--e2);
   color: var(--cor-texto-3);
   border: var(--borda) solid transparent;
+}
+.criacao-trilha__passo::before { content: counter(criacao-passo) "\00a0"; opacity: .75; }
+/* "Etapa 2 de 6" sobre o título com o nome; no celular, à direita, o
+   seletor "Ir para outra etapa…" (o nome do destino se lê antes de ir). */
+.criacao-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e1) var(--e3); }
+.criacao-nav__atual {
+  margin: 0;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-3);
+}
+.criacao-nav__ir { display: none; }
+.criacao-nav + .criacao-etapa__titulo { margin-top: calc(var(--e3) * -1); }
+@media (max-width: 560px) {
+  .criacao-janela .criacao-trilha { display: none; }
+  .criacao-nav__ir { display: block; flex: 1 1 11rem; min-width: 0; max-width: 16rem; }
+  .criacao-nav__seletor { width: 100%; min-height: var(--alvo-toque); }
 }
 
 .criacao-trilha__passo--feito {
   color: var(--cor-texto-2);
 }
+/* Etapa alcançada: o passo inteiro (número e nome) é um botão de texto. */
+.criacao-trilha__passo--link { padding: 0; }
+.criacao-trilha__passo--link::before { content: none; }
+.criacao-trilha__ir {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo-toque);
+  padding: 2px var(--e2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--cor-traco-media);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.criacao-trilha__ir::before { content: counter(criacao-passo) "\00a0"; opacity: .75; }
+.criacao-trilha__ir:hover { color: var(--cor-texto); text-decoration-color: currentColor; }
+.criacao-trilha__ir:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
 
 .criacao-trilha__passo--atual {
   color: var(--cor-texto);
   border-color: var(--cor-traco-media);
 }
+
+/* A Revisão da criação como um dossiê: faixas de largura total, lidas de
+   cima para baixo (identidade, números, escolhas, conferência). Duas
+   colunas só dentro de uma faixa, entre blocos que se relacionam; no
+   celular, a mesma ordem, um bloco embaixo do outro. */
+.criacao-revisao {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e4);
+}
+.criacao-revisao__faixa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e4) var(--e5);
+}
+.criacao-revisao__secao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  min-width: 0;
+  padding-top: var(--e2);
+  border-top: var(--borda) solid var(--cor-traco-fraca);
+}
+/* O cabeçalho de toda seção: título à esquerda, a ação à direita. */
+.criacao-revisao__cabeca {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--e1) var(--e3);
+  flex-wrap: wrap;
+}
+.criacao-revisao__titulos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.criacao-revisao__cabeca .t-secao { margin: 0; }
+.criacao-revisao__dica,
+.criacao-revisao__nota { margin: 0; color: var(--cor-texto-3); }
+/* Editar, Alterar e Rever em acompanham o dado: ação de texto, sem
+   moldura — o peso fica com o Criar, no rodapé —, mas com a área de toque
+   inteira (--alvo-toque: 40 px no toque, 32 px na Compacta com mouse). */
+.criacao-revisao__acao,
+.criacao-revisao__alterar {
+  flex: none;
+  min-height: var(--alvo-toque);
+  min-width: var(--alvo-toque);
+  padding-inline: var(--e2);
+  border-color: transparent;
+  background: transparent;
+  color: var(--cor-texto-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.criacao-revisao__acao:hover:not(:disabled),
+.criacao-revisao__alterar:hover:not(:disabled) { border-color: var(--cor-traco-fraca); background: transparent; color: var(--cor-texto); }
+.criacao-revisao__alterar { padding-block: 0; justify-content: center; }
+.criacao-revisao__subtitulo {
+  margin: 0;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-3);
+  font-weight: normal;
+}
+.criacao-revisao__subtitulo.t-aviso { color: var(--cor-aviso); }
+.criacao-revisao__grupo { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
+
+/* 1. Identidade: a capa do dossiê, com moldura. O nome manda. */
+.criacao-revisao__identidade,
+.criacao-revisao__conferencia {
+  padding: var(--e3) var(--e4);
+  border: var(--borda) solid var(--cor-traco-media);
+}
+.criacao-revisao__nome {
+  margin: var(--e1) 0 0;
+  font-family: var(--fonte-titulo, inherit);
+  font-size: var(--texto-grande, 1.35rem);
+  line-height: 1.15;
+  color: var(--cor-texto);
+  overflow-wrap: break-word;
+}
+@container (min-width: 640px) {
+  .criacao-revisao__nome { font-size: calc(var(--texto-grande, 1.35rem) * 1.25); }
+}
+.criacao-revisao__conceito {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--cor-texto-2);
+  font-style: italic;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+/* Cada linha se divide entre os dados que tem; o que é longo ocupa a
+   linha inteira. */
+.criacao-revisao__ficha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--e4);
+  margin: 0;
+}
+.criacao-revisao__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  flex: 1 1 11rem;
+  column-gap: var(--e2);
+  min-width: 0;
+  padding: var(--e2) 0 var(--e1);
+  border-top: var(--borda) solid var(--cor-traco-fraca);
+}
+.criacao-revisao__item--largo { flex-basis: 100%; }
+.criacao-revisao__item dt {
+  grid-column: 1;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-3);
+}
+.criacao-revisao__item dd { grid-column: 1; margin: 0; min-width: 0; color: var(--cor-texto); overflow-wrap: break-word; }
+.criacao-revisao__item .criacao-revisao__item-acao { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+
+/* 2. Números: recursos e Defesa em destaque, atributos mais enxutos. */
+@container (min-width: 640px) {
+  .criacao-revisao__numeros { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+}
+.criacao-revisao__indicadores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr));
+  gap: var(--e2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.criacao-revisao__indicador {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--e2) var(--e1);
+  border: var(--borda) solid var(--cor-traco-media);
+  background: var(--cor-superficie-2, transparent);
+  text-align: center;
+}
+.criacao-revisao__numero {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  color: var(--cor-texto);
+  font-variant-numeric: tabular-nums;
+}
+.criacao-revisao__rotulo {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: var(--espaco-letra-titulo);
+  color: var(--cor-texto-3);
+}
+.criacao-revisao__rotulo abbr { text-decoration: none; text-transform: uppercase; color: var(--cor-texto-2); }
+.criacao-revisao__indicadores--atributos { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
+.criacao-revisao__indicadores--atributos .criacao-revisao__indicador { padding: var(--e1) 0; border: none; background: none; }
+.criacao-revisao__indicadores--atributos .criacao-revisao__indicador + .criacao-revisao__indicador { border-left: var(--borda) solid var(--cor-traco-fraca); }
+.criacao-revisao__indicadores--atributos .criacao-revisao__numero { font-size: 1.3rem; }
+
+/* 3. Escolhas: nomes completos, várias colunas conforme a largura. */
+.criacao-revisao__lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+  gap: 2px var(--e3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--cor-texto-2);
+}
+.criacao-revisao__lista--uma { grid-template-columns: minmax(0, 1fr); }
+.criacao-revisao__lista li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--e1);
+  min-width: 0;
+  padding-left: var(--e2);
+  border-left: var(--borda) solid var(--cor-traco-fraca);
+  overflow-wrap: break-word;
+}
+.criacao-revisao__origem { font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-3); }
+.criacao-revisao__extras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--e4) var(--e5);
+}
+
+/* 4. Conferência final: o estado em destaque, perto do botão de criar.
+   Exceção aceita não é erro. */
+.criacao-revisao__conferencia { gap: var(--e3); }
+.criacao-revisao__estados { display: flex; flex-direction: column; gap: var(--e1); }
+.criacao-revisao__estado {
+  margin: 0;
+  padding: var(--e2) var(--e3);
+  border-left: 3px solid var(--cor-traco-media);
+  background: var(--cor-superficie-2, transparent);
+  color: var(--cor-texto);
+}
+.criacao-revisao__estado--pronta { border-left-color: var(--cor-ok, var(--cor-paranormal)); }
+.criacao-revisao__estado--pendente { border-left-color: var(--cor-aviso); }
+.criacao-revisao__estado--excecao { border-left-color: var(--cor-aviso); border-left-style: dashed; }
+.criacao-revisao .criacao-revisao__divergencia {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--e1) var(--e3);
+  width: 100%;
+}
+/* Dentro da moldura da conferência, sem uma segunda moldura: o traço de
+   aviso à esquerda, como o estado. */
+.criacao-revisao .criacao-revisao__fora { padding: var(--e2) var(--e3); border: none; border-left: 3px dashed var(--cor-aviso); }
+/* O que falta decidir: traço cheio (exceção é tracejada), para os dois
+   grupos se reconhecerem sem depender da cor. */
+.criacao-revisao .criacao-revisao__falta { gap: var(--e2); padding: var(--e2) var(--e3); border-left: 3px solid var(--cor-aviso); }
+.criacao-revisao__divergencia-texto { display: flex; flex-direction: column; gap: 2px; flex: 1 1 16rem; min-width: 0; overflow-wrap: break-word; }
+.criacao-revisao__pendencias {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+  gap: var(--e2);
+}
+@container (max-width: 479px) {
+  .criacao-revisao__identidade,
+  .criacao-revisao__conferencia { padding: var(--e2) var(--e3); }
+}
+
+/* O rodapé da criação: a mensagem do Continuar à esquerda, perto dele;
+   Cancelar é ação de texto (o X do topo também fecha), Voltar é o
+   secundário e Continuar/Criar, o principal. No celular: Voltar e
+   Continuar lado a lado, Cancelar embaixo, sem três faixas cheias. */
+.criacao-janela .r-modal__rodape { align-items: center; }
+.criacao-rodape__info { flex: 1 1 16rem; min-width: 0; margin: 0 auto 0 0; color: var(--cor-texto-2); overflow-wrap: break-word; }
+.criacao-rodape__info:empty { display: none; }
+.criacao-rodape__info.t-aviso { color: var(--cor-aviso); }
+.criacao-janela .r-modal__rodape .criacao-rodape__cancelar { border-color: transparent; }
+.criacao-janela .r-modal__rodape .criacao-rodape__cancelar:hover:not(:disabled) { border-color: var(--cor-traco-fraca); }
+@media (max-width: 640px) {
+  .criacao-janela .r-modal__rodape {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "info info"
+      "voltar avancar"
+      "cancelar cancelar";
+    gap: var(--e2);
+  }
+  .criacao-rodape__info { grid-area: info; margin: 0; }
+  .criacao-janela .r-modal__rodape .criacao-rodape__voltar { grid-area: voltar; }
+  .criacao-janela .r-modal__rodape .criacao-rodape__avancar { grid-area: avancar; }
+  .criacao-janela .r-modal__rodape .criacao-rodape__cancelar { grid-area: cancelar; min-height: calc(var(--alvo-toque) - 8px); }
+}
+
+/* Ajuda recolhida (comum): o que só parte das pessoas precisa ler, num
+   <details> — abre com clique, toque, Enter ou espaço, sem depender de
+   hover. O resumo tem a altura do alvo de toque. Usos: "Como mover para
+   uma pasta" (Personagens) e a legenda das siglas (Revisão de Ordem). */
+.r-ajuda-recolhida { color: var(--cor-texto-3); }
+.r-ajuda-recolhida > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo-toque);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+.r-ajuda-recolhida > summary:hover { color: var(--cor-texto-2); }
+.r-ajuda-recolhida > summary:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.r-ajuda-recolhida > p { margin: 0; max-width: 64ch; }
+
+/* A legenda das siglas da Revisão: sigla e nome lado a lado. */
+.criacao-revisao__legenda { grid-column: 1 / -1; }
+.criacao-revisao__siglas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: var(--e1) var(--e4);
+  margin: 0;
+  color: var(--cor-texto-2);
+}
+.criacao-revisao__siglas > div { display: flex; align-items: baseline; gap: var(--e2); min-width: 0; }
+.criacao-revisao__siglas dt { flex: 0 0 3.25rem; font-family: var(--fonte-mini); font-size: var(--texto-mini); letter-spacing: var(--espaco-letra-titulo); color: var(--cor-texto); }
+.criacao-revisao__siglas dd { margin: 0; min-width: 0; overflow-wrap: break-word; }
+
+/* Editando uma etapa a partir da Revisão. */
+.criacao-volta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--e2);
+  padding: var(--e2) var(--e3);
+  border: var(--borda) dashed var(--cor-traco-media);
+}
+
+/* Os pontos que faltam e o que a idade muda neles, juntos. */
+.criacao-pontos { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e1) var(--e3); }
+.criacao-pontos > p { margin: 0; }
 
 .criacao-atributos {
   display: flex;
@@ -2373,7 +2739,10 @@
   color: var(--cor-texto-2);
 }
 
-.criacao-atributo > .r-passo { flex: 0 0 auto; }
+/* Com a letra ampliada num celular, o passo encolhe em vez de passar da
+   janela (o campo do valor é que cede). */
+.criacao-atributo > .r-passo { flex: 0 1 auto; min-width: 0; }
+.criacao-atributo .r-passo__valor { width: 100%; min-width: 0; }
 .criacao-atributo > .t-mini { flex: 1 1 9rem; }
 
 .criacao-lista {
@@ -2662,18 +3031,29 @@
 
 .bib-status { margin: 0; }
 
+/* Catálogo: a contagem com os filtros ativos e "Limpar filtros" ao lado. */
+.catalogo-situacao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e1) var(--e3); min-height: var(--alvo-toque); }
+.catalogo-situacao .bib-status { flex: 1 1 14rem; min-width: 0; overflow-wrap: break-word; }
+.catalogo-limpar { flex: none; min-height: var(--alvo-toque); }
+
 .bib-lista { max-height: 52vh; }
 
+/* As entradas de uma biblioteca são uma lista para percorrer e comparar:
+   uma moldura só, com uma linha entre elas (não uma caixa por entrada). A
+   entrada aberta ganha o fundo da área secundária. */
 .bib-itens {
   display: flex;
   flex-direction: column;
-  gap: var(--e1);
+  gap: 0;
 }
 
 .bib-item {
   background: var(--fundo-superficie);
   border: var(--borda) solid var(--cor-traco-fraca);
 }
+.bib-item + .bib-item { border-top-width: 0; }
+.bib-item:has(> .bib-item__topo > .bib-item__abrir[aria-expanded="true"]) > .bib-item__topo { background: var(--fundo-superficie-2); }
+.bib-itens > .catalogo-mais { margin-top: var(--e2); align-self: center; }
 
 .bib-item--melhoria { border-style: dashed; }
 
@@ -3360,6 +3740,13 @@ html.arrastando * {
 
 .ritual-marcas { display: inline-flex; flex-wrap: wrap; gap: var(--e1); margin-top: 2px; }
 .ritual-marca { font-size: var(--texto-mini); text-transform: none; letter-spacing: normal; }
+/* O resumo do cartão fechado: dados do livro em texto miúdo, separados
+   por ponto; o que é desta ficha em jogo (DT, retenção) em etiqueta. */
+.ritual-resumo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--e2); margin-top: 2px; font-size: var(--texto-mini); color: var(--cor-texto-2); min-width: 0; }
+.ritual-resumo__dado { overflow-wrap: break-word; min-width: 0; }
+.ritual-resumo__dado + .ritual-resumo__dado::before { content: "·"; margin-right: var(--e2); color: var(--cor-texto-3); }
+.ritual-resumo__rotulo { color: var(--cor-texto-3); }
+.ritual-resumo__jogo { font-size: var(--texto-mini); text-transform: none; letter-spacing: normal; }
 
 .ritual-corpo {
   display: flex;
@@ -3646,6 +4033,9 @@ html.arrastando * {
   background: var(--fundo-superficie-2);
 }
 .bib-criatura__acoes { flex-wrap: wrap; gap: var(--e1); padding: 0 var(--e3) var(--e2); }
+.bib-criatura__acoes--linha { display: flex; flex: none; align-items: center; padding: var(--e2) 0 0; }
+.bib-criatura__acoes--linha .r-botao { min-height: var(--alvo-toque); }
+@media (max-width: 640px) { .bib-criatura__acoes--linha { padding: 0 var(--e3); } }
 
 /* O editor de ficha de Ordem: campo largo e listas dentro de listas. */
 .editar-grade__largo,
@@ -4100,7 +4490,9 @@ html.arrastando * {
 .feedback-identidade .r-marca { align-items: flex-start; padding-top: var(--e2); min-height: 0; }
 .feedback-identidade .r-marca input { margin-top: 3px; }
 
-.feedback-contexto { color: var(--cor-texto-3); }
+.feedback-contexto { display: flex; flex-direction: column; gap: var(--e1); padding: var(--e2) var(--e3); border-left: 2px solid var(--cor-traco-media); color: var(--cor-texto-2); }
+.feedback-contexto p { margin: 0; }
+.feedback-contexto__lista { margin: 0; padding-left: 1.1em; font-size: var(--texto-mini); line-height: 1.5; }
 
 .feedback-falha {
   display: flex;
@@ -4243,8 +4635,10 @@ html.arrastando * {
 .gerador__topo .t-secao { margin: 0; }
 .gerador__resultado p { margin: 0; }
 @media (max-width: 640px) {
-  .estante-sistemas { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
-  .estante-sistemas__opcao { width: auto; }
+  /* Quatro capas por fileira a 375 px (eram três): a estante inteira à vista,
+     sem rolar de lado, e as categorias e os resultados mais perto do alto. */
+  .estante-sistemas { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(72px * var(--escala)), 1fr)); gap: var(--e1); }
+  .estante-sistemas__opcao { width: auto; min-width: 0; padding: var(--e1) 2px; }
   .gerador__topo > .r-botao { width: 100%; }
 }
 
@@ -4288,6 +4682,7 @@ html.arrastando * {
 .acesso-previa__lista dt { margin: 0; }
 .acesso-previa__valor { margin: 0; overflow-wrap: break-word; }
 .acesso-previa__senha { font-family: var(--fonte-mini); }
+.acesso-envio { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--e2); }
 @media (max-width: 720px) {
   .acesso-grade { grid-template-columns: minmax(0, 1fr); }
 }
@@ -4450,6 +4845,10 @@ html.arrastando * {
 .ritual-conjuracao-simbolo > dl { flex: 1 1 auto; min-width: 0; margin-top: 0; }
 @media (max-width: 480px) {
   .ritual-simbolo--grande { --ritual-simbolo-lado: 72px; }
+  /* No celular o símbolo sobe e os campos da conjuração usam a largura toda
+     (duas colunas), em vez de uma tira de oito linhas ao lado do símbolo. */
+  .ritual-conjuracao-simbolo { flex-wrap: wrap; }
+  .ritual-conjuracao-simbolo > dl { flex-basis: 100%; }
 }
 
 /* =====================================================================
@@ -4496,3 +4895,111 @@ html.arrastando * {
 /* Seletor de elementos do editor: a faixa como nas etiquetas. */
 .hbe-elemento-op { border-left-width: 3px; border-left-style: solid; padding-left: var(--e1); }
 .hbe-elemento-op.bib-elemento--homebrew:not(.bib-elemento--com-cor) { border-left-style: dashed; }
+
+/* Exceções e revisões de Ordem I: a barra do que falta confirmar, o resumo
+   (o que muda, o que fica fora das regras) e as fichas de perícia. */
+.revisao-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2) var(--e3);
+  padding: var(--e2) var(--e3);
+  border: var(--borda) solid var(--cor-aviso);
+  background: var(--fundo-superficie);
+}
+.revisao-barra__texto { display: flex; flex-direction: column; gap: 2px; flex: 1 1 14rem; min-width: 0; }
+/* Escolher esta passa das regras: dá, com aviso. */
+.criacao-pericia--fora, .escolha-cartao--fora, .escolha-botao--fora { border-style: dashed; border-color: var(--cor-aviso); }
+.revisao-lista { display: flex; flex-direction: column; gap: var(--e2); margin: 0; padding: 0; list-style: none; }
+.revisao-divergencia { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.revisao-fora { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e2) var(--e3); border: var(--borda) solid var(--cor-aviso); }
+.revisao-grupo { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e2) 0; border-top: var(--borda) solid var(--cor-traco-fraca); }
+.revisao-grupo > .faixa { flex-wrap: wrap; }
+.revisao-ficha {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e2);
+  min-height: var(--alvo-toque);
+  padding: var(--e1) var(--e2);
+  color: var(--cor-texto);
+  background: var(--fundo-superficie);
+  border: var(--borda) solid var(--cor-traco-media);
+  font: inherit;
+  cursor: pointer;
+}
+.revisao-ficha:hover { border-color: var(--cor-erro); }
+
+/* =====================================================================
+   REGRAS DA MESA (Ordem I) — js/ordem/telas/mesa-editor.js
+   Um cartão por valor calculado, os passos na ordem (de onde veio,
+   antes → depois) e a prévia original → operações → resultado.
+   ===================================================================== */
+.mesa-alvo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e1);
+  padding: var(--e2) var(--e3);
+  border: var(--borda) solid var(--cor-traco-fraca);
+  min-width: 0;
+}
+.mesa-alvo__topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--e1) var(--e3); }
+.mesa-alvo__nome { margin: 0; font-size: inherit; font-weight: 700; min-width: 0; overflow-wrap: break-word; }
+.mesa-alvo__valor { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.mesa-alvo__modo { color: var(--cor-texto-2); }
+.mesa-alvo__acoes { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.mesa-passos { display: flex; flex-direction: column; gap: var(--e1); margin: 0; padding: 0; list-style: none; }
+.mesa-passo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--e1) var(--e2);
+  padding-left: var(--e2);
+  border-left: 3px solid var(--cor-paranormal);
+}
+.mesa-passo--inativa { border-left-style: dashed; border-left-color: var(--cor-traco-media); color: var(--cor-texto-3); }
+.mesa-passo--erro { border-left-color: var(--cor-erro); }
+.mesa-passo__texto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--e2); flex: 1 1 16rem; min-width: 0; font-size: var(--texto-mini); overflow-wrap: break-word; }
+.mesa-passo__op { font-weight: 700; font-variant-numeric: tabular-nums; }
+.mesa-passo__motivo { color: var(--cor-texto-2); }
+.mesa-passo__conta { color: var(--cor-texto-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mesa-passo__erro { flex-basis: 100%; color: var(--cor-erro); }
+.mesa-passo__acoes { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.mesa-passo__origem--campanha { border-color: var(--cor-paranormal); }
+
+.mesa-previa { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; font-size: var(--texto-mini); }
+.mesa-previa__linha {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--e3);
+  padding: 2px 0;
+  border-bottom: 1px solid var(--cor-traco-fraca);
+}
+.mesa-previa__rotulo { flex: 1 1 14rem; min-width: 0; overflow-wrap: break-word; }
+.mesa-previa__valor { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mesa-previa__erro { flex-basis: 100%; color: var(--cor-erro); }
+.mesa-previa__linha--inativa { color: var(--cor-texto-3); }
+.mesa-previa__linha--erro .mesa-previa__valor { color: var(--cor-erro); }
+.mesa-previa__linha--destaque { font-weight: 700; }
+.mesa-previa__linha--total { border-bottom: none; font-weight: 700; }
+.mesa-editor__problemas { margin: 0; padding: var(--e2) var(--e3) var(--e2) var(--e5, 1.5rem); border-left: 3px solid var(--cor-erro); color: var(--cor-erro); font-size: var(--texto-mini); }
+.mesa-editor__problemas[hidden] { display: none; }
+.mesa-modos { display: flex; flex-direction: column; gap: var(--e1); }
+.mesa-modo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e2);
+  padding: var(--e2);
+  border: var(--borda) solid var(--cor-traco-fraca);
+  cursor: pointer;
+}
+.mesa-modo:has(input:checked) { border-color: var(--cor-paranormal); }
+.mesa-modo__texto { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.mesa-modo__valor { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mesa-historico { display: flex; flex-direction: column; gap: var(--e2); margin: 0; padding: 0; list-style: none; }
+.mesa-historico__item ul { margin: 2px 0 0; padding-left: var(--e4); }
+.mesa-resumo { margin: 0; padding-left: var(--e4); }
+.composicao__linha--substituida .composicao__rotulo,
+.composicao__linha--substituida .composicao__valor { text-decoration: line-through; color: var(--cor-texto-3); }

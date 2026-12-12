@@ -42,6 +42,65 @@ próprias do RAMA:
   poder, –1 da Rajada) seguem a mesma ordem — positivo limitado a 5, reduções
   depois.
 
+## Regras da mesa sobre valores calculados (entrega em desenvolvimento)
+
+O que a mesa decide sobre um número que as regras **calculam** — PV/PE/SAN/PD
+máximos, Defesa, Bloqueio, Esquiva, deslocamento, capacidade e carga máxima,
+limite de PE por turno, limites de itens por categoria, perícias (todas ou
+uma), ataque, dano fixo, margem e multiplicador do crítico (de todas as armas
+ou de um item), Defesa de uma proteção, espaços de um item, DT dos rituais
+(todos ou um), DT das habilidades, resistências (testes, paranormal e cada tipo
+de dano). Módulo: `js/ordem/mesa-regras.js` (cópia em `Ordem.gs`); o motor
+aplica em `js/ordem/regras.js` (`aplicarMesa`, `aplicarMesaNumero`,
+`previaDoAlvo`); a tela é `js/ordem/telas/mesa-editor.js`.
+
+- **Operações**: somar/subtrair (inteiro), multiplicar (fator, aceita 1,5 e
+  0,5) e fórmula própria (substitui o que chegou até ali). Cada uma entra no
+  ponto em que o número é calculado, **sobre o total efetivo que chega ali**
+  (20 + 5 = 25, × 2 = 50). A ordem é a da lista, ajustável. Nada fica guardado
+  como resultado: a conta refaz tudo a cada vez, então recalcular nunca
+  reaplica uma operação, e mudar um máximo nunca devolve recurso gasto (PE
+  atual 8 continua 8 com o máximo indo de 25 para 50).
+- **Onde moram**: a campanha (`dadosJson.regrasOrdem`, só o mestre grava) e a
+  ficha (`ordem.ajustes`, quem edita a ficha). Os ajustes antigos e os do CRIS
+  são "somar" — a mesma forma de sempre, com motivo e identificação.
+- **Modalidade, valor por valor** (`ordem.heranca`): herdar (só a campanha; as
+  da ficha ficam guardadas, fora da conta), complementar (campanha e depois a
+  ficha, ou a ficha antes) e substituir (só a ficha). Sem escolha gravada:
+  complementar se a ficha tem operação ativa naquele valor, herdar se não tem.
+  Uma operação nunca aparece duas vezes; trocar ou tirar a campanha muda a
+  herança e deixa as operações da ficha como estão.
+- **Fórmulas**: dados interpretados pelo módulo, nunca JavaScript — números
+  com ponto, `+ − * /`, parênteses, `piso teto arred abs min max` e
+  referências `@{…}`: `@{original}` (o cálculo das regras deste valor),
+  `@{anterior}` (o passo anterior), atributos efetivos, `nex nivel estagio
+  passos prestigio` e o valor **efetivo** de outro alvo. Citar o próprio alvo é
+  recusado. Referência inexistente, fórmula que não se lê, ciclo (visto nas
+  fórmulas e, na conta, quando passa pelas regras: Defesa ↔ Esquiva), divisão
+  por zero e resultado não finito bloqueiam a gravação; uma operação com erro
+  na conta não é aplicada e o erro aparece no lugar.
+- **Arredondamento e limites**: multiplicar e fórmula arredondam no passo
+  (para baixo, o padrão; para cima ou para o mais próximo, por escolha); o
+  deslocamento guarda uma casa (meio metro). Depois das operações vem o limite
+  do alvo (recursos ≥ 0, Limite de PE ≥ 1, margem 1–20, multiplicador 1–10),
+  e a composição diz quando ele agiu.
+- **Prévias** nunca rolam dados: mostram parâmetros (margem, multiplicador) e
+  totais; o natural do d20 continua sendo o da rolagem, comparado com a margem
+  efetiva.
+- **Campos preenchidos** (idade, NEX, nível) não viram fórmula; os limites de
+  NEX e nível continuam os de sempre.
+- **Fora da campanha**: a cópia de uma ficha recebida (que não leva campanha) e
+  o arquivo JSON levam as regras da campanha como operações da própria ficha,
+  com "substituir" nos valores que ela tocava (`levarCampanha`): os números são
+  os mesmos, e reimportar numa campanha com regras não dobra nada. Alvos de item
+  ou ritual atravessam o arquivo por posição.
+- **Histórico**: a campanha guarda cada mudança efetiva com autor e hora do
+  servidor; na ficha, a revisão vira registro do sistema ("Regras da mesa").
+  Recalcular não cria registro.
+
+Testes: `deno run --allow-read testes/executar-mesa-regras.js` e o grupo
+"Regras da mesa" de `testes/executar-backend.js`.
+
 ## Estado de implementação
 
 | símbolo | significado |
@@ -260,6 +319,7 @@ joga aplica na hora.
 | Categoria e espaço de item | A Favorita, Mochila de Utilidades, Remendão, Ferramentas Paranormais, Ferramentas Favoritas |
 | Resistências | Resistir a Elemento, Inabalável, Eu Já Sabia; testes: Reflexos Defensivos, Precognição, Mente Sã |
 | Proficiências | Armamento Pesado, Proteção Pesada, Balística Avançada, Ninja Urbano, Mira de Elite |
+| Dano com armas de um grupo | Ninja Urbano (+2 com táticas corpo a corpo e de disparo, OPRPG p. 29) |
 | Poder aninhado | Transcender, Expansão de Conhecimento, Especialista Diletante, Flashback, Ele Me Ensina |
 
 Exemplos dos livros conferidos em teste: Potencial Aprimorado em NEX 30% dá 6 PE
@@ -1418,6 +1478,18 @@ entre si — vale o maior bônus e a pior penalidade de cada tipo. Fontes de tip
 diferentes somam. O que ficou de fora aparece na explicação, "não acumula".
 Armadura de Sangue, que o livro deixa acumular, é marcada como tal.
 
+**Rolagem.** Um modificador pode ser uma expressão de dados, sorteada a cada uso ou uma
+vez, ao aplicar. Entre rolagens que não acumulam, vale a de maior média, escolhida antes
+do sorteio. No dano, ela não é multiplicada pelo crítico.
+
+**Amaldiçoar Arma (p. 124).** +1d6, +2d6 (discente) ou +4d6 (verdadeiro) do elemento, só
+no uso da arma ou do pacote de munição escolhido. O livro pede arma corpo a corpo ou
+munição; a ficha também aceita a arma à distância, para mesas que não contam munição. Encerrar o efeito não altera o item.
+O elemento é **Fixo** (regra publicada: escolhido ao aprender) ou, por regra da ficha,
+**Dinâmico** (adaptação da mesa: escolhido a cada conjuração, que pertence só a ele). Na
+mesma arma, conjurações de elementos diferentes ficam ativas, não somam, e no empate vale
+a última.
+
 **Dados.** "−O" é um dado a menos. Com menos de um dado, rola-se 2 − n e fica o
 pior (atributo 0: dois dados, o pior — p. 75; cada dado a menos abaixo disso, mais
 um — p. 9).
@@ -1826,7 +1898,7 @@ ritual (montado com os dados dele); nada é cortado por palavra.
 | expressão de dano | `versoes[].dano` + `danoExtra`, no botão de rolagem | **A** |
 | cura e outras rolagens | `versoes[].rolagens`, com tipo e rótulo próprios | **A** |
 | elemento e círculo como número | o bloco `ordem`, que alimenta os avisos | **A** |
-| escolha do elemento (Amaldiçoar Arma) | pedida ao adicionar e gravada no ritual | **A** |
+| escolha do elemento (Amaldiçoar Arma) | pedida ao adicionar e gravada no ritual; no modo Dinâmico, pedida a cada conjuração | **A** |
 | efeitos com condição, teste, ação ou custo extra | texto na descrição | **I** |
 
 Dos 98 rituais, **37 têm alguma expressão de dados** (dano, cura ou outra rolagem)
@@ -3380,3 +3452,19 @@ dela. Só consulta: não rola, não grava, não gasta nada. O texto mora em
   consulta não inventa número.
 - **Identificar Animal** (Sobrevivência) remete a Ocultismo sem repetir a regra;
   a consulta resume o funcionamento de Identificar Criatura.
+
+## Fora das regras: exceções da mesa e revisões
+
+As regras do RPG avisam, não impedem. O que diverge aparece como “Fora das regras”, com o
+esperado, o escolhido e a página, e vale de verdade depois de confirmado. Continuam
+impedindo: a escala (NEX até 99%, nível até 20), permissões, conteúdo indisponível e
+referências inválidas. O maior atributo gravável é 9 (`ATRIBUTO_MAXIMO`).
+
+- **Cálculo:** `js/ordem/revisao.js` compara a ficha com as regras (`ativas`); nada disso é
+  gravado, então uma exceção resolvida some da situação atual sozinha.
+- **Grau revisado:** vira o novo ponto de partida. As fontes que já contavam ficam em
+  `absorvidos`; os aumentos posteriores somam a partir dele (Veterano → Treinado → Veterano).
+- **Perícia repetida** entre origem, classe e escolhas livres dá direito a outra, sem obrigar.
+- **Ficha antiga:** o que já divergia é herança, não exceção; nenhum histórico é inventado.
+- **Histórico:** `js/registros.js`, copiado em `backend/Codigo.gs`. O servidor une por `ref` e
+  devolve intacto o que já tinha confirmado.

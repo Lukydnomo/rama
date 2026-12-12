@@ -105,15 +105,19 @@
 
   /* Decisões da mesa ou da ficha (ajuste manual, bônus extra) ficam
      marcadas à parte do que as regras produziram. */
-  var ORIGENS_MANUAIS = ["ajuste da mesa", "bônus extra", "ajuste da ficha"];
+  var ORIGENS_MANUAIS = ["ajuste da mesa", "bônus extra", "ajuste da ficha", "regra da campanha"];
 
+  /* As regras da mesa: multiplicar e fórmula dizem o antes e o
+     depois; a fórmula marca o que ela substituiu (a soma continua
+     fechando: a parcela dela é a diferença). */
   function linhasDaComposicao(conta) {
     return conta.parcelas.map(function (p) {
+      var mesa = p.mesa && p.mesa.operacao !== "somar" ? " (" + U.texto(p.mesa.antes) + " → " + U.texto(p.mesa.depois) + ")" : "";
       return el("div.composicao__linha", {
-        class: ORIGENS_MANUAIS.indexOf(p.origem) >= 0 ? "composicao__linha--manual" : "",
+        class: [ORIGENS_MANUAIS.indexOf(p.origem) >= 0 ? "composicao__linha--manual" : "", p.substituida ? "composicao__linha--substituida" : ""].join(" ").trim(),
       }, [
         el("span.composicao__rotulo", { texto: p.rotulo }),
-        el("span.composicao__origem", { texto: p.origem || "" }),
+        el("span.composicao__origem", { texto: (p.origem || "") + mesa + (p.substituida ? (p.origem ? " · " : "") + "substituída pela fórmula" : "") }),
         el("span.composicao__valor", { texto: U.comSinal(p.valor) }),
       ]);
     });
@@ -962,13 +966,45 @@
       arrastar: Organizacao.podeArrastar(ctx, "habilidades"),
       fim: fim,
       ordenacao: { modo: Organizacao.modo(ctx, "habilidades"), barra: Organizacao.barra(ctx, "habilidades") },
-      biblioteca: { classe: o.classe, nomes: nomes.concat(nomesPersonalizados(o)) },
+      biblioteca: { classe: o.classe, nomes: nomes.concat(nomesPersonalizados(o)),
+        registrarExtra: C.classe(o.classe) && ctx.podeEditar && ctx.podeEditar() ? function (chave, jaTem, aoGravar) { trazerPoder(ctx, o, chave, jaTem, aoGravar); } : null },
       aviso: !C.classe(o.classe)
         ? "O poder da origem já aparece aqui. Escolha uma classe para ver as outras habilidades das regras."
         : regras.length
         ? "“Entra na conta”: o efeito já está nos números da ficha. “Parte na conta”: uma parte está, o resto é aplicado na cena. “Anotação”: o efeito depende da cena ou de gasto de PE. As que vêm das regras são escolhidas na aba Progressão; no modo edição, o menu de cada uma cria uma versão personalizada só desta ficha."
         : "",
     };
+  }
+
+  /* "Da biblioteca": o poder entra como aquisição extra, já valendo. Só
+     abre janela quando ele pede uma escolha (um elemento, uma perícia).
+     Sem cumprir os requisitos (ou já tendo o poder), pergunta se é isso
+     mesmo; confirmado, entra com a exceção registrada. */
+  async function trazerPoder(ctx, o, chave, jaTem, aoGravar) {
+    var bruto = { ref: "x" + U.uuid().replace(/[^A-Za-z0-9]/g, "").slice(0, 20), tipo: "poder", chave: chave, opcoes: {}, procedencia: "Da biblioteca" };
+    var a = E.simularExtra(o, bruto, contextoDe(ctx)).avaliacao;
+    var fora = a && a.motivos.length ? a.motivos.join(" ").replace(/Requisito: /g, "").replace(/ [(][^()]*etapa[^()]*[)]/g, "") : "";
+    if (fora || jaTem) {
+      var nome = global.RAMAOrdemPoderes.poder(chave).nome;
+      var certeza = await UI.confirmar({
+        titulo: fora && !jaTem ? "Você não cumpre os requisitos" : "Você já tem " + nome,
+        texto: (fora ? fora + " " : "") + "Tem certeza de que quer trazer " + nome + (jaTem ? " de novo" : "") + "?",
+        rotuloConfirmar: "Trazer mesmo assim",
+      });
+      if (!certeza) return;
+    }
+    if (fora) bruto.excecao = { motivo: "Trazido da biblioteca, confirmado sem cumprir os requisitos" };
+    function gravado(x) {
+      if (aoGravar) aoGravar();
+      aoMudarOrdem(ctx);
+      UI.avisoOk(x.nome + " entrou na ficha.");
+    }
+    if (a && a.faltam.length) {
+      ES.abrirExtra({ ordem: o, contexto: contextoDe(ctx), rituais: rituaisDe(ctx), ctx: ctx, chave: chave, excecao: bruto.excecao, aoGravar: gravado });
+      return;
+    }
+    var x = E.gravarExtra(o, bruto);
+    if (x) gravado(x);
   }
 
   function PZ() { return global.RAMAOrdemPersonalizacao || null; }
@@ -1450,17 +1486,30 @@
         : null;
 
       if (edicao) {
-        return el("div.ordem-atributo.ordem-atributo--" + a.chave, { role: "group", "aria-label": a.nome }, [
+        /* O valor novo fica no rascunho da revisão até ser confirmado (barra
+           acima); o livro para em 5, e passar disso é exceção da mesa. */
+        var REV = global.RAMAFichaRevisao;
+        var emRevisao = REV ? REV.atributo(ctx, a.chave, base) : base;
+        var daCriacao = global.RAMAOrdemRevisao ? global.RAMAOrdemRevisao.atributoDaCriacao(o, a.chave) : null;
+        var passo = UI.passo({
+          valor: emRevisao, minimo: 0, maximo: R.ATRIBUTO_MAXIMO, rotulo: a.nome + " (valor da ficha)",
+          aoMudar: function (v) {
+            if (v === emRevisao) return;
+            if (REV) { REV.definirAtributo(ctx, a.chave, v, base, "atributo-passo-" + a.chave); return; }
+            o.atributos[a.chave] = v;
+            aoMudarOrdem(ctx);
+          },
+        });
+        passo.querySelector("input").dataset.foco = "atributo-passo-" + a.chave;
+        return el("div.ordem-atributo.ordem-atributo--" + a.chave, { role: "group", "aria-label": a.nome, class: emRevisao !== base ? "ordem-atributo--revisao" : "" }, [
           el("span.ordem-atributo__sigla", { texto: a.sigla }),
           el("span.ordem-atributo__nome", { texto: a.nome }),
-          UI.passo({
-            valor: base, minimo: 0, maximo: 5, rotulo: a.nome + " (valor da ficha)",
-            aoMudar: function (v) {
-              o.atributos[a.chave] = v;
-              aoMudarOrdem(ctx);
-            },
-          }),
-          el("span.ordem-atributo__dado", { texto: alterado ? "efetivo " + efetivo : expressao }),
+          passo,
+          el("span.ordem-atributo__dado", { texto: emRevisao !== base ? "agora " + base : (alterado ? "efetivo " + efetivo : expressao) }),
+          daCriacao !== null && daCriacao !== base && emRevisao === base && REV
+            ? el("button.r-icone", { type: "button", "aria-label": "Voltar " + a.nome + " ao valor da criação (" + daCriacao + ")", title: "Voltar ao valor da criação (" + daCriacao + ")",
+                onclick: function () { REV.restaurarAtributo(ctx, a.chave); } }, [el("span", { "aria-hidden": "true", texto: "↺" })])
+            : null,
           conta,
         ]);
       }
@@ -1484,13 +1533,14 @@
 
     return el("section.r-painel.ordem-painel-atributos", { "aria-labelledby": id }, [
       el("h2.r-painel__titulo", { id: id, texto: "Atributos" }),
+      global.RAMAFichaRevisao ? global.RAMAFichaRevisao.barra(ctx) : null,
       el("div.ordem-pentagrama", { class: edicao ? "ordem-pentagrama--edicao" : "" }, [
         edicao ? null : desenhoDoPentagrama(),
         edicao ? null : el("div.ordem-pentagrama__centro", { "aria-hidden": "true" }, [el("span", { texto: "Atributos" })]),
       ].concat(nos)),
       el("p.t-mini.ordem-pentagrama__ajuda", {
         texto: edicao
-          ? "Aqui se edita o valor da ficha (criação e ajustes à mão). Aumentos de atributo escolhidos na Progressão somam por cima, e aparecem em “conta”."
+          ? "Aqui se edita o valor da ficha (criação e ajustes à mão). Aumentos de atributo escolhidos na Progressão somam por cima, e aparecem em “conta”. As mudanças valem ao confirmar a revisão."
           : "Toque no atributo para rolar. “conta” mostra de onde vem um valor diferente do da ficha.",
       }),
     ]);
@@ -1522,10 +1572,13 @@
        Ser Testado em Intelecto, +1d4 do Pé de Coelho). */
     var o7 = ordemDe(ctx);
     var mods7 = global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.modificadoresDoTeste(ctx, o7, { atributo: a.chave, atributoPuro: true }) : [];
+    /* Bônus e rolagens dos efeitos que valem em todos os testes ou neste. */
+    var bonus = R.rolarConta(R.bonusDeAtributo(o7, a.chave));
+    var doEfeito = bonus.parcelas.map(function (x) { return { rotulo: x.rotulo, valor: x.valor }; });
     if (mods7.length) {
-      var rd = D.dependente({ expressao: expressao, sigla: a.sigla, nome: a.nome, bonus: 0, modificadores: mods7 });
+      var rd = D.dependente({ expressao: expressao, sigla: a.sigla, nome: a.nome, bonus: bonus.total, modificadores: mods7 });
       if (!rd || !rd.ok) { UI.avisoErro("Expressão de dado inválida para " + a.nome + "."); return; }
-      rd.parcelas = rd.parcelas.slice(0, 1);
+      rd.parcelas = rd.parcelas.slice(0, 1).concat(doEfeito);
       var ajI7 = global.RAMAFichaIdade ? global.RAMAFichaIdade.ajusteDoAtributo(o7, a.chave) : null;
       if (ajI7) { rd.total += ajI7.valor; rd.parcelas.push({ rotulo: ajI7.rotulo, valor: ajI7.valor }); }
       var notas7 = global.RAMAFichaArquivo7.depoisDoTeste(ctx, rd, mods7);
@@ -1541,8 +1594,8 @@
       expressao: r.expressao,
       rolagens: r.rolagens,
       natural: r.principal,
-      total: r.principal,
-      parcelas: [],
+      total: r.principal + bonus.total,
+      parcelas: doEfeito,
     };
     /* Idade Variada: Rabugento (–5 em testes de Presença) entra no total;
        Gota/Pulmão Ruim e Tosse ficam como ações. */
@@ -1751,7 +1804,7 @@
     var corpo = alvo.querySelector(".condicoes");
     if (!corpo) return;
     var novo = painelCondicoesCorpo(ctx, ordemDe(ctx), calculo(ctx));
-    if (novo) corpo.replaceWith(novo);
+    if (novo) U.manterLugar(alvo, function () { corpo.replaceWith(novo); });
   }
 
   /* v6.4: o que pede atenção vem primeiro e cheio (Morrendo,
@@ -1855,6 +1908,9 @@
     var rotulo = campo.nome || TIPOS_CAMPO.filter(function (t) { return t.chave === campo.tipo; })[0].nome;
     if (campo.tipo === "rolagem") {
       var previa = global.RAMADados ? global.RAMADados.previaDaFormula(campo.formula, valorDeReferenciaOrdem(ctx, o)) : null;
+      /* rolar() e ultimo() precisam de um atributo que rola sozinho — o da
+         Universal. Aqui o aviso vem antes do clique, não depois. */
+      if (previa && previa.ok && /\b(rolar|ultimo|último)\s*\(/i.test(campo.formula || "")) previa = { ok: false, mensagem: "rolar() e ultimo() são da ficha Universal. Aqui use @AGI (o atributo) ou @Luta (o bônus da perícia)." };
       return el("li.ordem-campo.ordem-campo--rolagem", {}, [
         el("span.ordem-campo__nome", { texto: rotulo }),
         el("span.ordem-campo__valor.t-mini", { texto: !campo.formula ? "sem fórmula" : previa && previa.ok ? previa.texto : campo.formula, title: previa && !previa.ok ? previa.mensagem : campo.formula }),
@@ -1943,7 +1999,7 @@
       },
     }, TIPOS_CAMPO.map(function (t) { return el("option", { value: t.chave, texto: t.nome, selected: t.chave === campo.tipo }); }));
     var config = [];
-    if (campo.tipo === "rolagem") config.push(entrada("Fórmula (1d20+@AGI, 2d6!, 4d6d1…)", campo.formula, "formula", { type: "text", maxlength: 200, placeholder: "1d20 + @Luta" }));
+    if (campo.tipo === "rolagem") config.push(entrada("Fórmula (" + global.RAMADados.EXEMPLOS_DA_SINTAXE + ")", campo.formula, "formula", { type: "text", maxlength: global.RAMADados.MAX_FORMULA, placeholder: "1d20 + @Luta", title: global.RAMADados.AJUDA_DA_SINTAXE + " @AGI é o atributo; @Luta, o bônus da perícia." }));
     if (campo.tipo === "contador") {
       config.push(entrada("Mínimo (vazio: sem)", campo.minimo, "minimo", { type: "text", inputmode: "numeric" }));
       config.push(entrada("Máximo (vazio: sem)", campo.maximo, "maximo", { type: "text", inputmode: "numeric" }));
@@ -2008,7 +2064,7 @@
               ctx.redesenhar();
             },
           }),
-          el("span.t-mini", { texto: lista.length >= 30 ? "Até 30 campos." : "Fórmulas aceitam @AGI, @FOR… e o nome de uma perícia (@Luta)." }),
+          el("span.t-mini", { texto: lista.length >= 30 ? "Até 30 campos." : "Rolagem: a sintaxe do Rollem (" + global.RAMADados.EXEMPLOS_DA_SINTAXE + "), com @AGI, @FOR… e o nome de uma perícia (@Luta)." }),
         ]),
       ];
     } else {
@@ -2280,7 +2336,12 @@
     JE().abrir({
       alvoNome: ctx.ficha.nome,
       cond: cond,
-      rituaisDaFicha: (ctx.ficha.rituais && ctx.ficha.rituais.itens) || [],
+      /* Como a ficha os mostra: um ritual de elemento Dinâmico chega sem
+         elemento, e a janela pede a escolha. */
+      rituaisDaFicha: ((ctx.ficha.rituais && ctx.ficha.rituais.itens) || []).map(function (r) {
+        return global.RAMAOrdemRituais ? global.RAMAOrdemRituais.naVisao(r, ctx.ficha.ordem) : r;
+      }),
+      alvosDeArma: R.alvosDeVinculo(ctx.ficha.inventario),
       cena: cond.cena.id,
       aplicadoPor: quemAplica(ctx),
       /* Condições com registro próprio de suplemento (AS7: a Apóstata). */
@@ -2314,6 +2375,7 @@
     JE().abrir({
       inicial: inst,
       alvoNome: ctx.ficha.nome,
+      alvosDeArma: R.alvosDeVinculo(ctx.ficha.inventario),
       cena: o.condicoes.cena.id,
       aoConfirmar: function (editada) {
         var r = EF().editar(o.condicoes, inst.id, editada);
@@ -2397,11 +2459,12 @@
     }
 
     if (resumo.contextuais.length) {
-      partes.push(el("p.t-mini", {
-        texto: "Depende do contexto: " + resumo.contextuais.map(function (x) {
-          return x.nome + " " + U.comSinal(x.valor) + " (" + x.fonte + ")";
-        }).join("; ") + ".",
-      }));
+      partes.push(el("p.t-mini", { texto: "Depende do contexto: " + resumo.contextuais.map(function (x) { return x.nome + " " + valorContextual(x); }).join("; ") + "." }));
+      var aRolar = resumo.contextuais.filter(function (x) { return x.sorteio; });
+      if (aRolar.length) partes.push(el("div.faixa.efeitos-acoes", {}, aRolar.map(function (x) {
+        return el("button.r-botao.r-botao--mini", { type: "button", texto: "Rolar " + EF().textoDaRolagem(x.sorteio) + " · " + x.nome,
+          onclick: function () { rolarContinuo(x.nome, /^defesa:/.test(x.alvo) ? c.defesa : null, x.sorteio); } });
+      })));
     }
 
     if (resumo.restricoes.length) {
@@ -2431,6 +2494,24 @@
     return el("div.pilha--curta.condicoes__efeitos", { class: "pilha", dataset: { secaoEfeitos: "sim" } }, partes);
   }
 
+  function valorContextual(x) {
+    return (x.sorteio ? EF().textoDaRolagem(x.sorteio) + " a cada uso" : U.comSinal(x.valor)) + " (" + x.fonte + ")";
+  }
+
+  /* Um valor contínuo com rolagem "a cada uso": não há um momento de uso
+     que a ficha perceba, então quem joga manda rolar. Nada é gravado. */
+  function rolarContinuo(nome, conta, sorteio) {
+    var base = R.rolarConta(conta || { parcelas: [], total: 0 });
+    var parcelas = base.parcelas.map(function (x) { return { rotulo: x.rotulo, valor: x.valor }; });
+    var total = base.total;
+    if (sorteio) {
+      var p = EF().rolarUso(sorteio);
+      parcelas.push({ rotulo: p.rotulo, valor: p.valor });
+      total += p.valor;
+    }
+    global.RAMARolagens.mostrar({ ok: true, tipo: "soma", nome: nome, expressao: "", total: total, rolagens: [], parcelas: parcelas }, { nome: nome });
+  }
+
   function cartaoDeEfeito(ctx, o, inst) {
     var cond = o.condicoes;
     var turnos = inst.duracao.tipo === "turnos";
@@ -2449,6 +2530,8 @@
       el("p.t-mini", { texto: [origem, por].filter(Boolean).join(" — ") }),
       el("p.t-mini.efeito__duracao", { texto: "Duração: " + EF().textoDaDuracao(inst) }),
       mods.length ? el("p.t-mini.efeito__mods", { texto: mods.join(" · ") }) : null,
+      inst.vinculo ? el("p.t-mini", { class: inst.vinculo.item ? "" : "t-aviso", texto: inst.vinculo.item
+        ? "Só em: " + inst.vinculo.nome + "." : "Escolha a arma em Editar: sem ela, o efeito não entra em nenhuma conta." }) : null,
       inst.inclui.length ? el("p.t-mini", { texto: "Traz junto: " + inst.inclui.map(function (k) { return EF().condicao(k).nome; }).join(", ") + "." }) : null,
       inst.descricao ? el("details.efeito__descricao", {}, [el("summary", { texto: "Descrição" }), el("p.t-mini", { texto: inst.descricao })]) : null,
       base && base.repeticao ? el("p.t-mini", { texto: "Se acontecer de novo: " + EF().condicao(base.repeticao).nome.toLowerCase() + " (OPRPG p. " + base.pagina + ")." }) : null,
@@ -2604,9 +2687,15 @@
       c.defesa.contextuais && c.defesa.contextuais.length
         ? el("p.t-mini.ordem-derivados__nota", {
             texto: "Defesa, conforme quem ataca: " + c.defesa.contextuais.map(function (x) {
-              return x.nome.replace(/^Defesa /, "") + " " + U.comSinal(x.valor) + " (" + x.fonte + ")";
+              return x.nome.replace(/^Defesa /, "") + " " + valorContextual(x);
             }).join("; ") + ".",
           })
+        : null,
+      R.rolagensDaConta(c.defesa).length
+        ? el("div.faixa", {}, [el("button.r-botao.r-botao--mini", {
+            type: "button", texto: "Rolar Defesa (" + R.textoDasRolagens(c.defesa) + ")",
+            onclick: function () { rolarContinuo("Defesa", c.defesa, null); },
+          })])
         : null,
       el("div.ordem-defesa", {}, [
         el("div.ordem-defesa__principal", {}, [valorComExtra(ctx, o, c, "defesa", "calculado--destaque")]),
@@ -2848,7 +2937,12 @@
     var uso = c.categorias;
     var cats = [0, 1, 2, 3, 4].map(function (n) { return uso.categorias[n]; });
 
+    /* Na tela larga, a conta (capacidade e ocupação) e os limites por
+       categoria lado a lado: as duas leituras andam juntas e o painel não
+       empurra a lista de itens meia tela para baixo. */
     return UI.painel("Carga e capacidade", el("div.pilha", {}, [
+      el("div.ordem-carga", {}, [
+      el("div.pilha.ordem-carga__conta", {}, [
       equacao,
       carga.abaixoDeZero
         ? el("p.t-mini.t-aviso", { texto: "O ajuste temporário levaria a capacidade a " + (carga.calculada + carga.temporario) + ". A capacidade final fica em 0." })
@@ -2866,6 +2960,8 @@
               : "Sobrecarregado: −5 Defesa, −5 nas perícias afetadas por carga e −3m de deslocamento (OPRPG p.53).",
           })
         : null,
+      ]),
+      el("div.pilha.ordem-carga__categorias", {}, [
       el("h4.t-secao", { texto: "Itens por categoria" }),
       el("p.t-mini", {
         texto: uso.aplicada
@@ -2891,6 +2987,8 @@
               uso.acimaDeIV.map(function (i) { return i.nome + " (" + I.rotuloCategoria(i.efetiva) + ")"; }).join(", ") + ".",
           })
         : null,
+      ]),
+      ]),
       avisoDeAmaldicoados(ctx, o, uso),
       precoDasMaldicoes(ctx),
       el("p.t-mini", { texto: "Espaços, quantidade e categoria de cada item são editados no próprio item, na lista abaixo." }),
@@ -2944,140 +3042,24 @@
   }
 
   /* =================================================================
-     AJUSTE MANUAL
+     REGRAS DA MESA (operações sobre valores calculados)
+     -----------------------------------------------------------------
+     O editor mora em js/ordem/telas/mesa-editor.js: as regras que a
+     ficha recebe da campanha (só leitura), as desta ficha (os ajustes
+     antigos e os do CRIS entre elas, somando como sempre), a modalidade
+     de cada valor e a prévia. A ficha guarda só a configuração
+     (ordem.ajustes, ordem.heranca); a revisão vira registro na gravação.
      ================================================================= */
 
-  var ALVOS_DE_AJUSTE = [
-    { valor: "pv", rotulo: "Pontos de vida (máximo)" },
-    { valor: "pe", rotulo: "Pontos de esforço (máximo)" },
-    { valor: "san", rotulo: "Sanidade (máximo)" },
-    { valor: "defesa", rotulo: "Defesa" },
-    { valor: "deslocamento", rotulo: "Deslocamento" },
-    { valor: "limitePe", rotulo: "Limite de PE por turno" },
-    { valor: "capacidade", rotulo: "Capacidade de carga (espaços)" },
-  ];
-
-  /* O nome do alvo de um ajuste: os da lista, as perícias ("pericia:luta",
-     como a importação do CRIS grava) e o resto como veio. */
-  function rotuloDoAlvo(alvo) {
-    var a = ALVOS_DE_AJUSTE.filter(function (x) { return x.valor === alvo; })[0];
-    if (a) return a.rotulo;
-    var m = /^pericia:(.+)$/.exec(String(alvo || ""));
-    if (m) return "Perícia: " + (C.pericia(m[1]) ? C.pericia(m[1]).nome : m[1]);
-    return String(alvo || "");
-  }
-  function ajusteImportado(a) { return /^Importação CRIS/.test(a.motivo || ""); }
-
-  function botaoAjuste(ctx, o, semTitulo) {
-    var lista = (o.ajustes || []);
-
-    return el("div.pilha--curta", { class: "pilha" }, [
-      semTitulo ? null : el("h4.t-secao", { texto: "Ajustes da mesa" }),
-      lista.length
-        ? el("div.pilha--curta", { class: "pilha" }, lista.map(function (a) {
-            return el("div.faixa", {}, [
-              el("span.t-mini", {
-                texto: rotuloDoAlvo(a.alvo) + ": " + U.comSinal(a.valor) +
-                       (a.motivo ? " — " + a.motivo : ""),
-              }),
-              ajusteImportado(a) ? el("span.r-etiqueta", { texto: "do CRIS" }) : null,
-              ctx.emEdicao()
-                ? el("button.r-botao.r-botao--mini", {
-                    type: "button", texto: "Editar", "aria-label": "Editar o ajuste de " + rotuloDoAlvo(a.alvo),
-                    onclick: function () { abrirAjuste(ctx, o, a); },
-                  })
-                : null,
-              ctx.emEdicao()
-                ? el("button.r-botao.r-botao--mini.r-botao--fantasma", {
-                    type: "button", texto: "Remover",
-                    onclick: function () {
-                      o.ajustes = o.ajustes.filter(function (x) { return x.id !== a.id; });
-                      aoMudarOrdem(ctx);
-                    },
-                  })
-                : null,
-            ]);
-          }))
-        : el("p.t-mini", { texto: "Nenhum ajuste. Os números vêm todos das regras." }),
-
-      ctx.emEdicao()
-        ? el("button.r-botao.r-botao--mini", {
-            type: "button", texto: "+ Ajuste manual",
-            onclick: function () { abrirAjuste(ctx, o); },
-          })
-        : el("p.t-mini", { texto: "Entre no modo edição para acrescentar um ajuste." }),
-    ]);
-  }
-
-  /* Acrescentar um ajuste, ou editar um que existe (inclusive os que a
-     importação do CRIS criou: perícias, PV, PE, Sanidade…). Editar mantém
-     o id e o alvo; zero remove. */
-  function abrirAjuste(ctx, o, existente) {
-    var opcoesAlvo = ALVOS_DE_AJUSTE.map(function (a) { return { valor: a.valor, rotulo: a.rotulo }; });
-    if (existente && !ALVOS_DE_AJUSTE.some(function (x) { return x.valor === existente.alvo; })) opcoesAlvo.push({ valor: existente.alvo, rotulo: rotuloDoAlvo(existente.alvo) });
-    var alvo = UI.campo({
-      rotulo: "O que ajustar", tipo: "selecao", valor: existente ? existente.alvo : "defesa",
-      opcoes: opcoesAlvo,
-    });
-    var valor = UI.campo({ rotulo: "Quanto", tipo: "numero", valor: String(existente ? existente.valor : 0), limite: 6 });
-    var motivo = UI.campo({
-      rotulo: "Motivo", valor: existente ? existente.motivo || "" : "", limite: 120,
-      ajuda: "Por que a mesa decidiu isto. Aparece na composição do número.",
-    });
-    if (existente) {
-      return UI.modal({
-        titulo: "Editar ajuste",
-        conteudo: el("div.pilha", {}, [
-          el("p.t-mini", { texto: ajusteImportado(existente)
-            ? "Este ajuste veio da importação do CRIS: é a diferença entre o número do CRIS e a conta do R.A.M.A. Corrija o valor se ele não fizer mais sentido; zero remove."
-            : "Mude o valor ou o motivo. Zero remove o ajuste." }),
-          alvo, valor, motivo,
-        ]),
-        botoes: [
-          { rotulo: "Cancelar", classe: "r-botao--fantasma" },
-          {
-            rotulo: "Salvar", classe: "r-botao--principal",
-            aoClicar: function (fechar) {
-              var n = U.inteiro(valor.entrada.value, 0);
-              if (n && !motivo.entrada.value.trim()) { motivo.marcarErro("Escreva o motivo."); return; }
-              if (!n) o.ajustes = o.ajustes.filter(function (x) { return x.id !== existente.id; });
-              else o.ajustes = o.ajustes.map(function (x) {
-                return x.id === existente.id ? Object.assign({}, x, { alvo: alvo.entrada.value, valor: n, motivo: motivo.entrada.value.trim().slice(0, 120) }) : x;
-              });
-              aoMudarOrdem(ctx);
-              fechar();
-            },
-          },
-        ],
-      });
-    }
-
-    UI.modal({
-      titulo: "Ajuste manual",
-      conteudo: el("div.pilha", {}, [
-        el("p.t-mini", {
-          texto: "Um ajuste sobrevive a qualquer recálculo e aparece marcado como decisão da mesa, " +
-                 "separado do que as regras produziram.",
-        }),
-        alvo, valor, motivo,
-      ]),
-      botoes: [
-        { rotulo: "Cancelar", classe: "r-botao--fantasma" },
-        {
-          rotulo: "Acrescentar", classe: "r-botao--principal",
-          aoClicar: function (fechar) {
-            var n = U.inteiro(valor.entrada.value, 0);
-            if (!n) { valor.marcarErro("Informe um valor diferente de zero."); return; }
-            if (!motivo.entrada.value.trim()) {
-              motivo.marcarErro("Escreva o motivo. Um ajuste sem motivo vira mistério na próxima sessão.");
-              return;
-            }
-            o.ajustes.push(R.criarAjuste(alvo.entrada.value, n, motivo.entrada.value.trim()));
-            aoMudarOrdem(ctx);
-            fechar();
-          },
-        },
-      ],
+  function painelDeRegrasDaMesa(ctx, o) {
+    var ED = global.RAMAOrdemMesaEditor;
+    if (!ED) return el("p.t-mini", { texto: "O editor das regras da mesa não carregou nesta página." });
+    return ED.painelDaFicha({
+      ordem: o,
+      inventario: ctx.ficha.inventario,
+      rituais: ctx.ficha.rituais && Array.isArray(ctx.ficha.rituais.itens) ? ctx.ficha.rituais.itens : [],
+      emEdicao: ctx.emEdicao(),
+      aoMudar: function () { aoMudarOrdem(ctx); },
     });
   }
 
@@ -3185,7 +3167,11 @@
 
       return el("div.pilha--larga", { class: "pilha" }, [
         UI.painel("Perícias", el("div.pilha", {}, [
+          global.RAMAFichaRevisao ? global.RAMAFichaRevisao.barra(ctx) : null,
           barraDasPericias(ctx, o, ordemAtual),
+          edicao && o.classe && global.RAMAFichaRevisao
+            ? el("div.faixa", {}, [el("button.r-botao.r-botao--mini", { type: "button", texto: "Revisar perícias da criação", onclick: function () { global.RAMAFichaRevisao.abrirPericias(ctx); } })])
+            : null,
           tabela,
           el("p.t-mini", {
             texto: "Treino: Destreinado 0 · Treinado +5 · Veterano +10 · Expert +15. Total = treino + extra + outros modificadores (poderes, carga, ajustes da mesa) — toque no total para ver a conta. " +
@@ -3193,7 +3179,7 @@
           }),
           edicao
             ? el("p.t-mini", {
-                texto: "No modo edição: o seletor de grau muda o grau da ficha (o da criação) — graus ganhos na progressão somam por cima. Trocar o atributo muda os dados da rolagem, não o grau nem o bônus. O extra é um bônus fixo desta perícia.",
+                texto: "No modo edição: o seletor aceita qualquer grau. O escolhido vira o novo ponto de partida da perícia, e só os graus ganhos depois somam por cima; ↺ volta ao cálculo. Trocar o atributo muda os dados da rolagem, não o grau nem o bônus. O extra é um bônus fixo desta perícia.",
               })
             : null,
           campoDeEspecialidades(ctx, o, edicao),
@@ -3263,7 +3249,6 @@
     var dado = R.dadoDePericia(o, p.chave);
     var g = R.grauDaPericia(o, p.chave);
     var grau = C.grau(g);
-    var base = R.grauBaseDaPericia(o, p.chave);
     var fontes = R.fontesDoGrau(o, p.chave);
     var destreinada = g === "destreinado";
     var atributo = R.atributoDaPericia(o, p.chave);
@@ -3314,27 +3299,28 @@
     }
 
     /* ---- grau ---- */
-    function indiceDoGrau(k) { var n = -1; C.GRAUS.forEach(function (x, i) { if (x.chave === k) n = i; }); return n; }
+    /* O seletor mostra o grau que a perícia TEM e aceita qualquer grau. A
+       escolha fica no rascunho da revisão (barra acima) até ser confirmada;
+       aí vira o novo ponto de partida — ver "Graus revisados" em
+       progressao.js. Um grau que vale só por um tempo (efeito, transmissão)
+       não é o da ficha: a revisão parte do permanente. */
+    var REVp = global.RAMAFichaRevisao;
+    var permanente = edicao ? R.grauPermanente(o, p.chave) : g;
+    var emRevisao = edicao && REVp ? REVp.grau(ctx, p.chave, permanente) : permanente;
+    var revisada = !!(o.grausRevisados && o.grausRevisados[p.chave]);
     var celulaGrau = edicao
       ? el("span.ordem-pericia__grau-edicao", {}, [
           el("select.r-selecao.ordem-pericia__seletor", {
+            class: emRevisao !== permanente ? "ordem-pericia__seletor--revisao" : "",
             "aria-label": "Grau de " + p.nome + " na ficha",
             dataset: { foco: "grau-" + p.chave },
-            onchange: function (ev) {
-              if (ev.target.value === "destreinado") delete o.pericias[p.chave];
-              else o.pericias[p.chave] = ev.target.value;
-              mudouPericia(ctx, "grau-" + p.chave);
-            },
-          /* v9.17.2: o seletor mostra o grau que a perícia TEM (o de
-             criação mais o que a progressão e os poderes deram), não só o da
-             criação com um "efetivo" ao lado. Graus abaixo do que as fontes
-             já dão ficam visíveis, mas não escolhíveis: baixar ali não
-             mudaria nada. Escolher um grau acima grava esse grau na ficha. */
-          }, C.GRAUS.map(function (x, i) {
-            var iEfetivo = indiceDoGrau(g), iBase = indiceDoGrau(base);
-            var abaixoDasFontes = !!(fontes.length && i < iEfetivo && iEfetivo > iBase);
-            return el("option", { value: x.chave, selected: x.chave === g, disabled: abaixoDasFontes, texto: x.nome });
-          })),
+            onchange: function (ev) { REVp.definirGrau(ctx, p.chave, ev.target.value, permanente, "grau-" + p.chave); },
+          }, C.GRAUS.map(function (x) { return el("option", { value: x.chave, selected: x.chave === emRevisao, texto: x.nome }); })),
+          revisada ? el("button.r-icone.ordem-pericia__restaurar", {
+            type: "button", "aria-label": "Voltar " + p.nome + " ao cálculo das regras", title: "Grau ajustado pela mesa. Voltar ao cálculo das regras",
+            dataset: { foco: "grau-rest-" + p.chave },
+            onclick: function () { REVp.restaurarGrau(ctx, p.chave); },
+          }, [el("span", { "aria-hidden": "true", texto: "↺" })]) : null,
         ])
       : el("span.ordem-pericia__grau.grau--" + g, {
           texto: grau.nome,
@@ -3447,6 +3433,8 @@
   /* A rolagem de perícia usa o motor central — o mesmo `dependente` da
      ficha universal — e o mesmo mostrador, que sobe para o histórico. */
   function rolarPericia(ctx, o, p, dado, bonus, atributo) {
+    /* As rolagens "a cada uso" dos efeitos: um sorteio por teste. */
+    bonus = R.rolarConta(bonus);
     /* Arquivos Secretos 5 (v2.48): o que muda o teste ANTES de rolar —
        Treinado nas Telas armado (Intelecto no lugar da Agilidade, 2 PE) e
        Transmissão de Perícia (os valores permanentes do outro ser). */
@@ -3557,10 +3545,12 @@
       return el("div.pilha--larga", { class: "pilha" }, [
         painelNivel(ctx, o, c),
         painelVersoesHomebrew(ctx, o),
+        global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.painelDeProgressao(ctx) : null,
+        /* As decisões de verdade (o que o NEX abriu e falta escolher) logo
+           abaixo do NEX que as abre; o planejador vem depois delas. */
+        painelPendencias(ctx, o, c, est),
         /* Ramificação (v9.5): o planejador, separado dos avanços reais. Só o dono. */
         global.RAMAFichaRamificacao ? global.RAMAFichaRamificacao.painel(ctx) : null,
-        global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.painelDeProgressao(ctx) : null,
-        painelPendencias(ctx, o, c, est),
         painelImportacao(ctx, o, c, est),
         painelAprendizado(ctx, o, c, est),
         painelExtras(ctx, o, est),
@@ -3845,7 +3835,7 @@
           ? "Acolhido e treinado pela Ordem, o sobrevivente vira um personagem de NEX 5% da classe escolhida, no lugar da próxima subida de estágio, e mantém tudo o que já tinha (Sobrevivendo ao Horror, p. 32)."
           : "Depois do treinamento, o mundano recebe 1 ponto de atributo (sem passar de 3) e o que a classe escolhida dá (Ordem Paranormal RPG, p. 172).",
       })];
-      partes.push(el("div.criacao-lista.transicao__classes", {}, C.classesDeAgente().concat(classesHb()).map(function (cl) {
+      var cartao = function (cl) {
         var hb = !!cl.homebrew;
         var disp = hb && HO ? HO.disponivelNoTrilho(cl, R.trilho(o)) : { ok: true };
         var g = C.TRANSICOES[fase.perfil].classes[cl.chave] || C.ganhosDeTransicao(cl, fase.perfil);
@@ -3871,7 +3861,14 @@
           el("span.criacao-opcao__texto", { texto: "Proficiências: " + (g.proficiencias.join(", ") || "nenhuma") + ". Habilidades: " + (g.habilidades.join(", ") || "nenhuma") + "." }),
           !disp.ok ? el("span.criacao-opcao__texto.t-aviso", { texto: disp.motivo }) : null,
         ]);
-      })));
+      };
+      /* As Homebrew numa seção própria, como na criação. */
+      var doHomebrew = classesHb();
+      partes.push(el("div.criacao-lista.transicao__classes", {}, C.classesDeAgente().map(cartao)));
+      if (doHomebrew.length) {
+        partes.push(el("h4.t-secao", { texto: "Classes Homebrew" }));
+        partes.push(el("div.criacao-lista.transicao__classes", {}, doHomebrew.map(cartao)));
+      }
       if (bibliotecaHb === null) partes.push(UI.carregando("Consultando as Classes Homebrew", { forma: "lista", plana: true, retrato: false, linhas: 1, tamanho: "curto", legado: function () { return el("p.t-mini", { texto: "Consultando as Classes Homebrew…" }); } }));
       if (escolhida) partes.push(resumoDoPlano(E.planoDeTransicao(o, escolhida, contextoDe(ctx))));
       U.trocar(corpo, partes);
@@ -4254,6 +4251,18 @@
 
     var itens = [];
 
+    /* As perícias da criação são a primeira etapa, antes de qualquer marco. */
+    var REV = global.RAMAFichaRevisao;
+    if (REV && o.classe) {
+      itens.push({ ordem: -1, elemento: linhaDeEscolha({
+        etapa: "Criação",
+        rotulo: "Perícias da criação",
+        descricao: REV.periciasDaCriacao(o) || "nenhuma",
+        situacao: "ok",
+        acoes: ctx.emEdicao() ? [botaoRevisar("Revisar", function () { REV.abrirPericias(ctx); }, false, "Perícias da criação")] : [],
+      }) });
+    }
+
     /* A trilha não é um registro — ela mora em `ordem.trilha` —, mas é
        uma escolha feita, e entra na lista na posição da etapa dela. */
     if (trilha && vagaTrilha) {
@@ -4624,7 +4633,7 @@
         /* v6.4: os ajustes da mesa moram com o que se prepara fora da
            sessão. A composição de cada número continua mostrando o
            ajuste, com o motivo, onde ele pesa. */
-        UI.painel("Ajustes da mesa", botaoAjuste(ctx, o, true), { classe: "ordem-painel-ajustes" }),
+        UI.painel("Regras da mesa", painelDeRegrasDaMesa(ctx, o), { classe: "ordem-painel-ajustes" }),
       ]));
     },
   };
@@ -4827,7 +4836,23 @@
       onclick: function () { alternarRegra(ctx, o, r, !ligada); },
     }, [el("span.r-interruptor__bola", { "aria-hidden": "true" })]);
 
+    /* Duas alternativas com nome (Fixo | Dinâmico), no lugar do interruptor. */
+    if (r.alternativas) {
+      chave = el("span.ordem-alternativas", { role: "group", "aria-label": r.nome }, r.alternativas.map(function (a) {
+        var atual = a.valor === ligada;
+        return el("button.r-botao.r-botao--mini", {
+          type: "button", texto: a.nome, "aria-pressed": String(atual),
+          class: atual ? "r-botao--principal" : "r-botao--fantasma",
+          dataset: atual ? { foco: "regra:" + r.chave } : {},
+          onclick: function () { if (!atual) alternarRegra(ctx, o, r, a.valor); },
+        });
+      }));
+    }
+
     var corpo = [
+      r.alternativas ? el("dl.r-dados", {}, [].concat.apply([], r.alternativas.map(function (a) {
+        return [el("dt", { texto: a.nome + (a.valor === ligada ? " (em uso)" : "") }), el("dd", { texto: a.texto })];
+      }))) : null,
       el("p.t-mini", { texto: r.efeito }),
       ES.etiquetaAutomacao(r.automacao),
       el("p.criacao-fonte", {
@@ -4848,7 +4873,9 @@
 
     /* O que o interruptor faz, escrito aqui em vez de numa janela. */
     var muda = r.afetaFicha ? OP.consequenciasDe(o, r.chave, !ligada) : [];
-    if (muda.length) {
+    if (r.alternativas) {
+      corpo.push(el("div.ordem-regra__muda", {}, r.consequencias.map(function (t) { return el("p.t-mini", { texto: t }); })));
+    } else if (muda.length) {
       corpo.push(el("div.ordem-regra__muda", {}, [
         el("p.t-mini", {}, [el("strong", { texto: ligada ? "Ao desligar: " : "Ao ligar: " }), el("span", { texto: muda.join(" ") })]),
       ]));
@@ -4972,7 +4999,7 @@
       if (!r.ok) { UI.avisoAtencao(r.motivo); return; }
       GR.sincronizar(alvo);
       var depois = R.capacidade(o, ctx.ficha.inventario);
-      if (depois.acimaDoMaximo && depois.ocupado > ocupadoAntes) {
+      if (depois.acimaDoMaximo && depois.ocupado > ocupadoAntes && !(o.excecoes && o.excecoes.carga)) {
         alvo.ordem.grade = JSON.parse(antes); GR.sincronizar(alvo);
         UI.avisoAtencao("A carga passaria do máximo. " + (alvo.nome || "A proteção") + " ficou onde estava.");
         return;
@@ -4996,12 +5023,24 @@
 
   function IT() { return global.RAMAOrdemItens || null; }
 
+  /* Fechar a janela cancela o dano: nada foi rolado. */
+  function perguntarMunicao(arma, pacotes, seguir) {
+    UI.modal({
+      titulo: "Qual munição foi usada?",
+      conteudo: [el("p", { texto: "A ficha não sabe de qual pacote saiu o tiro de " + arma.nome + "." })],
+      botoes: [{ rotulo: "Munição comum", classe: "r-botao--fantasma", aoClicar: function (f) { f(); seguir([]); } }].concat(pacotes.map(function (x) {
+        return { rotulo: x.nome + " (" + x.efeito + ")", classe: "r-botao--principal", aoClicar: function (f) { f(); seguir([x.id]); } };
+      })),
+    });
+  }
+
   function textoDoDano(ef, alternativo) {
     if (!ef.dano && ef.tabelaD6) return "1d6: " + ef.tabelaD6.join(" / ");
     var dados = alternativo && ef.alternativo ? ef.alternativo.dano : ef.dano;
     if (!dados) return "—";
     var texto = dados;
     if (ef.extra.total) texto += (ef.extra.total > 0 ? "+" : "−") + Math.abs(ef.extra.total);
+    texto += R.textoDasRolagens(ef.extra);
     var manual = String(ef.danoExtraManual || "").trim();
     if (manual) texto += (/^[+-]/.test(manual) ? "" : "+") + manual;
     return texto;
@@ -5319,6 +5358,8 @@
       var tipoArma = (I.dadosDoItem(arma).arma || {}).tipo;
       var mods7 = global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.modificadoresDoTeste(ctx, ordemDe(ctx),
         { pericia: ef.pericia, atributo: ef.atributoDoTeste, ataque: tipoArma === "corpoACorpo" ? "corpo" : "distancia" }) : [];
+      /* As rolagens "a cada uso" dos efeitos: um sorteio por ataque. */
+      ef.ataque = R.rolarConta(ef.ataque);
       var r = D.dependente({
         expressao: dado,
         sigla: siglaDe(ef.atributoDoTeste),
@@ -5370,6 +5411,17 @@
     },
 
     rolarDano: function (ctx, arma, critico, alternativo, modo, extras) {
+      /* Munição com efeito (Amaldiçoar Arma): a ficha só presume o pacote
+         quando sabe de qual o tiro saiu; senão, pergunta antes de tudo. */
+      if (!extras || !extras.municoes) {
+        var pacotes = R.municoesVinculadas(ordemDe(ctx), ctx.ficha.inventario, arma);
+        var comMunicao = function (ids) {
+          SecaoInventarioOrdem.rolarDano(ctx, arma, critico, alternativo, modo, Object.assign({}, extras || {}, { municoes: ids }));
+        };
+        if (pacotes.some(function (x) { return !x.certa; })) perguntarMunicao(arma, pacotes, comMunicao);
+        else comMunicao(pacotes.map(function (x) { return x.id; }));
+        return;
+      }
       /* Chuva de Balas (AS4): os pacotes sacrificados entram ANTES da
          rolagem; a pergunta vem uma vez só (extras.as4 marca a resposta). */
       if (global.RAMAFichaArquivo4 && !(extras && extras.as4)) {
@@ -5379,7 +5431,7 @@
         return;
       }
       var as4 = (extras && extras.as4) || { dados: 0, notas: [] };
-      var ef = R.armaEfetiva(ordemDe(ctx), ctx.ficha.inventario, arma, ctx.ficha.pericias);
+      var ef = R.armaEfetiva(ordemDe(ctx), ctx.ficha.inventario, arma, ctx.ficha.pericias, { municoes: extras.municoes });
       var dano = alternativo && ef.alternativo ? ef.alternativo.dano : ef.dano;
       var escolhaD6 = 0;
       var nota = "";
@@ -5435,7 +5487,7 @@
 
       /* Atributo e modificações: parcelas próprias, fora da multiplicação
          do crítico, como qualquer bônus numérico (OPRPG p.54). */
-      ef.extra.parcelas.forEach(function (x) {
+      R.rolarConta(ef.extra).parcelas.forEach(function (x) {
         if (!x.valor) return;
         r.parcelas.push({ rotulo: x.rotulo, valor: x.valor });
         r.total += x.valor;

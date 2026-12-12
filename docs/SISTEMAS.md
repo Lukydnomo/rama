@@ -50,7 +50,9 @@ Tudo em `js/suplementos.js` (`RAMASuplementos`), espelhado em
 `backend/Sistemas.gs` (`SUPLEMENTOS_DO_RAMA`; `testes/sistemas-backend.js`
 confere).
 
-- **Cadastro**: `{ id, sistema, fontes, nome, curto, descricao, capa, capaAlt }`.
+- **Cadastro**: `{ id, sistema, grupo, ordem, fontes, nome, curto, descricao, capa, capaAlt }`.
+  `grupo` (um de `GRUPOS`: livros, arquivos, extras, fanmade) e `ordem` são só da
+  apresentação e não existem no backend.
   `fontes` são as siglas que os catálogos do sistema já usam (Ordem: `SAH`,
   `AS1`–`AS7` e `AS9` (o AS7 desde a v6.5, o AS9 desde a v6.9) e, desde a v6.2, `EXTRA` — os Extras, sempre por último). `FERRAMENTAS` liga ferramentas/mecânicas de mesa a um
   suplemento (Ordem: Hexatombe → AS2, Hacking → AS4, Perigos e Sincronia → AS5).
@@ -64,9 +66,10 @@ confere).
   `fonteLiberada(sistema, fonte)` responde para NOVAS escolhas (ficha ∩
   campanha). Fonte sem suplemento (livro básico, Homebrew, sem fonte) vale
   sempre.
-- **Componente**: `painel({ sistema, selecao, aoMudar, campanha, emUso, somenteLeitura })`
-  e a janela `abrir(...)` — a escolha do tipo de ficha, "Opções da ficha →
-  Suplementos" e Configurações da campanha usam o mesmo.
+- **Componente**: a biblioteca `painel({ sistema, selecao, aoMudar, campanha, emUso, somenteLeitura })`,
+  a janela `abrir(...)` e o resumo `linhaDeResumo(...)` com “Gerenciar suplementos”. A criação,
+  "Opções da ficha → Suplementos" e Configurações da campanha usam o mesmo. Salvar sem
+  mudança não grava.
 - **Servidor**: `exigirSuplemento(ctx, ferramenta, corpo)` recusa iniciar e
   operar uma ferramenta de suplemento desligado na campanha
   (`suplemento_desligado`); ler e desligar a mecânica continuam permitidos.

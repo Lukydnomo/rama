@@ -174,6 +174,14 @@
         .filter(function (k, i, l) { return typeof k === "string" && (!C() || !!C().pericia(k)) && l.indexOf(k) === i; }).slice(0, 4);
       s.beneficiosOrigem = { pericias: per, poder: b.beneficiosOrigem.poder === true };
     }
+    /* O que a mesa combinou além (ou aquém) do previsto pela faixa. */
+    if (b.mesa && typeof b.mesa === "object") {
+      var ms = {};
+      if (b.mesa.beneficios === true) ms.beneficios = true;
+      var md = b.mesa.desvantagens;
+      if (md && typeof md === "object" && md.valor >= 0 && md.previsto >= 0) ms.desvantagens = { valor: Math.min(DESVANTAGENS.length, Math.floor(md.valor)), previsto: Math.floor(md.previsto) };
+      if (Object.keys(ms).length) s.mesa = ms;
+    }
     var nr = (Array.isArray(b.periciasNaoRecebidas) ? b.periciasNaoRecebidas : [])
       .filter(function (k, i, l) { return typeof k === "string" && (!C() || !!C().pericia(k)) && l.indexOf(k) === i; }).slice(0, 6);
     if (nr.length) s.periciasNaoRecebidas = nr;
@@ -258,9 +266,16 @@
     return f ? (f.desvantagens || 0) : 0;
   }
 
+  /* Quantas valem: as da faixa, ou o número que a mesa combinou para ELA
+     (mudar de faixa volta ao previsto). */
+  function desvantagensCombinadas(ordem) {
+    var n = quantasDesvantagens(ordem);
+    var m = (dados(ordem).mesa || {}).desvantagens;
+    return m && m.previsto === n ? m.valor : n;
+  }
   function desvantagensValendo(ordem) {
     if (!ativa(ordem)) return [];
-    return (dados(ordem).desvantagens || []).slice(0, quantasDesvantagens(ordem));
+    return (dados(ordem).desvantagens || []).slice(0, desvantagensCombinadas(ordem));
   }
   function temDesvantagem(ordem, chave) { return desvantagensValendo(ordem).indexOf(chave) >= 0; }
 
@@ -568,7 +583,7 @@
   function situacaoDaVaga(ordem, v) {
     var d = dados(ordem);
     if (v.idade === "desvantagens") {
-      var n = quantasDesvantagens(ordem);
+      var n = desvantagensCombinadas(ordem);
       var tem = (d.desvantagens || []).length;
       if (tem < n) return { completa: false, faltam: ["Desvantagens de idade: " + tem + " de " + n], motivos: [] };
       if (tem > n) return { completa: true, faltam: [], motivos: [] };
@@ -577,24 +592,52 @@
     if (v.idade === "beneficiosOrigem") {
       if (!d.beneficiosOrigem) return { completa: false, faltam: ["Benefícios da origem"], motivos: [] };
       var c = conferirBeneficios(limiteDeBeneficios(ordem), periciasDaOrigem(ordem), d.beneficiosOrigem);
-      return c.ok ? { completa: true } : { completa: false, invalida: true, faltam: [], motivos: [c.motivo] };
+      return c.ok || (d.mesa && d.mesa.beneficios) ? { completa: true } : { completa: false, invalida: true, faltam: [], motivos: [c.motivo] };
     }
     return { completa: true };
   }
 
-  /* Grava a decisão de uma vaga de idade (a janela chama). */
-  function definirDesvantagens(ordem, lista) {
+  /* O que está fora do previsto pela faixa, porque a mesa aceitou. */
+  function excecoes(ordem) {
+    var saida = [];
+    var d = dados(ordem), m = d.mesa || {};
+    var lim = limiteDeBeneficios(ordem);
+    if (lim && m.beneficios && d.beneficiosOrigem) {
+      var disp = periciasDaOrigem(ordem);
+      if (!conferirBeneficios(lim, disp, d.beneficiosOrigem).ok) {
+        var tem = d.beneficiosOrigem.pericias.filter(function (k) { return disp.indexOf(k) >= 0; }).length + (d.beneficiosOrigem.poder ? 1 : 0);
+        saida.push({ codigo: "idade:beneficios", regra: faixaDaCriacao(ordem).nome + " recebe " + lim + (lim > 1 ? " benefícios" : " benefício") + " da origem.", esperado: String(lim), escolhido: String(tem), fonte: "Ordem Paranormal RPG, p. 172" });
+      }
+    }
+    if (ativa(ordem) && desvantagensCombinadas(ordem) !== quantasDesvantagens(ordem)) {
+      var n = quantasDesvantagens(ordem);
+      saida.push({ codigo: "idade:desvantagens", regra: faixaAtual(ordem).nome + " tem " + n + (n === 1 ? " desvantagem" : " desvantagens") + " de idade.", esperado: String(n), escolhido: String(desvantagensCombinadas(ordem)), fonte: "Ordem Paranormal RPG, p. 173" });
+    }
+    return saida;
+  }
+  function combinarNaMesa(ordem, campo, valor) {
+    var m = Object.assign({}, ordem.idade.mesa);
+    if (valor) m[campo] = valor; else delete m[campo];
+    if (Object.keys(m).length) ordem.idade.mesa = m; else delete ordem.idade.mesa;
+  }
+
+  /* Grava a decisão de uma vaga de idade (a janela chama). `aceita`: a mesa
+     mantém a quantidade escolhida, mesmo diferente da prevista. */
+  function definirDesvantagens(ordem, lista, aceita) {
     if (!ordem.idade || typeof ordem.idade !== "object") ordem.idade = {};
     var limpa = (lista || []).filter(function (k, i, l) { return !!POR_DESVANTAGEM[k] && l.indexOf(k) === i; });
     if (limpa.length) ordem.idade.desvantagens = limpa; else delete ordem.idade.desvantagens;
+    var n = quantasDesvantagens(ordem);
+    combinarNaMesa(ordem, "desvantagens", aceita && limpa.length !== n ? { valor: limpa.length, previsto: n } : null);
   }
-  function definirBeneficiosOrigem(ordem, escolha) {
+  function definirBeneficiosOrigem(ordem, escolha, aceita) {
     if (!ordem.idade || typeof ordem.idade !== "object") ordem.idade = {};
     var disp = periciasDaOrigem(ordem);
     var per = (escolha.pericias || []).filter(function (k, i, l) { return disp.indexOf(k) >= 0 && l.indexOf(k) === i; });
     ordem.idade.beneficiosOrigem = { pericias: per, poder: escolha.poder === true };
     var nr = disp.filter(function (k) { return per.indexOf(k) < 0 && (escolha.alemDaOrigem || []).indexOf(k) < 0; });
     if (nr.length) ordem.idade.periciasNaoRecebidas = nr; else delete ordem.idade.periciasNaoRecebidas;
+    combinarNaMesa(ordem, "beneficios", !!aceita && !conferirBeneficios(limiteDeBeneficios(ordem), disp, ordem.idade.beneficiosOrigem).ok);
   }
 
   /* =================================================================
@@ -739,7 +782,7 @@
         if (v > fc.atributos[k].maximo) l.push(nomeDoAtributo(k) + " " + v + " na base da ficha, acima do limite de " + fc.nome + " na criação (" + fc.atributos[k].maximo + "). A ficha não redistribui atributos: ajuste à mão se for correção da criação.");
       });
     }
-    var extra = (d.desvantagens || []).length - quantasDesvantagens(ordem);
+    var extra = (d.desvantagens || []).length - desvantagensCombinadas(ordem);
     if (extra > 0) l.push(extra + " desvantage" + (extra > 1 ? "ns escolhidas a mais ficam" : "m escolhida a mais fica") + " guardada" + (extra > 1 ? "s" : "") + ", sem efeito (vale a quantidade da faixa atual).");
     return l;
   }
@@ -777,7 +820,7 @@
     REGRA: REGRA, REF: REF, IDADE_MINIMA: IDADE_MINIMA, FAIXAS: FAIXAS, DESVANTAGENS: DESVANTAGENS, FISICOS: FISICOS,
     faixa: faixa, faixaDe: faixaDe, desvantagem: desvantagem, anosValidos: anosValidos, normalizar: normalizar,
     ligada: ligada, escopo: escopo, ativa: ativa, ativaNaCriacao: ativaNaCriacao, faixaAtual: faixaAtual, faixaDaCriacao: faixaDaCriacao,
-    quantasDesvantagens: quantasDesvantagens, desvantagensValendo: desvantagensValendo, temDesvantagem: temDesvantagem,
+    quantasDesvantagens: quantasDesvantagens, desvantagensCombinadas: desvantagensCombinadas, excecoes: excecoes, desvantagensValendo: desvantagensValendo, temDesvantagem: temDesvantagem,
     periciasDaOrigem: periciasDaOrigem, limiteDeBeneficios: limiteDeBeneficios, conferirBeneficios: conferirBeneficios,
     recebePoderDeOrigem: recebePoderDeOrigem, grauBase: grauBase, periciaNaoRecebida: periciaNaoRecebida,
     geracaoDosAtributos: geracaoDosAtributos,

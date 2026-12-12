@@ -48,13 +48,17 @@
     var o = R().fichaVazia();
     var info = { nome: "", campanhaId: "", notas: "", foto: "" };
     var mexidas = {};
-    var etapa = 0;
+    var etapa = 0, desenhada = 0;
     /* Os grupos do catálogo abertos continuam abertos ao levar um item. */
     var gruposAbertos = {};
     var criando = false;
 
     var corpo = el("div.oblivio-criar");
     var trilha = el("ol.oblivio-criar__trilha", { "aria-label": "Etapas da criação" });
+    /* No celular, no lugar das 8 etapas: "Etapa N de 8" e um seletor com o
+       nome de cada uma (o padrão .criacao-nav da criação de Ordem). A
+       navegação continua livre, com a marca de pendente ou feita. */
+    var navCompacta = el("div.criacao-nav.oblivio-criar__nav");
 
     function erros() { return R().validarCriacao(o).erros; }
     function errosDaEtapa(chave) {
@@ -74,6 +78,24 @@
           onclick: function () { etapa = i; desenhar(); },
         }, [el("span.oblivio-criar__n", { texto: String(i + 1) }), el("span", { texto: e.nome + (pend && i < etapa ? " · pendente" : "") })])]);
       }));
+      var seletor = el("select.r-selecao.criacao-nav__seletor", {
+        id: "oblivio-criar-nav-etapa",
+        onchange: function (ev) {
+          var i = parseInt(ev.target.value, 10);
+          if (isNaN(i) || i === etapa) return;
+          etapa = i; desenhar();
+          var s = document.getElementById("oblivio-criar-nav-etapa");
+          if (s) s.focus();
+        },
+      }, [el("option", { value: "", texto: "Ir para outra etapa…", selected: true })].concat(ETAPAS.map(function (e, i) {
+        var pend = errosDaEtapa(e.chave).length;
+        var atual = i === etapa;
+        return el("option", { value: String(i), disabled: atual, texto: (i + 1) + ". " + e.nome + (atual ? " (atual)" : i < etapa ? (pend ? " · pendente" : " ✓") : "") });
+      })));
+      U.trocar(navCompacta, [
+        el("p.criacao-nav__atual", { texto: "Etapa " + (etapa + 1) + " de " + ETAPAS.length }),
+        el("label.criacao-nav__ir", {}, [el("span.so-leitor", { texto: "Ir para outra etapa" }), seletor]),
+      ]);
     }
 
     function bloco(titulo, ajuda, filhos) {
@@ -309,6 +331,8 @@
     function desenhar() {
       desenharTrilha();
       U.trocar(corpo, [CONSTRUTORES[ETAPAS[etapa].chave]()]);
+      if (desenhada !== etapa) U.aoTopo(corpo);
+      desenhada = etapa;
       if (botaoVoltar) botaoVoltar.disabled = etapa === 0;
       if (botaoSeguir) botaoSeguir.textContent = etapa === ETAPAS.length - 1 ? "Criar Persona" : "Seguir";
     }
@@ -337,7 +361,7 @@
       titulo: "Nova Persona de Oblívio",
       largo: true,
       classe: "oblivio-criar-janela",
-      conteudo: [el("div.oblivio-criar__topo", {}, [global.RAMACapaSistema ? global.RAMACapaSistema.elemento("oblivio", { tamanho: "p" }) : null, trilha]), corpo],
+      conteudo: [el("div.oblivio-criar__topo", {}, [global.RAMACapaSistema ? global.RAMACapaSistema.elemento("oblivio", { tamanho: "p" }) : null, trilha, navCompacta]), corpo],
       podeFechar: function () { return !criando; },
       botoes: [
         { rotulo: "Voltar", classe: "r-botao--fantasma", aoClicar: function () { if (etapa > 0) { etapa--; desenhar(); } } },

@@ -6,6 +6,11 @@
    Estilos, Habilidade, a Vantagem de cada Estilo e a Iniciativa — e o
    resto (nome, pronomes, intérprete, Apegos, campanha) vem embaixo.
    Nenhum valor é sorteado: tudo do Arquétipo é fixo (p. 9–12).
+
+   opcoes.exercicio (o curso de BRUTAL): { rascunho, aoMudar(rascunho),
+   aoCriar(ficha) }. A criação começa do rascunho guardado, avisa cada
+   mudança e termina entregando a ficha ao curso — sem campanha, sem
+   biblioteca da conta e sem criar personagem.
    ===================================================================== */
 
 (function (global) {
@@ -59,19 +64,22 @@
 
   function abrir(opcoes) {
     var o = opcoes || {};
-    var campanhas = (o.campanhas || []).filter(function (c) { return !c.sistema || c.sistema === "brutal"; });
+    var ex = o.exercicio || null;
+    var campanhas = ex ? [] : (o.campanhas || []).filter(function (c) { return !c.sistema || c.sistema === "brutal"; });
     var info = { arquetipo: "", nome: "", pronomes: "", interprete: "", campanhaId: "", item: "", itemTexto: "", relacao: "", relacaoTexto: "", desejo: "" };
+    if (ex && ex.rascunho) Object.keys(info).forEach(function (k) { if (typeof ex.rascunho[k] === "string" && k !== "campanhaId") info[k] = ex.rascunho[k]; });
     var corpo = el("div.pilha.brt-criar");
+    function mudou() { if (ex && ex.aoMudar) ex.aoMudar(Object.assign({}, info, { campanhaId: "" })); }
 
     function campo(rotulo, chave, extra) {
-      return UI().campo(Object.assign({ rotulo: rotulo, valor: info[chave], aoDigitar: true, aoMudar: function (v) { info[chave] = v; } }, extra || {}));
+      return UI().campo(Object.assign({ rotulo: rotulo, valor: info[chave], aoDigitar: true, aoMudar: function (v) { info[chave] = v; mudou(); } }, extra || {}));
     }
 
     function desenhar() {
       var y = corpo.parentNode ? corpo.parentNode.scrollTop : 0;
       U.trocar(corpo, [
         el("h3.brt-criar__pergunta", { texto: "Quem é você?" }),
-        cartas(info.arquetipo, function (k) { info.arquetipo = k; desenhar(); }),
+        cartas(info.arquetipo, function (k) { info.arquetipo = k; mudou(); desenhar(); }),
         detalhe(info.arquetipo),
         el("div.brt-criar__campos", {}, [
           campo("Nome", "nome", { limite: 120 }),
@@ -85,7 +93,8 @@
           campo("Relação Afetiva", "relacao", { limite: 80 }),
         ]),
         campo("Desejo Obscuro (segredo)", "desejo", { tipo: "area", linhas: 2, limite: 600 }),
-        UI().campo({ rotulo: "Campanha", tipo: "selecao", valor: info.campanhaId, opcoes: [{ valor: "", rotulo: "Sem campanha (treino na ficha)" }].concat(campanhas.map(function (c) { return { valor: c.id, rotulo: c.nome }; })), aoMudar: function (v) { info.campanhaId = v; } }),
+        ex ? el("p.t-mini", { texto: "Exercício do tutorial: a ficha fica só no curso, sem campanha e sem entrar nos seus personagens." })
+          : UI().campo({ rotulo: "Campanha", tipo: "selecao", valor: info.campanhaId, opcoes: [{ valor: "", rotulo: "Sem campanha (treino na ficha)" }].concat(campanhas.map(function (c) { return { valor: c.id, rotulo: c.nome }; })), aoMudar: function (v) { info.campanhaId = v; } }),
       ]);
       if (corpo.parentNode) corpo.parentNode.scrollTop = y;
     }
@@ -97,7 +106,8 @@
         arquetipo: info.arquetipo, pronomes: info.pronomes, interprete: info.interprete,
         apegos: { item: { nome: info.item }, relacao: { nome: info.relacao }, desejo: { texto: info.desejo } },
       });
-      var ficha = global.RAMAFicha.criarFicha({ nome: info.nome.trim(), tipoFicha: "brutal", campanhaId: info.campanhaId || null, brutal: bloco });
+      var ficha = global.RAMAFicha.criarFicha({ nome: info.nome.trim(), tipoFicha: "brutal", campanhaId: ex ? null : info.campanhaId || null, brutal: bloco });
+      if (ex) { fechar(); ex.aoCriar(ficha); return; }
       var res = await global.RAMAApi.criarPersonagem(ficha, global.RAMAApi.novaOperacao());
       if (!res.ok) { UI().avisoDeFalha(res, "criação da Sobrevivente"); return; }
       fechar();
@@ -105,18 +115,18 @@
     }
 
     var m = UI().modal({
-      titulo: "Nova Sobrevivente — BRUTAL",
+      titulo: ex ? "Nova Sobrevivente — exercício" : "Nova Sobrevivente — BRUTAL",
       classe: "brt-janela-criar",
       largo: true,
       conteudo: [corpo],
       botoes: [
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
-        { rotulo: "Criar a ficha", classe: "r-botao--principal", aoClicar: function (f) { return concluir(f); } },
+        { rotulo: ex ? "Criar a ficha de exercício" : "Criar a ficha", classe: "r-botao--principal", aoClicar: function (f) { return concluir(f); } },
       ],
     });
     desenhar();
     /* v9.18: os Arquétipos Homebrew da conta (uma viagem). */
-    if (global.RAMABrutalHomebrew) global.RAMABrutalHomebrew.carregarBiblioteca().then(function (r) { if (r && r.arquetipos.length) desenhar(); });
+    if (global.RAMABrutalHomebrew && !ex) global.RAMABrutalHomebrew.carregarBiblioteca().then(function (r) { if (r && r.arquetipos.length) desenhar(); });
     return m;
   }
 

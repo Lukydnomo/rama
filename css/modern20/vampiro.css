@@ -2,11 +2,12 @@
    R.A.M.A. — Vampiro: A Máscara (v5.0) · Modern20
    ---------------------------------------------------------------------
    As MESMAS classes de css/vampiro.css na linguagem Modern20: canto
-   leve, traço discreto, sombra só no que flutua. Estado continua com
+   leve, traço discreto, sombra só no que sai do plano. Estado continua com
    texto e forma — "/" e "X" nas trilhas, o losango do dado de Fome.
    ===================================================================== */
 
 :where(:root[data-interface="modern20"]) {
+  & .vamp-novo > summary { text-decoration-style: solid; text-decoration-color: var(--m20-borda-controle); }
 
   & .vamp-poder,
   & .vamp-vantagem,
@@ -40,6 +41,9 @@
   & .vamp-dado--fome { border-radius: 0; box-shadow: none; border-color: var(--vamp-fome); }
 
   & .vamp-linha { border-bottom-color: var(--m20-borda); }
+  @media (pointer: coarse) {
+    & .vamp-linha:has(> button.vamp-linha__nome) { box-shadow: inset 0 -1px 0 var(--m20-borda); }
+  }
 
   & .vamp-pendencias { background: var(--m20-aviso-suave); border-style: solid; }
 

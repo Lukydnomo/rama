@@ -556,6 +556,9 @@
 }
 .o2-nivel__acao:hover { border-color: var(--o2-acento); }
 .o2-nivel__acao:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .o2-nivel__acao { min-height: var(--alvo-toque); }
+}
 .o2-nivel__acao--pendente { border: 2px solid var(--o2-acento); font-weight: 700; }
 .o2-nivel__acao--pendente::before { content: "● "; color: var(--o2-acento); }
 .o2-nivel-leitura { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }

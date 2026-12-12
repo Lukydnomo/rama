@@ -16,7 +16,8 @@
     border-color: var(--m20-borda);
     border-radius: var(--m20-raio-cartao);
   }
-  & .perfil-destaque { border-color: var(--m20-borda-controle); box-shadow: var(--m20-sombra-1); }
+  & .perfil-destaque { border-color: var(--m20-borda-controle); }
+  & .perfil-colecao__grupo { text-transform: none; letter-spacing: normal; font-size: var(--m20-texto-apoio); }
   & .perfil-bloco--sessao { border-style: solid; background: var(--m20-realce); }
   & .perfil-bloco__titulo { text-transform: none; letter-spacing: 0; font-size: var(--texto-medio); }
   & .perfil-bloco__etiqueta { border-radius: 999px; border-color: var(--m20-borda-controle); text-transform: none; letter-spacing: 0; }

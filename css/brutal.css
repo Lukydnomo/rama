@@ -26,6 +26,9 @@
 .brt-mais-menos { display: inline-flex; align-items: center; gap: var(--e1); }
 .brt-icone { background: none; border: 0; color: inherit; cursor: pointer; font-size: 1rem; padding: 0 var(--e1); }
 .brt-icone:focus-visible { outline: 2px solid var(--cor-foco); }
+@media (pointer: coarse) {
+  .brt-icone { min-width: var(--alvo-toque); min-height: var(--alvo-toque); }
+}
 
 /* ---------- dados ---------- */
 .brt-dado {
@@ -179,6 +182,10 @@
 .brt-carta--texto .brt-carta__nome { position: static; transform: none; }
 .brt-cartas--assassinos { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .brt-arquetipo-detalhe { border-left: 4px solid var(--brt-cor, var(--brt-acento)); padding-left: var(--e3); }
+/* A troca de Arquétipo na ficha: as cartas recolhidas sob o detalhe. */
+.brt-troca > summary.brt-troca__resumo { padding: var(--e2) 0; cursor: pointer; font-family: var(--fonte-mini); font-size: var(--texto-mini); letter-spacing: var(--espaco-letra-titulo); text-transform: uppercase; }
+.brt-troca > summary.brt-troca__resumo:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.brt-troca[open] > summary.brt-troca__resumo { margin-bottom: var(--e2); }
 .brt-arquetipo-detalhe__nome { margin: 0; font-size: var(--texto-grande); }
 .brt-criar__campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--e2); }
 

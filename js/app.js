@@ -140,31 +140,45 @@
       "aria-label": "Abrir navegação",
       "aria-expanded": "false",
       "aria-controls": "nav-lista",
-      onclick: function () {
-        var fechado = lista.hidden;
-        lista.hidden = !fechado;
-        alternar.setAttribute("aria-expanded", String(fechado));
-        alternar.setAttribute("aria-label", fechado ? "Fechar navegação" : "Abrir navegação");
-      },
+      onclick: function () { mostrarLista(lista.hidden); },
     }, [global.RAMAUI.simbolo("menu")]);
+
+    function mostrarLista(aberta) {
+      lista.hidden = !aberta;
+      alternar.setAttribute("aria-expanded", String(aberta));
+      alternar.setAttribute("aria-label", aberta ? "Fechar navegação" : "Abrir navegação");
+    }
 
     /* No celular a lista começa fechada; no desktop ela é a barra. O
        corte é o mesmo do CSS — mantê-los juntos evita o menu abrir
-       fechado numa largura em que deveria estar sempre visível. */
-    var estreito = global.matchMedia && global.matchMedia("(max-width: 760px)").matches;
-    lista.hidden = !!estreito;
+       fechado numa largura em que deveria estar sempre visível. Girar o
+       aparelho ou mudar a janela de tamanho cruza o corte com a página
+       aberta: vale de novo a regra da largura nova. */
+    var estreito = global.matchMedia && global.matchMedia("(max-width: 760px)");
+    mostrarLista(!(estreito && estreito.matches));
+    if (estreito && estreito.addEventListener) estreito.addEventListener("change", function () { mostrarLista(!estreito.matches); });
 
     /* Feedback mora aqui: o menu do agente existe em toda página, no
        desktop e no celular, e não cobre nada da tela até ser aberto. */
     /* "Ajuda desta tela" fica no menu do agente, ao lado do Feedback: o
        guia é lido na hora do clique (a página pode tê-lo trocado). */
+    /* Com o tutorial obrigatório em curso, sair por aqui recomeçaria do
+       zero: ele segura e explica. */
+    function irPara(href) {
+      if (global.RAMATutorial && global.RAMATutorial.segurarSaida()) return;
+      location.href = href;
+    }
     var menuAgente = global.RAMAUI.menu([
       o.secao !== "ajuda" ? { rotulo: "Ajuda desta tela", icone: "ajuda", aoClicar: function () {
-        location.href = enderecoDaAjuda(ajudaDaTela.guia || AJUDA_DA_SECAO[o.secao] || "");
+        irPara(enderecoDaAjuda(ajudaDaTela.guia || AJUDA_DA_SECAO[o.secao] || ""));
       } } : null,
-      { rotulo: "Perfil", icone: "perfil", aoClicar: function () { location.href = U.url("perfil/"); } },
+      { rotulo: "Perfil", icone: "perfil", aoClicar: function () { irPara(U.url("perfil/")); } },
+      agente.administracao && o.secao !== "admin" ? { rotulo: "Console administrativo", icone: "console", aoClicar: function () { irPara(U.url("admin/")); } } : null,
       { rotulo: preferencias().efeitos ? "Desligar efeitos" : "Ligar efeitos", icone: "tela",
-        aoClicar: function () { definirEfeitos(!preferencias().efeitos); location.reload(); } },
+        aoClicar: function () {
+          definirEfeitos(!preferencias().efeitos);
+          if (!(global.RAMATutorial && global.RAMATutorial.emCurso())) location.reload();
+        } },
       global.RAMAFeedback ? { rotulo: "Feedback", icone: "balao", aoClicar: function () { global.RAMAFeedback.abrir(); } } : null,
       "separador",
       { rotulo: "Sair", icone: "sair", perigo: true, aoClicar: confirmarSaida },
@@ -273,6 +287,17 @@
     });
   }
 
+  /* A Nota do dev de uma versão (v. RAMAVersion.notaDev): texto puro, com
+     as quebras de linha preservadas pelo CSS. null quando não há. */
+  function notaDoDev(V, registro) {
+    var texto = V.notaDev ? V.notaDev(registro) : null;
+    if (!texto) return null;
+    return el("section.versao-nota", { "aria-label": "Nota do dev" }, [
+      el("p.versao-nota__rotulo", { texto: "Nota do dev" }),
+      el("p.versao-nota__texto", { texto: texto }),
+    ]);
+  }
+
   function abrirChangelog(opcoes) {
     var V = global.RAMAVersion;
     if (!V) return;
@@ -295,13 +320,20 @@
         ]));
       });
 
+      /* A nota vem logo depois do título, antes das categorias. No aviso
+         de atualização ela já aparece no topo da janela: o cartão da versão
+         atual não repete. */
+      var nota = novidade && i === 0 ? null : notaDoDev(V, r);
+      var conteudo = secoes.length ? secoes : [el("p.t-mini", { texto: "Sem mudanças registradas." })];
+      if (nota) conteudo.unshift(nota);
+
       var cartao = global.RAMAUI.recolhivel({
         titulo: "v" + r.versao + " — " + r.codinome,
         /* Revisão se diz revisão; marco e destaque ganham um selo. */
         extra: (V.tipo && V.tipo(r) === "revisao" ? "revisão · " : "") + r.data,
         /* A mais recente abre; as anteriores ficam recolhidas. */
         aberto: i === 0,
-        conteudo: secoes.length ? secoes : [el("p.t-mini", { texto: "Sem mudanças registradas." })],
+        conteudo: conteudo,
       });
       var selo = V.destaque ? V.destaque(r) : null;
       var tituloDoCartao = selo && cartao.querySelector(".recolhivel__titulo");
@@ -326,11 +358,16 @@
               el("span.versao-novidade__codinome", { texto: V.codinome }),
             ])
           : null,
+        novidade ? notaDoDev(V, V.changelog[0]) : null,
         novidade
           ? el("p", { texto: "O que mudou está logo abaixo; as versões anteriores ficam recolhidas. O histórico continua no número da versão, no rodapé." })
           : null,
         el("p.t-mini", { texto: "A versão que aparece no rodapé é sempre a do topo desta lista. Marco: uma virada do R.A.M.A. (X.0). Destaque: uma expansão importante. Revisão: correções e refinos (a letra depois do número, como 10.2a; nas versões antigas, o terceiro número)." }),
-        el("div.pilha--curta", { class: "pilha" }, registros),
+        el("div.versao-historico", {}, [
+          el("p.versao-historico__rotulo", { texto: "Versão atual" }),
+          registros[0],
+          registros.length > 1 ? el("p.versao-historico__rotulo", { texto: "Versões anteriores" }) : null,
+        ].concat(seriesAnteriores(V.changelog, registros))),
       ],
       botoes: [{ rotulo: "Fechar", classe: "r-botao--principal" }],
     });
@@ -338,6 +375,26 @@
        ainda esperava a página terminar de montar não repete. */
     if (!novidade) registrarVersaoVista(V);
     return janela;
+  }
+
+  /* As anteriores, por série (o primeiro número): a série da versão atual
+     aberta, as mais antigas recolhidas — consultar a 9.x não exige rolar
+     por cem cartões. A ordem continua a do changelog, da mais nova. */
+  function seriesAnteriores(changelog, registros) {
+    var series = [];
+    var atual = parseInt(changelog[0] && changelog[0].versao, 10);
+    for (var i = 1; i < registros.length; i++) {
+      var n = parseInt(changelog[i].versao, 10);
+      var s = series[series.length - 1];
+      if (!s || s.n !== n) { s = { n: n, itens: [] }; series.push(s); }
+      s.itens.push(registros[i]);
+    }
+    return series.map(function (s) {
+      return el("details.versao-serie", { open: s.n === atual }, [
+        el("summary.versao-serie__resumo", { texto: "Série " + s.n + " · " + s.itens.length + (s.itens.length === 1 ? " versão" : " versões") }),
+        el("div.pilha--curta", { class: "pilha" }, s.itens),
+      ]);
+    });
   }
 
   /* A versão guardada já cobre esta? Igual ou mais nova: uma página

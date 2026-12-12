@@ -195,13 +195,23 @@
       return totalDepois() >= capacidade();
     }
 
+    /* Fora do círculo, do elemento, do limite ou da quantidade: a mesa pode
+       aceitar nesta aquisição. O ritual que já é de outra, não. */
+    var aceitaExcecao = !!aq && (aq.tipo === "concessao" || devolve);
+    function foraDaRegra(teste) { return aceitaExcecao && !teste.ok && (teste.estado === "indisponivel" || teste.estado === "limite"); }
+    function excecoesDaSelecao() {
+      var l = sel.itens.filter(function (i) { return i.fora; }).map(function (i) { return i.nome + ": " + i.fora; });
+      if (aq && aq.tipo === "concessao" && totalDepois() > aq.quantidade) l.push("Esta concessão dá " + aq.quantidade + ", e ficam " + totalDepois() + ".");
+      return l;
+    }
+
     function alternar(item) {
       var existente = selecionado(item.chave);
       if (existente) {
         sel.itens = sel.itens.filter(function (i) { return i !== existente; });
       } else {
         if (capacidade() === 1) sel.itens = [];
-        if (cheio()) return false;
+        if (cheio() && !aceitaExcecao) return false;
         sel.itens.push(item);
       }
       atualizarRodape();
@@ -369,19 +379,21 @@
 
     function classeDeEstado(chave, teste) {
       if (selecionado(chave)) return "bib-item--escolhido";
-      if (!teste.ok) return "bib-item--indisponivel";
+      if (!teste.ok && !foraDaRegra(teste)) return "bib-item--indisponivel";
       return "bib-item--disponivel";
     }
 
     function controleDeEscolha(chave, teste, montar, nome, escolha) {
       var marcado = !!selecionado(chave);
-      var motivo = "";
-      if (!marcado) {
-        if (!teste.ok) motivo = teste.motivo;
-        else if (cheio() && capacidade() !== 1) motivo = "A seleção já tem o que esta aquisição dá: tire um antes de pôr outro.";
+      var motivo = "", fora = "";
+      if (foraDaRegra(teste)) fora = teste.motivo;
+      else if (!marcado && !teste.ok) motivo = teste.motivo;
+      if (!marcado && !motivo && cheio() && capacidade() !== 1) {
+        if (aceitaExcecao) fora = fora || "A seleção já tem o que esta aquisição dá.";
+        else motivo = "A seleção já tem o que esta aquisição dá: tire um antes de pôr outro.";
       }
-      var estadoTexto = marcado ? "Selecionado" : (motivo ? "Indisponível" : "Disponível");
-      var aviso = el("p.t-mini.bib-item__motivo", { texto: motivo, hidden: !motivo });
+      var estadoTexto = marcado ? "Selecionado" : (motivo ? "Indisponível" : (fora ? "Fora das regras" : "Disponível"));
+      var aviso = el("p.t-mini.bib-item__motivo", { texto: motivo || fora, hidden: !motivo && !fora });
       var status = el("p.t-mini.bib-item__status", { role: "status" });
 
       var botao = el("button.r-botao.r-botao--mini.bib-item__selecionar", {
@@ -389,7 +401,7 @@
         class: marcado ? "r-botao--principal" : "",
         "aria-pressed": String(marcado),
         "aria-disabled": motivo ? "true" : null,
-        "aria-label": (marcado ? "Tirar " : "Selecionar ") + nome + (motivo ? " — indisponível: " + motivo : ""),
+        "aria-label": (marcado ? "Tirar " : "Selecionar ") + nome + (motivo ? " — indisponível: " + motivo : (fora ? " — fora das regras: " + fora : "")),
         texto: marcado ? "✓ Selecionado" : "Selecionar",
         onkeydown: function (ev) { if (ev.key === "Enter" && ev.repeat) ev.preventDefault(); },
         onclick: function (ev) {
@@ -406,6 +418,7 @@
             if (escolha) escolha.entrada.focus();
             return;
           }
+          item.fora = foraDaRegra(teste) ? teste.motivo : "";
           alternar(item);
           anunciar((selecionado(chave) ? "Selecionado: " : "Fora da seleção: ") + nome + ".");
           /* Redesenha a lista inteira: a capacidade mudou para todos. A
@@ -444,7 +457,11 @@
     }
 
     function montarDoCatalogo(e, elementoEscolhido) {
-      var montado = RT().paraFicha(e, { escolha: e.escolha ? elementoEscolhido : undefined });
+      /* Dinâmico: sem escolha. Só uma aquisição limitada a um elemento
+         guarda o dela — o único que serviria também no modo Fixo. */
+      var montado = RT().paraFicha(e, elementoAoUsar(e)
+        ? { semEscolha: true, escolha: (aq && aq.elemento) || undefined }
+        : { escolha: e.escolha ? elementoEscolhido : undefined });
       if (!montado.ok) return { erro: montado.mensagem };
       var ritual = F.criarRitual(montado.dados);
       ritual.adicionadoEm = U.agoraISO();
@@ -681,7 +698,7 @@
         RT().simbolo ? RT().simbolo(e.id) : null,
         el("span.bib-item__texto", {}, [
           el("span.bib-item__nome", { texto: e.nome }),
-          el("span.bib-item__classe", { texto: e.classificacao }),
+          el("span.bib-item__classe", { texto: RT().linhaSemElementos ? RT().linhaSemElementos(e) : e.classificacao }),
           dadosCompactos(RT().resumoCompacto(e)),
         ]),
       ]);
@@ -793,8 +810,13 @@
       ]);
     }
 
+    /* Amaldiçoar Arma no modo Dinâmico: aprender não pede elemento. */
+    function elementoAoUsar(e) {
+      return !!(ctx.ficha.ordem && RT().modoDoElemento(e, ctx.ficha.ordem) === "dinamico");
+    }
+
     function campoDeEscolha(e) {
-      if (!e.escolha) return null;
+      if (!e.escolha || elementoAoUsar(e)) return null;
       var idCampo = id + "-esc-" + e.id.replace(/[^a-z0-9]+/gi, "-");
       var entrada = el("select.r-selecao", { id: idCampo }, [
         el("option", { value: "", texto: "Escolha…" }),
@@ -836,7 +858,7 @@
       if (botao.getAttribute("aria-busy") === "true") return;
       status.classList.remove("t-erro");
 
-      var montado = RT().paraFicha(e, { escolha: escolha ? escolha.entrada.value : undefined });
+      var montado = RT().paraFicha(e, { escolha: escolha ? escolha.entrada.value : undefined, semEscolha: elementoAoUsar(e) });
       if (!montado.ok) {
         status.textContent = montado.mensagem;
         status.classList.add("t-erro");
@@ -1147,7 +1169,7 @@
     }
 
     function rotuloPrincipal() {
-      if (passo === "resumo") return ehEstudo() ? "Registrar estudo" : "Confirmar";
+      if (passo === "resumo") return ehEstudo() ? "Registrar estudo" : (excecoesDaSelecao().length ? "Confirmar mesmo assim" : "Confirmar");
       if (devolve) return "Usar este ritual";
       return "Revisar e confirmar";
     }
@@ -1244,6 +1266,14 @@
                  (total < aq.quantidade ? " — a pendência continua aberta com o que falta." : " — a concessão fica completa."),
         }));
       }
+      var excecoes = excecoesDaSelecao();
+      if (excecoes.length) {
+        partes.push(el("div.revisao-fora", {}, [
+          el("strong.t-mini.t-aviso", { texto: "Fora das regras" }),
+          el("ul.bib-lista-textos", {}, excecoes.map(function (x) { return el("li.t-mini", { texto: x }); })),
+          el("p.t-mini", { texto: "Vale mesmo assim se você confirmar, e fica registrado nas Anotações." }),
+        ]));
+      }
 
       if (ehEstudo()) partes.push(aq.tipo === "maldicao" ? formularioDeMaldicao() : formularioDeEstudo());
 
@@ -1338,7 +1368,7 @@
       var novos = sel.itens.filter(function (i) { return i.novo; }).map(function (i) { return i.ritual; });
       if (aq.tipo === "concessao") {
         operacao = {
-          tipo: "concessao", vaga: aq.vaga, novos: novos,
+          tipo: "concessao", vaga: aq.vaga, novos: novos, aceita: excecoesDaSelecao().length > 0,
           rituais: escolhidosQueFicam().concat(sel.itens.map(function (i) { return i.ritual.id; })),
         };
       } else if (ehEstudo()) {

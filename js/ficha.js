@@ -31,6 +31,8 @@
 
   var U = global.RAMAUtil;
   var D = global.RAMADados;
+  /* Atributos, perícias e subperícias da universal: compor, prever e rolar. */
+  var T = global.RAMATestes;
 
   /* 1 → 2: a ficha ganhou Habilidades, Rituais e categoria no
      inventário.
@@ -284,18 +286,47 @@
      no veículo operacional, as regalias do AS11 e as reservas de estepe e
      extintor. Sem conversão: a ficha 37 abre sem o bloco e com as reservas
      cheias. Uma aba antiga descartaria as regalias novas e o registro dos
-     temporários ao gravar — com o schema maior ela recusa. */
-  var VERSAO_SCHEMA = 38;
+     temporários ao gravar — com o schema maior ela recusa.
+     39: os testes da universal — `testes` (campos auxiliares e padrões) na
+     ficha; `regras` no atributo; `descricao`, `paiId`, `modos`, `padroes`,
+     `semPadroes`, `semRegras`, `regras` e `campos` na perícia. A contagem do
+     atributo passou a valer também para o dado: numa ficha até a 38, um
+     atributo sem fórmula volta a "maior", que é como ele rolava. Protege
+     também o que a v9.28 pôs na ficha de Ordem sem subir o número:
+     `ordem.idade` e os efeitos de itens, habilidades e rituais. E, nos
+     efeitos aplicados de Ordem, o modificador `rolagem` (com o resultado
+     guardado) e o `vinculo` com a arma ou a munição. E as revisões da mesa
+     em Ordem: `registrosDoSistema` na ficha (histórico protegido, ver
+     js/registros.js), `ordem.criacao`, `ordem.grausRevisados`,
+     `ordem.excecoes`, `ordem.idade.mesa` e `companheiro.aceitas`.
+     40: os campos personalizados da universal ganharam os tipos de Ordem —
+     `natureza` "formula" ({ formula }), "contador" ({ valor, minimo,
+     maximo }), "recurso" ({ valor, maximo }) e "marcador" ({ marcado }),
+     além de "informacao" e "rolavel". Sem conversão: os campos antigos
+     abrem como estavam. Uma aba antiga transformaria os novos em texto ao
+     gravar — com o schema maior ela recusa.
+     41: a progressão personalizada da universal (js/progressao.js) — o
+     bloco `progressao` ({ versao, modelo, estado }), o módulo opcional
+     `modulos.progressao` (desligado até alguém ligar) e, nas regras dos
+     testes, `sempre` e `concedida` (o componente que uma aquisição deu).
+     Sem conversão: a ficha sem o bloco continua sem ele. Uma aba antiga
+     apagaria o bloco ao gravar — com o schema maior ela recusa. */
+  var VERSAO_SCHEMA = 41;
 
   var MODULOS = {
     atributos: "Atributos", status: "Status/recursos", defesa: "Defesa",
     pericias: "Perícias", habilidades: "Habilidades", rituais: "Rituais",
     inventario: "Inventário", anotacoes: "Anotações", aliados: "Aliados",
+    progressao: "Progressão personalizada",
   };
+  /* Os módulos que nascem desligados: só aparecem quando alguém liga. */
+  var MODULOS_OPCIONAIS = { progressao: true };
 
   function normalizarModulos(bruto) {
     var m = {};
-    Object.keys(MODULOS).forEach(function (chave) { m[chave] = !bruto || bruto[chave] !== false; });
+    Object.keys(MODULOS).forEach(function (chave) {
+      m[chave] = MODULOS_OPCIONAIS[chave] ? !!(bruto && bruto[chave] === true) : !bruto || bruto[chave] !== false;
+    });
     return m;
   }
 
@@ -319,10 +350,16 @@
      js/sistemas.js); nos outros, toda aba do sistema está sempre lá. */
   function moduloAtivo(ficha, chave) {
     if (!sistemaDe(ficha).ficha.modulosConfiguraveis) return true;
+    if (MODULOS_OPCIONAIS[chave]) return !!(ficha.modulos && ficha.modulos[chave] === true);
     return !ficha.modulos || ficha.modulos[chave] !== false;
   }
 
-  var NATUREZA = { INFORMACAO: "informacao", ROLAVEL: "rolavel", DEPENDENTE: "dependente" };
+  var NATUREZA = {
+    INFORMACAO: "informacao", ROLAVEL: "rolavel", DEPENDENTE: "dependente",
+    /* Só nos campos personalizados (schema 40), os mesmos tipos de Ordem. */
+    FORMULA: "formula", CONTADOR: "contador", RECURSO: "recurso", MARCADOR: "marcador",
+  };
+  var NATUREZAS_DE_CAMPO = ["informacao", "rolavel", "formula", "contador", "recurso", "marcador"];
 
   var TIPOS_ITEM = ["item", "arma", "armadura", "mochila"];
 
@@ -1099,15 +1136,12 @@
      CAMPOS PERSONALIZADOS
      ================================================================= */
 
-  function criarCampo(natureza) {
-    var campo = {
-      id: U.uuid(),
-      natureza: natureza === NATUREZA.ROLAVEL ? NATUREZA.ROLAVEL : NATUREZA.INFORMACAO,
-      nome: "Novo campo",
-      valor: natureza === NATUREZA.ROLAVEL ? 0 : "",
-    };
-    if (campo.natureza === NATUREZA.ROLAVEL) campo.dado = DADO_PADRAO;
-    return campo;
+  /* Um campo novo do tipo pedido, com os valores de partida de cada um.
+     `nome` e `id` podem vir de um campo que está trocando de tipo. */
+  function criarCampo(natureza, base) {
+    var b = base || {};
+    var padrao = { formula: { formula: "1d20" }, recurso: { valor: 10, maximo: 10 } }[natureza] || {};
+    return normalizarCampo(Object.assign({ id: b.id || U.uuid(), nome: b.nome || "Novo campo", natureza: natureza }, padrao));
   }
 
   /* =================================================================
@@ -1142,7 +1176,9 @@
     /* ---- atributos ----
        Uma ficha sem atributo nenhum não é uma ficha: as perícias não
        teriam onde se apoiar. Nesse caso os cinco padrões voltam. */
-    var atributos = lista(b.atributos).map(normalizarAtributo).filter(Boolean);
+    var schemaLido = U.inteiro(b.schemaVersion, 0);
+    var contagemSoDaFormula = schemaLido > 0 && schemaLido < 39;
+    var atributos = lista(b.atributos).map(function (a) { return normalizarAtributo(a, contagemSoDaFormula); }).filter(Boolean);
     if (!atributos.length) atributos = ATRIBUTOS_PADRAO.map(criarAtributo);
     ficha.atributos = atributos;
 
@@ -1174,6 +1210,13 @@
       return normalizarPericia(p, idsAtributo, primeiroAtributo);
     }).filter(Boolean);
     ficha.organizacao = normalizarOrganizacao(b.organizacao);
+
+    /* ---- campos auxiliares e padrões dos testes (schema 39) ----
+       Só existe quando a ficha usa. Os vínculos são conferidos depois de
+       tudo lido: uma subperícia pode vir antes da principal. */
+    var testes = T.normalizarTestes(b.testes);
+    if (testes) ficha.testes = testes;
+    T.ligar(ficha, primeiroAtributo);
 
     /* ---- inventário ---- */
     var inv = (b.inventario && typeof b.inventario === "object") ? b.inventario : {};
@@ -1208,6 +1251,14 @@
     /* ---- campos personalizados ---- */
     ficha.camposCustomizados = lista(b.camposCustomizados).map(normalizarCampo).filter(Boolean);
 
+    /* ---- progressão personalizada (schema 41) ----
+       Só existe quando há o bloco. Numa página sem o motor, passa como
+       veio — nunca some numa gravação. */
+    if (b.progressao && typeof b.progressao === "object") {
+      var progressao = global.RAMAProgressao ? global.RAMAProgressao.normalizarBloco(b.progressao) : U.copiar(b.progressao);
+      if (progressao) ficha.progressao = progressao;
+    }
+
     /* ---- habilidades (schema 2) ----
        Ficha gravada antes desta versão não tem o campo. Ela recebe uma
        árvore vazia e abre normalmente — nenhuma migração manual, nenhum
@@ -1225,6 +1276,10 @@
     ficha.modulos = normalizarModulos(b.modulos);
     ficha.aliados = global.RAMACriaturas.normalizarAliados(b.aliados);
     ficha.aparencia = normalizarAparencia(b.aparencia, ficha.tipoFicha);
+    /* O histórico protegido (js/registros.js): só existe quando há registro.
+       Sem o módulo, passa como veio — nunca some numa gravação. */
+    var registros = global.RAMARegistros ? global.RAMARegistros.normalizarLista(b.registrosDoSistema) : lista(b.registrosDoSistema);
+    if (registros.length) ficha.registrosDoSistema = registros;
     /* Ausente fica ausente (todos ligados); vazio fica vazio. */
     var sup = normalizarSuplementos(b.suplementos, ficha.tipoFicha);
     if (sup) ficha.suplementos = sup;
@@ -1357,11 +1412,14 @@
 
   function lista(v) { return Array.isArray(v) ? v : []; }
 
-  function normalizarAtributo(a) {
+  function normalizarAtributo(a, contagemSoDaFormula) {
     if (!a || typeof a !== "object") return null;
     var nome = U.aparar(a.nome, 40);
     if (!nome) return null;
-    return {
+    var formula = U.aparar(a.formula, D.MAX_FORMULA || 200);
+    var contagem = D.contagemValida(a.contagem === undefined || (contagemSoDaFormula && !formula) ? "maior" : a.contagem);
+    var regras = T.normalizarRegras(a.regras);
+    var atributo = {
       id: a.id || U.uuid(),
       natureza: NATUREZA.ROLAVEL,
       nome: nome,
@@ -1371,9 +1429,11 @@
       /* v7.1 (schema 33): guardada como foi escrita, mesmo com erro — a
          rolagem é que recusa. Sem o campo, "maior": o dado do atributo
          (2d20) sempre valeu o maior. */
-      formula: U.aparar(a.formula, D.MAX_FORMULA || 200),
-      contagem: D.contagemValida ? D.contagemValida(a.contagem === undefined ? "maior" : a.contagem) : "maior",
+      formula: formula,
+      contagem: contagem,
     };
+    if (regras.length) atributo.regras = regras;
+    return atributo;
   }
 
   function normalizarStatus(s) {
@@ -1407,7 +1467,7 @@
     var atributoId = idsAtributo.indexOf(p.atributoId) >= 0 ? p.atributoId : null;
     if (!atributoId && !semAtributo) atributoId = permitidos[0] || padrao;
 
-    return {
+    return Object.assign({
       id: p.id || U.uuid(),
       natureza: NATUREZA.DEPENDENTE,
       nome: nome,
@@ -1420,7 +1480,7 @@
          digitou conserta, a ficha não apaga. A rolagem é que recusa. */
       formula: U.aparar(p.formula, D.MAX_FORMULA || 200),
       contagem: D.contagemValida ? D.contagemValida(p.contagem === undefined ? "soma" : p.contagem) : "soma",
-    };
+    }, T.extrasDaPericia(p));
   }
 
   function normalizarCampoDeDefesa(c) {
@@ -1521,11 +1581,30 @@
     if (!c || typeof c !== "object") return null;
     var nome = U.aparar(c.nome, 60);
     if (!nome) return null;
-    var natureza = c.natureza === NATUREZA.ROLAVEL ? NATUREZA.ROLAVEL : NATUREZA.INFORMACAO;
+    var natureza = NATUREZAS_DE_CAMPO.indexOf(c.natureza) >= 0 ? c.natureza : NATUREZA.INFORMACAO;
     var campo = { id: c.id || U.uuid(), natureza: natureza, nome: nome };
+    function limitado(v, padrao) {
+      if (v === null || v === undefined || v === "") return padrao;
+      return Math.max(-99999, Math.min(99999, U.inteiro(v, padrao === null ? 0 : padrao)));
+    }
     if (natureza === NATUREZA.ROLAVEL) {
       campo.valor = U.inteiro(c.valor, 0);
       campo.dado = D.normalizar(c.dado) || DADO_PADRAO;
+    } else if (natureza === NATUREZA.FORMULA) {
+      campo.formula = U.aparar(c.formula, 200);
+    } else if (natureza === NATUREZA.CONTADOR) {
+      /* Mínimo e máximo opcionais (null: sem limite), como em Ordem. */
+      campo.minimo = limitado(c.minimo, null);
+      campo.maximo = limitado(c.maximo, null);
+      if (campo.minimo !== null && campo.maximo !== null && campo.maximo < campo.minimo) campo.maximo = campo.minimo;
+      campo.valor = limitado(c.valor, campo.minimo !== null ? campo.minimo : 0);
+      if (campo.minimo !== null) campo.valor = Math.max(campo.minimo, campo.valor);
+      if (campo.maximo !== null) campo.valor = Math.min(campo.maximo, campo.valor);
+    } else if (natureza === NATUREZA.RECURSO) {
+      campo.maximo = Math.max(0, limitado(c.maximo, 0));
+      campo.valor = Math.max(0, Math.min(campo.maximo, limitado(c.valor, campo.maximo)));
+    } else if (natureza === NATUREZA.MARCADOR) {
+      campo.marcado = c.marcado === true;
     } else {
       campo.valor = U.aparar(c.valor, 2000);
     }
@@ -1536,130 +1615,57 @@
      CONSULTAS DE APOIO
      ================================================================= */
 
+  /* Rolar, prever e compor moram em js/testes-universais.js; aqui ficam os
+     nomes que o resto do site já usa. */
+
+  /* O atributo que a perícia usa (numa subperícia, o que ela herda). */
   function atributoDaPericia(ficha, pericia) {
     if (!ficha || !pericia) return null;
-    return U.porId(ficha.atributos, pericia.atributoId);
+    return T.compor(ficha, pericia).atributo;
   }
 
-  /* Bônus total mostrado ao lado da perícia: fixo + temporário. Os
-     dados extras não entram — eles não são um número até rolarem. */
-  function bonusDaPericia(pericia) {
+  /* Bônus total mostrado ao lado da perícia: fixo + temporário, com o que
+     ela herda e o que as regras definem. Os dados não entram — eles não
+     são um número até rolarem. Sem a ficha, só o da própria perícia. */
+  function bonusDaPericia(pericia, ficha) {
+    if (ficha) return T.bonusTotal(T.compor(ficha, pericia));
     return U.inteiro(pericia.bonus, 0) + U.inteiro(pericia.bonusTemporario, 0);
   }
 
   /* O valor de "@FOR" numa fórmula: a sigla do atributo (sem diferença
      de maiúsculas) ou, se não houver, o nome dele. */
   function valorDeReferencia(ficha, nome) {
-    var alvo = U.chaveDeBusca(nome);
-    var lista = (ficha && ficha.atributos) || [];
-    var achado = lista.filter(function (a) { return U.chaveDeBusca(a.sigla) === alvo; })[0] ||
-      lista.filter(function (a) { return U.chaveDeBusca(a.nome) === alvo; })[0];
-    return achado ? U.inteiro(achado.valor, 0) : undefined;
+    var achado = T.acharAtributo(ficha, nome);
+    if (achado) return U.inteiro(achado.valor, 0);
+    /* Os eixos e contadores da progressão personalizada (schema 41). */
+    var P = global.RAMAProgressao;
+    return P && ficha && ficha.progressao ? P.valorDeReferencia(ficha, nome) : undefined;
   }
 
   function temFormula(pericia) { return !!(pericia && U.aparar(pericia.formula)); }
 
-  /* A rolagem da perícia (v2.43): pela fórmula, se houver; senão pelo
-     dado do atributo vinculado, como sempre. Devolve o resultado do motor
-     de dados ou { ok: false, mensagem }. */
-  function rolarPericia(ficha, pericia) {
-    var atributo = atributoDaPericia(ficha, pericia);
-    if (temFormula(pericia)) {
-      return D.formula({
-        nome: pericia.nome,
-        sigla: atributo ? atributo.sigla : "",
-        formula: pericia.formula,
-        contagem: pericia.contagem,
-        valorDe: function (n) { return valorDeReferencia(ficha, n); },
-        bonus: U.inteiro(pericia.bonus, 0),
-        bonusTemporario: U.inteiro(pericia.bonusTemporario, 0),
-        modificadores: pericia.dadosExtras || [],
-      });
-    }
-    if (!atributo) {
-      return { ok: false, erro: "sem_atributo", mensagem: pericia.nome + " não tem atributo nem fórmula. Escolha um dos dois no modo edição." };
-    }
-    var r = D.dependente(pedidoDeRolagem(ficha, pericia));
-    if (!r.ok) r.mensagem = "O dado de " + atributo.nome + " (" + atributo.dado + ") não é válido.";
-    return r;
-  }
-
-  /* O que a perícia rola, com os números de agora: "3d6 + 2", "2d20 (FOR)". */
-  function previaDaPericia(ficha, pericia) {
-    var atributo = atributoDaPericia(ficha, pericia);
-    if (temFormula(pericia)) {
-      var p = D.previaDaFormula(pericia.formula, function (n) { return valorDeReferencia(ficha, n); });
-      return p.ok ? { ok: true, texto: p.texto } : { ok: false, texto: "fórmula com erro", mensagem: p.mensagem };
-    }
-    if (!atributo) return { ok: false, texto: "sem dado", mensagem: "Sem atributo e sem fórmula." };
-    return { ok: true, texto: atributo.dado };
-  }
-
-  /* O atributo rola pela fórmula, se houver; senão pelo dado (v7.1).
-     A fórmula pode citar qualquer atributo — inclusive ele mesmo: @FOR
-     é o VALOR de FOR, nunca outra rolagem. */
-  function rolarAtributo(ficha, atributo) {
-    if (temFormula(atributo)) {
-      return D.formula({
-        nome: atributo.nome,
-        sigla: atributo.sigla,
-        formula: atributo.formula,
-        contagem: atributo.contagem,
-        valorDe: function (n) { return valorDeReferencia(ficha, n); },
-      });
-    }
-    var r = D.rolar(atributo.dado);
-    if (!r.ok) return { ok: false, mensagem: "O dado de " + atributo.nome + " (" + atributo.dado + ") não é uma expressão válida." };
-    return {
-      ok: true, tipo: "atributo", nome: atributo.nome, expressao: r.expressao,
-      rolagens: r.rolagens, natural: r.principal, total: r.principal, parcelas: [],
-    };
-  }
-
-  /* O que o atributo rola, com os números de agora. */
-  function previaDoAtributo(ficha, atributo) {
-    if (!temFormula(atributo)) return { ok: true, texto: atributo.dado };
-    var p = D.previaDaFormula(atributo.formula, function (n) { return valorDeReferencia(ficha, n); });
-    if (p.ok && !p.dados) return { ok: false, texto: "fórmula com erro", mensagem: "A fórmula precisa ter pelo menos um dado (por exemplo, 1d20)." };
-    return p.ok ? { ok: true, texto: p.texto } : { ok: false, texto: "fórmula com erro", mensagem: p.mensagem };
-  }
-
-  /* Renomear a sigla ou o nome de um atributo leva junto as fórmulas
-     que o citam — das perícias e dos atributos. Devolve quantas mudaram. */
+  /* Renomear a sigla ou o nome de um atributo leva junto as fórmulas que
+     o citam — das perícias, dos atributos, dos padrões e das regras, e em
+     qualquer forma: @FOR, rolar(@FOR), ultimo(@FOR). Devolve quantas
+     mudaram. */
   function renomearReferencia(ficha, antiga, nova) {
     var mudou = 0;
-    ((ficha && ficha.pericias) || []).concat((ficha && ficha.atributos) || []).forEach(function (p) {
-      if (!temFormula(p)) return;
-      var f = D.trocarReferencia(p.formula, antiga, nova);
-      if (f !== p.formula) { p.formula = f; mudou++; }
+    T.formulas(ficha).forEach(function (x) {
+      var f = D.trocarReferencia(x.onde[x.chave], antiga, nova);
+      if (f !== x.onde[x.chave]) { x.onde[x.chave] = f; mudou++; }
     });
     return mudou;
   }
 
-  /* As perícias e os outros atributos cuja fórmula cita um atributo
-     (pela sigla ou pelo nome). */
+  /* As perícias, os padrões e os outros atributos cuja fórmula (ou regra)
+     cita um atributo, pela sigla ou pelo nome. */
   function formulasQueUsam(ficha, atributo) {
     var chaves = [U.chaveDeBusca(atributo.sigla), U.chaveDeBusca(atributo.nome)];
-    return ((ficha && ficha.pericias) || []).concat((ficha && ficha.atributos) || []).filter(function (p) {
-      if (p === atributo || p.id === atributo.id) return false;
-      if (!temFormula(p)) return false;
-      var l = D.lerFormula(p.formula);
+    return T.formulas(ficha).filter(function (x) {
+      if (x.dono.id === atributo.id) return false;
+      var l = D.lerFormula(x.onde[x.chave]);
       return l.ok && l.referencias.some(function (r) { return chaves.indexOf(U.chaveDeBusca(r)) >= 0; });
-    });
-  }
-
-  /* Prepara o pedido que o motor de dados espera para uma perícia. É
-     aqui, e só aqui, que a ficha vira rolagem. */
-  function pedidoDeRolagem(ficha, pericia) {
-    var atributo = atributoDaPericia(ficha, pericia);
-    return {
-      nome: pericia.nome,
-      sigla: atributo ? atributo.sigla : "",
-      expressao: atributo ? atributo.dado : DADO_PADRAO,
-      bonus: U.inteiro(pericia.bonus, 0),
-      bonusTemporario: U.inteiro(pericia.bonusTemporario, 0),
-      modificadores: pericia.dadosExtras || [],
-    };
+    }).map(function (x) { return x.dono; }).filter(function (d, i, l) { return l.indexOf(d) === i; });
   }
 
   function resumoDeStatus(status) {
@@ -1674,6 +1680,7 @@
   global.RAMAFicha = {
     atualizarEfeitosDeHabilidades: atualizarEfeitosDeHabilidades,
     MODULOS: MODULOS,
+    MODULOS_OPCIONAIS: MODULOS_OPCIONAIS,
     normalizarModulos: normalizarModulos,
     MODOS_DE_PERICIA: MODOS_DE_PERICIA,
     normalizarOrganizacao: normalizarOrganizacao,
@@ -1727,6 +1734,7 @@
     MAX_IMAGENS_POR_NOTA: MAX_IMAGENS_POR_NOTA,
     MAX_CONJUNTOS_DE_RETRATO: MAX_CONJUNTOS,
     criarCampo: criarCampo,
+    normalizarCampo: normalizarCampo,
 
     normalizarFicha: normalizarFicha,
     normalizarItem: normalizarItem,
@@ -1739,13 +1747,12 @@
     bonusDaPericia: bonusDaPericia,
     valorDeReferencia: valorDeReferencia,
     temFormula: temFormula,
-    rolarPericia: rolarPericia,
-    previaDaPericia: previaDaPericia,
+    rolarPericia: T.rolarPericia,
+    previaDaPericia: T.previaDaPericia,
     renomearReferencia: renomearReferencia,
     formulasQueUsam: formulasQueUsam,
-    rolarAtributo: rolarAtributo,
-    previaDoAtributo: previaDoAtributo,
-    pedidoDeRolagem: pedidoDeRolagem,
+    rolarAtributo: T.rolarAtributo,
+    previaDoAtributo: T.previaDoAtributo,
     resumoDeStatus: resumoDeStatus,
     rotuloDoTipo: rotuloDoTipo,
   };

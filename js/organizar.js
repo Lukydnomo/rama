@@ -362,9 +362,11 @@
   /* `lista` já vem na ordem do modo escolhido (personalizada, adição,
      A–Z, Z–A): ela é o desempate dentro de cada grupo, e por isso
      ninguém pula de lugar entre um desenho e outro.
+     `visao` (opcional): como a ficha mostra o ritual, quando isso difere
+     do que está guardado (Amaldiçoar Arma no modo Dinâmico).
      Devolve [{ chave, rotulo, itens, subgrupos }] — subgrupos só com
      dois critérios. Sem critério: um grupo só, sem rótulo. */
-  function agruparRituais(lista, criterios) {
+  function agruparRituais(lista, criterios, visao) {
     var cs = (criterios || []).filter(function (c) { return GRUPOS[c]; });
     var itens = Array.isArray(lista) ? lista : [];
     if (!cs.length) return [{ chave: "", rotulo: "", itens: itens.slice(), subgrupos: null }];
@@ -373,7 +375,7 @@
       var mapa = {};
       var ordem = [];
       xs.forEach(function (r) {
-        var g = GRUPOS[criterio](r);
+        var g = GRUPOS[criterio](visao ? visao(r) : r);
         if (!mapa[g.chave]) { mapa[g.chave] = { chave: g.chave, rotulo: g.rotulo, peso: g.peso, texto: g.texto, itens: [] }; ordem.push(mapa[g.chave]); }
         mapa[g.chave].itens.push(r);
       });

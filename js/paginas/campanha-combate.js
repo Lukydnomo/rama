@@ -266,6 +266,9 @@
     var controles = mestre ? el("div.combate-controles") : null;
 
     var painelLateral = mestre ? el("aside.combate__painel", { "aria-label": "Ficha do participante selecionado" }) : null;
+    /* Consultar não é passar a vez: em cima da ficha consultada (no painel
+       e na gaveta), de quem é o turno enquanto ela está aberta. */
+    var notaConsulta = mestre ? el("p.combate-consulta", { hidden: true }) : null;
     /* O jogador vê, no mesmo lugar, quem está com o turno: a imagem e o
        nome, e nada da ficha. Acompanha o turno, não a seleção do mestre. */
     var painelDoTurno = mestre ? null : el("aside.combate__painel.combate__painel--turno", {
@@ -817,6 +820,10 @@
             var existente = EFm.avaliarAplicacao(cond, inst).conflito;
             if (existente) return enviar({ op: "renovar", efeitoId: existente.existente.id, duracao: inst.duracao });
           }
+          if (modo === "substituir" && cond) {
+            var antiga = EFm.avaliarAplicacao(cond, inst).conflito;
+            if (antiga) return enviar({ op: "aplicar", efeito: inst, encerrar: antiga.existente.id });
+          }
           if (modo === "repetir" && cond) {
             var copia = JSON.parse(JSON.stringify(cond));
             var r = EFm.aplicar(copia, inst, "repetir");
@@ -1003,7 +1010,7 @@
       c.painel = p.tipo === "personagem" ? painelDePersonagem(p) : painelDeCriatura(c, p);
 
       if (estreito()) abrirGaveta();
-      else U.trocar(painelLateral, c.painel.raiz);
+      else U.trocar(painelLateral, [notaConsulta, c.painel.raiz]);
 
       pintar();
     }
@@ -1014,7 +1021,7 @@
       c.gaveta = UI.modal({
         titulo: c.painel.titulo,
         classe: "r-modal--gaveta",
-        conteudo: [c.painel.raiz],
+        conteudo: [notaConsulta, c.painel.raiz],
         aoFechar: function () { c.gaveta = null; },
       });
     }
@@ -1039,10 +1046,28 @@
         return;
       }
       if (c.painel.atualizar) c.painel.atualizar(p);
+      pintarNotaConsulta(v);
       if (c.gaveta) {
         var tituloDaGaveta = U.$(".r-modal__topo h2", c.gaveta.janela);
         if (tituloDaGaveta) tituloDaGaveta.textContent = c.painel.titulo;
       }
+    }
+
+    /* Quem está na vez e quem está aberto, numa linha; embaixo, o que dá
+       para fazer aqui sem mexer na vez. Só o mestre vê a nota — e é ele
+       quem pode ajustar a ficha (ou os PV e as notas da criatura). */
+    function pintarNotaConsulta(v) {
+      var ativoId = v.estado === "ativo" && v.turno.ativoId ? String(v.turno.ativoId) : "";
+      notaConsulta.hidden = !ativoId;
+      if (!ativoId) return;
+      var aberto = (v.participantes || []).filter(function (x) { return String(x.id) === String(c.selecionadoId); })[0];
+      var naVez = ativoId === String(c.selecionadoId);
+      notaConsulta.classList.toggle("combate-consulta--vez", naVez);
+      var oQue = aberto && aberto.tipo === "criatura" ? "Ajustar PV e notas desta criatura aqui" : "Ajustar a ficha aqui";
+      U.trocar(notaConsulta, [
+        el("strong.combate-consulta__quem", { texto: "Vez de " + nomeDe(v, ativoId) + " · Exibindo " + (aberto ? aberto.nome : "—") }),
+        el("span.combate-consulta__oque", { texto: "Rodada " + v.turno.rodada + ". " + oQue + " não passa a vez — passar é em “Próximo turno”." }),
+      ]);
     }
 
     function placeholderDoPainel() {

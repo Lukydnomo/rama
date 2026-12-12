@@ -331,9 +331,16 @@
           onclick: function () { novaPasta(); },
         }),
       ])),
-      registros.length && pastas.length
-        ? el("p.t-mini.pastas__dica", { texto: "Para mover: arraste o personagem pela alça (⠿) até uma pasta, ou use “Mover para pasta…” no menu dele." })
-        : null,
+      registros.length && pastas.length ? ajudaDeMover() : null,
+    ]);
+  }
+
+  /* Como mover fica à mão sem ocupar uma linha fixa entre as pastas e a
+     busca: um <details> abre com clique, toque ou teclado. */
+  function ajudaDeMover() {
+    return el("details.r-ajuda-recolhida.pastas__ajuda", {}, [
+      el("summary.t-mini", { texto: "Como mover para uma pasta" }),
+      el("p.t-mini", { texto: "Arraste o personagem pela alça (⠿) até a pasta, ou use “Mover para pasta…” no menu ⋯ dele." }),
     ]);
   }
 
@@ -466,11 +473,11 @@
             el("span", { texto: g.sistema.nome }),
             el("span.t-mini", { texto: g.itens.length + " personagem(ns)" }),
           ]),
-          el("div.registros", { dataset: { arrastarLista: "grupo-" + g.sistema.id } }, g.itens.map(linha)),
+          el("div.registros.registros--personagens", { dataset: { arrastarLista: "grupo-" + g.sistema.id } }, g.itens.map(linha)),
         ]);
       }));
     }
-    return el("div.registros", { dataset: { arrastarLista: "personagens" } }, m.visiveis.map(linha));
+    return el("div.registros.registros--personagens", { dataset: { arrastarLista: "personagens" } }, m.visiveis.map(linha));
   }
 
   function nenhumRegistro() {
@@ -528,24 +535,13 @@
 
       el("div.registro__corpo", {}, [
         el("span.registro__nome", { texto: p.nome || "Sem nome" }),
-        el("span.registro__sub", { texto: subtitulo(p) }),
-        organizacao.suportada || movendo ? el("span.registro__marcas", {}, [
-          organizacao.suportada ? el("span.etiqueta.etiqueta--sistema", {
-            class: sistema.conhecido ? "" : "etiqueta--desconhecida",
-            title: sistema.nome + (sistema.antigo ? " (ficha anterior à identificação de sistema)" : ""),
-            texto: sistema.curto,
-          }) : null,
-          organizavel && p.pastaId && estado.pasta === O.TODOS
-            ? el("span.registro__pasta", { texto: "Pasta: " + nomeDoLugar(p.pastaId) })
-            : null,
-          movendo ? el("span.registro__estado", { role: "status", texto: "Movendo…" }) : null,
-        ]) : null,
+        identidadeDoRegistro(p, sistema),
+        contextoDoRegistro(p, organizavel, movendo),
       ]),
 
       el("span.registro__data", {}, [
         el("span", { texto: U.dataCurta(p.criadoEm) }),
-        el("br"),
-        el("span.t-mini", { texto: "Registro // " + U.codigoCurto(p.id) }),
+        el("span.registro__codigo", { texto: "Registro // " + U.codigoCurto(p.id) }),
       ]),
 
       menuDoRegistro(p, itensDoMenu),
@@ -572,12 +568,26 @@
     return caixa;
   }
 
-  function subtitulo(p) {
-    var partes = [];
-    if (p.campanha) partes.push(p.campanha);
-    if (p.classe) partes.push(p.classe);
-    if (p.origem) partes.push(p.origem);
-    return partes.length ? partes.join(" · ") : "Sem campanha";
+  /* Quem é: o sistema (escrito, nunca só cor), a classe e a origem. */
+  function identidadeDoRegistro(p, sistema) {
+    var partes = [p.classe, p.origem].filter(function (x) { return !!x; });
+    var etiqueta = organizacao.suportada ? el("span.etiqueta.etiqueta--sistema", {
+      class: sistema.conhecido ? "" : "etiqueta--desconhecida",
+      title: sistema.nome + (sistema.antigo ? " (ficha anterior à identificação de sistema)" : ""),
+      texto: sistema.curto,
+    }) : null;
+    if (!etiqueta && !partes.length) return null;
+    return el("span.registro__sub", {}, [etiqueta, partes.length ? el("span", { texto: partes.join(" · ") }) : null]);
+  }
+
+  /* Onde está: a campanha e a pasta (esta só em Todos), mais o estado de
+     quem está sendo movido. Sem nenhum, a linha não existe. */
+  function contextoDoRegistro(p, organizavel, movendo) {
+    var itens = [];
+    if (p.campanha) itens.push(el("span.registro__campanha", { texto: "Campanha: " + p.campanha }));
+    if (organizavel && p.pastaId && estado.pasta === O.TODOS) itens.push(el("span.registro__pasta", { texto: "Pasta: " + nomeDoLugar(p.pastaId) }));
+    if (movendo) itens.push(el("span.registro__estado", { role: "status", texto: "Movendo…" }));
+    return itens.length ? el("span.registro__marcas", {}, itens) : null;
   }
 
   /* =================================================================
@@ -1004,7 +1014,7 @@
         (ms.filtrando ? ", com a busca e o filtro" : "") + (sistema.antigo ? ". Fichas anteriores à identificação de sistema contam como Universal." : ".") +
         (sistema.pendente ? " O servidor ainda não identificou o sistema destas fichas." : "");
       conteudo = grupo
-        ? el("div.registros", { dataset: { arrastarLista: "grupo-" + sistema.id } }, grupo.itens.map(linha))
+        ? el("div.registros.registros--personagens", { dataset: { arrastarLista: "grupo-" + sistema.id } }, grupo.itens.map(linha))
         : UI.vazio({ titulo: "Ninguém deste sistema aqui", texto: "Nenhum personagem de " + sistema.nome + " na seleção atual com a busca e o filtro." });
     }
     var janela = e.modal.janela;
@@ -1643,104 +1653,82 @@
      de já ser tarde. */
   function abrirEscolhaDeTipo() {
     var SUP = global.RAMASuplementos;
-    /* Suplementos (v6.1): o rascunho da seleção de cada sistema vale até
-       a janela fechar — trocar de sistema e voltar não perde nada. Na
-       criação nova, todos começam ligados. */
-    var rascunhos = {};
-    var aberto = "";
-    var grade;
 
-    /* v3.0: cada cartão leva a capa do livro do sistema ao lado do nome
-       (js/capa-sistema.js) — decorativa: o nome já está escrito. O cartão
-       continua sendo UM botão; os switches dos suplementos ficam no
-       painel ao lado, nunca dentro dele. */
-    function cartao(o) {
-      var capa = o.sistema && global.RAMACapaSistema ? global.RAMACapaSistema.elemento(o.sistema, { tamanho: "m" }) : null;
-      var comSuplementos = !!(SUP && SUP.temSuplementos(o.sistema));
-      return el("button.tipo-ficha", {
-        type: "button",
-        id: "tipo-ficha-" + o.sistema,
-        dataset: { sistema: o.sistema || "" },
-        "aria-expanded": comSuplementos ? "false" : null,
-        "aria-controls": comSuplementos ? "suplementos-de-" + o.sistema : null,
-        onclick: function () { if (o.aoEscolher) o.aoEscolher(); },
-      }, [
-        el("span.tipo-ficha__cabeca", {}, [
-          capa,
-          el("span.tipo-ficha__titulos", {}, [
-            el("span.tipo-ficha__nome", { texto: o.nome }),
-            el("span.tipo-ficha__resumo", { texto: o.resumo }),
-          ]),
-        ]),
-        el("ul.tipo-ficha__lista", {}, o.pontos.map(function (t) {
-          return el("li", { texto: t });
-        })),
-        comSuplementos ? el("span.tipo-ficha__suplementos", { texto: SUP.doSistema(o.sistema).length + " suplementos — escolha antes de continuar" }) : null,
-      ]);
+    function capaDe(s, tamanho) { return global.RAMACapaSistema ? global.RAMACapaSistema.elemento(s.id, { tamanho: tamanho }) : null; }
+    function edicaoDe(s) { return s.edicao ? el("span.r-etiqueta", { class: s.edicao === "Experimental" ? "r-etiqueta--aviso" : "", texto: s.edicao }) : null; }
+    function acao(rotulo, nome, aoClicar) { return el("button.tipo-ficha__acao", { type: "button", texto: rotulo, "aria-label": nome, onclick: aoClicar }); }
+
+    /* O texto inteiro do sistema, só para consulta. */
+    function detalhes(s) {
+      UI.modal({
+        titulo: s.nome,
+        fundoFecha: true,
+        conteudo: [
+          el("div.tipo-ficha__cabeca", {}, [capaDe(s, "g"), el("div.tipo-ficha__titulos", {}, [edicaoDe(s), el("p", { texto: s.resumo })])]),
+          el("h3.t-secao", { texto: "A ficha" }),
+          el("ul.tipo-ficha__lista", {}, (s.ficha.pontos || []).map(function (x) { return el("li", { texto: x }); })),
+          s.campanha.descricao ? el("h3.t-secao", { texto: "A campanha" }) : null,
+          s.campanha.descricao ? el("p", { texto: s.campanha.descricao }) : null,
+        ],
+        botoes: [{ rotulo: "Fechar", classe: "r-botao--principal" }],
+      });
     }
 
-    /* Abre (ou fecha) os suplementos do sistema logo depois do cartão
-       dele, com os volumes saindo de trás do livro. */
-    function alternarSuplementos(s) {
-      var antes = grade.querySelector(".tipos-ficha__suplementos");
-      if (antes) antes.remove();
-      U.$$(".tipo-ficha", grade).forEach(function (b) {
-        b.classList.remove("tipo-ficha--escolhido");
-        if (b.hasAttribute("aria-expanded")) b.setAttribute("aria-expanded", "false");
-      });
-      if (aberto === s.id) { aberto = ""; return; }
-      aberto = s.id;
-      if (!rascunhos[s.id]) rascunhos[s.id] = SUP.ids(s.id);
-      var botao = grade.querySelector("#tipo-ficha-" + s.id);
-      botao.classList.add("tipo-ficha--escolhido");
-      botao.setAttribute("aria-expanded", "true");
-      var p = SUP.painel({ sistema: s.id, selecao: rascunhos[s.id], aoMudar: function (sel) { rascunhos[s.id] = sel; } });
-      var area = el("section.tipos-ficha__suplementos", { id: "suplementos-de-" + s.id, "aria-label": "Suplementos de " + s.nome }, [
-        el("h3.t-secao", { texto: "Suplementos de " + s.nome }),
-        el("p.t-mini", { texto: "O livro básico vale sempre. Os suplementos ligados ficam disponíveis para as escolhas da ficha — dá para mudar depois em Opções da ficha → Suplementos. Ligar um suplemento não liga regra opcional nenhuma." }),
-        p,
-        el("div.faixa.tipos-ficha__continuar", {}, [
-          el("button.r-botao.r-botao--fantasma", { type: "button", texto: "Fechar suplementos", onclick: function () { alternarSuplementos(s); botao.focus(); } }),
-          el("button.r-botao.r-botao--principal", { type: "button", texto: "Continuar com " + s.curto, onclick: function () { m.fechar(); CRIACOES[s.id]({ suplementos: rascunhos[s.id].slice() }); } }),
+    /* A área do botão principal cobre o cartão inteiro (css); as ações
+       secundárias ficam por cima dele, e não dentro: um botão não pode ter
+       outro. Na criação nova todos os suplementos começam ativos, e o
+       rascunho vale até a janela fechar. */
+    function cartao(s) {
+      var selecao = SUP && SUP.temSuplementos(s.id) ? SUP.ids(s.id) : null;
+      var conta = selecao ? el("span", { role: "status", texto: SUP.contagem(s.id, selecao) }) : null;
+      return el("div.tipo-ficha", { dataset: { sistema: s.id } }, [
+        capaDe(s, "m"),
+        el("div.tipo-ficha__titulos", {}, [
+          el("button.tipo-ficha__abrir", { type: "button", onclick: function () {
+            m.fechar();
+            CRIACOES[s.id](selecao ? { suplementos: selecao.slice() } : undefined);
+          } }, [
+            el("span.tipo-ficha__nome", { texto: s.nome }), " ", edicaoDe(s),
+            el("span.tipo-ficha__resumo", { texto: BREVE[s.id] || s.resumo }),
+          ]),
+          el("div.tipo-ficha__acoes", {}, [
+            acao("Detalhes", "Detalhes de " + s.nome, function () { detalhes(s); }),
+            selecao ? el("span.tipo-ficha__suplementos", {}, [conta, " · ", acao("Gerenciar", "Gerenciar suplementos de " + s.nome, function () {
+              SUP.abrir({ sistema: s.id, selecao: selecao, titulo: "Suplementos de " + s.nome, aoSalvar: function (sel) { selecao = sel; conta.textContent = SUP.contagem(s.id, sel); } });
+            })]) : null,
+          ]),
         ]),
       ]);
-      botao.insertAdjacentElement("afterend", area);
-      p.animar();
-      if (area.scrollIntoView) area.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
 
     var m = UI.modal({
       titulo: "Que tipo de ficha?",
       largo: true,
       conteudo: [
+        /* A limitação vem antes da escolha, não depois dela. */
+        el("p.t-mini.tipos-ficha__aviso", { texto: "O sistema fica gravado na ficha e não muda depois: não há conversão automática entre os modelos." }),
         /* Os sistemas do registro (js/sistemas.js), na ordem dele: cada
            um com a criação que tiver nesta página (CRIACOES). */
-        (grade = el("div.tipos-ficha", {}, global.RAMASistemas.lista().filter(function (s) {
-          return !!CRIACOES[s.id];
-        }).map(function (s) {
-          return cartao({
-            sistema: s.id,
-            nome: s.nome,
-            resumo: s.resumo,
-            pontos: s.ficha.pontos || [],
-            /* Com suplementos, o clique abre a seleção; sem, segue direto. */
-            aoEscolher: function () {
-              if (SUP && SUP.temSuplementos(s.id)) { alternarSuplementos(s); return; }
-              m.fechar(); CRIACOES[s.id]();
-            },
-          });
-        }))),
-        el("p.t-mini", {
-          texto: "A escolha fica gravada na ficha e não muda depois. Não existe conversão " +
-                 "automática entre os modelos: ela teria de adivinhar o que vira o quê, " +
-                 "e adivinhar aqui é perder dado em silêncio.",
-        }),
+        el("div.tipos-ficha", {}, global.RAMASistemas.lista().filter(function (s) { return !!CRIACOES[s.id]; }).map(cartao)),
       ],
       botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }],
     });
 
     return m;
   }
+
+  /* A frase curta do cartão, só desta janela. O texto inteiro do registro
+     fica em Detalhes; sem frase aqui, o cartão usa o resumo de lá. */
+  var BREVE = {
+    ordem: "Investigação e horror paranormal.",
+    ordem2: "Os playtests Alpha e Beta.",
+    oblivio: "Personas, Buracos e a Escuridão.",
+    vampiro: "Fome, Humanidade e Disciplinas.",
+    goblins: "Goblins e dados que explodem.",
+    brutal: "Slasher com pilhas de dados.",
+    tormenta20: "Fantasia medieval em Arton.",
+    universal: "Modelo flexível, para qualquer sistema.",
+  };
 
   /* A criação de cada sistema, pelo id do registro. Um sistema novo
      entra com a dele aqui. */
@@ -2108,7 +2096,7 @@
     return el("div.pilha--curta", { class: "pilha" }, [
       filtrosRecebidos(),
       visiveis.length
-        ? el("div.registros", {}, visiveis.map(linhaRecebida))
+        ? el("div.registros.registros--personagens", {}, visiveis.map(linhaRecebida))
         : UI.vazio({
             titulo: "Nada encontrado",
             texto: "Nenhuma ficha compartilhada corresponde aos filtros.",

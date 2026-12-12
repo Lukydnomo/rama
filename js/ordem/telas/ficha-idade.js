@@ -89,7 +89,7 @@
     }
 
     /* O Peso da Idade */
-    var n = X.quantasDesvantagens(o);
+    var n = X.desvantagensCombinadas(o);
     var escolhidas = d.desvantagens || [];
     if (n || escolhidas.length) {
       partes.push(el("h4.t-rotulo", { texto: "O Peso da Idade (" + Math.min(escolhidas.length, n) + " de " + n + ")" }));
@@ -195,25 +195,24 @@
     var X = ID();
     var n = X.quantasDesvantagens(o);
     var sel = ((o.idade && o.idade.desvantagens) || []).slice();
+    var aceita = X.desvantagensCombinadas(o) !== n;
     var corpo = el("div.pilha", {});
     var status = el("p.t-mini", { "aria-live": "polite" });
     function pintar() {
-      status.textContent = sel.length + " de " + n + " escolhida(s)." + (sel.length > n ? " Desmarque " + (sel.length - n) + "." : "");
+      status.textContent = sel.length + " de " + n + " escolhida(s).";
       U.trocar(corpo, [
         el("p", { texto: vaga.explicacao || ("Escolha " + n + " desvantagem(ns) de idade, distintas.") }),
         el("div.criacao-lista.ordem-idade-desvantagens", { role: "group", "aria-label": "Desvantagens de idade" }, X.DESVANTAGENS.map(function (dv) {
           var marcada = sel.indexOf(dv.chave) >= 0;
-          var cheia = !marcada && sel.length >= n;
           return el("button.criacao-opcao", {
             type: "button", "aria-pressed": String(marcada), class: marcada ? "criacao-opcao--escolhida" : "",
-            "aria-disabled": cheia ? "true" : null, title: cheia ? "Já há " + n + " escolhida(s)." : "",
             onclick: function () {
-              if (cheia) { UI.avisoAtencao("Já há " + n + " desvantagem(ns). Desmarque uma antes."); return; }
               if (marcada) sel.splice(sel.indexOf(dv.chave), 1); else sel.push(dv.chave);
               pintar();
             },
           }, [el("span.criacao-opcao__nome", { texto: dv.nome }), el("span.criacao-opcao__texto", { texto: dv.texto }), etiqueta(dv.automacao)]);
         })),
+        sel.length === n ? null : marcaDaMesa("Pelas regras são " + n + ". Valer com " + sel.length + ", como exceção da mesa.", aceita, function (v) { aceita = v; }),
         el("p.criacao-fonte", { texto: "Ordem Paranormal RPG, p. 173-174" }),
       ]);
     }
@@ -224,8 +223,8 @@
       botoes: [
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
         { rotulo: "Confirmar", classe: "r-botao--principal", aoClicar: function (f) {
-          if (sel.length > n) { status.textContent = "Escolha no máximo " + n + "."; return; }
-          X.definirDesvantagens(o, sel);
+          if (sel.length > n && !aceita) { status.textContent = "São " + n + " pelas regras: desmarque " + (sel.length - n) + " ou marque a exceção da mesa."; return; }
+          X.definirDesvantagens(o, sel, aceita);
           f(); feito();
         } },
       ],
@@ -240,6 +239,7 @@
     var disp = X.periciasDaOrigem(o);
     var atual = (o.idade && o.idade.beneficiosOrigem) || { pericias: [], poder: false };
     var sel = { pericias: (atual.pericias || []).slice(), poder: !!atual.poder };
+    var aceita = !!((o.idade && o.idade.mesa) || {}).beneficios;
     var corpo = el("div.pilha", {});
     var status = el("p.t-mini", { "aria-live": "polite" });
     function pintar() {
@@ -248,6 +248,7 @@
       U.trocar(corpo, [
         el("p", { texto: vaga.explicacao || "" }),
         seletorDeBeneficios(org, disp, limite, sel, pintar),
+        c.ok ? null : marcaDaMesa("Valer assim, como exceção da mesa.", aceita, function (v) { aceita = v; }),
         el("p.t-mini", { texto: "A perícia da origem que ficar de fora conta como destreinada enquanto a regra valer (nada é apagado: desligar devolve). Se a classe também a treinava, ajuste à mão." }),
       ]);
     }
@@ -258,27 +259,32 @@
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
         { rotulo: "Confirmar", classe: "r-botao--principal", aoClicar: function (f) {
           var c = X.conferirBeneficios(limite, disp, sel);
-          if (!c.ok) { status.textContent = c.motivo; return; }
-          X.definirBeneficiosOrigem(o, sel);
+          if (!c.ok && !aceita) { status.textContent = c.motivo + " Ou marque a exceção da mesa."; return; }
+          X.definirBeneficiosOrigem(o, sel, aceita);
           f(); feito();
         } },
       ],
     });
   }
 
-  /* Os botões de benefício (a criação usa o mesmo). `sel` é mudado aqui. */
+  function marcaDaMesa(texto, marcada, aoMudarMarca) {
+    return el("label.r-marca", {}, [
+      el("input", { type: "checkbox", checked: marcada, onchange: function (ev) { aoMudarMarca(ev.target.checked); } }),
+      el("span", { texto: texto }),
+    ]);
+  }
+
+  /* Os botões de benefício (a criação usa o mesmo). `sel` é mudado aqui.
+     Passar do limite é exceção: quem usa avisa e pede a confirmação. */
   function seletorDeBeneficios(org, disp, limite, sel, aoMudarSel) {
     var itens = disp.map(function (k) { return { tipo: "pericia", chave: k, nome: C().nomeComEspecialidade ? C().nomeComEspecialidade(org, k) : nomeDaPericia(k), texto: "Perícia treinada da origem" }; })
       .concat([{ tipo: "poder", chave: "poder", nome: org.poder, texto: "Poder da origem: " + (org.resumo || "") }]);
     var usados = sel.pericias.filter(function (k) { return disp.indexOf(k) >= 0; }).length + (sel.poder ? 1 : 0);
     return el("div.criacao-lista", { role: "group", "aria-label": "Benefícios da origem (" + usados + " de " + limite + ")" }, itens.map(function (it) {
       var marcado = it.tipo === "poder" ? sel.poder : sel.pericias.indexOf(it.chave) >= 0;
-      var cheio = !marcado && usados >= limite;
       return el("button.criacao-opcao", {
         type: "button", "aria-pressed": String(marcado), class: marcado ? "criacao-opcao--escolhida" : "",
-        "aria-disabled": cheio ? "true" : null, title: cheio ? "Já há " + limite + " benefício(s)." : "",
         onclick: function () {
-          if (cheio) { UI.avisoAtencao("Só " + limite + " benefício(s) da origem. Desmarque um antes."); return; }
           if (it.tipo === "poder") sel.poder = !sel.poder;
           else if (marcado) sel.pericias.splice(sel.pericias.indexOf(it.chave), 1);
           else sel.pericias.push(it.chave);

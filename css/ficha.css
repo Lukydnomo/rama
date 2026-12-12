@@ -27,6 +27,13 @@
   background: var(--cor-fundo);
   border-bottom: var(--borda) solid var(--cor-traco-fraca);
 }
+/* Celular deitado ou tela baixa: preso no alto, o cabeçalho (nome, selo
+   do salvamento, modo, menu) chegava a um terço da altura com a letra
+   ampliada — e a barra fixa de ações ainda come a base. Ali ele rola com
+   a página; o selo continua no alto, ao voltar ao topo. */
+@media (max-width: 560px) and (max-height: 640px), (max-height: 480px) {
+  .ficha-topo { position: static; }
+}
 
 .ficha-topo__faixa {
   display: flex;
@@ -93,9 +100,11 @@
 }
 
 /* a ficha inteira avisa que está aberta para reestruturação */
+/* Por fora da ficha: com o recuo para dentro, a linha passava por cima
+   dos rótulos e campos que encostam na borda (identidade, abas). */
 .ficha[data-modo="edicao"] {
   outline: var(--borda) solid var(--cor-aviso);
-  outline-offset: calc(var(--e2) * -1);
+  outline-offset: var(--e1);
 }
 
 .ficha__aviso-edicao {
@@ -131,6 +140,9 @@
 }
 
 .ficha-identidade { display: flex; flex-direction: column; gap: var(--e3); }
+.ficha-identidade__texto { min-width: 0; }
+/* O atalho para as abas só existe na tela estreita. */
+.ficha-ir-secoes { display: none; }
 
 .ficha-foto {
   position: relative;
@@ -274,9 +286,8 @@
   letter-spacing: var(--espaco-letra-titulo);
   color: var(--cor-texto-2);
   text-transform: uppercase;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .status__maximo {
@@ -355,7 +366,9 @@
 .pericia:hover { background: var(--fundo-superficie-2); border-color: var(--cor-traco-media); }
 .pericia:active { background: var(--fundo-selecao); color: var(--cor-selecao-texto); }
 
-.pericia__nome { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* O nome inteiro, quebrando a linha se preciso ("Espadas longas de duas
+   mãos…" cortado não diz qual perícia é). */
+.pericia__nome { min-width: 0; overflow-wrap: break-word; }
 
 /* a sigla do atributo vinculado anda junto do nome, sempre */
 .pericia__attr {
@@ -400,6 +413,56 @@
 /* a alça da ordem personalizada (v2.42), acima do formulário */
 .pericia-edicao__mover { display: flex; align-items: center; gap: var(--e2); min-width: 0; }
 .pericia-edicao__mover .t-mini { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* =====================================================================
+   SUBPERÍCIAS E A ÁREA AVANÇADA DOS TESTES (universal)
+   ===================================================================== */
+
+.pericia-grupo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* Universal: as perícias correm em colunas, de cima para baixo, e cada
+   principal fica junto das subperícias dela. Na grade, um grupo alto
+   abria buracos nas colunas vizinhas e quebrava a ordem de leitura. */
+.pericias--colunas { display: block; columns: 280px auto; column-gap: var(--e2); }
+.pericias--colunas > .pericia-grupo { break-inside: avoid; margin-bottom: var(--e2); }
+/* A subperícia recua um pouco: lê-se "Luta → Facas" sem perder o grupo. */
+.pericia-grupo > :not(:first-child) { margin-left: var(--e3); }
+.pericia-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px; align-items: stretch; }
+.pericia--sub { border-left-width: 3px; padding-left: var(--e4); }
+.pericia__sobre { min-width: var(--alvo-toque); height: auto; min-height: var(--alvo-toque); border: var(--borda) solid var(--cor-traco-fraca); }
+.pericia__sobre--auto { border-color: var(--cor-traco-forte); color: var(--cor-texto); }
+.pericia-descricao { white-space: pre-wrap; overflow-wrap: break-word; margin: 0; }
+
+.pericia-edicao__linha--sub { display: grid; gap: var(--e2); grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.pericia-edicao__subs { display: flex; flex-direction: column; gap: var(--e2); padding-left: var(--e3); border-left: 3px solid var(--cor-traco-media); }
+
+.teste-inserir > summary, .teste-secao > summary { cursor: pointer; min-height: var(--alvo-toque); display: flex; align-items: center; flex-wrap: wrap; gap: var(--e2); }
+.teste-inserir > summary, .teste-secao > summary { list-style: none; }
+.teste-inserir > summary::-webkit-details-marker, .teste-secao > summary::-webkit-details-marker { display: none; }
+.teste-inserir > summary::before, .teste-secao > summary::before { content: "▸"; color: var(--cor-texto-3); }
+.teste-inserir[open] > summary::before, .teste-secao[open] > summary::before { content: "▾"; }
+.teste-inserir > :not(summary) { margin-top: var(--e1); }
+.teste-secao { border-top: var(--borda) solid var(--cor-traco-fraca); padding-top: var(--e1); }
+.teste-secao > summary > span:first-child { font-weight: 700; }
+.teste-secao > :not(summary) { margin-bottom: var(--e3); }
+
+.teste-regra, .teste-herdada { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e3); border: var(--borda) solid var(--cor-traco-fraca); }
+.teste-regra--ativa { border-color: var(--cor-traco-forte); }
+.teste-regra__topo, .teste-bloco__topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e2); }
+.teste-regra__topo .r-entrada { flex: 1 1 180px; width: auto; min-width: 0; }
+.teste-bloco { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e2) 0 var(--e2) var(--e3); border-left: 3px solid var(--cor-traco-media); margin-bottom: var(--e2); }
+.teste-bloco > .r-botao { align-self: flex-start; }
+.teste-linha > .r-selecao.r-selecao--sinal { flex: 0 0 64px; }
+.teste-grupo { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; flex: 1 1 auto; }
+.teste-grupo--dentro { padding: var(--e2); border: var(--borda) dashed var(--cor-traco-media); }
+.teste-linha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e2); }
+.teste-linha > .r-selecao, .teste-linha > .r-entrada { flex: 1 1 130px; width: auto; min-width: 0; max-width: 100%; }
+.teste-linha > .r-entrada--numero { flex: 0 1 84px; }
+.teste-linha > .r-rotulo { flex: 0 0 auto; }
+.teste-linha--caixa { padding: var(--e2) 0; border-bottom: var(--borda) solid var(--cor-traco-fraca); justify-content: space-between; }
+.teste-efeito { margin-bottom: var(--e1); }
+.teste-campos { display: grid; gap: var(--e1) var(--e3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); margin-bottom: var(--e2); }
+.teste-campo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.teste-explica p { margin: 0; overflow-wrap: break-word; }
 
 .dados-extras { display: flex; flex-wrap: wrap; gap: var(--e1); align-items: center; }
 
@@ -582,20 +645,45 @@ body.pagina-ficha .app-corpo {
   }
 
   .ficha-foto { grid-row: span 2; }
+  .ficha-ir-secoes { display: inline-flex; align-items: center; align-self: start; min-height: var(--alvo-toque); margin-top: var(--e1); }
+  /* A rolagem até as abas para abaixo do cabeçalho fixo. */
+  .ficha-abas { scroll-margin-top: calc(56px + var(--e2)); }
+  /* O atributo continua um alvo grande (e o número, grande), com menos
+     vão em volta: duas linhas de atributos a menos de altura. */
+  .atributo__caixa { min-height: 68px; padding-block: var(--e2); }
 
   .ficha-topo__faixa { padding: var(--e2) var(--e3); gap: var(--e2); }
 
   /* O modo e o estado do salvamento continuam na primeira linha: são a
      diferença entre anotar com segurança e anotar no escuro. */
   .ficha-topo__ferramentas { width: 100%; justify-content: space-between; }
+  /* O selo do salvamento cede a largura (quebra em duas linhas) antes de
+     o menu "…" cair sozinho numa linha nova. Nunca abaixo da palavra mais
+     longa: com o texto ampliado, se nem assim couber, o "…" desce de linha
+     em vez de o selo passar por baixo do seletor de modo. */
+  .ficha-topo__ferramentas > .r-estado { flex: 1 1 0; min-width: min-content; max-width: max-content; white-space: normal; }
+  /* Com a letra ampliada, nem cedendo a largura cabe tudo numa linha — e
+     era o menu "…" que caía sozinho. Aí o selo do salvamento ganha a
+     linha de cima, inteiro, e modo, edição e menu ficam juntos embaixo. */
+  .ficha-topo__ferramentas { container: ferramentas-da-ficha / inline-size; }
+}
+@container ferramentas-da-ficha (max-width: 24em) {
+  .ficha-topo__ferramentas > .r-estado { flex: 1 0 100%; max-width: none; }
+  .ficha-topo__ferramentas > .modo { margin-right: auto; }
+}
 
+@media (max-width: 560px) {
   .ficha { gap: var(--e4); }
 
-  /* Um atributo por dedo: dois por linha, com o número grande o
-     bastante para ser lido de relance. */
-  .atributos { grid-template-columns: repeat(2, 1fr); gap: var(--e2); }
+  /* Até três atributos por linha (dois com texto ampliado): o número
+     continua grande e as abas sobem uma linha inteira. O teto de três
+     evita sobrar um sozinho no painel do combate (5 = 3 + 2, não 4 + 1);
+     com quatro atributos, dois por linha pelo mesmo motivo. */
+  .atributos { grid-template-columns: repeat(auto-fill, minmax(max(calc(96px * var(--escala)), calc((100% - 2 * var(--e2)) / 3)), 1fr)); gap: var(--e2); }
+  .atributos:has(> :nth-child(4):last-child) { grid-template-columns: repeat(auto-fill, minmax(max(calc(96px * var(--escala)), calc((100% - var(--e2)) / 2)), 1fr)); }
+  .status-lista { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(150px * var(--escala))), 1fr)); gap: var(--e2); }
 
-  .defesa { grid-template-columns: repeat(2, 1fr); }
+  .defesa { grid-template-columns: repeat(auto-fill, minmax(calc(96px * var(--escala)), 1fr)); }
 
   .r-painel { padding: var(--e5) var(--e3) var(--e3); }
 }
@@ -1569,6 +1657,28 @@ body.pagina-ficha .app-corpo {
 @media (pointer: fine) and (min-width: 761px) {
   .ordem-rapida__rolar { width: 32px; height: 32px; }
 }
+/* Sem largura para o nome inteiro (celular, letra ampliada, painel do
+   combate), a linha vira duas: o nome sozinho em cima, inteiro; embaixo
+   atributo e grau, e o total à direita, junto ao dado — que ocupa as duas
+   linhas. Nome (os usos), total (a conta) e dado (rolar) continuam três
+   alvos separados. O limite é em em: cresce com a letra. */
+.ordem-rapidas { container: rapidas / inline-size; }
+@container rapidas (max-width: 24em) {
+  .ordem-rapida {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "nome nome nome nome rolar"
+      "atrib grau . total rolar";
+    row-gap: 0;
+    padding-block: 2px;
+  }
+  .ordem-rapida__nome { grid-area: nome; white-space: normal; overflow: visible; overflow-wrap: break-word; }
+  .ordem-rapida__nome > .ordem-pericia__consultar { white-space: normal; overflow: visible; }
+  .ordem-rapida__atrib { grid-area: atrib; text-align: left; }
+  .ordem-rapida__grau { grid-area: grau; text-align: left; }
+  .ordem-rapida__total { grid-area: total; }
+  .ordem-rapida__rolar, .ordem-rapida__travada { grid-area: rolar; align-self: center; }
+}
 .ordem-rapidas__rodape { flex-wrap: wrap; gap: var(--e2); }
 .ordem-rapidas__rodape .t-mini { margin: 0; }
 
@@ -1721,7 +1831,7 @@ body.pagina-ficha .app-corpo {
 .ordem-pericia__seletor { width: 100%; min-width: 0; min-height: var(--alvo-toque); }
 .ordem-pericia__atrib-edicao,
 .ordem-pericia__grau-edicao { display: flex; align-items: center; gap: var(--e1); width: 100%; min-width: 0; }
-.ordem-pericia__grau-edicao { flex-direction: column; align-items: stretch; }
+.ordem-pericia__grau-edicao .ordem-pericia__seletor { flex: 1 1 0; width: auto; }
 .ordem-pericia__restaurar { flex: 0 0 auto; min-width: 2rem; min-height: var(--alvo-toque); }
 .ordem-pericia__extra-entrada {
   width: 100%;
@@ -1764,7 +1874,41 @@ body.pagina-ficha .app-corpo {
     text-transform: uppercase;
     color: var(--cor-texto-3);
   }
+  /* Na edição o seletor precisa do espaço do rótulo (e já tem nome próprio). */
+  .ordem-pericias--edicao .ordem-pericia__c-atrib[data-rotulo]::before { display: none; }
+
+  /* Na sessão (fora da edição), duas linhas por perícia: nome, total e
+     dado em cima; atributo, grau, treino e extra embaixo, em letra
+     pequena. Com três linhas e um rótulo por campo, as 28 perícias
+     passavam de 3.000 px e achar "Luta" era rolar a tela inteira. O total
+     continua abrindo a conta e o dado continua sendo o único que rola. */
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericias__corpo > .ordem-pericia {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--e2);
+    row-gap: 0;
+  }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericias__corpo > .ordem-pericia::before { content: ""; order: 5; flex-basis: 100%; height: 0; }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__nome { order: 1; flex: 1 1 0; min-width: 0; }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__marcas { order: 2; }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-total { order: 3; }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-rolar { order: 4; }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-atrib { order: 6; }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-grau { order: 7; }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-treino { order: 8; }
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-extra { order: 9; }
+  /* "AGI", "Treinado" e o número grande do total dizem o que são; treino e
+     extra guardam o rótulo, porque são dois números lado a lado. */
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-atrib::before,
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-grau::before,
+  .ordem-pericias:not(.ordem-pericias--edicao) .ordem-pericia__c-total::before { display: none; }
 }
+
+/* ---------- carga e capacidade (Ordem) ---------- */
+.ordem-carga { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(22rem * var(--escala))), 1fr)); gap: var(--e4) var(--e6); align-items: start; }
+.ordem-carga > .pilha { min-width: 0; }
+.ordem-carga__categorias > .t-secao { margin-top: 0; }
 
 /* ---------- progressão ---------- */
 
@@ -2208,6 +2352,9 @@ body.pagina-ficha--painel .ficha-topo__nome { font-size: var(--texto-medio); }
 
 /* Valores médios para criaturas (AS3 p. 141) no editor. */
 .valores-medios__tabela { width: 100%; border-collapse: collapse; font-size: var(--texto-mini); font-variant-numeric: tabular-nums; }
+/* Com texto ampliado no celular a tabela passa da largura: ela rola dentro
+   do próprio bloco, sem empurrar a janela para o lado. */
+.valores-medios { overflow-x: auto; max-width: 100%; }
 .valores-medios__tabela th, .valores-medios__tabela td { text-align: left; padding: var(--e1); border-bottom: var(--borda) solid var(--cor-traco-fraca); }
 .valores-medios__muda td:last-child { font-weight: 700; }
 
@@ -2404,7 +2551,8 @@ body.pagina-ficha--painel .ficha-topo__nome { font-size: var(--texto-medio); }
 
 
 /* =====================================================================
-   CAMPOS PERSONALIZADOS DA FICHA DE ORDEM (v9.22.0)
+   CAMPOS PERSONALIZADOS DA FICHA DE ORDEM (v9.22.0) — e da universal,
+   que usa os mesmos tipos e o mesmo visual (schema 40)
    ===================================================================== */
 .ordem-campos, .ordem-campos-edicao { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e1); }
 .ordem-campo {
@@ -2419,6 +2567,20 @@ body.pagina-ficha--painel .ficha-topo__nome { font-size: var(--texto-medio); }
 .ordem-campo__nome { flex: 1 1 8rem; font-weight: 700; }
 .ordem-campo__valor { flex: 0 1 auto; color: var(--cor-texto-2); font-variant-numeric: tabular-nums; }
 .ordem-campo--anotacao { align-items: flex-start; flex-direction: column; }
+/* Universal: o painel ocupa a largura toda. Em colunas, o nome fica perto
+   do valor e da ação (numa linha só de 1200 px, ficavam a um palmo). */
+.campos-pers--grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(24rem * var(--escala))), 1fr)); column-gap: var(--e5); }
+.campos-pers--grade > .ordem-campo--anotacao { grid-column: 1 / -1; }
+.campos-pers--grade > .ordem-campo:last-child { border-bottom: var(--borda) solid var(--cor-traco-fraca); }
+/* O registro (código, datas, revisão) é consulta: em linha, sem altura. */
+.ficha-registro { display: flex; flex-wrap: wrap; gap: var(--e1) var(--e2); align-items: baseline; }
+/* Na ficha, o título de uma seção recolhível quebra em vez de sumir nas
+   reticências: "Minijogos (Alpha pp. 24–25; Beta pp. 16–17)" perdia as
+   páginas no celular e com o texto ampliado. */
+.ficha .recolhivel__topo > .recolhivel__titulo { white-space: normal; overflow-wrap: break-word; }
+.ficha-registro dd { margin: 0 var(--e4) 0 0; }
+/* Na coluna, a base de 8rem do nome virava altura: um vão sob o título. */
+.ordem-campo--anotacao .ordem-campo__nome { flex: none; }
 .ordem-campo__texto { margin: 0; white-space: pre-wrap; color: var(--cor-texto-2); }
 .ordem-campo__barra { flex: 1 1 100%; height: 6px; background: var(--cor-traco-fraca); overflow: hidden; }
 .ordem-campo__preenche { display: block; height: 100%; background: var(--cor-texto-2); transition: width var(--tempo-curto) var(--curva); }
@@ -2649,3 +2811,17 @@ body.pagina-ficha--painel .ficha-topo__nome { font-size: var(--texto-medio); }
   gap: var(--e2);
 }
 .exportar-aviso:empty { display: none; }
+
+/* Os registros do sistema (Ordem I): separados das notas, na largura toda. */
+.anotacoes__registros { grid-column: 1 / -1; min-width: 0; }
+.revisao-lista--situacao .revisao-divergencia { padding-bottom: var(--e2); border-bottom: var(--borda) solid var(--cor-traco-fraca); }
+.eventos { display: flex; flex-direction: column; gap: var(--e2); }
+.evento { border: var(--borda) solid var(--cor-traco-fraca); min-width: 0; }
+.evento__cabeca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e3); padding: var(--e2) var(--e3); cursor: pointer; }
+.evento__titulo { font-weight: 700; min-width: 0; }
+.evento__etiquetas { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.evento__meta { flex: 1 1 100%; }
+.evento__fora { color: var(--cor-aviso); border-color: var(--cor-aviso); }
+.evento__corpo { display: flex; flex-direction: column; gap: var(--e2); padding: 0 var(--e3) var(--e3); }
+.evento__corpo p { margin: 0; }
+.ordem-atributo--revisao .r-passo, .ordem-pericia__seletor--revisao { border-color: var(--cor-aviso); }

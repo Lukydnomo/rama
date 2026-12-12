@@ -65,11 +65,16 @@
     var alvo = el("div.pilha", {}, [UI.carregando("Consultando o Hacking", { forma: "painel", secoes: 2 })]);
     var memoria = { estado: null, rev: 0, vista: null, mestre: ctx.ehMestre(), ocupado: false, aberta: "" };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
+      var vez = leituras.pedir();
       var r = await global.RAMAApi.lerHacking(ctx.campanhaId, { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.rev)) return;
       receber(r);
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     function receber(r) {
       memoria.rev = U.inteiro(r.rev, 0);
@@ -83,7 +88,13 @@
     /* Uma operação: cópia → regra → gravação. `fn(copia)` devolve
        { ok, motivo } — a cena da cópia já vem achada quando há id. */
     async function operar(cenaId, fn, sucesso) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (memoria.ocupado) return false;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return false;
+      var envio = U.prepararEnvio(alvo);
       var copia = H().normalizar(U.copiar(memoria.estado));
       var c = cenaId ? H().cena(copia, cenaId) : null;
       if (cenaId && !c) { UI.avisoAtencao("A cena não existe mais."); return false; }
@@ -94,17 +105,19 @@
         var g = await global.RAMAApi.salvarHacking(ctx.campanhaId, memoria.rev, "hk-" + U.uuid().replace(/-/g, "").slice(0, 20), copia);
         if (!g.ok) {
           if (g.erro === "conflito" && g.dados) {
-            receber(g);
-            pintar();
+            if (leituras.gravou(g.rev)) receber(g);
+            U.manterRascunhos(alvo, pintar);
             UI.avisoAtencao("Outra janela mudou o Hacking antes. A tela foi atualizada: confira e refaça.");
             return false;
           }
           UI.avisoDeFalha(g, "gravação do Hacking");
           return false;
         }
-        receber(g);
+        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
+        if (leituras.gravou(g.rev)) receber(g);
+        U.confirmarEnvio(envio);
         if (sucesso) sucesso(r);
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return true;
       } finally {
         memoria.ocupado = false;
@@ -112,6 +125,9 @@
     }
 
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":hacking:" + (memoria.mestre ? "mestre" : "jogador"));
       U.trocar(alvo, memoria.mestre ? vistaDoMestre(memoria.estado) : vistaDoJogador(memoria.vista));
     }
 

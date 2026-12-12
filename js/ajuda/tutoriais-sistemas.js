@@ -11,7 +11,9 @@
    testa, habilidades e a participação na campanha. A etapa de teste é
    prática: avança quando uma rolagem acontece (o cartão no canto ou, em
    Ordem II, o resultado dentro da ficha). Fontes: as mesmas linhas dos
-   artigos (js/ajuda/artigos.js).
+   artigos (js/ajuda/artigos.js). A Universal, Ordem Paranormal e BRUTAL
+   têm cursos em capítulos, com avanço guardado: js/ajuda/tutorial-universal.js,
+   js/ajuda/tutorial-ordem.js e js/ajuda/tutorial-brutal.js.
    ===================================================================== */
 
 (function (global) {
@@ -69,9 +71,7 @@
   function abertura(nome, texto, idArtigo, fontes) {
     return {
       id: "abertura", titulo: nome,
-      texto: texto.concat([idArtigo === "tutorial-universal"
-        ? "Esta ficha é um exemplo: nada do que você fizer aqui é gravado. As regras vêm do livro do jogo que a sua mesa escolheu."
-        : "Esta ficha é um exemplo: nada do que você fizer aqui é gravado. Tenha o livro do sistema por perto — as fontes aparecem abaixo."]),
+      texto: texto.concat(["Esta ficha é um exemplo: nada do que você fizer aqui é gravado. Tenha o livro do sistema por perto — as fontes aparecem abaixo."]),
       conteudo: function () { return el("div.pilha--curta", { class: "pilha" }, (fontes || []).map(function (i) { return fonte(idArtigo, i); })); },
     };
   }
@@ -89,56 +89,6 @@
   }
 
   var PERCURSOS = {
-    universal: { nome: "Tutorial: Universal", passos: [
-      abertura("Universal: a ficha livre", [
-        "A ficha Universal não impõe regra. Você monta atributos, perícias, recursos e seções com os nomes do livro da sua mesa.",
-      ], "tutorial-universal", [0]),
-      { id: "edicao", titulo: "Configurar no modo Edição",
-        texto: ["Configurar a ficha é trabalho do modo Edição. Ao entrar nele, aparecem Configurar módulos (liga e desliga seções), os botões para criar atributos, perícias e status e os campos de nome, valor e dado."],
-        tarefa: "entre no modo Edição.",
-        alvo: function () { return $(".modo__opcao--edicao"); },
-        esperar: function (api) {
-          if (demo() && demo().modo() === "edicao") api.feito();
-          api.ouvir("modo", function (d) { if (d.modo === "edicao") api.feito(); });
-        } },
-      { id: "modulos", titulo: "Seções e campos",
-        texto: [
-          "Configurar módulos escolhe quais abas a ficha tem (Perícias, Rituais, Inventário, Aliados…). Cada atributo tem valor e dado — um atributo 2 pode rolar 3d20, se o seu jogo for assim.",
-          "Mude o que quiser: é uma demonstração. Quando terminar, volte ao modo Normal para jogar.",
-        ],
-        alvo: function () { return Array.prototype.filter.call(document.querySelectorAll(".ficha-topo button"), function (b) { return /Configurar módulos/.test(b.textContent); })[0] || $(".modo"); } },
-      etapaDeTeste({ aba: "pericias",
-        texto: ["Cada perícia rola o dado do atributo dela, soma o bônus e os dados extras. Uma fórmula própria (como 2d6+3) substitui tudo isso, se o seu sistema pedir."],
-        tarefa: "volte ao modo Normal, abra a aba Perícias e role uma perícia.",
-        alvo: function () { return $(".pericias .pericia"); } }),
-      campanha(["Numa campanha Universal, o mestre tem o Combate com ordem, turnos e rodadas, e vê os status que cada ficha configurou."]),
-    ] },
-
-    ordem: { nome: "Tutorial: Ordem Paranormal", passos: [
-      abertura("Ordem Paranormal", [
-        "Davi Ferraz é um combatente de NEX 5%, origem Atleta. Na ficha de Ordem, quase todo número é calculado pelas regras: classe, atributos, NEX e o que vier das escolhas.",
-      ], "tutorial-ordem", [1, 2]),
-      { id: "geral", titulo: "Recursos calculados",
-        texto: ["PV, PE e Sanidade, Defesa e a carga vêm das regras. Passe o mouse ou toque num número para ver a composição — de onde veio cada parte. No modo Normal você gasta e recupera; os máximos acompanham a ficha."],
-        alvo: bloco },
-      { id: "progressao", titulo: "Preparação: a Progressão",
-        texto: ["Escolhas de classe, trilha, poderes e perícias ficam na aba Progressão, uma vaga para cada etapa de NEX. O que ainda está em aberto aparece como pendência — numa ficha recém-criada é normal ter algumas."],
-        tarefa: "abra a aba Progressão.",
-        alvo: aba("progressao"),
-        esperar: function (api) {
-          if (demo() && demo().aba() === "progressao") api.feito();
-          api.ouvir("aba", function (d) { if (d.aba === "progressao") api.feito(); });
-        } },
-      etapaDeTeste({ aba: "pericias",
-        texto: ["Na aba Perícias, o dado de cada perícia sai do atributo e do grau de treinamento (destreinado, treinado, veterano, expert). Clique no dado da linha para rolar; no nome, para ver os usos."],
-        tarefa: "abra a aba Perícias e role uma perícia (Luta, por exemplo).",
-        alvo: function () { return $('[data-regiao="conteudo"] [aria-label^="Rolar "]'); } }),
-      { id: "regras", titulo: "Regras opcionais e suplementos",
-        texto: ["A aba Regras liga regras opcionais (a maioria do Sobrevivendo ao Horror); Opções da ficha → Suplementos… escolhe os livros. Numa campanha, quem decide os suplementos é o mestre. Companheiro animal e inventário em grade têm guias próprios na Ajuda."],
-        alvo: aba("regras") },
-      campanha(["Na campanha de Ordem, o mestre conduz o Combate com condições e efeitos contados por turno e pode ligar Hexatombe, Hacking e Perigos complexos."]),
-    ] },
-
     ordem2: { nome: "Tutorial: Ordem Paranormal RPG II (Experimental)", passos: [
       abertura("Ordem Paranormal RPG II", [
         "Um sistema à parte e experimental, montado a partir dos playtests. Esta é uma das fichas prontas do Playtest Beta, que a criação oferece.",
@@ -200,19 +150,6 @@
       campanha(["Na campanha, o Covil do mestre traz combate com ordem manual, inimigos do livro, sorteios e encontros."]),
     ] },
 
-    brutal: { nome: "Tutorial: BRUTAL (Corte Rápido)", passos: [
-      abertura("BRUTAL: Corte Rápido", [
-        "Iva Martins é a Cética. Em vez de atributos somados, ela tem pilhas de dados: testar gasta dados, e o que falha é sacrificado ou descartado conforme a cena.",
-      ], "tutorial-brutal", [1, 2]),
-      { id: "pilhas", titulo: "Pilhas e Pontos de Tensão",
-        texto: ["O topo mostra a Pilha Comum, a de Fuga, o Descarte e os Pontos de Tensão. Vantagens custam Pontos de Tensão; os Apegos rendem pontos quando usados no Thriller."],
-        alvo: bloco },
-      etapaDeTeste({ aba: "geral",
-        texto: ["Na aba Sobrevivente, o botão ROLAR abre o teste: escolha o Estilo e quantos dados arriscar. A ficha mostra quais dados passaram e para onde vão os que falharam."],
-        tarefa: "clique em ROLAR e faça um teste.",
-        alvo: function () { return $(".brt-grande--rolar"); } }),
-      campanha(["Quem conduz é a Diretora: cenas Livre, Suspense e Encontro, a Pilha da Diretora e o Assassino."]),
-    ] },
 
     tormenta20: { nome: "Tutorial: Tormenta20 (Jogo do Ano)", passos: [
       abertura("Tormenta20 (Jogo do Ano)", [

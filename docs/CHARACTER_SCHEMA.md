@@ -5,7 +5,159 @@ padrão e normaliza o que chega de fora. Onde ela é guardada — inteira em
 `fichaJson` (formato antigo) ou em blocos (v2.15) — é assunto do backend, e não muda
 nada aqui: ver [DATABASE.md](DATABASE.md).
 
-## Arquivos Secretos 11 — schema 38 (entrega em desenvolvimento)
+## Progressão personalizada da Universal — schema 41 (entrega em desenvolvimento)
+
+Módulo **opcional** (`modulos.progressao === true`; nasce desligado e uma ficha
+até a 40 abre como estava). Motor: `js/progressao.js` (`RAMAProgressao`). Desligar
+o módulo só esconde a aba: nada é apagado nem reaplicado.
+
+```jsonc
+"progressao": {
+  "versao": 1,
+  "modelo": {                       // a definição — separada do estado
+    "id", "nome", "descricao?", "manual?": true, "rev": 1,
+    "fonte?": { "homebrewId", "rev", "nome" },          // de onde veio (Homebrew)
+    "contadores": [{ "id", "nome", "sigla", "inicial", "modo": "acumulado|saldo", "unidade?", "descricao?" }],
+    "eixos": [{ "id", "nome", "sigla", "inicial", "passo", "maximo": null, "unidade?", "descricao?",
+      "avanco": { "manual", "contadorId", "limiarInicial", "limiarPasso" },
+      "rotulos": [{ "id", "valor", "texto" }],
+      "etapas": [{ "id", "valor", "nome?", "descricao?", "limiar?", "manual?", "requisitos?", "ganhos": [] }],
+      "repeticoes": [{ "id", "nome", "inicio", "cada", "fim?", "ganhos": [] }] }],
+    "melhorias": [{ "id", "nome", "descricao?", "custo", "contadorId", "maximo?", "requisitos?", "ganhos": [] }]
+  },
+  "estado": {
+    "modeloId",
+    "lancamentos": [{ "id", "contadorId", "valor", "motivo", "autor", "em", "estornoDe?" }],   // estorno: lançamento ao contrário que aponta para o original
+    "aquisicoes": [{ "id", "tipo": "etapa|compra", "eixoId?", "valor?", "geracao?", "melhoriaId?", "vez?",
+      "nome", "motivo": "contador|requisitos|manual|compra|adocao", "modo": "aplicado|incorporado|texto",
+      "custo?": { "contadorId", "valor" }, "modeloRev", "digital?", "digitalDef?", "ativa", "autor", "em",
+      "desfeita?": { "autor", "em", "motivo" }, "revisoes?": [{ "em", "autor", "ref", "motivo", "antes" }],
+      "ganhos": [{ "ref", "nome?", "resumo?", "estado": "aplicado|pendente|concluida|manual|incorporado",
+        "escolhidas?": [id], "distribuicao?": { "opcaoId": pontos },
+        "efeitos": [{ "alvo", "op", "delta?", "resultado?", "anterior?", "novo?", "criado?": { "tipo", "id", "donoId?", "nome" },
+          "rolagem?": { "formula", "total" } }] }] }],
+    "arquivados": [{ "id", "modeloNome", "em", "autor", "aquisicoes", "lancamentos" }],  // ao trocar de modelo
+    "adocao?": { "id", "em", "autor" }   // a última adoção confirmada (reenviar a mesma prévia não aplica de novo)
+  }
+}
+```
+
+- **Ganho:** `{ id, tipo: fixo|escolha|distribuicao|texto, nome?, descricao?, manual?,
+  alvo?, op?: somar|definir|conceder|recuperar, valor?, concessao?, alternativas?,
+  opcoes?, quantidade?, pontos?, componente? }`. **Alvo:** `{ tipo, id, parte, chave,
+  periciaId? }`, com tipos atributo, status, defesa, pericia, novaPericia, habilidade,
+  custom, campo e contador; `chave` (sigla ou nome) religa o alvo noutra ficha.
+- **Requisito:** `{ op: e|ou, itens }` (até 3 níveis, 12 itens) de folhas `{ fonte, alvo,
+  chave?, cmp, valor }`, com fontes eixo, contador, aquisicao, atributo, status, pericia,
+  custom e campo.
+- **Valores derivados, nunca gravados:** o patamar de cada eixo (o maior valor das etapas
+  ativas) e cada contador (inicial + lançamentos + ganhos de contador − custos ativos,
+  estes só no modo `saldo`). `@SIGLA` de eixo ou contador vale nas fórmulas e nas regras
+  da Universal (fonte `progressao` das condições).
+- **Os ganhos escrevem direto na ficha** e a aquisição guarda o efeito (`delta`, ou
+  `anterior`/`novo`, ou `criado`). Desfazer reverte só o próprio efeito; o que mudou à
+  mão depois fica e vira nota. O componente concedido é uma regra `sempre` com
+  `concedida: "Progressão"` na perícia ou no atributo.
+- **Ids determinísticos** (`aq-` + hash da etapa/geração ou da compra/número; `pg-`
+  para o que é concedido): repetir o envio, recarregar ou sincronizar duas abas não
+  duplica; a mesma aquisição nas duas abas fica com a do servidor, com o que ela criou
+  (`RAMASync`, `prepararMescla`); o gasto novo de uma aba que não cabe no saldo deixado
+  pela outra é recusado inteiro, com aviso. O sorteio de um ganho fica em `rolagem` e não
+  é refeito.
+- **A oferta autorizada:** `digitalDef` é o hash da definição do passo confirmado (custo,
+  contador, forma de aplicar, cada ganho e se ele é manual); `digital` soma a isso o valor
+  previsto de cada ganho (o `+@FOR` calculado). Uma aquisição que só uma aba tem sai da
+  ficha antes de juntar os campos (o conflito mostra só a edição à mão) e é decidida depois
+  das escolhas do conflito (`validarMescla`): se a definição, o valor efetivo, o saldo ou os
+  requisitos não valem mais com o que ficou, ela sai inteira, com aviso; se valem, é
+  aplicada de novo pelas regras da confirmação sobre o estado escolhido (limite do atual,
+  recuperação até o máximo de agora), com as escolhas e os sorteios registrados. O valor
+  efetivo das alternativas e distribuições escolhidas é conferido nessa reaplicação, e a
+  prévia refeita usa essas escolhas (uma alternativa de +2 em Força alimenta o `+@FOR`
+  seguinte da mesma compra). As edições à mão feitas entre as novas voltam no lugar delas,
+  como o número digitado, quando a outra aba não editou o mesmo número. Quando as duas
+  editaram, o conflito mostra o número digitado aqui. Se a pessoa fica com ele, ele não
+  muda: a compra aceita entra no histórico como foi feita aqui. Aquisição antiga sem `digitalDef` confere a `digital` contra as duas
+  formas; sem nenhuma, só passa pelo saldo e pelos requisitos.
+- **`valor` e `delta`:** `valor` é o ganho autorizado (+5); `delta` é o que entrou de fato
+  (+5 em 19/20 entra +1). Desfazer usa o `delta`.
+- **`absorvido` (opcional, só `true`):** um total foi digitado no número depois deste
+  efeito (os campos da ficha chamam `RAMAProgressao.marcarTotal`; os botões − e + não).
+  Desfazer devolve o custo e reverte o resto da aquisição, mas não mexe nesse número. Na
+  conciliação, a edição volta como o total digitado; sem a marca, pela diferença.
+  Históricos antigos não têm o campo e desfazem pela diferença.
+- **`resultado` da soma:** o valor logo depois de aplicar o `delta`. Desfazer uma soma
+  baixa, pelo mesmo `delta`, o `resultado` das somas seguintes e o "antes" da primeira
+  definição posterior, enquanto a corrente não tiver uma edição à mão no meio. Sem
+  definição adiante, o número inteiro baixa. Desfazer uma definição move pelo mesmo tanto
+  o `resultado` das somas registradas depois dela.
+- **Estorno pelo vínculo:** `estornoDe` é o id do lançamento desfeito (atravessa a
+  exportação como `#ref:progLancamento:n`). Um estorno antigo `est-…` sem o campo ganha o
+  vínculo na normalização quando `est-` + hash(id do original) confere; o que não confere
+  fica sem vínculo e a tela avisa, sem casar por motivo e valor.
+- **Substituições empilhadas:** desfazer um `definir` ou uma soma com um `definir`
+  posterior ativo no mesmo alvo mantém o número e corrige o `anterior` do posterior. Duas
+  definições feitas ao mesmo tempo em abas diferentes (mesmo `anterior`) não se desfazem
+  uma à outra.
+- **Importação:** listas novas em `#ref:` (`progModelo`, `progEixo`, `progEtapa`,
+  `progGanho`, `progAquisicao`…); as refs de ganho viajam como arrays e voltam com os
+  ids novos. O registro Homebrew (`tipo: "progressao"`, `modelo: { sistema: "universal",
+  grupo: "estrutural", subtipo: "progressao", def }`) leva os ids internos como `pid`.
+
+## Testes da ficha Universal — schema 39 (entrega em desenvolvimento)
+
+Quem compõe, prevê e rola é `js/testes-universais.js`. Todos os campos abaixo só
+existem quando usados: uma perícia simples não mudou.
+
+- **Atributo:** `contagem` (`maior`, `menor`, `soma`) vale também para o `dado`, não
+  só para a `formula`. Numa ficha até a 38, um atributo sem fórmula volta a `maior`
+  (é como ele rolava). `-2d20` continua sendo "vale o menor". `regras?`.
+- **Perícia:** `descricao?`, `paiId?` (a principal; um nível só), `modos?`
+  (`atributo`: herdar|proprio; `formula`: herdar|propria; `bonus` e `dados`:
+  herdar|somar|substituir; `regras`: somar|substituir), `padroes?` e `semPadroes?`
+  (vinculados e dispensados), `semRegras?` (regras herdadas que não valem aqui),
+  `regras?`, `campos?` (`{ idDoCampo: valor }`).
+- **`testes?`:** `{ campos: [{ id, nome, tipo: marcador|numero|texto|opcao, escopo:
+  pericia|ficha, opcoes?: [{ id, nome }], valor }], padroes: [{ id, nome, todas,
+  formula, contagem, bonus, dadosExtras, regras }] }`.
+- **Regra:** `{ id, nome, ativa, ramos: [{ id, tipo: se|senaoSe|senao, condicao?,
+  efeitos }] }`. Condição é um grupo `{ op: e|ou, itens }` de grupos e comparações
+  `{ fonte, alvo?, cmp, valor? }`. Efeitos: `componente` (nome, operacao, valor,
+  acumula?), `bonus`, `dados`, `rolagem` (formula), `contagem`. Listas fechadas, sem
+  código. Condição que aponta para algo que saiu da ficha: a regra não roda.
+- **Ordem:** padrões de todas → vinculados → principal → a própria → regras, na mesma
+  ordem. O que vem depois vale sobre o que veio antes.
+- **Fórmulas:** `@FOR` é o valor; `rolar(@FOR)`, uma rolagem nova; `ultimo(@FOR)`, o
+  último resultado real da página aberta (não é gravado); `@ATRIBUTO`, o vinculado.
+- **Importação:** os ids trocam e os vínculos são refeitos por `#ref:` (listas novas:
+  `custom`, `campo`, `opcao`, `padrao`, `regra`).
+- O número também protege campos da v9.28 que entraram sem subir o schema:
+  `ordem.idade` e os efeitos de itens, habilidades e rituais de Ordem.
+- **Efeitos de Ordem** (`ordem.condicoes.efeitos[]`): modificador de tipo `rolagem`
+  `{ alvo, tipo: "rolagem", operacao: soma|subtrai, expressao, frequencia: uso|aplicar,
+  tipoDano?, resultado? }`. `resultado` `{ rolagem, expressao, total, detalhe, em }` só
+  existe em `aplicar`: é o sorteio guardado, nunca refeito ao ler, copiar ou importar.
+  `vinculo` `{ tipo: arma|municao, item, nome }` limita o efeito a um item do inventário;
+  a importação refaz `item` por `#ref:`. Se o item sai da ficha, o efeito não soma.
+- **Amaldiçoar Arma:** `ordem.opcionais.amaldicoarDinamico` (`true` = elemento Dinâmico;
+  ausente = Fixo). O elemento do aprendizado continua em `ordem.elemento` do ritual nos dois
+  modos, e pode faltar em quem o adquiriu no Dinâmico. O elemento de cada conjuração mora só
+  no efeito aplicado (`tipoDano`).
+- **Revisões e exceções de Ordem** (todos os campos só existem quando há o que guardar):
+  - `registrosDoSistema[]`, na raiz da ficha: `{ ref, tipo, titulo, etapa?, motivo?, mudancas?:
+    [{ alvo, rotulo, de, para }], divergencias?: [{ codigo, regra, esperado, escolhido, fonte }],
+    relacionados?: [ref], quando, em?, autor?, papel?, importado?, copiadoDe? }`. Sem `em`, está
+    pendente; `em`, `autor` e `papel` só o servidor escreve. Confirmado não muda nem sai.
+  - `ordem.criacao` `{ atributos, regra, classe: [perícia], livres: [perícia], herdadas? }`: de onde
+    veio cada perícia (as da origem seguem em `periciasDaOrigem`) e a distribuição original.
+  - `ordem.grausRevisados[pericia]` `{ grau, etapa, absorvidos }`: o novo ponto de partida.
+    `absorvidos` são as fontes que já contavam no momento da revisão e não contam outra vez.
+  - `ordem.excecoes` `{ trilha?: chave, carga?: true }`; `ordem.escolhas[].ignorarRequisitos`
+    continua valendo para as vagas da progressão.
+  - `ordem.idade.mesa` `{ beneficios?, desvantagens?: { valor, previsto } }` e
+    `companheiro.aceitas` `{ vaga: problema aceito }`.
+
+## Arquivos Secretos 11 — schema 38
 
 - `ordem.arquivo11`: `{ temporarios: [{ id, recurso: pv|pe|san, valor, origem,
   missao, expirado, expirou, desfeito }], efeitos: [{ id, chave: "apfelstrudel",
@@ -930,7 +1082,19 @@ escrever uma frase seria pedir que a pessoa esquecesse de travar de volta.
 
 // rolável — tem valor E dado próprios
 { "id": "uuid", "natureza": "rolavel", "nome": "Carga", "valor": 2, "dado": "1d6" }
+
+// schema 40 — os mesmos tipos dos campos de Ordem
+{ "id": "uuid", "natureza": "formula",  "nome": "Golpe", "formula": "1d20 + @FOR" }
+{ "id": "uuid", "natureza": "contador", "nome": "Balas", "valor": 2, "minimo": 0, "maximo": 6 }   // null: sem limite
+{ "id": "uuid", "natureza": "recurso",  "nome": "Fôlego", "valor": 4, "maximo": 10 }
+{ "id": "uuid", "natureza": "marcador", "nome": "Inspirado", "marcado": true }
 ```
+
+`informacao` aparece na tela como **Anotação**. Natureza desconhecida vira
+`informacao`, sem perder o nome. A fórmula aceita `@` com a sigla ou o nome
+de um atributo, e renomear a sigla leva a fórmula junto. Nas regras de teste,
+contador, recurso e rolável contam como número; marcador, como ligado ou
+desligado. Sem conversão: uma ficha 39 abre como estava.
 
 ---
 
@@ -1417,7 +1581,10 @@ Só existe na ficha de Ordem. Guarda **escolhas**, **recursos gastos** e
   "patente": { "aplicar": true, "limites": null },
   "progressao": [ { "id", "nex", "tipo", "valor", "rotulo" } ],   // texto livre da v2.3, preservado
   "recursos": { "pv": null, "pe": null, "san": null, "pd": null },   // pd: com "Jogando sem Sanidade" (v2.19)
-  "ajustes": [ { "id", "alvo", "valor", "motivo", "manual": true } ],
+  "ajustes": [ { "id", "alvo", "valor", "motivo", "manual": true } ],   // regras da mesa desta ficha:
+  //   somar { valor } (os ajustes antigos e do CRIS), multiplicar { operacao, fator },
+  //   formula { operacao, formula }, + arredondar ("cima"|"proximo"), ativo: false
+  "heranca": { "pe": { "modo": "complementar", "antes": true } },  // herdar|complementar|substituir, por valor (opcional)
   "temporarios": { "pv": 0, "pe": 0, "san": 0, "defesa": 0, "capacidade": 0 },
   "bonusExtra": { "defesa": 2, "bloqueio": 3, "esquiva": -1 },   // −99 a +99; fica até mudar
   "periciasAjustes": {            // só o que difere do padrão
@@ -1740,7 +1907,7 @@ ganha morrendo ao ser lida.
   `cond:<chave>` (a biblioteca do livro), `ritual:<id do catálogo>` ou vazio
   (efeito da mesa); aplicar pela biblioteca nunca muda o catálogo, e
   `personalizado` marca a aplicação ajustada. `modificadores` são dados
-  estruturados (`alvo`, `tipo` = `bonus` | `dados` | `deslocamento`, `valor`,
+  estruturados (`alvo`, `tipo` = `bonus` | `dados` | `deslocamento` | `rolagem`, `valor`,
   `operacao` no deslocamento) — nunca texto executado. `duracao.tipo` é `cena`,
   `turnos`, `ateRemover` ou `especial`; em turnos, `contador` (`alvo` ou
   `participante`, com `participante.id`), `momento` (`inicio` ou `fim`) e os

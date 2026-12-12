@@ -714,9 +714,18 @@
   }
 
   /* Campos personalizados (informação ou rolável). */
+  /* Campos personalizados: os da universal (`natureza`) e os de Ordem
+     (`tipo`), que têm os mesmos tipos com nomes um pouco diferentes. */
   function itensDosCampos(lista) {
     return (lista || []).filter(Boolean).map(function (c) {
-      return c.natureza === "rolavel" ? { titulo: c.nome, direita: (c.valor ? sinal(c.valor) + " · " : "") + (c.dado || "") } : { titulo: c.nome, texto: txt(c.valor) };
+      var t = c.natureza || c.tipo;
+      var nome = c.nome || "Campo";
+      if (t === "rolavel") return { titulo: nome, direita: (c.valor ? sinal(c.valor) + " · " : "") + (c.dado || "") };
+      if (t === "formula" || t === "rolagem") return { titulo: nome, direita: c.formula || "—" };
+      if (t === "contador") return { titulo: nome, direita: txt(c.valor) + (c.maximo !== null && c.maximo !== undefined ? " / " + c.maximo : "") };
+      if (t === "recurso") return { titulo: nome, direita: txt(c.valor) + " / " + txt(c.maximo) };
+      if (t === "marcador") return { titulo: nome, direita: c.marcado ? "■ sim" : "□ não" };
+      return { titulo: nome, texto: txt(t === "anotacao" ? c.texto : c.valor) };
     });
   }
 

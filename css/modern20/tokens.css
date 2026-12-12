@@ -137,7 +137,11 @@
     --m20-destaque-valor: color-mix(in srgb, var(--cor-paranormal) 24%, transparent);
     /* o anel do teclado em campos */
     --m20-anel: color-mix(in srgb, var(--cor-foco) 30%, transparent);
-    /* sombras: com moderação, só no que flutua */
+    /* sombras: marcam o que sai do plano da página (docs/INTERFACE.md,
+       "Sombra"). 1: relevo de controle que se aperta e de objeto desenhado
+       (capa, dado); 2: o que flutua ou responde ao ponteiro (menu, aviso,
+       cartão que abre algo, só no hover/foco); 3: janela. Conteúdo no
+       fluxo (painel, seção, lista, recolhível) não tem sombra. */
     --m20-sombra-1: 0 1px 2px color-mix(in srgb, var(--cor-sombra) 22%, transparent);
     --m20-sombra-2: 0 10px 28px -8px color-mix(in srgb, var(--cor-sombra) 55%, transparent),
       0 2px 6px color-mix(in srgb, var(--cor-sombra) 18%, transparent);

@@ -599,9 +599,25 @@
                       min/max continuam sendo o menor/maior deles)
 
      Continua tudo o que já valia: @atributos, + − * / e parênteses,
-     piso() teto() arred() abs(), a quantidade e as faces como contas. */
+     piso() teto() arred() abs(), a quantidade e as faces como contas.
+
+     Três formas de citar um atributo, que se combinam na mesma fórmula:
+
+       @FOR           o VALOR do atributo (nunca rola)
+       rolar(@FOR)    uma rolagem NOVA do atributo, com a fórmula e a
+                      contagem dele
+       ultimo(@FOR)   o ÚLTIMO resultado dele, sem sortear de novo
+
+     As duas últimas entram na conta como um valor só: a contagem desta
+     fórmula vale para os dados escritos nela, e não reconta os dados de
+     dentro do atributo. Quem sabe rolar um atributo é a ficha
+     (`rolagemDe`, em js/testes-universais.js): fora dela, são recusadas. */
 
   var MAX_FORMULA = 200;
+  /* A dica da sintaxe, num lugar só: a rolagem livre e os campos de
+     rolagem das fichas mostram o mesmo texto. */
+  var AJUDA_DA_SINTAXE = "Aceita a sintaxe do Rollem: XdY, d%, dF, ! (explodir), k/kh/kl (manter), d/dl/dh (descartar), c (crítico), aro (iguais), ns, ++/-- (por dado), << e >> (contar), B/G/W (Burning Wheel), X# (repetir), comparações (< <= > >= =) e min()/max()/ev().";
+  var EXEMPLOS_DA_SINTAXE = "1d20+5, 4d6d1, 3d6!, 10d6>>4, 6#4d6d1, 1d20>=15…";
   var MAX_NOS_FORMULA = 200;
   var MAX_DADOS_FORMULA = 12;
   var MAX_EXPLOSOES = 100;
@@ -623,6 +639,8 @@
     max: { fn: Math.max, min: 1, max: 12 },
     ev: { fn: function (v) { return v; }, min: 1, max: 1 }, media: { fn: function (v) { return v; }, min: 1, max: 1 },
   };
+
+  var MODOS_DE_ROLAGEM = { rolar: "nova", ultimo: "ultima", "último": "ultima" };
 
   function erroDeFormula(mensagem) { return { ok: false, erro: "formula", mensagem: mensagem }; }
 
@@ -696,6 +714,7 @@
     var nos = 0;
     var dados = 0;
     var referencias = [];
+    var rolagens = [];
     var falha = null;
 
     function no(x) {
@@ -710,7 +729,7 @@
     function veComparacao() { return t[p] && COMPARACOES.indexOf(t[p].t) >= 0; }
     function temDado(x) {
       if (!x || ehEstatistica(x)) return false;
-      if (x.k === "dado") return true;
+      if (x.k === "dado" || x.k === "rolagem") return true;
       return [x.a, x.b, x.q, x.f].some(temDado) || (x.args || []).some(temDado);
     }
     function inteiroDoToken(min, mensagem) {
@@ -882,10 +901,23 @@
         exige(")", "Falta fechar um parêntese.");
         return dentro;
       }
+      if (x.t === "id" && MODOS_DE_ROLAGEM[x.v]) {
+        p++;
+        exige("(", x.v + " precisa do atributo entre parênteses: " + x.v + "(@FOR).");
+        if (!falha && !ve("ref")) falha = x.v + "() recebe um atributo: " + x.v + "(@FOR).";
+        if (falha) return null;
+        var citado = t[p++].v;
+        exige(")", "Falta fechar o parêntese de " + x.v + "(@" + citado + ").");
+        if (falha) return null;
+        contarDado();
+        if (referencias.indexOf(citado) < 0) referencias.push(citado);
+        rolagens.push({ modo: MODOS_DE_ROLAGEM[x.v], nome: citado });
+        return no({ k: "rolagem", modo: MODOS_DE_ROLAGEM[x.v], nome: citado });
+      }
       if (x.t === "id") {
         p++;
         var fn = FUNCOES_DE_FORMULA[x.v];
-        if (!fn) { falha = "“" + x.v + "” não é uma função conhecida (piso, teto, arred, abs, min, max, ev)."; return null; }
+        if (!fn) { falha = "“" + x.v + "” não é uma função conhecida (piso, teto, arred, abs, min, max, ev, rolar, ultimo)."; return null; }
         exige("(", x.v + " precisa de parênteses: " + x.v + "(…).");
         var args = [];
         if (!ve(")")) {
@@ -899,6 +931,7 @@
         var nome = x.v === "media" ? "ev" : x.v;
         /* v2 do Rollem: min(2d6), max(2d6), ev(2d6) — o possível, sem rolar. */
         var estatistica = nome === "ev" || ((nome === "min" || nome === "max") && args.length === 1 && temDado(args[0]));
+        if (!falha && estatistica && args.some(temRolagem)) falha = nome + "() calcula sem rolar e não aceita rolar() nem ultimo().";
         return no({ k: "fn", nome: nome, args: args, estatistica: estatistica });
       }
       if (x.t === "d") { falha = "Um dado precisa das faces: 1d20, 2d6, dF, d%…"; return null; }
@@ -910,7 +943,15 @@
     var arvore = topo();
     if (!falha && p < t.length) falha = "“" + (t[p].v !== undefined ? t[p].v : t[p].t) + "” está fora do lugar.";
     if (falha) return erroDeFormula(falha);
-    return { ok: true, arvore: arvore, referencias: referencias, dados: dados, texto: s };
+    /* `dados` conta também as rolagens de atributo: "rolar(@FOR) + 2" é
+       uma fórmula que rola, mesmo sem dado escrito nela. */
+    return { ok: true, arvore: arvore, referencias: referencias, rolagens: rolagens, dados: dados, texto: s };
+  }
+
+  function temRolagem(x) {
+    if (!x) return false;
+    if (x.k === "rolagem") return true;
+    return [x.a, x.b, x.q, x.f].some(temRolagem) || (x.args || []).some(temRolagem);
   }
 
   /* Uma conta sem dado (quantidade, faces, os números da fórmula). */
@@ -1017,12 +1058,21 @@
   function dadoSimples(x) { return !x.manter && !x.explode && !x.iguais && !x.contar && !x.porDado && !x.fate; }
 
   /* ---------------- avaliar ----------------
-     ctx = { valorDe, sortear, rolados (lista que recebe cada dado),
-             contagem, natural } */
+     ctx = { valorDe, rolagemDe, sortear, rolados (lista que recebe cada
+             dado, na ordem da fórmula), contagem, natural } */
   function avaliar(x, ctx) {
     if (!temDadoNo(x)) return contaDaFormula(x, ctx.valorDe);
+    if (x.k === "rolagem") {
+      if (!ctx.rolagemDe) throw new Error((x.modo === "nova" ? "rolar" : "ultimo") + "(@" + x.nome + ") só funciona nos atributos e nas perícias da ficha Universal.");
+      var ref = ctx.rolagemDe(x.modo, x.nome);
+      ctx.rolados.push({
+        referencia: x.modo, nome: ref.nome || x.nome, valor: ref.valor, natural: ref.natural, detalhe: ref.detalhe || "",
+        rolagens: x.modo === "nova" ? (ref.rolagens || []) : [], marcas: ref.marcas || [],
+      });
+      return ref.valor;
+    }
     if (x.k === "dado") {
-      var primeiro = !ctx.rolados.length;
+      var primeiro = !ctx.rolados.some(function (d) { return !d.referencia; });
       var r;
       if (ctx.contagem !== "soma" && primeiro && dadoSimples(x)) {
         /* maior/menor: o primeiro dado é o conjunto de onde sai um só. */
@@ -1177,6 +1227,13 @@
     if (x.k === "cmp") return escreverFormula(x.a, valorDe, rolados) + " " + { "<": "<", "<=": "≤", ">": ">", ">=": "≥", "=": "=" }[x.op] + " " + escreverFormula(x.b, valorDe, rolados);
     if (ehEstatistica(x)) return x.nome + "(" + escreverFormula(x.args[0], valorDe, null) + ") = " + textoDeNumero(estatisticaDoNo(x, valorDe));
     if (!temDadoNo(x)) return textoDeNumero(contaDaFormula(x, valorDe));
+    if (x.k === "rolagem") {
+      var feita = rolados ? rolados.shift() : null;
+      if (feita) return (feita.referencia === "nova" ? "rolar " : "último ") + feita.nome + " (" + (feita.detalhe ? feita.detalhe + " → " : "") + textoDeNumero(feita.valor) + ")";
+      /* A prévia nunca sorteia: a ficha diz o que aquele atributo rola. */
+      var dito = valorDe && valorDe.previa ? valorDe.previa(x.modo, x.nome) : "";
+      return (x.modo === "nova" ? "rolar " : "último ") + x.nome + (dito ? " (" + dito + ")" : "");
+    }
     if (x.k === "dado") {
       var r = rolados ? rolados.shift() : null;
       var base = textoDoDado(x, valorDe);
@@ -1204,7 +1261,7 @@
   }
   function temDadoNo(x) {
     if (!x || ehEstatistica(x)) return false;
-    if (x.k === "dado") return true;
+    if (x.k === "dado" || x.k === "rolagem") return true;
     return temDadoNo(x.a) || temDadoNo(x.b) || (x.args || []).some(temDadoNo);
   }
 
@@ -1213,7 +1270,24 @@
     var l = lerFormula(texto);
     if (!l.ok) return l;
     try {
-      return { ok: true, texto: escreverFormula(l.arvore, valorDe, null), dados: l.dados, referencias: l.referencias };
+      return { ok: true, texto: escreverFormula(l.arvore, valorDe, null), dados: l.dados, referencias: l.referencias, rolagens: l.rolagens };
+    } catch (e) {
+      return erroDeFormula(e.message);
+    }
+  }
+
+  /* A conta de uma fórmula SEM dado ("@NIV * 2 + 1"), para quem precisa
+     de um número e não de uma rolagem — o valor de um ganho da
+     progressão personalizada. Com dado (ou X#, ou comparação), recusa:
+     quem rola é formula(), na hora certa. */
+  function contaSemDado(texto, valorDe) {
+    var l = lerFormula(texto);
+    if (!l.ok) return l;
+    if (l.dados || temDadoNo(l.arvore) || l.arvore.k === "rep" || l.arvore.k === "cmp") return erroDeFormula("Esta fórmula rola dados; aqui vale só uma conta.");
+    try {
+      var v = contaDaFormula(l.arvore, valorDe);
+      if (typeof v !== "number" || !Number.isFinite(v)) return erroDeFormula("A conta não deu um número.");
+      return { ok: true, valor: Math.round(v * 100) / 100, referencias: l.referencias };
     } catch (e) {
       return erroDeFormula(e.message);
     }
@@ -1222,7 +1296,8 @@
   function contagemValida(c) { return CONTAGENS.indexOf(c) >= 0 ? c : "maior"; }
 
   /* pedido = { nome, sigla, formula, contagem, valorDe(nome) → número,
-                bonus, bonusTemporario, modificadores } */
+                rolagemDe(modo, nome) → { valor, natural, rolagens, detalhe },
+                bonus, bonusTemporario, modificadores, componentes } */
   function formula(pedido) {
     var p = pedido || {};
     var contagem = contagemValida(p.contagem);
@@ -1246,7 +1321,7 @@
     var natural;
     try {
       for (var i = 0; i < vezes; i++) {
-        var ctx = { valorDe: p.valorDe, sortear: sorteio, rolados: [], contagem: contagem };
+        var ctx = { valorDe: p.valorDe, rolagemDe: p.rolagemDe, sortear: sorteio, rolados: [], contagem: contagem };
         var bruto = avaliar(conta_, ctx);
         /* Só estatística (ev(4d6d1), sem rolar nada): as casas decimais ficam. */
         var valor = ctx.rolados.length ? pisoSeguro(bruto) : Math.round(bruto * 100) / 100;
@@ -1265,6 +1340,18 @@
     }
 
     var todos = rodadas.reduce(function (s, rd) { return s.concat(rd.rolados); }, []);
+    /* Os dados da própria fórmula vêm antes dos de dentro dos atributos:
+       é entre eles que o cartão procura o natural. */
+    var diretos = todos.filter(function (rd) { return !rd.referencia; });
+    todos = diretos.concat(todos.filter(function (rd) { return rd.referencia; }));
+    /* Sem dado próprio, o natural é o do atributo rolado agora. Um
+       resultado reaproveitado não traz natural: ele já decidiu o crítico
+       quando foi rolado. */
+    var naturalDaReferencia;
+    if (!diretos.length) {
+      var comNatural = rodadas[0].rolados.filter(function (rd) { return rd.referencia === "nova" && rd.natural !== undefined; })[0];
+      if (comNatural) naturalDaReferencia = comNatural.natural;
+    }
     var rolagens = [], marcas = [];
     todos.forEach(function (rd) { rd.rolagens.forEach(function (v, k) { rolagens.push(v); marcas.push(rd.marcas[k] || ""); }); });
 
@@ -1303,7 +1390,11 @@
     if (totalTexto) r.totalTexto = totalTexto;
     if (comparacao && vezes === 1) r.sucesso = !!rodadas[0].sucesso;
     if (vezes > 1) r.repeticoes = rodadas.map(function (rd) { return rd.valor; });
-    if (contagem !== "soma") r.natural = natural || 0;
+    if (!diretos.length && todos.length) {
+      r.selecao = null;
+      r.tipo = naturalDaReferencia === undefined ? "soma" : "dependente";
+      if (naturalDaReferencia !== undefined) r.natural = naturalDaReferencia;
+    } else if (contagem !== "soma") r.natural = natural || 0;
     acrescentarBonusEExtras(r, p);
     /* Com bônus, o total da comparação é o de depois do bônus. */
     if (comparacao && vezes === 1 && r.total !== base) {
@@ -1324,15 +1415,25 @@
     r.bonus = bonus;
     r.bonusTemporario = temporario;
     r.extras = [];
-    (p.modificadores || []).forEach(function (mod) {
-      if (!mod || !mod.dado) return;
+    /* Um componente é um número ({ rotulo, valor }) ou um dado ({ rotulo,
+       dado, operacao }), com o nome de onde veio. Nenhum deles muda o
+       natural: bônus e dados a mais nunca fazem crítico. */
+    (p.modificadores || []).concat(p.componentes || []).forEach(function (mod) {
+      if (!mod) return;
+      if (!mod.dado) {
+        var fixo = inteiroSeguro(mod.valor);
+        if (!fixo) return;
+        r.total += fixo;
+        r.parcelas.push({ rotulo: mod.rotulo || "Bônus", valor: fixo });
+        return;
+      }
       var s = somar(mod.dado);
       if (!s.ok) return;
       var sinal = mod.operacao === "-" ? -1 : 1;
       var valor = sinal * s.total;
       r.total += valor;
       r.extras.push({ id: mod.id || null, operacao: sinal < 0 ? "-" : "+", expressao: s.expressao, rolagens: s.rolagens, total: s.total, valor: valor });
-      r.parcelas.push({ rotulo: (sinal < 0 ? "−" : "+") + s.expressao, valor: valor, detalhe: s.rolagens.join(" + ") });
+      r.parcelas.push({ rotulo: (mod.rotulo ? mod.rotulo + " " : "") + (sinal < 0 ? "−" : "+") + s.expressao, valor: valor, detalhe: s.rolagens.join(" + ") });
     });
     return r;
   }
@@ -1391,9 +1492,13 @@
     total: total,
     CONTAGENS: CONTAGENS,
     MAX_FORMULA: MAX_FORMULA,
+    AJUDA_DA_SINTAXE: AJUDA_DA_SINTAXE,
+    EXEMPLOS_DA_SINTAXE: EXEMPLOS_DA_SINTAXE,
     lerFormula: lerFormula,
     previaDaFormula: previaDaFormula,
+    contaSemDado: contaSemDado,
     formula: formula,
+    somarComponentes: acrescentarBonusEExtras,
     contagemValida: contagemValida,
     trocarReferencia: trocarReferencia,
     usarSorteio: usarSorteio,

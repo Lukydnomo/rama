@@ -182,8 +182,10 @@
     return el("div.vamp-aba.pilha", {}, [
       UI().painel("Atributos", [atributos, el("p.t-mini", { texto: edicao ? "Modo Edição: os pontos corrigem o valor (" + (o.criacao.concluida ? "como ajuste registrado" : "na base da criação") + "). Comprar com XP fica na aba Experiência." : "Clique no nome para testar. Passe o mouse para ver de onde vem o valor." })]),
       UI().painel("Habilidades", [habilidades, painelEspecializacoes(ctx, esps, edicao)]),
-      UI().painel("Identidade", [painelIdentidade(ctx, edicao)]),
+      /* O tempo (sessão, noite, cena, turno) é ação da sessão: vem antes da
+         identidade, que é consulta. */
       UI().painel("Tempo de jogo", [painelDoTempo(ctx)]),
+      UI().painel("Identidade", [painelIdentidade(ctx, edicao)]),
       UI().painel("Campanha", [edicao && global.RAMASecaoGeral && global.RAMASecaoGeral.campoCampanha
         ? global.RAMASecaoGeral.campoCampanha(ctx)
         : el("p", { texto: (ctx.nomeDaCampanha() || "Sem campanha (ficha avulsa)") + (ctx.emEdicao() ? "" : " — troque no modo Edição.") })]),

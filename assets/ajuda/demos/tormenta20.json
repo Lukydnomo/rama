@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 38,
+  "schemaVersion": 41,
   "tipoFicha": "tormenta20",
   "nome": "Tália de Valkaria",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.515Z",
-  "atualizadoEm": "2026-11-28T04:02:19.515Z",
+  "atualizadoEm": "2026-12-11T16:25:33.287Z",
   "atributos": [
    {
-    "id": "1d6dce40-b380-4911-9e32-955d2e0b66e3",
+    "id": "c1711ac9-4de9-4323-95a1-58ca71e17ec2",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "aad54c23-9f3b-4f9c-becb-c8962634bde3",
+    "id": "6989c0de-5c25-41ad-adc4-b1a7ae0a4662",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "ecf5d08a-a233-4dad-8481-223bcfa595dc",
+    "id": "60ab19cd-c344-4d6b-8774-93101fc9f712",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "d5c75330-aa82-49bd-bbd4-d704ef6cc7c6",
+    "id": "56d1b287-0de4-4c2e-b4db-a47bf6e799ca",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "201d6d3b-bcd9-4da0-847d-8ab2805e023a",
+    "id": "4046375e-b674-4c56-be6a-46413714cdbc",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "84666cc5-47b9-44ab-a473-fe8ca6fc5a31",
+    "id": "3e68ac1f-1061-4490-b5fb-5ac8d15a9e6c",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "43df5c16-8c5e-4a4a-9185-d3e2fdfc2b39",
+    "id": "b8e026a6-a149-4819-9932-ed77276d9722",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "9dccd683-1a42-4f38-b9c3-6e68250042d4",
+    "id": "7ca3c2dd-8c31-4e35-be3c-edd6cb5fbefe",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0
@@ -165,7 +165,7 @@
    "inventario": {
     "itens": [
      {
-      "id": "91d0ea5e-59f2-4dd2-8e35-ec00dc5a9a96",
+      "id": "4f9ae1a8-4f64-47de-b4f5-fe746a570608",
       "ref": "espadaLonga",
       "nome": "",
       "quantidade": 1,
@@ -183,7 +183,7 @@
       "notas": ""
      },
      {
-      "id": "d8556368-9598-440c-aa27-e86fe2e330ab",
+      "id": "eb52c6e7-3c2c-49bf-9e99-cb536682fd22",
       "ref": "cotaDeMalha",
       "nome": "",
       "quantidade": 1,
@@ -260,7 +260,8 @@
    "rituais": true,
    "inventario": true,
    "anotacoes": true,
-   "aliados": true
+   "aliados": true,
+   "progressao": false
   },
   "aliados": [],
   "aparencia": {

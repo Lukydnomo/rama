@@ -36,14 +36,14 @@
     var ETAPAS = [
       { chave: "conceito", titulo: "Conceito", desenhar: etapaConceito, conferir: function () { return d.nome.trim() ? null : "Dê um nome ao companheiro."; } },
       { chave: "porte", titulo: "Porte", desenhar: etapaPorte, conferir: function () { return null; } },
-      { chave: "atributos", titulo: "Atributos", desenhar: etapaAtributos, conferir: function () { var p = calc().problemasDistribuicao; return p.length ? p[0] : null; } },
+      { chave: "atributos", titulo: "Atributos", desenhar: etapaAtributos, conferir: function () { var p = calc().problemasDistribuicao; return p.length ? p[0] : null; }, fora: function () { return C.distribuicaoAceitavel(calc().problemasDistribuicao) ? ["distribuicao"] : null; } },
       { chave: "origem", titulo: "Origem", desenhar: etapaOrigem, conferir: function () {
         if (!d.origem) return "Escolha uma origem.";
         return problemaDe(function (v) { return /^origem\./.test(v.id); });
-      } },
+      }, fora: function () { return d.origem ? foraDe(function (v) { return /^origem\./.test(v.id); }) : null; } },
       { chave: "especializacao", titulo: "Especialização", desenhar: etapaEspecializacao, conferir: function () { return d.especializacao ? null : "Escolha a especialização."; } },
-      { chave: "pericias", titulo: "Perícias", desenhar: etapaPericias, conferir: function () { return problemaDe(function (v) { return /^esp\./.test(v.id); }); } },
-      { chave: "avanco", titulo: "Avanço", desenhar: etapaAvanco, conferir: function () { return problemaDe(function (v) { return v.marco !== 5; }); }, so: avancado },
+      { chave: "pericias", titulo: "Perícias", desenhar: etapaPericias, conferir: function () { return problemaDe(function (v) { return /^esp\./.test(v.id); }); }, fora: function () { return foraDe(function (v) { return /^esp\./.test(v.id); }); } },
+      { chave: "avanco", titulo: "Avanço", desenhar: etapaAvanco, conferir: function () { return problemaDe(function (v) { return v.marco !== 5; }); }, fora: function () { return foraDe(function (v) { return v.marco !== 5; }); }, so: avancado },
       { chave: "revisao", titulo: "Revisão", desenhar: etapaRevisao, conferir: function () {
         var r = calc();
         if (r.problemasDistribuicao.length) return "Atributos: " + r.problemasDistribuicao[0];
@@ -56,8 +56,17 @@
       return v ? v.rotulo + ": " + v.problema : null;
     }
 
+    /* Só o que é regra, com a escolha feita: "Continuar mesmo assim" aceita
+       tudo o que a etapa tem fora delas (companheiro.js, aceitas). */
+    function foraDe(filtro) {
+      var l = calc().vagas.filter(function (x) { return x.ativa && x.problema && filtro(x); });
+      return l.length && l.every(function (v) { return v.aceitavel; }) ? l.map(function (v) { return v.id; }) : null;
+    }
+    var pedido = "";
+
     var pintada = null;
     function pintar() {
+      pedido = "";
       var lista = etapas();
       if (etapa >= lista.length) etapa = lista.length - 1;
       var e = lista[etapa];
@@ -71,6 +80,7 @@
       ]);
       var Mv = global.RAMAMovimento;
       if (Mv && pintada !== null && pintada !== etapa) Mv.entrar(miolo, { de: etapa > pintada ? "direita" : "esquerda" });
+      if (pintada !== null && pintada !== etapa) U.aoTopo(corpo);
       pintada = etapa;
       voltar.disabled = etapa === 0;
       avancar.textContent = etapa === lista.length - 1 ? "Criar companheiro" : "Continuar";
@@ -82,7 +92,17 @@
     function seguir() {
       var lista = etapas();
       var problema = lista[etapa].conferir();
-      if (problema) { rodapeInfo.textContent = problema; return; }
+      if (problema) {
+        var fora = lista[etapa].fora ? lista[etapa].fora() : null;
+        if (!fora) { rodapeInfo.textContent = problema; return; }
+        if (pedido !== problema) {
+          pedido = problema;
+          rodapeInfo.textContent = "Fora das regras: " + problema + " Continuar aceita a exceção.";
+          avancar.textContent = "Continuar mesmo assim";
+          return;
+        }
+        fora.forEach(function (id) { C.aceitar(d, id); });
+      }
       if (etapa < lista.length - 1) { etapa++; pintar(); return; }
       criar();
     }
@@ -175,7 +195,7 @@
           return el("div.criacao-atributo", {}, [
             el("span.criacao-atributo__sigla", { texto: a.sigla }),
             el("span.criacao-atributo__nome", { texto: a.nome }),
-            UI.passo({ valor: v, minimo: 0, maximo: p.tetos[a.chave], rotulo: a.nome, aoMudar: function (novo) {
+            UI.passo({ valor: v, minimo: 0, maximo: Math.max(p.tetos[a.chave], p.base[a.chave] + 5), rotulo: a.nome, aoMudar: function (novo) {
               if (novo === 0 && p.base[a.chave] > 0 && (!d.zerado || d.zerado === a.chave)) { d.zerado = a.chave; d.distribuicao[a.chave] = 0; }
               else {
                 if (d.zerado === a.chave && novo > 0) d.zerado = "";
@@ -254,6 +274,7 @@
         partes.push(el("div.criacao-pericias", {}, C.NEX.slice(1, d.nexIndice + 1).map(function (n, i) {
           var k = i + 1;
           var marcado = d.crescimentos.some(function (g) { return g.marco === k; });
+          /* O porte planejado é o último: não há para onde crescer além dele. */
           var cheio = !marcado && d.crescimentos.length >= maxCresc;
           return el("button.criacao-pericia", { type: "button", "aria-pressed": String(marcado), class: marcado ? "criacao-pericia--marcada" : (cheio ? "criacao-pericia--bloqueada" : ""), onclick: function () {
             if (cheio) { UI.avisoAtencao("Já há " + maxCresc + " crescimento(s) marcados."); return; }
@@ -284,6 +305,10 @@
         F().resumo(r),
         el("p.t-mini", { texto: "Treinadas: " + r.pericias.filter(function (p) { return p.grau !== "destreinado"; }).map(function (p) { return p.nome + (p.grau !== "treinado" ? " (" + p.grauNome + ")" : ""); }).join(", ") + "." }),
         r.habilidades.filter(function (h) { return h.ativa; }).length ? el("p.t-mini", { texto: "Habilidades: " + r.habilidades.filter(function (h) { return h.ativa; }).map(function (h) { return h.nome; }).join(", ") + "." }) : null,
+        r.excecoes.length ? el("div.revisao-fora", {}, [
+          el("strong.t-mini.t-aviso", { texto: "Fora das regras (" + r.excecoes.length + ")" }),
+          el("ul.bib-lista-textos", {}, r.excecoes.map(function (x) { return el("li.t-mini", { texto: x.rotulo + ": " + x.texto }); })),
+        ]) : null,
         r.pendentes.length ? el("ul.bib-lista-textos", {}, r.pendentes.map(function (v) { return el("li.t-mini.t-erro", { texto: v.rotulo + ": " + v.problema }); })) : el("p.t-mini", { texto: "Tudo decidido. Ao criar, o companheiro entra na lista de aliados desta ficha." }),
       ]);
     }

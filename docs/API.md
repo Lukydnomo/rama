@@ -1,5 +1,53 @@
 # A API
 
+## Console administrativo — entrega em desenvolvimento
+
+Tudo em `backend/Admin.gs`. Cada ação exige a sessão da conta autorizada e, menos nas três
+primeiras, a elevação (`adminChave`). Outra conta recebe `sem_permissao` antes de qualquer
+leitura; sem elevação válida, `admin_bloqueado`. Toda resposta traz `painel: { restaMs }`.
+
+| Ação | Pedido | O que faz |
+|---|---|---|
+| `admin_estado` | — | diz se esta conta administra |
+| `admin_entrar` | `senha` | devolve `{ chave, restaMs }`; 5 erros em 15 min: `admin_tentativas` |
+| `admin_sair` | `adminChave` | revoga a elevação |
+| `admin_consultar` | `comando, args, pagina, parte` | comandos que só leem |
+| `admin_sugerir` | `tipo, texto` | contas, códigos, fichas e rotinas para completar |
+| `admin_preparar` | `comando, args, segredos, operacaoId` | resolve o alvo, descreve o impacto e devolve uma `confirmacao` assinada, de 5 min |
+| `admin_executar` | o mesmo, com `confirmacao` | aplica uma vez |
+| `admin_operacao` | `operacaoId` | como a operação terminou |
+| `admin_lote` | `operacaoId, passo` | o lote seguinte de uma rotina |
+| `admin_rotina` | `fazer: retomar \| parar, operacaoId` | continua ou interrompe |
+
+- Os comandos são a lista fechada de `js/admin/comandos.js`, copiada no `Admin.gs`.
+- A `confirmacao` vale para a operação, os argumentos, a elevação e o estado do alvo. Se algo
+  mudou: `confirmacao`, e é preciso preparar de novo.
+- O mesmo `operacaoId` de novo devolve o resultado gravado (`repetida: true`); com outros
+  argumentos: `operacao`.
+- `login` e `sessao` devolvem `agente.administracao: true` só para a conta autorizada.
+- `ler_personagem` devolve `skinIndisponivel: true` quando a skin da ficha deixou de estar
+  disponível para o dono.
+
+## Regras da mesa sobre valores calculados (Ordem I) — entrega em desenvolvimento
+
+- `salvar_campanha { campanhaId, rev, dados: { regrasOrdem: { operacoes } } }` —
+  só o mestre (`exigirMestre`). A lista vem inteira; o servidor normaliza com
+  `RAMAOrdemMesa` (cópia em `Ordem.gs`) e recusa alvo desconhecido ou de uma
+  ficha só, fórmula que não se lê, referência inválida e ciclo entre fórmulas
+  ativas: `dados_invalidos`, `campo: "regrasOrdem"`, `problemas: [...]`, sem
+  gravar nada. Uma mudança efetiva acrescenta ao histórico `{ em, autor,
+  papel: "mestre", mudancas }` (hora e conta do servidor; o histórico mandado
+  pelo navegador é ignorado) e marca `personagens` e `combates`. A resposta
+  traz `regrasOrdem`.
+- `listar_campanhas` traz `regrasOrdem: { operacoes }`; `ler_campanha`, também
+  o `historico`.
+- `ler_personagem` traz `mesa: { campanhaId, nome, operacoes }` quando a ficha
+  de Ordem está numa campanha (pela coluna do vínculo) — inclusive para quem
+  abre uma ficha compartilhada sem ser da mesa. Não dá acesso à campanha.
+- `copiar_personagem` (que não leva campanha) grava na cópia as regras da
+  campanha como operações da ficha (`levarCampanha`); `duplicar_personagem`
+  mantém a campanha e herda as regras dela.
+
 ## Viagens nas estradas (Arquivos Secretos 11) — entrega em desenvolvimento
 
 - `ler_viagens` (leitura; `campanhaId`, `incluirVeiculos`): exige a campanha de
@@ -39,10 +87,30 @@
   conclusão. `ler_perfil` mostra a chave (só leitura).
 - Na página de demonstração (`ficha/?tutorial=inicial`, `ficha/?demo=<sistema>`),
   `RAMAApi.modoDemonstracao(true)` recusa no próprio site toda ação que não seja
-  leitura, `logout` ou `concluir_tutorial` (erro local `demonstracao`, sem
-  viajar).
+  leitura, `logout`, `concluir_tutorial` ou `salvar_progresso_tutorial` (erro
+  local `demonstracao`, sem viajar).
 - Exige atualizar `Codigo.gs` e criar uma nova versão da implantação. Sem aba,
   coluna ou `setupRama`.
+
+## Avanço dos tutoriais — entrega em desenvolvimento
+
+Sempre da conta **da sessão**. Só aceita os tutoriais e capítulos de
+`TUTORIAIS_COM_PROGRESSO` (`universal` e `ordem`).
+
+- `ler_progresso_tutorial` `{ tutorial }`: o resumo de cada capítulo começado,
+  sem a ficha. Com `capitulo`: `{ rev, dados }` inteiro (`dados: null` = nunca
+  começou).
+- `salvar_progresso_tutorial` `{ tutorial, capitulo, rev, operacaoId, dados }`,
+  com `dados = { roteiro, tentativa, etapa, feitas, concluida, estado: { ficha,
+  memo, fichas, apoio } }`. Da ficha ficam só as partes do exercício daquele tutorial;
+  imagem é recusada. `fichas`: os outros personagens do capítulo. `apoio`: em `ordem`,
+  o rascunho da criação e os planos do exercício; em `brutal`, o rascunho da
+  criação e o Thriller fictício (`criacao`, `thriller`).
+- `rev` diferente da guardada: `conflito`, com o que está na conta. O mesmo
+  `operacaoId`: `repetida: true`, sem gravar de novo. A primeira `concluidoEm` fica.
+- Outros erros: `dados_invalidos`, `dados_grandes`, `instalacao_incompleta` (falta
+  a aba; o site guarda só no aparelho).
+- Exige `Codigo.gs`, `Dados.gs`, `setupRama()` e nova versão da implantação.
 
 ## Dependências nos pacotes — v9.34
 
@@ -706,11 +774,12 @@ Todas exigem sessão. Capacidades conferidas no servidor em cada chamada.
   `instalacao_incompleta` (abas ou `RAMA_PEPPER`). Tudo dentro da trava: pedidos
   simultâneos não concedem duas vezes. Repetível pelo navegador com o mesmo
   `operacaoId`.
-- `listar_desbloqueios` — `{ temasDados: [{ id, concedidoEm }] }` da conta da
-  sessão. Nenhuma outra ação concede: `salvar_perfil` não conhece desbloqueios, e
+- `listar_desbloqueios` — `{ temasDados: [{ id, concedidoEm }], publicos: [id] }`: os
+  desbloqueios da conta da sessão e os temas públicos agora (o console administrativo vale
+  sobre o catálogo). Nenhuma outra ação concede: `salvar_perfil` não conhece desbloqueios, e
   salvar ou importar uma ficha não muda a coleção.
-- `criar_personagem` / `salvar_personagem` — `aparencia.dados = { id }` só fica se a
-  conta DONA da ficha tem o tema; senão sai e a resposta traz
+- `criar_personagem` / `salvar_personagem` — `aparencia.dados = { id }` só fica se o
+  tema é público ou a conta DONA da ficha o desbloqueou; senão sai e a resposta traz
   `avisos: ["tema_dados_indisponivel"]`. Gravar outro campo (o mestre, por
   exemplo) não tira uma escolha legítima. Um pedido de schema < 18 sem
   `aparencia.dados` mantém o que está gravado.
@@ -1506,7 +1575,7 @@ Todas em `backend/Campanhas.gs`. A primeira linha de cada uma é
 | `ler_campanha` | membro ou espectador | espectador não recebe a lista de membros; traz `rolagensMestreOcultas`, `ocultarStatusJogadores`, `capa` (só se existe, tamanho e data) e `marcas` |
 | `sincronizar_campanha` | membro ou espectador | só as marcas de cada parte, lidas do cache (espectador: `campanha` e `membros`) |
 | `criar_campanha` | qualquer | nasce privada |
-| `salvar_campanha` | mestre | com `rev`; aceita `ocultarStatusJogadores` e devolve o valor gravado |
+| `salvar_campanha` | mestre | com `rev`; aceita `ocultarStatusJogadores` e devolve o valor gravado; aceita `regrasOrdem` (regras da mesa de Ordem, conferidas e com histórico) |
 | `excluir_campanha` | **criador** | leva membros, rolagens, documentos, notas, combates e a capa; fichas ficam só sem campanha |
 | `ler_capa_campanha` | membro ou espectador | a imagem da capa; acesso conferido de novo; aceita no `lote` |
 | `salvar_capa_campanha` | mestre | substitui; `imagem` vazia remove |

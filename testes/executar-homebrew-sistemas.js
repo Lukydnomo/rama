@@ -21,7 +21,7 @@ globalThis.navigator = globalThis.navigator || { onLine: true };
 globalThis.location = globalThis.location || { search: "" };
 const ler = (c) => Deno.readTextFile(new URL("../" + c, import.meta.url));
 const ARQ = ["js/config.js", "js/util.js", "js/sistemas.js", "js/dados.js", "js/habilidades.js",
-  "js/ordem/catalogo.js", "js/ordem/inventario.js", "js/ficha.js",
+  "js/ordem/catalogo.js", "js/ordem/inventario.js", "js/testes-universais.js", "js/ficha.js",
   "js/tormenta20/dados.js", "js/tormenta20/equipamento.js", "js/tormenta20/regras.js",
   "js/goblins/catalogo.js", "js/goblins/regras.js",
   "js/vampiro/catalogo.js", "js/vampiro/dados.js", "js/vampiro/disciplinas-dados.js", "js/vampiro/poderes.js", "js/vampiro/regras.js",
@@ -207,6 +207,14 @@ const gBranco = A.guardar("universal", "item", "outro", { nome: "Talismã", valo
 t.ok("  o modelo e a forma ficam no registro (e voltam pela leitura)", gBranco.ok && gBranco.registro.universal.modelo === "branco" && gBranco.registro.imagemForma === "icone" && A.imagemDoRegistro(gBranco.registro).efetiva === "simbolo");
 const antigoCriatura = A.imagemDoRegistro({ tipo: "criatura", sistema: "ordem", ordem: { vd: 10 } });
 t.ok("criatura antiga (sem modelo) aceita retrato", antigoCriatura && antigoCriatura.forma === "retrato");
+
+t.grupo("Resumo da lista: itens de Ordem comparáveis (3ª rodada de interface)");
+const bisturi = guardar("ordem", "item", "arma", { proficiencia: "simples", tipoArma: "corpoACorpo", dano: "1d4", critico: 19, multiplicador: 3, categoria: 1, espacos: 1 });
+t.iguais("arma: rótulo, dano e crítico, categoria e espaços", A.resumo(bisturi), "Arma · 1d4 · 19/x3 · categoria I · 1 espaço");
+const colete = guardar("ordem", "item", "protecao", { tipoProtecao: "leve", defesa: 5, categoria: 1, espacos: 2 });
+t.iguais("proteção: Defesa com sinal", A.resumo(colete), "Proteção · Defesa +5 · categoria I · 2 espaços");
+const narrativo = guardar("ordem", "item", "outro", {});
+t.iguais("item narrativo: só o rótulo", A.resumo(narrativo), "Outro (narrativo)");
 
 console.log(`\n${FORTE}${passaram} ok${FIM}, ${falharam ? VERMELHO : ""}${falharam} falha(s)${FIM}.`);
 if (falharam) Deno.exit(1);

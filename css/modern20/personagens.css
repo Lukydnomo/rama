@@ -20,3 +20,30 @@
 
   & .pp-conteudo__cab { border-bottom-color: var(--m20-borda); }
 }
+
+/* Lista em linhas (entrega em desenvolvimento): a moldura é a da lista,
+   sem sombra (conteúdo no fluxo); a linha sob o ponteiro ganha o realce,
+   não uma sombra de cartão solto. */
+:where(:root[data-interface="modern20"]) {
+  & .registros--personagens {
+    border-color: var(--m20-borda);
+    border-radius: var(--m20-raio-cartao);
+    background: var(--fundo-superficie);
+  }
+  & .registros--personagens > .registro { padding: var(--e3) var(--e4); }
+  @media (max-width: 560px) {
+    & .registros--personagens > .registro { padding: var(--e3) var(--e3) var(--e3) var(--e2); }
+  }
+  & .registros--personagens > .registro:first-child { border-radius: var(--m20-raio-cartao) var(--m20-raio-cartao) 0 0; }
+  & .registros--personagens > .registro:last-child { border-radius: 0 0 var(--m20-raio-cartao) var(--m20-raio-cartao); }
+  & .registros--personagens > .registro:only-child { border-radius: var(--m20-raio-cartao); }
+  & .registros--personagens > .registro + .registro { border-top-color: var(--m20-borda); }
+  & .registros--personagens > .registro:hover,
+  & .registros--personagens > .registro:focus-within { background: var(--m20-realce); box-shadow: none; }
+  & .registros--personagens .registro__sub { color: var(--cor-texto-2); }
+  & .registros--personagens .registro__campanha { font-family: inherit; letter-spacing: 0; text-transform: none; }
+  & .registros--personagens .registro__codigo { font-family: var(--fonte-mono); }
+  & .registros--personagens .registro__link:focus-visible { border-radius: inherit; }
+
+
+}

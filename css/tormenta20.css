@@ -26,6 +26,13 @@
 .t20-colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--e4); align-items: start; }
 .t20-lista { margin: 0; padding-left: var(--e4); display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
 .t20-lista > li { overflow-wrap: break-word; }
+/* Personagens da Mesa: quem é à esquerda, as ações juntas à direita; no
+   estreito, as ações descem inteiras para a linha de baixo. */
+.t20-pcs { list-style: none; padding-left: 0; gap: var(--e2); }
+.t20-pc { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e1) var(--e3); }
+.t20-pc + .t20-pc { border-top: var(--borda) solid var(--cor-traco-fraca); padding-top: var(--e2); }
+.t20-pc__quem { flex: 1 1 18rem; min-width: 0; }
+.t20-pc__acoes { display: flex; flex-wrap: wrap; gap: var(--e1); }
 .t20-fonte { font-size: var(--texto-mini); color: var(--cor-texto-2); }
 .t20-link { background: none; border: 0; padding: 0; font: inherit; color: var(--cor-link); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .t20-indisponivel { color: var(--cor-texto-3); }
@@ -241,6 +248,8 @@
 .t20-acoes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--e2); padding-top: var(--e2); border-top: 1px solid var(--cor-traco-fraca); }
 .t20-acoes__grupo { display: flex; flex-wrap: wrap; gap: var(--e1); }
 .t20-acoes .r-botao { white-space: nowrap; flex: none; }
+/* O menu "Turno e cena" só existe na barra fixa do celular. */
+.t20-acoes__mais { display: none; }
 
 /* ======================================================= COMBATE */
 .t20-ataques th:first-child { min-width: 9rem; }
@@ -395,6 +404,10 @@ fieldset.t20-situacoes { border: var(--borda) solid var(--cor-traco-fraca); padd
   border: 1px solid var(--cor-traco-fraca); cursor: pointer;
 }
 .t20-passo:disabled { cursor: default; opacity: .6; }
+/* O passo é um alvo de toque inteiro (eram 22 px de altura): mesma regra
+   de antes para ir e voltar — só quem já chegou abre. */
+.t20-passo { min-height: var(--alvo-toque); padding-block: var(--e1); }
+.t20-passo:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
 .t20-passo__n { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border: 1px solid currentColor; border-radius: 50%; font-variant-numeric: tabular-nums; }
 .t20-passo--feito { color: var(--cor-texto); }
 .t20-passo--feito .t20-passo__n::before { content: "✓"; }
@@ -490,9 +503,17 @@ fieldset.t20-situacoes { border: var(--borda) solid var(--cor-traco-fraca); padd
     background: var(--fundo-pagina);
     padding: var(--e2) var(--e3);
     border-top: 2px solid var(--cor-vida);
-    overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start;
+    flex-wrap: nowrap; justify-content: flex-start; align-items: center;
   }
+  /* Só as ações frequentes rolam de lado (se a letra ampliada pedir); o
+     menu fica fora da rolagem, sempre no fim visível da barra, e abre
+     para cima. Sangrando continua à vista: é urgente. */
   .t20-acoes__grupo { flex-wrap: nowrap; }
+  .t20-acoes > .t20-acoes__grupo:first-child { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+  .t20-acoes__grupo--turno:not(:has(.t20-acoes__sangrando)) { display: none; }
+  .t20-acoes__turno { display: none; }
+  .t20-acoes__mais { display: block; flex: none; margin-left: auto; }
+  .t20-acoes__mais .r-menu__lista { top: auto; bottom: calc(100% + var(--e2)); right: 0; }
 }
 @media (max-width: 330px) {
   .t20-vitais { grid-template-columns: minmax(0, 1fr); }

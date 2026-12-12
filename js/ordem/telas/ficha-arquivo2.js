@@ -99,9 +99,12 @@
     return r;
   }
 
+  /* 10 + nível de exposição + atributo; a regra da mesa para a DT das
+     habilidades entra por cima. */
   function dtDe(o, atributo) {
     var t = R().trilho(o);
-    return 10 + (t.passos || 0) + R().atributo(o, atributo);
+    var dt = 10 + (t.passos || 0) + R().atributo(o, atributo);
+    return R().aplicarMesaNumero ? R().aplicarMesaNumero(o, "habilidades:dt", dt).total : dt;
   }
 
   /* =================================================================

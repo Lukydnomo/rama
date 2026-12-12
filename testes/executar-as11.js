@@ -21,9 +21,9 @@ globalThis.location = globalThis.location || { search: "" };
 for (const caminho of ["js/config.js", "js/util.js", "js/sistemas.js", "js/suplementos.js", "js/dados.js", "js/habilidades.js",
   "js/ordem/catalogo.js", "js/ordem/pericias-usos.js", "js/ordem/poderes.js", "js/ordem/opcionais.js", "js/ordem/efeitos.js", "js/ordem/condicoes.js",
   "js/ordem/consumo.js", "js/ordem/inventario.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js",
-  "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/regras.js",
+  "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/mesa-regras.js", "js/ordem/regras.js",
   "js/ordem/arquivo3.js", "js/ordem/viagens.js",
-  "js/criaturas.js", "js/ficha.js",
+  "js/criaturas.js", "js/testes-universais.js", "js/ficha.js",
   "js/ordem/criaturas-dados.js", "js/ordem/criaturas.js"]) {
   (0, eval)(await Deno.readTextFile(new URL("../" + caminho, import.meta.url)));
 }
@@ -268,7 +268,7 @@ t.grupo("Carcaças Vermelhas pelo módulo (p. 60–91)");
 
 t.grupo("Ficha: schema e normalização");
 {
-  t.igual("schema 38", F.VERSAO_SCHEMA, 38);
+  t.igual("schema 41", F.VERSAO_SCHEMA, 41);
   const o = ficha({ classe: "combatente", origem: "academico", nex: 5, atributos: ATR, arquivo11: { temporarios: [{ id: "t1", recurso: "pe", valor: 2, origem: "Sonnenblume", missao: "cv" }], efeitos: [{ id: "e1", chave: "apfelstrudel", missao: "cv" }] } });
   t.ok("ordem.arquivo11 atravessa a normalização", o.arquivo11 && o.arquivo11.temporarios.length === 1 && V.apfelstrudelAtivo(o));
 }

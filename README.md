@@ -44,6 +44,7 @@ preferências de tela — nunca é tratado como banco.
     brutal.css          BRUTAL: a ficha-tabuleiro, as cartas dos Arquétipos, a Mesa da Diretora (v7.0)
     tormenta20.css      Tormenta20: ficha com parcelas, criação em 8 passos, magia com aprimoramentos, Mesa (v8.0)
     ordem2.css          Ordem Paranormal RPG II: ficha, mesa, criação e diálogos de teste (v9.0)
+    admin.css           o console administrativo, isolado das outras telas (vale nos dois estilos)
     perfil.css          o Perfil: cabeçalho compacto, navegação por seções, coleção de temas (v8.2)
     personagens.css     Personagens: as Pastas laterais do desktop (v8.3)
     (os suplementos — volumes, switches e a animação — estão em componentes.css, v6.1)
@@ -157,6 +158,7 @@ preferências de tela — nunca é tratado como banco.
     historico.js        rolagem → histórico da campanha, num funil só
     temas-dados.js      catálogo dos temas de dados e regras puras (copiado no Codigo.gs)
     aparencia-rolagem.js o dado e o fundo de cada rolagem: captura, ícone e aplicação no cartão
+    admin/              console administrativo: os comandos (copiados no Admin.gs) e a tela
     paginas/            as telas da plataforma e as seções de ficha que todo sistema usa
 
   backend/
@@ -176,6 +178,7 @@ preferências de tela — nunca é tratado como banco.
     Universal.gs        sistema Universal: atributos e status livres no painel da mesa
     Cris.gs             leitura de ficha pública do CRIS (opcional)
     Feedback.gs         feedback entregue num canal do Discord (opcional)
+    Admin.gs            console administrativo do site (opcional)
     appsscript.json     manifesto do projeto
 
   docs/
@@ -239,6 +242,9 @@ Testes). O acesso ao backend real continua pelo HTTP acima.
 ### Testes
 
 Há conjuntos de testes no terminal e páginas específicas no navegador.
+
+**Manter o lugar ao redesenhar** — abra `testes/lugar.html`. Marca opções em listas que
+rolam e confere a posição, o foco e os recolhíveis.
 
 **Fechamento de janelas** — abra `testes/janelas.html`. Confere a confirmação de
 clique fora, a preservação dos campos ao voltar, janelas sobrepostas, foco,
@@ -460,6 +466,7 @@ tamanhos, respostas 200/204/429/4xx/5xx, rede, freio, repetição) está em
 
 ```bash
 deno run --allow-read testes/executar-feedback.js
+deno run --allow-read testes/executar-admin.js
 ```
 
 **Oblívio** — 494 verificações do motor, sem navegador e sem rede: catálogo e
@@ -956,6 +963,27 @@ execuções do Apps Script registra o código HTTP (nunca o endereço nem o text
 Limites, no servidor: um envio a cada 30 segundos e 8 por hora por conta, 60 por
 hora no total; envio que falha não conta. Ficam no topo de `backend/Feedback.gs`.
 
+### 8. Console administrativo (opcional)
+
+Uma conta só, a sua, ganha no menu do agente o **Console administrativo**: contas,
+códigos de resgate, acesso às skins de dados, diagnóstico e manutenção, por comandos
+(`/help` lista todos). Ele pede uma **senha administrativa** própria, diferente da senha
+da conta, e bloqueia sozinho depois de 15 minutos parado ou uma hora no total.
+
+1. **Instalar o arquivo.** Crie um arquivo chamado **`Admin`** e cole `backend/Admin.gs`.
+   `Codigo.gs` e `Dados.gs` precisam ser os desta versão.
+2. **Escolher a conta e a senha.** Configurações do projeto → **Propriedades do script** →
+   crie **`RAMA_ADMIN_LOGIN`** (o login da sua conta) e **`RAMA_ADMIN_SENHA`** (10
+   caracteres ou mais).
+3. **Rodar `configurarAdministrador()`.** Ele guarda o identificador da conta e a senha
+   derivada, **apaga as duas propriedades** e cria as abas `ADMIN_OPERACOES` e
+   `ADMIN_AUDITORIA`.
+4. **Publicar** uma nova versão da implantação.
+
+**Esqueceu a senha administrativa?** Repita os passos 2 e 3: as elevações abertas caem e a
+senha nova passa a valer, sem nova implantação. **Para fechar o console de vez**, rode
+`removerAdministrador()`. Sem configuração válida, nenhuma conta administra pelo site.
+
 ---
 
 ## Publicar no GitHub Pages
@@ -971,6 +999,23 @@ próprio `<script src>`, então funciona debaixo de subpasta sem ajuste.
 segredo nenhum — ele os lê das Script Properties. Publicá-lo não expõe nada.
 
 ### Atualizar o backend
+
+**v10.0 — TRILHA (marco):** progressão personalizada e regras de teste completas
+na ficha Universal; regras da mesa, exceções, revisão e registros do sistema em
+Ordem; cursos da Ajuda com avanço guardado e tutorial inicial refeito; revisão
+de interface em todo o R.A.M.A. (Legacy e Modern20); console administrativo; a
+Nota do dev no changelog. **Backend muda:** atualize `Codigo.gs`, `Dados.gs`,
+`Ordem.gs` e `Campanhas.gs`, acrescente `Admin.gs` (novo), **rode
+`setupRama()`** (cria `TUTORIAIS_PROGRESSO`) e crie uma nova versão da
+implantação. Sem `setupRama`, os cursos funcionam e guardam o avanço só no
+aparelho. O console administrativo é opcional: propriedades e
+`configurarAdministrador()` na seção 8. Ficha no schema 41, sem conversão
+destrutiva. Site: os módulos novos e as telas listadas em `docs/ENTREGA.md`.
+
+**Progressão** — `deno run --allow-read testes/executar-progressao.js`;
+**regras da Universal** — `deno run --allow-read testes/executar-testes-universais.js`;
+**regras da mesa** — `deno run --allow-read testes/executar-mesa-regras.js`;
+**console** — `deno run --allow-read testes/executar-admin.js`.
 
 **v9.28 — GRISALHO:** Personagens de Idade Variada em Ordem (criação e
 ficha), efeito na conta em habilidades à mão, rituais e itens Homebrew, mais
@@ -2047,8 +2092,9 @@ Ficam **só** no Apps Script, e nunca em texto:
 tempo o seu projeto leva; algo entre 300 ms e 1,5 s é um bom alvo. Menos protege
 pouco, mais irrita quem entra.
 
-Para trocar uma senha: `trocarSenha('usuario', 'nova-senha')` no editor — ela
-encerra as sessões daquele usuário junto. Apague a senha do editor depois.
+Para trocar uma senha: `/conta senha` no console administrativo, ou
+`trocarSenha('usuario', 'nova-senha')` no editor (apague a senha do editor depois). As
+sessões daquele usuário são encerradas junto.
 
 Para acrescentar alguém: `criarUsuario('login', 'Nome', 'senha')`.
 
@@ -2379,12 +2425,15 @@ Três números diferentes, que não se misturam:
 
 | | Onde | O que é |
 |---|---|---|
-| versão do aplicativo | `js/versao.js` | o que a pessoa vê: v9.28 |
+| versão do aplicativo | `js/versao.js` | o que a pessoa vê: v10.0 |
 | `schemaVersion` | `js/ficha.js` | o formato da FICHA |
 | `versaoFormato` | `js/config.js` | o formato dos arquivos de importação |
 
 A cada versão fechada: um registro novo no topo, com codinome inédito e a data
-real. Desde a v9.26.0 o número público é **X.Y**, com a revisão em letras
+real. Um fechamento com comentário (`Fecha a versão com comentário "…"`) guarda
+o texto literal em `notaDev`, que aparece como «Nota do dev» no aviso de
+atualização e no cartão daquela versão no histórico; sem comentário, não há
+nota. Desde a v9.26.0 o número público é **X.Y**, com a revisão em letras
 minúsculas coladas ao segundo bloco (`10.2`, `10.2a`, `10.2b` … `10.2z`,
 `10.2aa`); os registros antigos `X.Y.Z` ficam como foram publicados e o
 terceiro número vale como a posição da revisão (`9.25.2` = `9.25b`), para
@@ -2396,7 +2445,11 @@ uma transformação importante na experiência central; **minor** (`X.Y+1`) são
 funcionalidades novas ou uma evolução relevante dos fluxos; **revisão**
 (`X.Ya`) são correções, refinos e ajustes localizados. A classe sai do **efeito
 conjunto** da entrega — não da maior mudança isolada nem do volume — e é
-escolhida no fechamento, com uma justificativa curta. Uma minor importante pode
+escolhida no fechamento, com uma justificativa curta. As partes de uma mesma
+funcionalidade contam como uma evolução (pedidos, arquivos e telas não contam);
+com cinco ou mais evoluções independentes de nível minor, o fechamento reavalia
+por escrito se o conjunto chega a major, sem promoção automática — e uma
+transformação dos fluxos centrais pode ser major com menos. Uma minor importante pode
 levar o campo opcional `destaque: true`, que só muda o selo no histórico, nunca
 o número. A política inteira mora só no comentário de `js/versao.js`; a versão pública não se mistura com
 `schemaVersion` nem com `versaoFormato`.

@@ -302,6 +302,9 @@
       porteInicial: "medio", portePlanejado: "medio", crescimentos: [],
       nexIndice: 0, distribuicao: atr(0, 0, 0, 0, 0), zerado: "",
       origem: "", especializacao: "", escolhas: {},
+      /* O que a mesa aceitou fora das regras: { vaga: o problema aceito }.
+         Mudou a escolha, muda o problema, e a exceção deixa de valer. */
+      aceitas: {},
       eloBase: 0, eloRegistro: [],
       recursos: { pv: null, pe: null, cor: null },
       trauma: { episodios: [], missao: "" },
@@ -342,6 +345,10 @@
       if (!/^[a-z][A-Za-z0-9.:_-]{0,60}$/.test(k)) return;
       var n = normalizarEscolha(e[k]);
       if (n !== undefined && n !== "") c.escolhas[k] = n;
+    });
+    var ac = b.aceitas && typeof b.aceitas === "object" && !Array.isArray(b.aceitas) ? b.aceitas : {};
+    Object.keys(ac).slice(0, 120).forEach(function (k) {
+      if (/^[a-z][A-Za-z0-9.:_-]{0,60}$/.test(k) && texto(ac[k], 400)) c.aceitas[k] = texto(ac[k], 400);
     });
     c.eloBase = limitar(inteiro(b.eloBase, 0), -100, 100);
     c.eloRegistro = (Array.isArray(b.eloRegistro) ? b.eloRegistro : []).slice(-50).map(function (r) {
@@ -738,7 +745,19 @@
 
     var tudoVagas = vagas(c, atributos, graus, { elo: elo });
     var ctxReq = { atributos: atributos, graus: graus, porElemento: porElemento, c: c };
-    tudoVagas.forEach(function (v) { v.problema = problemaDaVaga(c, v, ctxReq, tudoVagas, atributos, graus, portAtual); });
+    var excecoes = [];
+    tudoVagas.forEach(function (v) {
+      v.problema = problemaDaVaga(c, v, ctxReq, tudoVagas, atributos, graus, portAtual);
+      if (!v.problema) return;
+      v.aceitavel = ehAceitavel(v);
+      if (!v.aceitavel || c.aceitas[v.id] !== v.problema) return;
+      v.excecao = v.problema;
+      v.problema = null;
+      if (v.ativa) excecoes.push({ id: v.id, rotulo: v.rotulo, texto: v.excecao });
+    });
+    var distribuicao = problemasDaDistribuicao(c);
+    var distribuicaoAceita = distribuicao.length > 0 && c.aceitas.distribuicao === distribuicao.join(" ");
+    if (distribuicaoAceita) excecoes.push({ id: "distribuicao", rotulo: "Atributos de criação", texto: distribuicao.join(" ") });
     var simulacao = { ctx: ctxReq, atributos: atributos, graus: graus, porte: portAtual };
 
     return {
@@ -766,9 +785,29 @@
       trauma: { emTrauma: corAtual <= 0, aberto: aberto, daMissao: daMissao.length, incapaz: daMissao.length >= 3, missao: missao },
       vagas: tudoVagas, simulacao: simulacao,
       pendentes: tudoVagas.filter(function (v) { return v.ativa && v.problema; }),
-      problemasDistribuicao: problemasDaDistribuicao(c),
+      problemasDistribuicao: distribuicaoAceita ? [] : distribuicao,
+      excecoes: excecoes,
       pontosIniciais: pontosIniciais(c),
     };
+  }
+
+  /* Há uma escolha feita, e o que a barra é regra? Então a mesa pode
+     aceitar. Vaga vazia e referência que não existe continuam pendentes. */
+  function ehAceitavel(v) {
+    var tem = Array.isArray(v.valor) ? v.valor.length > 0 : !!v.valor;
+    return tem && !/desconhecid|não vale mais/.test(v.problema || "");
+  }
+  function distribuicaoAceitavel(lista) { return lista.length > 0 && !lista.some(function (x) { return /abaixo de 0/.test(x); }); }
+  /* Aceita o que hoje está fora das regras: uma vaga, ou "distribuicao". */
+  function aceitar(c, id) {
+    var r = calcular(c);
+    if (!c.aceitas) c.aceitas = {};
+    if (id === "distribuicao") {
+      if (distribuicaoAceitavel(r.problemasDistribuicao)) c.aceitas.distribuicao = r.problemasDistribuicao.join(" ");
+      return;
+    }
+    var v = r.vagas.filter(function (x) { return x.id === id; })[0];
+    if (v && v.problema && v.aceitavel) c.aceitas[id] = v.problema;
   }
 
   /* O que falta (ou deixou de valer) numa vaga. null: tudo certo. */
@@ -905,7 +944,7 @@
       if (v.tipo === "paranormal" && e.elemento) semEste[e.elemento]--;
       var ctxReq = Object.assign({}, ctx, { porElemento: semEste });
       var requisitos = (e.requisitos || []).map(function (q) { return { texto: textoDoRequisito(q), ok: cumpre(q, v.tipo === "paranormal" ? ctxReq : ctx) }; });
-      return { entrada: e, disponivel: !problema, motivo: problema || "", requisitos: requisitos };
+      return { entrada: e, bloqueado: /desconhecid/.test(problema || ""), disponivel: !problema, motivo: problema || "", requisitos: requisitos };
     });
   }
 
@@ -919,7 +958,7 @@
     vazio: vazio, normalizar: normalizar, calcular: calcular, atributosIniciais: atributosIniciais, pontosIniciais: pontosIniciais,
     porteNoMarco: porteNoMarco, nomeAtr: nomeAtr, nomeElemento: nomeElemento,
     definirRecurso: definirRecurso, subirNex: subirNex, descerNex: descerNex, crescer: crescer, desfazerCrescimento: desfazerCrescimento,
-    ajustarElo: ajustarElo, candidatos: candidatos,
+    ajustarElo: ajustarElo, candidatos: candidatos, aceitar: aceitar, distribuicaoAceitavel: distribuicaoAceitavel,
     FONTE: "Melhor Amigo da Ordem — suplemento de fã de @_Lesm0_ (não oficial)",
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -89,6 +89,7 @@
           if (t.chave === "classe" && sistema === "tormenta20") { if (global.RAMAHomebrewClasseT20) global.RAMAHomebrewClasseT20.editor({ aoSalvar: o.aoSalvar }); return; }
           if (t.chave === "classe") { if (global.RAMAHomebrewClasse) global.RAMAHomebrewClasse.editor({ aoSalvar: o.aoSalvar }); return; }
           if (t.chave === "elemento") { editor({ sistema: sistema, grupo: "estrutural", subtipo: "elemento", aoSalvar: o.aoSalvar }); return; }
+          if (sistema === "universal" && t.chave === "progressao") { if (global.RAMAHomebrewProgressao) global.RAMAHomebrewProgressao.editor({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "ordem2" && (t.chave === "perfil" || t.chave === "ocupacao") && global.RAMAHomebrewOrdem2) { global.RAMAHomebrewOrdem2[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "brutal" && ["assassino", "ameaca", "apavoro"].indexOf(t.chave) >= 0 && global.RAMAHomebrewBrutal && global.RAMAHomebrewBrutal[t.chave]) { global.RAMAHomebrewBrutal[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "vampiro" && ["cla", "predador", "disciplina", "vantagem", "defeito", "conhecimento"].indexOf(t.chave) >= 0 && global.RAMAHomebrewVampiro) { global.RAMAHomebrewVampiro[t.chave]({ aoSalvar: o.aoSalvar }); return; }

@@ -172,6 +172,28 @@
     if (!S) return true;
     return fontesDe(x).some(function (f) { return S.fonteLiberada("ordem", f); });
   }
+
+  /* O FILTRO DE LIVRO das listas de escolha. "Todos" reúne só o conteúdo
+     oficial; o Homebrew (próprio, público ou compartilhado) é uma opção à
+     parte. A procedência vem da marca da entrada, nunca do nome. */
+  var LIVRO_HOMEBREW = "HOMEBREW";
+  function ehHomebrew(x) { return !!x && (x.homebrew === true || String(x.fonte || "").toUpperCase() === LIVRO_HOMEBREW); }
+  function noLivro(x, livro) {
+    if (ehHomebrew(x) || livro === LIVRO_HOMEBREW) return ehHomebrew(x) && livro === LIVRO_HOMEBREW;
+    if (!livro) return true;
+    /* Republicada: aparece em cada livro liberado que a traz. */
+    return fontesDe(x).indexOf(livro) >= 0 && fonteLiberada(livro);
+  }
+  function livrosDoFiltro(entradas) {
+    return LIVROS.filter(function (l) { return entradas.some(function (x) { return noLivro(x, l.sigla); }); });
+  }
+  /* O filtro que vale: um livro que saiu da lista volta para "Todos"; sem
+     nada oficial para escolher, a lista é a Homebrew. */
+  function livroDoFiltro(entradas, livro) {
+    if (entradas.length && entradas.every(ehHomebrew)) return LIVRO_HOMEBREW;
+    return livro && entradas.some(function (x) { return noLivro(x, livro); }) ? livro : "";
+  }
+
   function motivoDaFonte(x) {
     var S = global.RAMASuplementos;
     if (!S || fonteLiberada(x)) return "";
@@ -1779,6 +1801,7 @@
   }
 
   global.RAMAOrdemCatalogo = {
+    LIVRO_HOMEBREW: LIVRO_HOMEBREW, ehHomebrew: ehHomebrew, noLivro: noLivro, livrosDoFiltro: livrosDoFiltro, livroDoFiltro: livroDoFiltro,
     registrarClasseHomebrew: registrarClasseHomebrew, classesHomebrew: classesHomebrew, classeDosPoderes: classeDosPoderes, ganhosDeTransicao: ganhosDeTransicao,
     registrarOrigemHomebrew: registrarOrigemHomebrew, registrarTrilhaHomebrew: registrarTrilhaHomebrew,
     origensHomebrew: origensHomebrew, trilhasHomebrew: trilhasHomebrew, origensDisponiveis: origensDisponiveis,

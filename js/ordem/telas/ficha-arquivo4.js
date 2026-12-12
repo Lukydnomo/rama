@@ -155,7 +155,7 @@
     }, function () { UI.avisoAtencao("Não foi possível carregar o catálogo de rituais."); });
   }
   function retratoDoRitual(e) {
-    var p = RT().paraFicha(e, {});
+    var p = RT().paraFicha(e, { semEscolha: true });
     return p.ok ? p.dados : null;
   }
   /* Os explosivos mundanos do catálogo (para Meus Bebês e O Calor do
@@ -1420,7 +1420,7 @@
         }
         var ef = R().armaEfetiva(o, ctx.ficha.inventario, lancador, ctx.ficha.pericias);
         if (!ef.pericia) { UI.avisoErro(ef.avisos[0] || "Escolha a perícia de ataque do lançador no modo edição."); return; }
-        var r = D().dependente({ expressao: ef.dado, sigla: "", nome: lancador.nome, bonus: ef.ataque.total, modificadores: [] });
+        var r = D().dependente({ expressao: ef.dado, sigla: "", nome: lancador.nome, bonus: R().rolarConta(ef.ataque).total, modificadores: [] });
         if (!r || !r.ok) { UI.avisoErro("O teste de ataque do lançador não é válido."); return; }
         global.RAMARolagens.mostrar(r, { nome: lancador.nome + " · ataque (" + g.nome + ")", notas: ["Contra a Defesa do alvo. Acertando, o alvo atingido diretamente NÃO faz teste de resistência; os outros seres no raio fazem."].concat(ef.proficiencia && ef.proficiencia.proficiente === false ? [ef.proficiencia.texto] : []),
           acoes: [

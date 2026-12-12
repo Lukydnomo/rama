@@ -112,7 +112,6 @@
         ],
         ilustracao: ilustracaoSalvamento(),
       }),
-      comoComecar(),
       aviso(),
     ]);
   });
@@ -126,14 +125,23 @@
     return S ? S.lista().filter(function (s) { return !!s.capa; }) : [];
   }
 
-  /* A abertura: o que o R.A.M.A. é, com os livros dos sistemas em leque
-     ao lado (decorativos — a estante logo abaixo diz o nome de cada um). */
+  /* Os outros destinos de quem já entrou: os mesmos do menu, com o que
+     cada um resolve (antes, "Por onde começar" no fim da página
+     repetia três deles). */
+  var DESTINOS = [
+    ["Campanhas", "As mesas que você conduz ou de que participa", "campanhas/"],
+    ["Catálogo", "Origens, classes, itens, rituais e criaturas", "catalogo/"],
+    ["Homebrew", "O que a sua mesa inventou", "homebrew/"],
+    ["Ajuda", "Busca por tarefa, guias e tutoriais", "ajuda/"],
+  ];
+
+  /* A abertura: quem entrou chega às ações antes da apresentação — criar
+     ou abrir personagem, os outros destinos e só então o texto. O leque
+     de livros é decorativo (a estante logo abaixo diz o nome de cada um):
+     ao lado no desktop, depois do texto no celular. */
   function abertura(agente) {
     var nome = agente && agente.nome ? agente.nome : "Agente";
-    var sistemas = global.RAMASistemas ? global.RAMASistemas.lista() : [];
     var capas = sistemasComCapa();
-    var SUP = global.RAMASuplementos;
-    var nSup = SUP ? SUP.SUPLEMENTOS.length : 0;
     return el("section.home-abertura", { "aria-labelledby": "home-titulo" }, [
       el("div.home-abertura__texto-grupo", {}, [
         el("p.trilha", {}, [
@@ -144,18 +152,21 @@
         /* O nome por extenso também está no cabeçalho de toda página. Aqui
            o título diz o que o sistema é. */
         el("h1.home-abertura__titulo", { id: "home-titulo" }, tituloComDestaque("O arquivo da sua mesa de RPG", "arquivo")),
-        el("p.home-abertura__texto", {
-          texto: "Fichas que rolam os dados e fazem as contas pelas regras de cada livro, campanhas com a ferramenta certa para quem conduz, e tudo o que a sua mesa inventa — guardado para a próxima sessão.",
-        }),
-        el("ul.home-abertura__numeros", { "aria-label": "O R.A.M.A. em números" }, [
-          numero(String(sistemas.length), sistemas.length === 1 ? "sistema" : "sistemas"),
-          nSup ? numero(String(nSup), "suplementos habilitáveis") : null,
-          numero("1", "arquivo para a mesa inteira"),
-        ]),
-        el("div.faixa", {}, [
+        el("div.faixa.home-abertura__acoes", {}, [
           el("a.r-botao.r-botao--principal", { href: U.url("personagens/?novo=1"), texto: "+ Criar personagem" }),
           el("a.r-botao", { href: U.url("personagens/"), texto: "Ver meus personagens" }),
         ]),
+        el("nav.home-destinos", { "aria-label": "Outros destinos" }, [
+          el("ul.home-destinos__lista", {}, DESTINOS.map(function (d) {
+            return el("li", {}, [el("a.home-destino", { href: U.url(d[2]) }, [
+              el("span.home-destino__nome", { texto: d[0] }),
+              el("span.home-destino__linha", { texto: d[1] }),
+            ])]);
+          })),
+        ]),
+        el("p.home-abertura__texto", {
+          texto: "Fichas que rolam os dados e fazem as contas pelas regras de cada livro, campanhas com a ferramenta certa para quem conduz, e tudo o que a sua mesa inventa — guardado para a próxima sessão.",
+        }),
       ]),
       capas.length ? el("div.home-leque", { "aria-hidden": "true", style: "--n:" + capas.length }, capas.map(function (s, i) {
         return el("span.home-leque__livro", { style: "--i:" + i }, [
@@ -163,10 +174,6 @@
         ]);
       })) : null,
     ]);
-  }
-
-  function numero(valor, rotulo) {
-    return el("li.home-numero", {}, [el("span.home-numero__valor", { texto: valor }), el("span.home-numero__rotulo", { texto: rotulo })]);
   }
 
   /* =================================================================
@@ -390,31 +397,6 @@
     return el("div.home-mock__aparelho", {}, [
       el("span.t-rotulo", { texto: nome }),
       el("span.t-mini", { texto: mudanca }),
-    ]);
-  }
-
-  /* =================================================================
-     COMO COMEÇAR
-     ================================================================= */
-
-  function comoComecar() {
-    var passos = [
-      ["Crie um personagem", "Escolha o sistema (e, em Ordem, os suplementos) e siga a criação guiada.", "personagens/?novo=1"],
-      ["Monte a campanha", "Escolha o sistema da mesa, convide os jogadores e vincule os personagens.", "campanhas/"],
-      ["Ajuste o seu perfil", "Avatar, escala do texto e importação de fichas em arquivo.", "perfil/"],
-    ];
-
-    return el("section.home-passos", { "aria-labelledby": "home-passos-titulo" }, [
-      el("h2.home-secao__titulo", { id: "home-passos-titulo" }, tituloComDestaque("Por onde começar", "começar")),
-      el("ol.home-passos__lista", {}, passos.map(function (p, i) {
-        return el("li.home-passo", {}, [
-          el("span.home-passo__numero", { "aria-hidden": "true", texto: String(i + 1).padStart(2, "0") }),
-          el("a.home-passo__link", { href: U.url(p[2]) }, [
-            el("span.t-secao", { texto: p[0] }),
-            el("span.t-mini", { texto: p[1] }),
-          ]),
-        ]);
-      })),
     ]);
   }
 

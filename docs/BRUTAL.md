@@ -13,7 +13,7 @@ quiser, como **Vantagens da mesa**.
 | `js/brutal/catalogo.js` | Estilos, Arquétipos (Habilidade, Iniciativa, cor), Apegos, Vantagens, Ações de Encontro, Ações do Assassino, Apavoros, Ameaças, Intentos, Assassinos prontos, recargas, limites e as **lacunas**, com página |
 | `js/brutal/regras.js` | A ficha persistente (`RAMABrutal`): Arquétipo, pronomes, intérprete, Apegos, detalhes, o treino e o resumo da mesa |
 | `js/brutal/mesa.js` | O Thriller (`RAMABrutalMesa`): estado, `aplicar(estado, op, papel, rolar)`, vista das jogadoras, motivos de indisponibilidade |
-| `js/brutal/telas/` | `brutal-comum.js` (dados, rolagens, o Thriller de uma ficha: campanha ou treino), `brutal-criar.js` (as oito cartas), `ficha-brutal.js` (o tabuleiro e as abas), `campanha-brutal.js` (a Mesa da Diretora) |
+| `js/brutal/telas/` | `brutal-comum.js` (dados, rolagens, o Thriller de uma ficha: campanha, treino ou o exercício do curso, `usarExercicio`), `brutal-criar.js` (as oito cartas), `ficha-brutal.js` (o tabuleiro e as abas), `campanha-brutal.js` (a Mesa da Diretora) |
 | `backend/Brutal.gs` | `sistemaBrutal()`, `ler_brutal`, `brutal_operar`; motor copiado entre marcadores por `testes/gerar-brutal-gs.js` |
 | `css/brutal.css` | Tabuleiro, cartas e Mesa; tokens do tema, acento vermelho, cor por Arquétipo |
 | `assets/brutal/` | Arte dos Arquétipos e dos Assassinos (do PDF), e a capa em `assets/sistemas/brutal-capa*.webp` |
@@ -118,3 +118,6 @@ Diretora, pela mesma sincronia (aba `diretora`).
 - `testes/brutal-backend.js` (dentro de `executar-backend.js`) — a sessão de
   uma Diretora e duas jogadoras pelo servidor simulado.
 - `testes/executar-catalogo.js` — as categorias de BRUTAL no Catálogo.
+- `testes/executar-tutorial-brutal.js` — o curso em capítulos: o que cada prática
+  reconhece, as fichas e Thrillers de exercício e o isolamento do modo exercício.
+  O curso está descrito em `docs/AJUDA.md`.

@@ -12,24 +12,39 @@
     box-shadow: var(--m20-sombra-3);
   }
   & .tut__trilha li { border-radius: 999px; }
-  & .tut__tarefa,
-  & .tut-consequencia { border-radius: var(--m20-raio-controle); background: var(--m20-aviso-suave); }
-  & .tut__tarefa--feita,
-  & .tut-consequencia { background: var(--m20-ok-suave); }
+  & .tut__nome { text-transform: none; letter-spacing: normal; font-size: var(--m20-texto-apoio); }
+  & .tut__etapa { font-size: var(--m20-texto-apoio); }
+  & .tut__botoes { border-top-color: var(--m20-borda); }
+  & .tut__tarefa { --tut-tarefa-tom: var(--m20-aviso-suave); border-width: 0; padding: var(--e3); border-radius: var(--m20-raio-controle); background: linear-gradient(var(--tut-tarefa-tom), var(--tut-tarefa-tom)), var(--fundo-superficie); }
+  & .tut__tarefa-rotulo { text-transform: none; letter-spacing: normal; font-size: var(--m20-texto-apoio); }
+  & .tut__tarefa--feita { --tut-tarefa-tom: var(--m20-ok-suave); }
+  & .tut__tarefa--corrigir { --tut-tarefa-tom: color-mix(in srgb, var(--cor-azul) 14%, transparent); }
+  & .tut__tarefa--falta { --tut-tarefa-tom: var(--m20-realce); }
+  & .tut__dica { border-left-width: 2px; border-left-color: var(--m20-borda-controle); }
+  & .capitulo { border-color: var(--m20-borda); border-radius: var(--m20-raio-cartao); }
+  & .capitulo[data-estado="andamento"] { border-color: var(--m20-borda-controle); }
+  & .capitulos-retomar { border-width: 0; border-radius: var(--m20-raio-cartao); background: var(--m20-destaque-suave); }
+  & .capitulos-retomar .t-rotulo { text-transform: none; letter-spacing: normal; font-size: var(--m20-texto-apoio); }
+  & .tut-alcance { border-radius: var(--m20-raio-controle); }
+  & .tut-resultado { border-color: var(--m20-borda); border-radius: var(--m20-raio-cartao); }
+  & .tut-busca__guia { border-color: var(--m20-borda); border-radius: var(--m20-raio-controle); }
   & body.com-tutorial .tut-alvo {
     outline-color: transparent;
-    box-shadow: 0 0 0 3px var(--m20-anel), 0 0 0 6px var(--m20-aviso-suave);
+    box-shadow: 0 0 0 3px var(--cor-aviso), 0 0 0 6px var(--m20-aviso-suave);
     border-radius: var(--m20-raio-controle);
     animation-name: tut-alvo-m20;
   }
 
+  & .ajuda-busca { border-radius: var(--m20-raio-cartao); border-color: var(--m20-borda); }
+  & .ajuda-secao__topo { border-bottom-color: var(--m20-borda); }
+  & .ajuda-guias li, & .ajuda-mais > summary { border-top-color: var(--m20-borda); }
+  & .ajuda-guias .ajuda-link:hover, & .ajuda-sistema__acoes .ajuda-link:hover { background: none; }
   & .ajuda-link,
   & .ajuda-tutorial,
   & .ajuda-nada { border-radius: var(--m20-raio-cartao); border-color: var(--m20-borda); }
   & .ajuda-link { transition: border-color var(--m20-mov-estado) var(--m20-curva-mover), background var(--m20-mov-estado) var(--m20-curva-mover); }
   & .ajuda-link:hover { background: var(--m20-realce); }
   & .ajuda-tutorial { background: var(--m20-destaque-suave); }
-  & .ajuda-bloco { border-left-color: var(--m20-borda); }
   & .ajuda-sistema__sem-capa { border-radius: var(--m20-raio-controle); border-color: var(--m20-borda); }
 
   @media (max-width: 760px) {

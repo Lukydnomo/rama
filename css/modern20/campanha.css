@@ -31,7 +31,6 @@
     padding: var(--e4);
     border-color: var(--m20-borda);
     border-radius: var(--m20-raio-janela);
-    box-shadow: var(--m20-sombra-1);
     transition: border-color var(--tempo-seco) var(--curva), box-shadow var(--tempo-seco) var(--curva);
   }
   & .mesa-cartao:hover,
@@ -148,9 +147,10 @@
   }
   & .campanha-capa__trilha { font-family: var(--fonte-mono); font-size: var(--texto-mini); }
   & .campanha-capa__acoes .r-botao { box-shadow: var(--m20-sombra-1); }
-  /* Sem capa, a faixa 3:1 vazia ocupava meia tela: aqui ela mede o
-     convite, não a imagem que ainda não existe. */
-  & .campanha-capa__vazio { aspect-ratio: auto; min-height: 180px; }
+  & .config-trocar-sistema > summary { text-decoration-style: solid; text-decoration-color: var(--m20-borda-controle); }
+
+  /* Sem capa, a faixa vazia é uma linha com o convite (campanha.css). */
+  & .campanha-capa--vazia { border-radius: var(--m20-raio-cartao); }
 
   & .mesa-ocultacao__aviso { border-radius: 0 var(--m20-raio-controle) var(--m20-raio-controle) 0; }
 

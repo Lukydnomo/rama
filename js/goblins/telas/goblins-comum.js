@@ -251,7 +251,14 @@
     return el("button.gob-regra", { type: "button", texto: (rotulo ? rotulo + " · " : "") + "p. " + rg.pagina, title: "Regra: " + rg.nome + " (" + C().referencia(rg.pagina) + ")", "aria-label": "Consultar a regra " + rg.nome + ", página " + rg.pagina, onclick: function () { consulta(chave); } });
   }
 
-  function fonte(pagina, texto) { return el("span.gob-fonte", { texto: (texto ? texto + " · " : "") + (pagina ? "p. " + pagina : "Homebrew"), title: pagina ? C().referencia(pagina) : "Homebrew" }); }
+  /* Com texto, a referência quebra a linha (com o texto a 150%, uma frase
+     numa linha só passava da janela no celular); "p. N" fica inteiro. */
+  function fonte(pagina, texto) {
+    var pag = pagina ? "p. " + pagina : "Homebrew";
+    var titulo = pagina ? C().referencia(pagina) : "Homebrew";
+    if (!texto) return el("span.gob-fonte", { texto: pag, title: titulo });
+    return el("span.gob-fonte.gob-fonte--texto", { title: titulo }, [texto + " · ", el("span.gob-fonte__pagina", { texto: pag })]);
+  }
 
   /* ---------------------------------------------------------------
      A FICHA NUMA CAMPANHA

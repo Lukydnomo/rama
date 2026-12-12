@@ -38,15 +38,24 @@
   function marca(rotulo, marcado, aoMudar) { return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: !!marcado, onchange: function (ev) { aoMudar(ev.currentTarget.checked); } }), el("span", { texto: rotulo })]); }
   var COM_REV = ["configurarAssassino", "configurarLacunas", "vantagemDaMesa", "novoThriller"];
 
+  /* ctx.fonte (o curso de BRUTAL, js/brutal/telas/brutal-comum.js): a
+     mesma Mesa sobre o Thriller fictício do exercício — lê e opera por
+     ela, nunca pelo servidor, e sem a biblioteca da conta. */
   function aba(ctx) {
-    var alvo = el("div.pilha.brt-mesa", {}, [UI.carregando("Abrindo a Mesa da Diretora", { forma: "mesa", recursos: 2 })]);
-    var mem = { dados: null, ocupado: false, aba: "jogo" };
+    var local = ctx.fonte || null;
+    var alvo = el("div.pilha.brt-mesa" + (local ? ".brt-mesa--exercicio" : ""), {}, [UI.carregando("Abrindo a Mesa da Diretora", { forma: "mesa", recursos: 2 })]);
+    var mem = { dados: null, ocupado: false, aba: local && local.aba ? local.aba() || "jogo" : "jogo" };
 
+    /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
+       a revisão nem o papel. */
+    var leituras = U.ordemDeLeituras();
     async function carregar(segundoPlano) {
-      var r = await global.RAMAApi.lerBrutal(ctx.campanhaId, { segundoPlano: !!segundoPlano });
+      var vez = leituras.pedir();
+      var r = local ? await local.ler() : await global.RAMAApi.lerBrutal(ctx.campanhaId, { segundoPlano: !!segundoPlano });
       if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
+      if (!leituras.aceitar(vez, r.dados && r.dados.rev)) return;
       mem.dados = r.dados;
-      pintar();
+      if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
     }
     if (ctx.aoAtualizar) {
       ctx.aoAtualizar("diretora", function () { if (!mem.ocupado) carregar(true); });
@@ -57,25 +66,35 @@
     function diretora() { return !!(mem.dados && mem.dados.mestre); }
 
     async function operar(op) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(alvo);
       if (mem.ocupado) return { ok: false };
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return { ok: false };
+      var envio = U.prepararEnvio(alvo);
       mem.ocupado = true;
       try {
-        var id = T().novaOperacao();
-        var r = await global.RAMAApi.brutalOperar(ctx.campanhaId, id, op, COM_REV.indexOf(op.tipo) >= 0 ? mem.dados.rev : undefined);
+        var r = local ? await local.operar(op) : await global.RAMAApi.brutalOperar(ctx.campanhaId, T().novaOperacao(), op, COM_REV.indexOf(op.tipo) >= 0 ? mem.dados.rev : undefined);
         if (!r.ok) {
-          if (r.erro === "conflito" && r.dados) { mem.dados = r.dados; pintar(); UI.avisoAtencao("O Thriller mudou em outra janela. A tela foi atualizada: confira e refaça."); return r; }
+          if (r.erro === "conflito" && r.dados) { if (leituras.gravou(r.dados && r.dados.rev)) mem.dados = r.dados; U.manterRascunhos(alvo, pintar); UI.avisoAtencao("O Thriller mudou em outra janela. A tela foi atualizada: confira e refaça."); return r; }
           if (r.motivo) UI.avisoAtencao(r.motivo); else UI.avisoDeFalha(r, "ação na Mesa da Diretora");
           return r;
         }
-        mem.dados = r.dados;
+        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
+        if (leituras.gravou(r.dados && r.dados.rev)) mem.dados = r.dados;
+        U.confirmarEnvio(envio);
         if (r.resultado) T().narrar(r.resultado.eventos);
         if (ctx.sincronizarAgora) ctx.sincronizarAgora();
-        pintar();
+        U.manterRascunhos(alvo, pintar, { envio: envio });
         return Object.assign({ ok: true }, r.resultado || {});
       } finally { mem.ocupado = false; }
     }
 
     function pintar() {
+      /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
+         papel não recebe o que foi digitado aqui. */
+      alvo.setAttribute("data-rascunho-escopo", (ctx.campanhaId || "") + ":diretora:" + (diretora() ? "mestre" : "jogador") + (local ? ":exercicio" : ""));
       var y = global.scrollY;
       var e = estado();
       U.trocar(alvo, !e ? linha("A mesa ainda não abriu.") : diretora() ? vistaDaDiretora(e) : vistaDaJogadora(e));
@@ -102,7 +121,7 @@
         topoDaMesa(e),
         el("div.r-abas.brt-mesa__abas", { role: "tablist", "aria-label": "Mesa da Diretora" }, abas.map(function (a) {
           var ativa = mem.aba === a.chave;
-          return el("button.r-aba", { type: "button", role: "tab", "aria-selected": String(ativa), dataset: { mesaAba: a.chave }, texto: a.rotulo, onclick: function () { mem.aba = a.chave; pintar(); } });
+          return el("button.r-aba", { type: "button", role: "tab", "aria-selected": String(ativa), dataset: { mesaAba: a.chave }, texto: a.rotulo, onclick: function () { mem.aba = a.chave; if (local && local.lembrarAba) local.lembrarAba(a.chave); pintar(); } });
         })),
         conteudo(e),
       ]);
@@ -274,7 +293,7 @@
         var vitimas = elenco(e).filter(function (s) { return s.id !== p.id && s.situacao !== "morta"; });
         var st = { alvo: vitimas[0] ? vitimas[0].id : "" };
         var motv = e.encontro && M().emEncontro(e, p) && vez !== p.id ? "Num Encontro, na vez da possuída." : "";
-        return el("div.brt-decisao", {}, [
+        return el("div.brt-decisao", { dataset: { registro: "possessao:" + p.id } }, [
           el("span", { texto: "Possessão de " + p.nome + " em 6: MATAR por meio dela." }),
           selecao("Vítima", opcoesDe(vitimas), st.alvo, function (v) { st.alvo = v; }),
           botao("Matar pela possuída", function () { operar({ tipo: "matarPorPossessao", possuida: p.id, alvo: st.alvo }); }, { motivo: motv }),
@@ -285,7 +304,7 @@
     function cartaoDaSobrevivente(e, s) {
       var mortaOuFora = s.situacao === "morta";
       function aj(campo, delta, rotulo, motivo) { return botao(rotulo, function () { operar({ tipo: "ajustar", alvo: s.id, campo: campo, delta: delta }); }, { motivo: motivo || "" }); }
-      return el("article.brt-mesa__sob" + (mortaOuFora ? ".brt-mesa__sob--morta" : ""), { dataset: { sobrevivente: s.id }, style: "--brt-cor: " + ((K().ARQUETIPOS[s.arquetipo] || {}).cor || "#888") }, [
+      return el("article.brt-mesa__sob" + (mortaOuFora ? ".brt-mesa__sob--morta" : ""), { dataset: { sobrevivente: s.id, registro: "sob:" + s.id }, style: "--brt-cor: " + ((K().ARQUETIPOS[s.arquetipo] || {}).cor || "#888") }, [
         el("header.brt-mesa__sob-topo", {}, [
           el("strong", { texto: s.nome }), el("span.t-mini", { texto: arq(s) + " · " + s.estilos.map(function (k) { return T().nomeEstilo(k) + (s.incapacitados.indexOf(k) >= 0 ? " (incap.)" : ""); }).join(", ") }),
           s.situacao !== "viva" ? el("span.r-etiqueta.r-etiqueta--aviso", { texto: s.situacao === "morta" ? "☠ morta" : "🏃 escapou" }) : null,
@@ -337,18 +356,21 @@
       var st = { tipo: "comum", rotulo: "", destino: "auto", alvos: candidatas.map(function (s) { return s.id; }) };
       var abertos = e.pedidos.filter(function (p) { return p.aberto || p.falharam.length; }).slice(-6).reverse();
       return UI.painel("Testes", el("div.pilha", {}, [
-        el("div.brt-pedir", {}, [
+        /* Um formulário, dois botões: "Pedir o teste" manda tudo;
+           "ASSUSTAR" só os alvos (data-envia) — o "O quê" e o resto do
+           rascunho continuam depois dele. */
+        el("div.brt-pedir", { dataset: { formulario: "pedir-teste" } }, [
           selecao("Tipo", [{ valor: "comum", rotulo: "Comum (1 sucesso)" }, { valor: "complexo", rotulo: "Complexo (exatamente 2)" }, { valor: "susto", rotulo: "Teste de Susto (1 dado)" }], st.tipo, function (v) { st.tipo = v; }),
           UI.campo({ rotulo: "O quê (opcional)", limite: 120, aoMudar: function (v) { st.rotulo = v; } }),
           selecao("Destino das falhas", [{ valor: "auto", rotulo: "Pela cena (" + (e.encontro ? "descartar" : "sacrificar") + "; Susto descarta)" }, { valor: "sacrificar", rotulo: "Sacrificar" }, { valor: "descartar", rotulo: "Descartar" }, { valor: "manter", rotulo: "Manter (exceção)" }], "auto", function (v) { st.destino = v; }),
           el("fieldset.brt-recursos-teste", {}, [el("legend", { texto: "Quem testa" })].concat(candidatas.map(function (s) { return marca(s.nome, true, function (v) { var i = st.alvos.indexOf(s.id); if (v && i < 0) st.alvos.push(s.id); if (!v && i >= 0) st.alvos.splice(i, 1); }); }))),
           el("div.faixa", {}, [
             botao("Pedir o teste", function () { operar({ tipo: "pedirTeste", teste: st.tipo, alvos: st.alvos, rotulo: st.rotulo, destino: st.destino }); }, { motivo: candidatas.length ? "" : "Ninguém para testar." }),
-            !e.encontro ? botao("ASSUSTAR (ação do Assassino)", function () { operar({ tipo: "assustar", alvos: st.alvos }); }, { motivo: e.cena === "suspense" ? "ASSUSTAR é de Livre e Encontro (p. 13)." : "" }) : null,
+            !e.encontro ? botao("ASSUSTAR (ação do Assassino)", function () { operar({ tipo: "assustar", alvos: st.alvos }); }, { motivo: e.cena === "suspense" ? "ASSUSTAR é de Livre e Encontro (p. 13)." : "", dataset: { envia: ".brt-recursos-teste" } }) : null,
           ]),
         ]),
         abertos.length ? el("div.pilha", {}, abertos.map(function (p) {
-          return el("article.brt-pedido-mesa", {}, [
+          return el("article.brt-pedido-mesa", { dataset: { registro: "pedido:" + p.id } }, [
             el("strong", { texto: p.rotulo + (p.aberto ? "" : " (encerrado)") }),
             el("ul", {}, p.alvos.map(function (id) {
               var r = p.respostas[id];
@@ -387,7 +409,7 @@
     /* v9.32: os modelos de mesa Homebrew da biblioteca (uma consulta). */
     var bibliotecaMesaPedida = false;
     function pedirBibliotecaDaMesa() {
-      if (bibliotecaMesaPedida || !global.RAMABrutalHomebrew) return;
+      if (bibliotecaMesaPedida || !global.RAMABrutalHomebrew || local) return;
       bibliotecaMesaPedida = true;
       global.RAMABrutalHomebrew.carregarBiblioteca().then(function (r) { if (r && ((r.assassinos || []).length || (r.ameacas || []).length || (r.apavoros || []).length || (r.vantagens || []).length) && redesenharMesa) redesenharMesa(); });
     }
@@ -535,7 +557,7 @@
             el("dt", { texto: "Descarte" }), el("dd", { texto: String(v.descarte) }),
             v.assassino.revelado ? el("dt", { texto: "Assassino" }) : null, v.assassino.revelado ? el("dd", { texto: v.assassino.nome }) : null,
           ]),
-          minhas.length ? el("div.faixa", {}, minhas.map(function (p) { return el("a.r-botao.r-botao--principal", { href: U.url("ficha/?id=" + encodeURIComponent(p.id)), texto: "Jogar com " + p.nome }); })) : linha("Você ainda não tem uma Sobrevivente nesta campanha: crie em Personagens e vincule aqui."),
+          local ? null : minhas.length ? el("div.faixa", {}, minhas.map(function (p) { return el("a.r-botao.r-botao--principal", { href: U.url("ficha/?id=" + encodeURIComponent(p.id)), texto: "Jogar com " + p.nome }); })) : linha("Você ainda não tem uma Sobrevivente nesta campanha: crie em Personagens e vincule aqui."),
         ])),
         v.encontro ? UI.painel("Iniciativa", el("ol.brt-iniciativa.brt-iniciativa--mesa", {}, v.encontro.ordem.map(function (id) {
           var s = v.sobreviventes[id];

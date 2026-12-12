@@ -374,6 +374,66 @@ body { display: flex; flex-direction: column; }
   .registro .r-menu { grid-area: menu; }
 }
 
+/* ---------- Campanhas: lista em linhas (entrega em desenvolvimento) ----------
+   Como a lista de Personagens: uma moldura só, linhas separadas por
+   traço. Nome inteiro (quebra a linha, sem reticências), logo abaixo o
+   sistema e o papel; o contexto (personagens seus, "você não participa")
+   recua; a descrição fica em duas linhas, menor — inteira na Visão geral
+   da campanha; data e código de registro por último. */
+.registros--campanhas {
+  gap: 0;
+  border: var(--borda) solid var(--cor-traco-fraca);
+  background: var(--fundo-superficie);
+}
+.registros--campanhas > .registro {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  align-items: start;
+}
+.registros--campanhas > .registro + .registro { border-top: var(--borda) solid var(--cor-traco-fraca); }
+.registros--campanhas > .registro:hover,
+.registros--campanhas > .registro:focus-within { background: var(--fundo-superficie-2); }
+.registros--campanhas .registro__nome {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.25;
+}
+.registros--campanhas .registro__marcas { margin-top: 2px; }
+.registros--campanhas .registro__campanha {
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-3);
+  overflow-wrap: break-word;
+}
+.registros--campanhas .registro__descricao {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  max-width: 72ch;
+  font-size: var(--texto-mini);
+  color: var(--cor-texto-2);
+  overflow-wrap: break-word;
+}
+.registros--campanhas .registro__data { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.registros--campanhas .registro__codigo { opacity: .8; }
+
+@media (max-width: 560px) {
+  .registros--campanhas > .registro {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    column-gap: var(--e2);
+    padding-inline: var(--e2);
+  }
+  .registros--campanhas > .registro > .r-avatar { width: 40px; height: 40px; }
+  .registros--campanhas .registro__data { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e2); }
+}
+:root[data-densidade="compacta"] .registros--campanhas > .registro { padding-block: var(--e2); }
+
 /* ---------- Personagens: pastas e sistemas (v2.26) ----------
    A pasta e o sistema aparecem ESCRITOS no cartão — nunca só por cor. A
    alça de arrastar fica por cima do link do cartão, como o menu: segurar
@@ -543,6 +603,10 @@ html.arrastando .pasta[data-arrastar-pasta] { border-style: dashed; border-color
   flex-wrap: wrap;
 }
 .filtros__grupo { display: flex; gap: var(--e1); flex-wrap: wrap; }
+/* Um rótulo dentro do grupo ("Agrupar", nos rituais de Ordem) fica na
+   altura dos botões, não colado no alto deles; os botões continuam
+   esticando juntos. */
+.filtros__grupo > .ordenacao__rotulo { align-self: center; }
 
 .filtro {
   min-height: calc(var(--alvo-toque) - 8px);
@@ -970,6 +1034,18 @@ html[data-efeitos="off"] .r-modal--novidade .r-modal__rodape { animation: none !
 .versao-selo--marco { background: var(--fundo-selecao); color: var(--cor-selecao-texto); border-color: transparent; }
 .versao-selo--destaque { color: var(--cor-paranormal); border-color: var(--cor-paranormal); }
 
+/* A versão atual primeiro; as anteriores por série, recolhíveis. O título
+   de cada versão quebra a linha no celular, sem cortar o codinome. */
+.versao-historico { display: flex; flex-direction: column; gap: var(--e2); }
+.versao-historico__rotulo { margin: var(--e2) 0 0; font-size: var(--texto-mini); font-weight: 700; color: var(--cor-texto-2); text-transform: uppercase; letter-spacing: var(--espaco-letra-titulo); }
+.versao-historico__rotulo:first-child { margin-top: 0; }
+.versao-historico .recolhivel__titulo { white-space: normal; overflow-wrap: break-word; }
+.versao-serie > .pilha { margin-top: var(--e2); }
+.versao-serie__resumo { min-height: var(--alvo-toque); display: flex; align-items: center; gap: var(--e2); padding: 0 var(--e3); cursor: pointer; font-weight: 700; border: var(--borda) solid var(--cor-traco-media); background: var(--fundo-superficie-2); }
+.versao-serie__resumo::before { content: "▸"; }
+.versao-serie[open] > .versao-serie__resumo::before { content: "▾"; }
+.versao-serie__resumo:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+
 .versao-secao {
   --cor-categoria: var(--cor-texto-2);
   border-left: 2px solid var(--cor-categoria);
@@ -991,6 +1067,37 @@ html[data-efeitos="off"] .r-modal--novidade .r-modal__rodape { animation: none !
   letter-spacing: .06em;
   color: var(--cor-categoria);
 }
+/* Nota do dev: o recado daquela versão, em bloco de largura inteira, com
+   fundo sutil e a borda na cor do tema. Texto simples; as quebras de linha
+   do que foi escrito ficam, e palavra longa quebra no celular. */
+.versao-nota {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0 0;
+  padding: var(--e2) var(--e3);
+  border: var(--borda) solid var(--cor-paranormal);
+  border-left-width: 3px;
+  background: var(--fundo-superficie-2);
+}
+.versao-nota__rotulo {
+  margin: 0 0 6px;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--cor-paranormal);
+}
+.versao-nota__texto {
+  margin: 0;
+  max-width: 78ch;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.versao-nota + .versao-secao { margin-top: 12px; }
+
 .versao-lista {
   margin: 0;
   padding-left: 18px;

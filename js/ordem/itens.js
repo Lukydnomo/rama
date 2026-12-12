@@ -52,9 +52,8 @@
 
   var SECOES = {
     armas: [
-      { chave: "simples", titulo: "Armas simples" },
-      { chave: "taticas", titulo: "Armas táticas" },
-      { chave: "pesadas", titulo: "Armas pesadas" },
+      /* Uma lista só: quem separa é o filtro Classificação. */
+      { chave: "armas", titulo: "Armas", semTitulo: true },
       { chave: "modificacoes", titulo: "Modificações para armas",
         nota: "Não são itens: aplicam-se a uma arma do inventário. Cada uma soma I à categoria dela, e iguais não se acumulam." },
     ],
@@ -395,7 +394,18 @@
     return !Cat || !Cat.fonteLiberada || Cat.fonteLiberada(fonte);
   }
 
-  /* filtros: { aba, busca, fonte, tipo, categoria, elemento, incluirDesligados }.
+  /* A classificação das armas. "Leve" é a EMPUNHADURA; as outras são a
+     proficiência exigida — uma arma leve e simples está nas duas. */
+  var CLASSIFICACOES = [
+    { valor: "leve", rotulo: "Leves" }, { valor: "simples", rotulo: "Simples" },
+    { valor: "tatica", rotulo: "Táticas" }, { valor: "pesada", rotulo: "Pesadas" },
+  ];
+  function daClassificacao(e, k) {
+    return !!e.arma && (k === "leve" ? e.arma.empunhadura === "leve" : e.arma.proficiencia === k);
+  }
+
+  /* filtros: { aba, busca, fonte, tipo, categoria, elemento, classificacao,
+     incluirDesligados }. `classificacao` só vale na aba Armas.
      `categoria` é "0".."4", "nula" (não informada) ou vazio. */
   function filtrar(catalogo, filtros) {
     var f = filtros || {};
@@ -407,6 +417,7 @@
       if (!f.incluirDesligados && !liberada(e.fonte)) return false;
       if (f.tipo && e.tipoFiltro !== f.tipo) return false;
       if (f.elemento && e.elemento !== f.elemento) return false;
+      if (f.classificacao && f.aba === "armas" && !daClassificacao(e, f.classificacao)) return false;
       if (f.categoria !== undefined && f.categoria !== null && f.categoria !== "") {
         if (f.categoria === "nula") { if (e.natureza !== "item" || e.categoria !== null) return false; }
         else if (e.natureza !== "item" || e.categoria !== parseInt(f.categoria, 10)) return false;
@@ -422,7 +433,7 @@
     var f = filtros || {};
     var saida = {};
     ABAS.forEach(function (a) {
-      saida[a.chave] = filtrar(catalogo, { aba: a.chave, busca: f.busca, fonte: f.fonte, categoria: f.categoria }).length;
+      saida[a.chave] = filtrar(catalogo, { aba: a.chave, busca: f.busca, fonte: f.fonte, categoria: f.categoria, classificacao: f.classificacao }).length;
     });
     return saida;
   }
@@ -433,8 +444,10 @@
     var modelos = SECOES[aba] || [];
     return modelos.map(function (s) {
       return {
-        chave: s.chave, titulo: s.titulo, nota: s.nota || "",
-        entradas: entradas.filter(function (e) { return e.secao === s.chave; }).sort(ordenarPorNome),
+        chave: s.chave, titulo: s.titulo, nota: s.nota || "", semTitulo: !!s.semTitulo,
+        entradas: entradas.filter(function (e) {
+          return s.chave === "armas" ? e.secao !== "modificacoes" : e.secao === s.chave;
+        }).sort(ordenarPorNome),
       };
     }).filter(function (s) { return s.entradas.length; });
   }
@@ -1148,6 +1161,7 @@
     rotuloCategoria: rotuloCategoria,
 
     filtrar: filtrar,
+    CLASSIFICACOES: CLASSIFICACOES,
     contagemPorAba: contagemPorAba,
     secoes: secoes,
     opcoesDeFiltro: opcoesDeFiltro,

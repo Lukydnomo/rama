@@ -240,7 +240,7 @@
 
   function modal(opcoes) {
     var o = opcoes || {};
-    var focoAnterior = document.activeElement;
+    var controleAnterior = U.lembrarControle(document.activeElement);
     var fechada = false;
     var confirmacaoFora = null;
 
@@ -382,7 +382,12 @@
       } else if (fundo.parentNode) fundo.parentNode.removeChild(fundo);
       pilhaDeModais = pilhaDeModais.filter(function (m) { return m.fundo !== fundo; });
       if (!pilhaDeModais.length) soltarRolagem();
-      if (focoAnterior && focoAnterior.focus) focoAnterior.focus();
+      /* De volta ao controle que abriu a janela, sem rolar a tela de baixo.
+         Sem ele, o foco fica na janela anterior, e não na página. */
+      if (!U.devolverFoco(controleAnterior()) && pilhaDeModais.length) {
+        var deBaixo = pilhaDeModais[pilhaDeModais.length - 1].fundo.querySelector(".r-modal");
+        if (deBaixo) { if (!deBaixo.hasAttribute("tabindex")) deBaixo.tabIndex = -1; U.devolverFoco(deBaixo); }
+      }
       if (o.aoFechar) o.aoFechar(resultado);
       agendarSemModais();
     }
@@ -427,15 +432,28 @@
     return GERUNDIOS[primeira] || "Aguarde…";
   }
 
-  var rolagemGuardada = "";
+  var rolagemGuardada = null;
 
   function travarRolagem() {
     if (pilhaDeModais.length > 1) return;
-    rolagemGuardada = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    var corpo = document.body;
+    /* A barra de rolagem some com a trava: o espaço dela fica reservado,
+       senão o texto da página se reajusta e ela volta em outro ponto. */
+    var barra = global.innerWidth - document.documentElement.clientWidth;
+    rolagemGuardada = { overflow: corpo.style.overflow, padding: corpo.style.paddingRight };
+    if (barra > 0) corpo.style.paddingRight = (parseFloat(global.getComputedStyle(corpo).paddingRight) || 0) + barra + "px";
+    corpo.style.overflow = "hidden";
   }
 
-  function soltarRolagem() { document.body.style.overflow = rolagemGuardada; }
+  function soltarRolagem() {
+    if (!rolagemGuardada) return;
+    var y = global.scrollY;
+    document.body.style.overflow = rolagemGuardada.overflow;
+    document.body.style.paddingRight = rolagemGuardada.padding;
+    rolagemGuardada = null;
+    /* Destravar pode aplicar um reajuste que o navegador tinha guardado. */
+    if (global.scrollY !== y) global.scrollTo({ top: y, behavior: "auto" });
+  }
 
   /* =================================================================
      CONFIRMAÇÃO
@@ -1122,6 +1140,7 @@
     perfil: "M8 2.5 a2.75 2.75 0 1 0 0.01 0 M3 14 c0-3 2.2-5 5-5 s5 2 5 5",
     tela: "M2 3 h12 v10 h-12z M4 6 h8 M4 8.5 h8 M4 11 h8",
     sair: "M9 2 H3 v12 h6 M7 8 h7 M11 5 l3 3 -3 3",
+    console: "M2 3 h12 v10 h-12z M4.5 6 L6.5 8 L4.5 10 M8 10 h3.5",
     balao: "M2 3 h12 v8 h-7 l-3 3 v-3 h-2z M5 6 h6 M5 8.5 h4",
     lampada: "M8 2 a4 4 0 0 0 -2.5 7.1 V11 h5 V9.1 A4 4 0 0 0 8 2z M6 13.5 h4",
     inseto: "M5 6.5 h6 v4.5 a3 3 0 0 1 -6 0z M6 6.5 a2 2 0 0 1 4 0 M8 6.5 v7 M2 9 h3 M11 9 h3 M2.5 13 l2.5 -1.5 M13.5 13 l-2.5 -1.5 M3 4.5 l2 1.5 M13 4.5 l-2 1.5",
@@ -1144,6 +1163,10 @@
      passo({ valor, minimo, maximo, aoMudar, rotulo })
      Botão para mais e para menos, e o campo aceita digitação direta —
      tirar 7 de PV de uma vez não deve custar sete cliques.
+     aoMudar(valor, { digitado }): `digitado` é true quando o número veio
+     do campo (um total que a pessoa estabeleceu) e mudou; os botões e as
+     setas são ajuste relativo. A Progressão distingue os dois ao
+     desfazer uma compra (RAMAProgressao.marcarTotal).
      ================================================================= */
 
   function passo(opcoes) {
@@ -1159,15 +1182,16 @@
       "aria-label": o.rotulo || "Valor",
     });
 
-    function aplicar(novo, avisar) {
+    function aplicar(novo, avisar, digitado) {
       /* v9.19.1: `vazioVale` — campo apagado vale esse número (os
          temporários: vazio é 0), em vez de voltar ao valor anterior. */
       if (o.vazioVale !== undefined && String(novo).trim() === "") novo = o.vazioVale;
       var v = U.limitar(U.inteiro(novo, valor), minimo, maximo);
+      var antes = valor;
       valor = v;
       campo.value = String(v);
       atualizarBotoes();
-      if (avisar !== false && o.aoMudar) o.aoMudar(v);
+      if (avisar !== false && o.aoMudar) o.aoMudar(v, { digitado: !!digitado && v !== antes });
     }
 
     var menos = el("button.r-passo__botao", {
@@ -1187,9 +1211,9 @@
 
     /* Só confirma ao sair do campo ou no Enter: aplicar a cada tecla
        transformaria "12" em 1 e depois 12, disparando duas gravações. */
-    campo.addEventListener("blur", function () { aplicar(campo.value); });
+    campo.addEventListener("blur", function () { aplicar(campo.value, true, true); });
     campo.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter") { ev.preventDefault(); aplicar(campo.value); campo.blur(); }
+      if (ev.key === "Enter") { ev.preventDefault(); aplicar(campo.value, true, true); campo.blur(); }
       if (ev.key === "ArrowUp") { ev.preventDefault(); aplicar(valor + 1); }
       if (ev.key === "ArrowDown") { ev.preventDefault(); aplicar(valor - 1); }
     });
