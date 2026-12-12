@@ -23,4 +23,4 @@ Thumbs.db
 js/config.js
 testes/dados-locais/
 
-testes\__pycache__\*
+testes/__pycache__/*
