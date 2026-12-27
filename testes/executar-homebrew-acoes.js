@@ -25,7 +25,7 @@ const ARQ = ["js/config.js", "js/util.js", "js/sistemas.js", "js/dados.js", "js/
     "ameacas-5", "ameacas-6", "ameacas-7", "parceiros", "itens-magicos", "itens-magicos-2", "mesa-dados", "regras", "mesa", "homebrew-t20"].map((a) => "js/tormenta20/" + a + ".js"))
   .concat(["catalogo", "dados", "regras", "mesa", "homebrew-goblins"].map((n) => "js/goblins/" + n + ".js"))
   .concat(["catalogo", "disciplinas-dados", "antagonistas-dados", "dados", "regras", "poderes", "cronica", "homebrew-vampiro"].map((n) => "js/vampiro/" + n + ".js"))
-  .concat(["catalogo", "regras", "motor", "mesa", "ameacas", "procedimentos", "evolucao", "paranormal", "homebrew-ordem2"].map((n) => "js/ordem2/" + n + ".js"))
+  .concat(["catalogo", "gamma", "regras", "motor", "mesa", "ameacas", "procedimentos", "evolucao", "paranormal", "homebrew-ordem2"].map((n) => "js/ordem2/" + n + ".js"))
   .concat(["catalogo", "ameacas-dados", "buraco-dados", "regras", "combate", "ameacas", "mesa", "buraco", "habilidades", "homebrew-oblivio"].map((n) => "js/oblivio/" + n + ".js"))
   .concat(["catalogo", "regras", "mesa", "homebrew-brutal"].map((n) => "js/brutal/" + n + ".js"))
   .concat(["js/criaturas.js", "js/validacao.js", "js/homebrew-adaptadores.js", "js/pacotes-homebrew.js", "js/homebrew-recursos.js"]);

@@ -9,6 +9,16 @@
    próprio, que só guarda de onde veio. Assim ajustar o dano da espada
    na biblioteca não muda, semanas depois, a espada de um personagem
    que já estava em jogo.
+
+   Quem mostra e organiza (pastas, lista, grade, favoritos, as quatro
+   áreas) é js/homebrew-biblioteca.js. Aqui ficam as coisas que só esta
+   página sabe: como se diz e se procura uma criação, os editores, a
+   consulta, a cópia, a exportação e a importação.
+
+   A LISTA TRAZ VERSÕES LEVES (js/homebrew-leve.js). Abrir, editar,
+   duplicar e exportar pedem a criação inteira nessa hora, em
+   `comConteudo` — é assim que a de outra conta só abre enquanto for
+   pública, e que ninguém edita uma versão velha.
    ===================================================================== */
 
 (function (global) {
@@ -22,10 +32,7 @@
   var el = U.el;
   function RT() { return global.RAMAOrdemRituais || null; }
 
-  var registros = [];
-  var busca = "";
-  var tipoFiltro = "";
-  var painel = null;
+  var B = null;   // a biblioteca (js/homebrew-biblioteca.js)
 
   /* v9.7: os filtros agrupam como o + Criar — Item reúne arma, armadura,
      mochila e os itens de cada sistema; Habilidade reúne os rituais (que
@@ -46,326 +53,264 @@
     elemento: "Elementos", classe: "Classes", origem: "Origens", trilha: "Trilhas", raca: "Raças", divindade: "Divindades",
     ocupacao: "Ocupações", descritor: "Descritores", arquetipo: "Arquétipos", estilo: "Estilos", papel: "Papéis",
     motivacao: "Motivações", mazela: "Mazelas", fardo: "Fardos", cla: "Clãs", predador: "Predadores", disciplina: "Disciplinas",
-    vantagem: "Vantagens", perfil: "Perfis", conhecimento: "Fichas de Conhecimento", assassino: "Assassinos", ameaca: "Ameaças",
+    vantagem: "Vantagens", perfil: "Perfis", vocacao: "Vocações", conhecimento: "Fichas de Conhecimento", assassino: "Assassinos", ameaca: "Ameaças",
     apavoro: "Apavoros", pokepraga: "PokéPragas", receita: "Receitas", progressao: "Modelos de progressão",
+    defeito: "Defeitos", estado: "Estados", acao: "Ações",
   };
-  function tiposDoFiltro() {
-    var A = AD();
+  function tiposDoFiltro(lista) {
     var estruturais = [];
-    if (A) registros.forEach(function (r) {
-      if (A.grupoDe(r) !== "estrutural") return;
-      var st = A.subtipoDe(r);
-      if (estruturais.indexOf(st) < 0) estruturais.push(st);
+    lista.forEach(function (r) {
+      var f = fichaDaBusca(r);
+      if (f.grupo === "estrutural" && estruturais.indexOf(f.subtipo) < 0) estruturais.push(f.subtipo);
     });
     estruturais.sort(function (a, b) { return (PLURAIS[a] || a).localeCompare(PLURAIS[b] || b, "pt-BR"); });
     return TIPOS.concat(estruturais.map(function (st) { return { chave: "e:" + st, rotulo: PLURAIS[st] || (st.charAt(0).toUpperCase() + st.slice(1)) }; }));
   }
-  var sistemaFiltro = "";
   function AD() { return global.RAMAHomebrewAdaptadores || null; }
+  /* O que os filtros perguntam de um registro, montado uma vez por carga:
+     numa biblioteca de centenas, digitar não refaz o resumo de cada ficha
+     de criatura. */
+  function guardaDeFichas() { return typeof WeakMap === "undefined" ? null : new WeakMap(); }
+  var fichas = guardaDeFichas();
+  function fichaDaBusca(r) {
+    var f = fichas && fichas.get(r);
+    if (f) return f;
+    var A = AD();
+    f = { sistema: A ? A.sistemaDe(r) : "universal", grupo: A ? A.grupoDe(r) : r.tipo, subtipo: A ? A.subtipoDe(r) : r.tipo, texto: null };
+    if (fichas) fichas.set(r, f);
+    return f;
+  }
+  function textoDaBusca(r) {
+    var f = fichaDaBusca(r);
+    if (f.texto === null) f.texto = U.chaveDeBusca(r.nome + " " + (r.descricao || "") + " " + (r.autor || "") + " " + rotuloDe(r) + " " + resumoDe(r) + " " + nomeDoSistema(f.sistema));
+    return f.texto;
+  }
   function casaFiltro(r, chave) {
     if (!chave) return true;
-    var A = AD();
-    if (!A) return r.tipo === chave.slice(2);
-    if (chave === "s:ritual") return A.subtipoDe(r) === "ritual";
-    if (chave === "p:poder") return A.grupoDe(r) === "habilidade" && SUBTIPOS_DE_PODER.indexOf(A.subtipoDe(r)) >= 0;
-    if (chave.indexOf("e:") === 0) return A.grupoDe(r) === "estrutural" && A.subtipoDe(r) === chave.slice(2);
-    return A.grupoDe(r) === chave.slice(2);
+    var f = fichaDaBusca(r), resto = chave.slice(2);
+    if (!AD()) return r.tipo === resto;
+    if (chave === "s:ritual") return f.subtipo === "ritual";
+    if (chave === "p:poder") return f.grupo === "habilidade" && SUBTIPOS_DE_PODER.indexOf(f.subtipo) >= 0;
+    if (chave.indexOf("e:") === 0) return f.grupo === "estrutural" && f.subtipo === resto;
+    return f.grupo === resto;
   }
-  function sistemaDoRegistro(r) { return AD() ? AD().sistemaDe(r) : "universal"; }
+  function sistemaDoRegistro(r) { return fichaDaBusca(r).sistema; }
   function nomeDoSistema(id) { var s = global.RAMASistemas.lista().filter(function (x) { return x.id === id; })[0]; return s ? s.nome : id; }
 
-  /* "Minhas criações" e "Públicas" são bibliotecas diferentes: a segunda
-     é o que outras contas publicaram, e nela você consulta e copia, mas
-     não edita. Misturar as duas numa lista só faria o botão de excluir
-     aparecer em coisa que não é sua. */
-  var ESCOPOS = [
-    { chave: "meus", rotulo: "Minhas criações" },
-    { chave: "publicos", rotulo: "Públicas" },
-    /* v9.6: coleções de criações com capa (js/paginas/homebrew-pacotes.js). */
-    { chave: "pacotes", rotulo: "Pacotes" },
-  ];
   function PK() { return global.RAMAHomebrewPacotes || null; }
-  var escopo = "meus";
-  /* "carregando" | "erro" | "pronto". As abas existem nos três. */
-  var estado = "carregando";
-  var falha = null;
-  var contagens = {};      // escopo → total da última carga
-  var pedido = 0;          // só a resposta do último pedido desenha
-  var escopoNaTela = "";   // a área cuja lista está desenhada agora
+  function OH() { return global.RAMAOrdemHomebrew || null; }
+  /* As classes, trilhas e poderes de Ordem, inteiros: quem vai criar ou
+     editar pode precisar deles; quem só organiza, não. */
+  function prepararOrdem() { if (OH()) OH().carregarBiblioteca(); }
+  function aspas(t) { return "“" + t + "”"; }
+  function chaveDe(r) { var A = global.RAMAArvoreHomebrew; return r.meu === false ? A.doFavorito(r.id) : A.daCriacao(r.id); }
 
   global.RAMAApp.iniciar("homebrew", async function () {
-    painel = U.$("#painel-homebrew");
+    /* v9.8: os elementos Homebrew de Ordem entram nos seletores (ritual,
+       criatura, item) e nos resumos da lista, sem esperar. */
+    if (OH()) OH().carregarElementos().then(function (l) { if (l.length) { fichas = guardaDeFichas(); B.redesenhar(); } });
+    var painel = U.$("#painel-homebrew");
+    B = global.RAMABibliotecaHomebrew.criar({
+      painel: function () { return painel; },
+      conta: function () {
+        var a = global.RAMAAuth && global.RAMAAuth.agente ? global.RAMAAuth.agente() : null;
+        return a ? String(a.id || a.usuario || "") : "";
+      },
+      textos: {
+        casaBusca: function (r, chave) { return !chave || textoDaBusca(r).indexOf(chave) >= 0; },
+        casaTipo: casaFiltro, tipos: tiposDoFiltro,
+        sistemaDe: sistemaDoRegistro, nomeDoSistema: nomeDoSistema, sistemas: function () { return global.RAMASistemas.lista(); },
+        rotulo: rotuloDe, resumo: resumoDaLinha, previas: previasDaPasta, previa: miniaturaDaPasta, miniatura: miniatura,
+      },
+      fazer: {
+        criar: escolherTipo, importar: importar, consultar: function (r) { consultar(r); },
+        editar: function (r) { prepararOrdem(); comConteudo(r, "abertura", function (x) { editar(x); }); }, duplicar: duplicar, exportar: function (r) { comConteudo(r, "exportação", exportar); },
+      },
+      perdeu: function (ids) { consultas.slice().forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.fecharConteudo(); }); },
+      /* v6.6: o catálogo oficial mora na página Criaturas (consultar e
+         copiar para cá). Aqui ficam só as criações. */
+      catalogo: { href: U.url("catalogo/?sistema=ordem&categoria=criaturas"), rotulo: "Catálogo oficial" },
+      pacotes: PK() ? {
+        total: PK().total, acoes: PK().acoesDoCabecalho,
+        painel: function () { return PK().painel({ aoMudar: B.atualizarCabecalho, irParaMinhas: function (ids) { irPara("meus", ids); } }); },
+      } : null,
+    });
     /* Link direto de um pacote (?pacote=id): abre a aba Pacotes e o pacote,
-       se esta conta o alcança. O código NUNCA vem pelo endereço. */
-    /* v9.8: os elementos Homebrew de Ordem da biblioteca entram nos
-       seletores (ritual, criatura, item), sem esperar. */
-    if (global.RAMAOrdemHomebrew) global.RAMAOrdemHomebrew.carregarBiblioteca();
-    var link = U.parametro("pacote");
-    if (link && PK()) escopo = "pacotes";
-    await carregar();
-    if (link && PK()) PK().abrirPorLink(link);
+       se esta conta o alcança. O código NUNCA vem pelo endereço.
+       ?mostrar=id: a criação que o Perfil acabou de importar. */
+    var link = PK() && U.parametro("pacote"), novo = U.parametro("mostrar");
+    await B.iniciar({ area: link ? "pacotes" : novo ? "meus" : "" });
+    if (link) PK().abrirPorLink(link);
+    if (novo) B.mostrar([novo]);
   });
 
-  async function carregar() {
-    if (escopo === "pacotes") { ++pedido; estado = "pronto"; escopoNaTela = "pacotes"; desenhar(); return; }
-    var meu = ++pedido;
-    /* Recarga da mesma área (depois de salvar, duplicar ou excluir): a
-       lista fica à vista até a resposta e a rolagem volta ao lugar. Trocar
-       de área (inclusive a ida a Minhas criações depois de criar) começa do
-       topo, com o carregamento. */
-    var recarga = estado === "pronto" && escopoNaTela === escopo && registros.length > 0;
-    var rolagem = recarga ? window.scrollY : 0;
-    if (!recarga) { estado = "carregando"; desenhar(); }
+  function irPara(area, ids) { return ids && ids.length ? B.mostrar(ids) : B.trocarArea(area); }
 
-    /* Públicas: as suas que estão públicas e as que outras contas
-       publicaram, em duas seções (o servidor manda as suas privadas
-       também em "todos"; elas ficam de fora). */
-    var r = await global.RAMAApi.listarHomebrew({ escopo: escopo === "publicos" ? "todos" : escopo });
-    if (meu !== pedido) return;
-    if (!r.ok) { estado = "erro"; falha = r; escopoNaTela = ""; desenhar(); return; }
+  /* A criação inteira, na hora de usar: `fn(registro)` só roda com ela. */
+  var semLer = {};   // "chave|para quê" → o aviso da última leitura que falhou
+  async function comConteudo(registro, oque, fn, aviso) {
+    if (!registro.leve) return fn(registro);
+    var k = chaveDe(registro), o = k + "|" + oque, antes = semLer[o];
+    /* O botão de um aviso de antes: já se leu, ou se pediu de novo, depois. */
+    if (aviso && aviso !== antes) return;
+    delete semLer[o];
+    if (antes && antes.fechar) antes.fechar();
+    B.ocupar(k, "Abrindo…");
+    var r = await B.acervo.conteudo(registro);
+    B.ocupar(k, "");
+    if (r.ok) return fn(r.dados);
+    if (r.erro === "nao_encontrado") UI.avisoAtencao(semAcesso(registro));
+    else {
+      var este = semLer[o] = {};
+      este.fechar = UI.avisoDeFalha(r, oque, { tentarDeNovo: function () { comConteudo(registro, oque, fn, este); } });
+    }
+  }
+  /* A de outra conta que saiu do ar não é citada pelo nome. */
+  function semAcesso(r) {
+    return r.meu === false ? "Esta criação não está mais disponível: quem a criou a tornou privada ou a excluiu." : aspas(r.nome) + " não está mais na sua biblioteca: ela pode ter sido excluída em outra aba.";
+  }
 
-    registros = r.dados || [];
-    if (escopo === "publicos") registros = registros.filter(function (x) { return x.meu === false || x.visibilidade === "publico"; });
-    contagens[escopo] = registros.length;
-    estado = "pronto";
-    escopoNaTela = escopo;
-    /* Lido na resposta: a janela de edição já fechou e devolveu o foco ao
-       menu da linha, que o redesenho vai substituir. */
-    var focoAntes = recarga && document.activeElement && painel.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
-    desenhar();
-    if (recarga) {
-      window.scrollTo(0, rolagem);
-      /* O foco volta ao mesmo controle da linha (o menu ou o nome). */
-      if (focoAntes && (!document.activeElement || document.activeElement === document.body)) {
-        var mesmo = Array.prototype.filter.call(painel.querySelectorAll("[aria-label]"), function (x) { return x.getAttribute("aria-label") === focoAntes; })[0];
-        if (mesmo) mesmo.focus({ preventScroll: true });
+  /* =================================================================
+     A CRIAÇÃO NOVA — onde ela entrou, e como achá-la
+     ================================================================= */
+
+  /* Criar com uma pasta aberta põe nela. O destino { id, nome } é o de
+     quando o + Criar foi aberto e vai COM o editor até a gravação: outro
+     editor, aberto antes de este terminar, leva o dele. */
+  function comoDestino(id) {
+    var p = id ? B.G.pasta(id) : null;
+    return p ? { id: p.id, nome: p.nome } : null;
+  }
+
+  /* Depois de gravar um registro NOVO. `id` é o que o servidor devolveu a
+     ESTA gravação: nunca se deduz pela diferença entre duas listas, porque
+     outra aba pode ter criado algo no meio.
+
+     A pasta foi no próprio pedido de criar. Uma RETOMADA (o registro já
+     existia: a resposta de antes se perdeu) nunca move nada, porque alguém
+     pode tê-lo organizado desde então. */
+  async function aoCriar(id, destino, gravacao) {
+    var r = (gravacao && gravacao.resposta) || {};
+    var ida = !id || !destino ? null
+      : r.repetida ? { como: "retomada" }
+      : r.pasta && r.pasta.pastaId === destino.id ? { como: "guardada" }
+      : { como: "recusada", resposta: { ok: false, erro: (r.pasta || {}).erro || "acao_desconhecida" } };
+    if (r.editada) UI.avisoAtencao("Esta criação já tinha sido salva e foi editada em outra sessão. A edição de lá foi mantida.", { duracao: 12000 });
+    var leu = await B.reler();
+    relatar(id, destino, ida, leu, false);
+  }
+
+  /* O que dizer de uma criação salva. O lugar só é citado quando a lista
+     foi lida depois (`leu`) ou o servidor confirmou a pasta. Nada aqui
+     grava conteúdo. `pedida`: a pessoa mandou conferir, e quer a resposta
+     mesmo quando está tudo certo. */
+  function relatar(id, destino, ida, leu, pedida) {
+    var temPastas = B.G.disponivel();
+    if (!id) {
+      UI.avisoAtencao("A criação foi salva, mas o servidor não disse qual é ela. Procure-a pelo nome" + (temPastas ? " em “Sem pasta”." : " na lista."),
+        { acao: temPastas ? { rotulo: "Ver “Sem pasta”", aoClicar: function () { B.ir(B.SOLTAS); } } : null, duracao: 15000 });
+      return;
+    }
+    var chave = global.RAMAArvoreHomebrew.daCriacao(id), r = leu ? B.acervo.registro(chave) : null, como = ida ? ida.como : "";
+    if (!leu) {
+      UI.avisoAtencao(como === "guardada" ? "A criação foi salva em " + aspas(destino.nome) + ", mas a lista não atualizou."
+        : como === "recusada" ? "A criação foi salva, mas não foi para " + aspas(destino.nome) + ": " + motivo(ida) + "."
+        : "A criação foi salva, mas a lista não atualizou.",
+        { acao: { rotulo: "Conferir de novo", aoClicar: function () { conferir(id, destino, ida); } }, duracao: 20000 });
+      return;
+    }
+    if (!r) { UI.avisoAtencao("A criação foi salva, mas não está mais na biblioteca: ela pode ter sido excluída em outra aba."); return; }
+
+    var lugar = B.G.lugarDe(chave);
+    if (!destino || lugar === destino.id || (como === "guardada" && temPastas)) {
+      if (pedida && temPastas) B.feito(aspas(r.nome) + " está em " + aspas(B.nomeDoLugar(lugar)) + ".");
+      if (B.area() === "meus") B.apontar([id], pedida); else B.mostrar([id]);
+      return;
+    }
+    if (!temPastas) {
+      UI.avisoAtencao(aspas(r.nome) + (como === "recusada" ? " foi salva, mas não foi para " + aspas(destino.nome) + ": " + motivo(ida) + "." : " foi salva" + (como === "guardada" ? " em " + aspas(destino.nome) : "") + ", mas as pastas não carregaram agora."));
+      B.apontar([id], true);
+      return;
+    }
+    var existe = !!B.G.pasta(destino.id);
+    UI.avisoAtencao(como === "retomada"
+      ? aspas(r.nome) + " já tinha sido salva e está em " + aspas(B.nomeDoLugar(lugar)) + ". O lugar dela não foi mudado."
+      : !existe
+      ? aspas(r.nome) + " foi salva. A pasta " + aspas(destino.nome) + " não existe mais, e a criação está em " + aspas(B.nomeDoLugar(lugar)) + "."
+      : aspas(r.nome) + " foi salva, mas está em " + aspas(B.nomeDoLugar(lugar)) + ": " + motivo(ida) + ".",
+      { acao: existe ? { rotulo: "Mover para " + aspas(destino.nome), aoClicar: function () { B.mover([chave], destino.id); } }
+        : { rotulo: "Mostrar", aoClicar: function () { B.mostrar([id]); } }, duracao: 15000 });
+    B.apontar([id], true);
+  }
+  function motivo(ida) { return global.RAMADialogosHomebrew.frase(ida.resposta); }
+  /* Só lê: quem decide mover de novo é a pessoa. */
+  async function conferir(id, destino, ida) {
+    var leu = await B.reler();
+    relatar(id, destino, ida, leu, true);
+  }
+  /* ", em “Armas”", quando se sabe. */
+  function ondeFicou(id) {
+    var k = global.RAMAArvoreHomebrew.daCriacao(id);
+    return id && B.G.disponivel() && B.acervo.registro(k) ? " em " + aspas(B.nomeDoLugar(B.G.lugarDe(k))) : "";
+  }
+
+  /* =================================================================
+     COMO UMA CRIAÇÃO APARECE
+     -----------------------------------------------------------------
+     A miniatura, o símbolo do tipo e um resumo que serve para escolher
+     (dano e crítico, Defesa, elemento e círculo, a estatística principal).
+     A descrição longa e o código do registro ficam na consulta.
+     ================================================================= */
+
+  /* Uma amostra variada: primeiro o que tem imagem, um de cada tipo e
+     sistema; depois outras imagens; e só então os símbolos, sem repetir —
+     doze armas sem imagem são uma espada, não quatro. */
+  function previasDaPasta(lista, n) {
+    var saida = [], vistos = {}, dentro = {};
+    function por(teste, chave) {
+      for (var i = 0; i < lista.length && saida.length < n; i++) {
+        var r = lista[i], k = chave && chave(r);
+        if (dentro[r.id] || !teste(r) || (k && vistos[k])) continue;
+        if (k) vistos[k] = true;
+        dentro[r.id] = true;
+        saida.push(r);
       }
     }
+    var variedade = function (r) { return "i:" + sistemaDoRegistro(r) + ":" + categoria(r); };
+    por(temImagem, variedade);
+    por(temImagem);
+    por(function (r) { return !temImagem(r); }, function (r) { return "s:" + categoria(r); });
+    return saida;
+  }
+  function temImagem(r) {
+    if (B.acervo.temImagem(r)) return true;
+    var f = fichaDaBusca(r);
+    if (f.simbolo === undefined) f.simbolo = !!simboloDoRitual(r);
+    return f.simbolo;
+  }
+  function simboloDoRitual(r) { return r.tipo === "ritual" && RT() && RT().simbolo ? RT().simbolo(r) : null; }
+
+  /* O símbolo do que a criação é, para quem não tem imagem. */
+  function categoria(r) {
+    var f = fichaDaBusca(r);
+    if (f.grupo === "criatura") return "criatura";
+    if (f.grupo === "estrutural") return "estrutura";
+    if (f.grupo === "habilidade") return /ritual|magia|disciplina/.test(f.subtipo) ? "ritual" : "habilidade";
+    if (r.tipo === "arma" || /arma/.test(f.subtipo) && !/armadura/.test(f.subtipo)) return "arma";
+    if (r.tipo === "armadura" || /protecao|armadura|escudo/.test(f.subtipo)) return "protecao";
+    if (r.tipo === "mochila" || /mochila|recipiente/.test(f.subtipo)) return "mochila";
+    return "item";
   }
 
-  /* =================================================================
-     CABEÇALHO E ABAS
-     -----------------------------------------------------------------
-     Como em Personagens: o título com a ação principal (+ Criar), a
-     secundária (Importar) e o link para o catálogo oficial; logo abaixo,
-     as duas bibliotecas como abas — que continuam ali carregando, com
-     erro e com a biblioteca vazia.
-     ================================================================= */
-
-  function cabecalho() {
-    if (escopo === "pacotes" && PK()) {
-      var n = PK().total();
-      return global.RAMAApp.titulo({
-        titulo: "Homebrew",
-        trilha: ["Pacotes // " + (typeof n === "number" ? n + " pacote(s)" : "…")],
-        acoes: PK().acoesDoCabecalho(),
-      });
-    }
-    var total = estado === "pronto" ? registros.length + " registro(s)" : "…";
-    return global.RAMAApp.titulo({
-      titulo: "Homebrew",
-      trilha: [(escopo === "publicos" ? "Públicas" : "Biblioteca") + " // " + total],
-      acoes: [
-        /* v6.6: o catálogo oficial mora na página Criaturas (consultar e
-           copiar para cá). Aqui ficam só as criações. */
-        el("a.r-botao.r-botao--fantasma.hb-catalogo", { href: U.url("catalogo/?sistema=ordem&categoria=criaturas"), texto: "Catálogo oficial" }),
-        el("button.r-botao", { type: "button", texto: "Importar", onclick: importar }),
-        el("button.r-botao.r-botao--principal", {
-          type: "button", texto: "+ Criar", onclick: function () { escolherTipo(); },
-        }),
-      ],
-    });
+  /* A imagem da criação, pedida só quando a linha aparece e só de quem tem
+     (o servidor diz quais; se não disse, o lote de sempre descobre); sem
+     ela, o símbolo do ritual ou o do tipo. */
+  function miniatura(r) {
+    var HI = global.RAMAHomebrewImagem;
+    var reserva = simboloDoRitual(r) || el("span.hbb-tipo", { "aria-hidden": "true", dataset: { categoria: categoria(r) } }, [UI.simbolo(categoria(r), 22)]);
+    return (HI && r.id && B.acervo.temImagem(r) !== false && HI.miniatura(r, { reserva: reserva })) || reserva;
   }
-
-  function abas() {
-    return el("div.r-abas.abas-contexto.hb-abas", { role: "tablist", "aria-label": "Bibliotecas" }, ESCOPOS.map(function (e) {
-      var ativa = escopo === e.chave;
-      var n = contagens[e.chave];
-      return el("button.r-aba", {
-        type: "button", role: "tab", id: "hb-aba-" + e.chave,
-        "aria-selected": String(ativa), "aria-controls": "hb-lista", tabindex: ativa ? "0" : "-1",
-        dataset: { foco: "hb-aba-" + e.chave },
-        onclick: function () { trocarEscopo(e.chave); },
-        onkeydown: function (ev) {
-          if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
-          ev.preventDefault();
-          var i = ESCOPOS.map(function (x) { return x.chave; }).indexOf(escopo);
-          var passo = ev.key === "ArrowRight" ? 1 : ESCOPOS.length - 1;
-          trocarEscopo(ESCOPOS[(i + passo) % ESCOPOS.length].chave);
-          var outra = painel.querySelector('[data-foco="hb-aba-' + escopo + '"]');
-          if (outra) outra.focus();
-        },
-      }, [el("span", { texto: e.rotulo }), typeof n === "number" ? el("span.abas-contexto__n", { texto: " (" + n + ")" }) : null]);
-    }));
-  }
-
-  /* A aba Pacotes repinta só o que é dela; o cabeçalho (contagem) troca
-     aqui, sem redesenhar o painel inteiro. */
-  function atualizarCabecalho() {
-    if (escopo !== "pacotes" || !painel || !painel.firstChild) return;
-    painel.replaceChild(cabecalho(), painel.firstChild);
-  }
-
-  function trocarEscopo(chave) {
-    if (chave === escopo) return;
-    escopo = chave;
-    busca = ""; tipoFiltro = "";
-    carregar();
-  }
-
-  /* =================================================================
-     DESENHO
-     -----------------------------------------------------------------
-     A barra (busca, tipo e contagem) é montada uma vez por carga; digitar
-     ou trocar o tipo só repinta os resultados — o campo fica no lugar,
-     com o foco e o cursor.
-     ================================================================= */
-
-  var resultados = null, contagem = null, chips = [];
-
-  function desenhar() {
-    var focoAba = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.foco : "";
-    var corpo;
-    if (escopo === "pacotes") {
-      resultados = null;
-      corpo = PK() ? PK().painel({
-        aoMudar: atualizarCabecalho,
-        irParaMinhas: function () { trocarEscopo("meus"); },
-      }) : el("p.t-mini", { texto: "Os pacotes não carregaram nesta página." });
-      U.trocar(painel, [cabecalho(), abas(), el("section.hb-painel", { id: "hb-lista", role: "tabpanel", "aria-labelledby": "hb-aba-pacotes" }, [corpo])]);
-      if (focoAba && /^hb-aba-/.test(focoAba)) { var ab = painel.querySelector('[data-foco="' + focoAba + '"]'); if (ab) ab.focus(); }
-      return;
-    }
-    if (estado === "carregando") corpo = UI.carregando("Consultando biblioteca", { forma: "lista", retrato: "quadrado", etiquetas: 1, linhas: 1, tamanho: "medio" });
-    else if (estado === "erro") corpo = UI.erroDeTela(falha, carregar);
-    else if (!registros.length) corpo = bibliotecaVazia();
-    else corpo = el("div.hb-conteudo", {}, [barra(), resultados = el("div.hb-lista", { role: "list" })]);
-
-    U.trocar(painel, [
-      cabecalho(),
-      abas(),
-      el("section.hb-painel", { id: "hb-lista", role: "tabpanel", "aria-labelledby": "hb-aba-" + escopo }, [corpo]),
-    ]);
-    if (estado === "pronto" && registros.length) pintarResultados();
-    if (focoAba && /^hb-aba-/.test(focoAba)) {
-      var a = painel.querySelector('[data-foco="' + focoAba + '"]');
-      if (a) a.focus();
-    }
-  }
-
-  function barra() {
-    var campo = el("input.r-entrada", {
-      type: "search", value: busca, placeholder: "Buscar por nome, tipo ou descrição",
-      "aria-label": "Buscar na biblioteca", "aria-controls": "hb-lista",
-      oninput: function (ev) { busca = ev.target.value; pintarResultados(); },
-    });
-    var sistemasPresentes = {};
-    registros.forEach(function (r) { sistemasPresentes[sistemaDoRegistro(r)] = true; });
-    var seletorSistema = el("select.r-selecao.hb-barra__sistema", {
-      "aria-label": "Filtrar por sistema",
-      onchange: function (ev) { sistemaFiltro = ev.target.value; pintarResultados(); },
-    }, [el("option", { value: "", texto: "Todos os sistemas" })].concat(global.RAMASistemas.lista().filter(function (s) { return sistemasPresentes[s.id]; }).map(function (s) {
-      return el("option", { value: s.id, texto: s.nome, selected: s.id === sistemaFiltro });
-    })));
-    var tipos = tiposDoFiltro();
-    if (tipoFiltro && !tipos.some(function (t) { return t.chave === tipoFiltro && contar(t.chave); })) tipoFiltro = "";
-    chips = tipos.filter(function (t) { return !t.chave || contar(t.chave); }).map(function (t) {
-      return el("button.filtro", {
-        type: "button", dataset: { tipo: t.chave },
-        "aria-pressed": String(tipoFiltro === t.chave),
-        onclick: function () { tipoFiltro = t.chave; pintarResultados(); },
-      }, [el("span", { texto: t.rotulo }), t.chave ? el("span.hb-chip__n", { texto: " " + contar(t.chave) }) : null]);
-    });
-    contagem = el("p.hb-barra__contagem", { role: "status", "aria-live": "polite" });
-    return el("div.hb-barra", {}, [
-      el("div.r-busca.hb-barra__busca", {}, [el("span.r-busca__marca", {}, [UI.simbolo("busca")]), campo]),
-      el("div.filtros__grupo.hb-barra__tipos", { role: "group", "aria-label": "Filtrar por tipo" }, chips),
-      Object.keys(sistemasPresentes).length > 1 ? seletorSistema : null,
-      contagem,
-    ]);
-  }
-
-  function pintarResultados() {
-    if (!resultados) return;
-    chips.forEach(function (c) { c.setAttribute("aria-pressed", String((c.dataset.tipo || "") === tipoFiltro)); });
-    var v = filtrar();
-    var filtrando = !!(U.aparar(busca) || tipoFiltro || sistemaFiltro);
-    contagem.textContent = filtrando ? v.length + " de " + registros.length + (registros.length === 1 ? " registro" : " registros")
-      : registros.length + (registros.length === 1 ? " registro" : " registros");
-    if (escopo === "publicos" && v.length) {
-      var minhas = v.filter(function (x) { return x.meu !== false; });
-      var outras = v.filter(function (x) { return x.meu === false; });
-      resultados.removeAttribute("role");
-      U.trocar(resultados, [
-        secaoPublica("hb-pub-minhas", "Minhas públicas", minhas, "Nenhuma criação sua está pública" + (registros.some(function (x) { return x.meu !== false; }) ? " com esses filtros." : ". Para publicar, edite uma criação e escolha \u201cPública\u201d.")),
-        secaoPublica("hb-pub-outras", "De outras contas", outras, registros.some(function (x) { return x.meu === false; }) ? "Nada de outras contas com esses filtros." : "Ninguém mais publicou nada ainda."),
-      ]);
-      return;
-    }
-    resultados.setAttribute("role", "list");
-    U.trocar(resultados, v.length ? v.map(linha) : [nadaEncontrado()]);
-  }
-
-  function secaoPublica(id, titulo, lista, vazio) {
-    return el("section.hb-secao-publica", { "aria-labelledby": id }, [
-      el("h3.t-secao.hb-secao-publica__titulo", { id: id, texto: titulo + " (" + lista.length + ")" }),
-      lista.length ? el("div.hb-lista", { role: "list" }, lista.map(linha)) : el("p.t-mini", { texto: vazio }),
-    ]);
-  }
-
-  function contar(chave) {
-    return registros.filter(function (r) { return casaFiltro(r, chave); }).length;
-  }
-
-  function filtrar() {
-    var chave = U.chaveDeBusca(busca);
-    return registros.filter(function (r) {
-      if (tipoFiltro && !casaFiltro(r, tipoFiltro)) return false;
-      if (sistemaFiltro && sistemaDoRegistro(r) !== sistemaFiltro) return false;
-      if (!chave) return true;
-      return U.chaveDeBusca(r.nome + " " + (r.descricao || "") + " " + rotuloDe(r) + " " + resumoDe(r) + " " + nomeDoSistema(sistemaDoRegistro(r))).indexOf(chave) >= 0;
-    });
-  }
-
-  function bibliotecaVazia() {
-    if (escopo === "publicos") {
-      return UI.vazio({
-        titulo: "Nada publicado ainda",
-        texto: "Quando você ou outra conta marcar uma criação como pública, ela aparece aqui: as suas numa seção, as dos outros em outra.",
-        acao: { rotulo: "Ver minhas criações", aoClicar: function () { trocarEscopo("meus"); } },
-      });
-    }
-    return UI.vazio({
-      titulo: "Nenhuma criação ainda",
-      texto: "Crie um item, uma criatura ou um ritual aqui, ou marque “guardar na biblioteca” ao criar algo no inventário de uma ficha. Em Públicas, há o que outras contas compartilharam.",
-      acao: { rotulo: "+ Criar registro", aoClicar: function () { escolherTipo(); } },
-    });
-  }
-
-  function nadaEncontrado() {
-    return el("div.r-vazio.hb-nada", { role: "listitem" }, [
-      el("p.r-vazio__titulo", { texto: "Nenhum resultado para esses filtros" }),
-      el("p.r-vazio__texto", { texto: "A biblioteca tem " + registros.length + (registros.length === 1 ? " registro" : " registros") + ", mas nenhum corresponde à busca ou ao tipo escolhido." }),
-      el("button.r-botao", {
-        type: "button", texto: "Limpar filtros",
-        onclick: function () {
-          busca = ""; tipoFiltro = "";
-          var campo = painel.querySelector(".hb-barra input");
-          if (campo) { campo.value = ""; campo.focus(); }
-          pintarResultados();
-        },
-      }),
-    ]);
-  }
-
-  /* =================================================================
-     LINHA
-     -----------------------------------------------------------------
-     Nome, tipo e um resumo que serve para escolher (dano e crítico,
-     Defesa, elemento e círculo, sistema e a estatística principal). O
-     nome abre a consulta, onde ficam a descrição longa e o código do
-     registro; o menu de três pontos tem as ações, à parte.
-     ================================================================= */
+  function miniaturaDaPasta(r) { return el("span.pasta-icone__mini.hb-previa", { dataset: { categoria: categoria(r) } }, [miniatura(r)]); }
 
   function resumoDe(r) {
     if (r.modelo && AD()) return AD().resumo(r);
@@ -408,6 +353,7 @@
       else if (sis === "goblins" && c.goblins) p.push("Vitalidade " + c.goblins.vitalidade);
       else if (sis === "tormenta20" && c.tormenta20) p.push("ND " + c.tormenta20.nd + " · PV " + c.tormenta20.pv);
       else if (sis === "ordem2" && c.ordem2) p.push(global.RAMAFichasNativas ? global.RAMAFichasNativas.linhaOrdem2(c.ordem2) : "Ordem II");
+      else if (sis === "hda" && c.hda) p.push(global.RAMAFichasNativas ? global.RAMAFichasNativas.linhaHda(c.hda) : "Hora de Aventura");
       else {
         var s = CR.resumo(c);
         if (typeof s.vd === "number") p.push("VD " + s.vd); else if (s.nivel) p.push(s.nivel);
@@ -417,75 +363,25 @@
     return p;
   }
 
-  function opcoesDe(registro) {
-    /* Público de outra conta pode ser consultado e copiado, nunca editado
-       nem apagado: o menu simplesmente não oferece isso — e o servidor
-       recusaria de qualquer forma. */
-    var meu = registro.meu !== false;
-    var consulta = [{ rotulo: registro.tipo === "criatura" ? "Consultar ficha" : "Consultar", aoClicar: function () { consultar(registro); } }];
-    return consulta.concat(meu
-      ? [
-          { rotulo: "Editar", aoClicar: function () { editar(registro); } },
-          { rotulo: "Duplicar", aoClicar: function () { duplicar(registro); } },
-          { rotulo: "Exportar", aoClicar: function () { exportar(registro); } },
-          "separador",
-          { rotulo: "Excluir", perigo: true, aoClicar: function () { excluir(registro); } },
-        ]
-      : [
-          { rotulo: "Copiar para minha biblioteca", aoClicar: function () { duplicar(registro); } },
-          { rotulo: "Exportar", aoClicar: function () { exportar(registro); } },
-        ]);
-  }
-
   /* O resumo não repete o que a linha do tipo já diz ("Arma · Ordem
      Paranormal" seguido de "Arma", ou o sistema da criatura de novo). */
   function semRepetir(resumo, ditos) {
     var vistos = ditos.map(function (x) { return U.chaveDeBusca(x); });
     return String(resumo || "").split(" · ").filter(function (p) { return p && vistos.indexOf(U.chaveDeBusca(p)) < 0; }).join(" · ");
   }
-
-  function linha(registro) {
-    var meu = registro.meu !== false;
-    var sistemaVisivel = sistemaDoRegistro(registro) !== "universal" || registro.modelo;
-    var tipoLinha = rotuloDe(registro) + (sistemaVisivel ? " · " + nomeDoSistema(sistemaDoRegistro(registro)) : "");
-    var resumo = semRepetir(resumoDe(registro), [rotuloDe(registro), sistemaVisivel ? nomeDoSistema(sistemaDoRegistro(registro)) : ""]);
-    var marcas = [
-      registro.visibilidade === "publico" && meu ? el("span.r-etiqueta", { texto: "Pública" }) : null,
-      !meu ? el("span.r-etiqueta.r-etiqueta--para", { texto: "De outra conta" }) : null,
-      UI.etiquetaColorida(registro.etiqueta),
-    ].filter(Boolean);
-    var simb = registro.tipo === "ritual" && RT() && RT().simbolo ? RT().simbolo(registro) : null;
-    /* v9.14: a miniatura da imagem própria ao lado do nome (pedida só
-       quando a linha aparece); sem ela, o símbolo oficial/provisório do
-       ritual, como antes. A coluna só existe quando há o que mostrar. */
-    var artigo;
-    var caixaMini = el("div.hb-linha__simbolo", { hidden: !simb });
-    var mini = global.RAMAHomebrewImagem && registro.id ? global.RAMAHomebrewImagem.miniatura(registro, {
-      reserva: simb,
-      aoPintar: function (visivel) { caixaMini.hidden = !visivel; if (artigo) artigo.classList.toggle("hb-linha--com-simbolo", visivel); },
-    }) : simb;
-    if (mini) caixaMini.appendChild(mini);
-    artigo = el("article.hb-linha", { role: "listitem", class: "hb-linha--" + registro.tipo + (simb ? " hb-linha--com-simbolo" : "") }, [
-      mini ? caixaMini : null,
-      el("div.hb-linha__principal", {}, [
-        el("button.hb-linha__nome", {
-          type: "button", texto: registro.nome, title: "Consultar " + registro.nome,
-          "aria-label": "Consultar " + registro.nome + " (" + rotuloDe(registro) + ")",
-          onclick: function () { consultar(registro); },
-        }),
-        el("p.hb-linha__meta", {}, [
-          el("span.hb-linha__tipo", { texto: tipoLinha }),
-          resumo ? el("span.hb-linha__resumo", { texto: resumo }) : null,
-        ]),
-      ]),
-      marcas.length ? el("div.hb-linha__marcas", {}, marcas) : null,
-      el("div.hb-linha__menu", {}, [UI.menu(opcoesDe(registro), { rotulo: "Opções de " + registro.nome, icone: "tresPontos" })]),
-    ]);
-    return artigo;
+  function resumoDaLinha(r) {
+    var s = sistemaDoRegistro(r);
+    return semRepetir(resumoDe(r), [rotuloDe(r), s !== "universal" || r.modelo ? nomeDoSistema(s) : ""]);
   }
 
-  /* A consulta: criatura pela ficha inteira (o painel de sempre); o resto
-     com os detalhes, a descrição longa e o código do registro. */
+  /* =================================================================
+     A CONSULTA
+     -----------------------------------------------------------------
+     A criatura pela ficha inteira (o painel de sempre); o resto com os
+     detalhes, a descrição longa e o código do registro. A janela abre já,
+     e o conteúdo entra nela quando chega.
+     ================================================================= */
+
   /* v9.14: a imagem maior da consulta. Uma entrada de pacote mostra a
      cópia guardada NAQUELA versão do pacote (imagemPacote) — nunca busca a
      criação original pelo id da entrada. */
@@ -502,31 +398,73 @@
     return HI.grande(registro, { fonte: fonte, reserva: reserva });
   }
 
+  /* As consultas abertas de criações de outras contas. A biblioteca avisa
+     quando uma sai do ar (`perdeu`), por qualquer caminho que ela soube. */
+  var consultas = [];
+
   function consultar(registro, opcoesConsulta) {
-    var semRegistro = !!(opcoesConsulta && opcoesConsulta.semRegistro);
-    if (registro.modelo && global.RAMAHomebrewEditor) {
-      UI.modal({ titulo: registro.nome, largo: true, conteudo: [imagemDaConsulta(registro, opcoesConsulta), global.RAMAHomebrewEditor.consulta(registro), semRegistro ? null : rodapeDoRegistro(registro)], botoes: [{ rotulo: "Fechar", classe: "r-botao--fantasma" }] });
-      return;
-    }
-    if (registro.tipo === "criatura") { consultarCriatura(registro, semRegistro, opcoesConsulta); return; }
-    var meu = registro.meu !== false;
-    UI.modal({
-      titulo: registro.nome,
-      largo: registro.tipo === "ritual",
-      conteudo: [
-        el("div.faixa", { estilo: { gap: "var(--e1)" } }, [
-          el("span.r-etiqueta", { texto: rotuloDoTipo(registro.tipo) }),
-          registro.visibilidade === "publico" ? el("span.r-etiqueta", { texto: "Pública" }) : null,
-          !meu ? el("span.r-etiqueta.r-etiqueta--para", { texto: "De outra conta" }) : null,
-        ]),
-        imagemDaConsulta(registro, opcoesConsulta),
-        registro.tipo === "ritual" ? detalhesDoRitual(registro)
-          : registro.tipo === "habilidade" ? detalhesDaHabilidade(registro) : detalhes(registro),
-        registro.tipo !== "ritual" && registro.descricao ? el("p.item__descricao", { texto: registro.descricao }) : null,
-        semRegistro ? el("p.t-mini", { texto: "Entrada de pacote: a cópia guardada no pacote. Importar cria uma criação nova na sua biblioteca." }) : rodapeDoRegistro(registro),
-      ],
-      botoes: [{ rotulo: "Fechar", classe: "r-botao--fantasma" }],
+    var oc = opcoesConsulta || {}, meu = registro.meu !== false, perdida = false;
+    var editor = registro.modelo && global.RAMAHomebrewEditor, criatura = !editor && registro.tipo === "criatura";
+    var m = UI.modal({
+      titulo: registro.nome, largo: !!editor || criatura || registro.tipo === "ritual",
+      conteudo: registro.leve ? [UI.carregando("Abrindo a criação", { forma: "lista", linhas: 3 })] : conteudo(registro),
+      botoes: [{ rotulo: "Fechar", classe: "r-botao--fantasma" }].concat(oc.semRegistro ? [] : meu
+        ? [{ rotulo: "Editar", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); comConteudo(registro, "abertura", function (x) { editar(x); }); } }]
+        : [B.G.completa() ? estrela() : null, { rotulo: "Copiar para minha biblioteca", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); duplicar(registro); } }].filter(Boolean)),
+      aoFechar: function () { consultas = consultas.filter(function (x) { return x !== aberta; }); },
     });
+    var aberta = { id: registro.id, fecharConteudo: fecharConteudo };
+    if (!meu && !oc.semRegistro) consultas.push(aberta);
+    if (registro.leve) ler();
+
+    function estrela() {
+      var tem = !!B.G.favorito(registro.id);
+      return { rotulo: tem ? "Remover dos favoritos" : "Favoritar", aoClicar: function (fechar) { fechar(); if (tem) B.desfavoritar([chaveDe(registro)]); else B.favoritar([registro.id]); } };
+    }
+    function conteudo(r) {
+      return [meu ? null : el("p.hbb-autoria", { texto: registro.autor ? "Criação de " + registro.autor : "Criação de outra conta" })].concat(
+        editor ? [imagemDaConsulta(r, oc), global.RAMAHomebrewEditor.consulta(r)] : criatura ? [fichaDaCriatura(r, oc)] : dadosDoItem(r, oc),
+        [oc.semRegistro ? (editor || criatura ? null : el("p.t-mini", { texto: "Entrada de pacote: a cópia guardada no pacote. Importar cria uma criação nova na sua biblioteca." })) : rodapeDoRegistro(r)]);
+    }
+    async function ler() {
+      var r = await B.acervo.conteudo(registro);
+      if (!m.janela.isConnected || perdida) return;
+      if (r.ok) { U.trocar(m.corpo, conteudo(r.dados)); return; }
+      if (r.erro !== "nao_encontrado") {
+        U.trocar(m.corpo, [UI.erroDeTela(r, function () { U.trocar(m.corpo, [UI.carregando("Abrindo a criação", { forma: "lista", linhas: 3 })]); ler(); })]);
+        return;
+      }
+      fecharConteudo();
+    }
+    /* Saiu do ar com a janela aberta: vão embora o conteúdo, as ações e, se
+       é de outra conta, o nome. A imagem ampliada a partir daqui é outra
+       janela, por cima desta e com o mesmo título. */
+    function fecharConteudo() {
+      perdida = true;
+      var abertas = U.$$(".r-fundo:not(.r-fundo--saindo)");
+      abertas.slice(abertas.indexOf(m.janela.parentNode) + 1).forEach(function (x) {
+        if (x.querySelector(".t-secao").textContent === registro.nome) x.querySelector(".r-modal__topo .r-icone").click();
+      });
+      var tinhaFoco = m.janela.contains(document.activeElement);
+      if (!meu) m.janela.querySelector(".r-modal__topo .t-secao").textContent = "Criação indisponível";
+      U.trocar(m.corpo, [el("p", { role: "status", texto: semAcesso(registro) })]);
+      var botoes = U.$$(".r-modal__rodape .r-botao", m.janela);
+      botoes.slice(1).forEach(function (b) { b.remove(); });
+      if (tinhaFoco && !m.janela.contains(document.activeElement)) botoes[0].focus();
+    }
+  }
+
+  function dadosDoItem(registro, opcoesConsulta) {
+    return [
+      el("div.faixa", { estilo: { gap: "var(--e1)" } }, [
+        el("span.r-etiqueta", { texto: rotuloDoTipo(registro.tipo) }),
+        registro.visibilidade === "publico" ? el("span.r-etiqueta", { texto: "Pública" }) : null,
+      ]),
+      imagemDaConsulta(registro, opcoesConsulta),
+      registro.tipo === "ritual" ? detalhesDoRitual(registro)
+        : registro.tipo === "habilidade" ? detalhesDaHabilidade(registro) : detalhes(registro),
+      registro.tipo !== "ritual" && registro.descricao ? el("p.item__descricao", { texto: registro.descricao }) : null,
+    ];
   }
 
   function detalhesDaHabilidade(r) {
@@ -543,14 +481,13 @@
   }
 
   /* A ficha inteira de uma criatura, só para leitura. */
-  function consultarCriatura(registro, semRegistro, opcoesConsulta) {
+  function fichaDaCriatura(registro, opcoesConsulta) {
     /* v9.14: o retrato salvo (o de antes também, sem novo envio) tem
        prioridade sobre a arte do catálogo; o corpo inteiro do livro fica. */
     var HI = global.RAMAHomebrewImagem;
     var fonte = fonteDaImagem(registro, opcoesConsulta);
     var imagem = HI && fonte ? HI.fonteGrande(registro, { fonte: fonte.pacote ? fonte : null }) : null;
-    var painelC = global.RAMACriaturaPainel.criar(registro, { consulta: true, rotulo: semRegistro ? "Pacote" : "Homebrew", imagem: imagem });
-    UI.modal({ titulo: registro.nome, largo: true, conteudo: [painelC.raiz, semRegistro ? null : rodapeDoRegistro(registro)], botoes: [{ rotulo: "Fechar" }] });
+    return global.RAMACriaturaPainel.criar(registro, { consulta: true, rotulo: opcoesConsulta.semRegistro ? "Pacote" : "Homebrew", imagem: imagem }).raiz;
   }
 
   /* O rótulo de um registro: o subtipo do adaptador (Arma, Magia…) ou o tipo de antes. */
@@ -574,7 +511,8 @@
 
   /* Editor de habilidade avulsa. Reusa o mesmo modelo da ficha, para
      não existirem dois schemas de habilidade no sistema. */
-  function editarHabilidade(registro) {
+  function editarHabilidade(registro, aoNovo) {
+    var gravacao = global.RAMAApi.gravacaoDe(aoNovo, registro); // a mesma a cada tentativa
     var H = global.RAMAHabilidades;
     var criando = !registro;
     var h = criando ? H.criarHabilidade({}) : H.normalizarHabilidade(registro);
@@ -646,12 +584,12 @@
             pronta.visibilidade = visibilidade;
             if (registro && registro.id) pronta.id = registro.id;
 
-            var r = await global.RAMAApi.salvarHomebrew(pronta);
+            var r = await global.RAMAApi.salvarHomebrew(pronta, gravacao);
             if (!r.ok) { UI.avisoDeFalha(r, "gravação"); return; }
             await subirImagem(imgHab, r, registro);
 
             fechar();
-            await carregar();
+            await (criando ? aoNovo(r.dados && r.dados.id) : r.outra ? aoCriar(r.dados.id) : recarregar());
           },
         },
       ],
@@ -694,7 +632,9 @@
   /* Editor de ritual avulso: os MESMOS campos do editor da ficha
      (js/paginas/ficha-rituais.js), com a visibilidade da biblioteca por
      cima. Dois formulários de ritual divergiriam na primeira mudança. */
-  function editarRitual(registro) {
+  function editarRitual(registro, aoNovo) {
+    var gravacao = global.RAMAApi.gravacaoDe(aoNovo, registro);
+    gravacao.idsDasVersoes = []; // sorteados na primeira tentativa, e só nela
     var S = global.RAMASecaoRituais;
     if (!S || !S.camposDoRitual) {
       UI.avisoErro("O editor de rituais não carregou nesta página.");
@@ -744,6 +684,7 @@
             if (!dados) return;
 
             var pronto = F.criarRitual(dados);
+            (pronto.versoes || []).forEach(function (v, i) { v.id = gravacao.idsDasVersoes[i] = gravacao.idsDasVersoes[i] || v.id; });
             /* O vínculo com o ritual oficial (o símbolo) sobrevive à edição. */
             if (atual.origemCatalogoId) pronto.origemCatalogoId = atual.origemCatalogoId;
             if (atual.simboloCatalogoId) pronto.simboloCatalogoId = atual.simboloCatalogoId;
@@ -751,12 +692,12 @@
             pronto.visibilidade = visibilidade;
             if (registro && registro.id) pronto.id = registro.id;
 
-            var r = await global.RAMAApi.salvarHomebrew(pronto);
+            var r = await global.RAMAApi.salvarHomebrew(pronto, gravacao);
             if (!r.ok) { UI.avisoDeFalha(r, "gravação"); return; }
             await subirImagem(imgRit, r, registro);
 
             fechar();
-            await carregar();
+            await (criando ? aoNovo(r.dados && r.dados.id) : r.outra ? aoCriar(r.dados.id) : recarregar());
           },
         },
       ],
@@ -792,29 +733,32 @@
   /* + Criar em três grupos (v6.10): Equipamentos, Criaturas e
      Habilidades e rituais. Os editores são os de sempre; Criatura abre a
      escolha de sistema pelas capas (e Vampiro, os dois modelos). Criar
-     estando em Públicas leva para Minhas criações, onde o novo aparece. */
+     fora de Minha biblioteca leva para lá quando o novo é gravado. */
   /* v9.7: + Criar abre o seletor de sistema (js/paginas/homebrew-editor.js);
      os editores de criatura, ritual e habilidade de sempre continuam os
      mesmos, chamados de lá. */
-  function escolherTipo() {
+  function escolherTipo(pastaId) {
+    prepararOrdem();
+    var destino = comoDestino(pastaId);
+    function aoNovo(id) { return aoCriar(id, destino, aoNovo.gravacao); }
+    aoNovo.pastaId = destino && destino.id;
     if (global.RAMAHomebrewEditor) {
       global.RAMAHomebrewEditor.criar({
-        sistemaSugerido: sistemaFiltro || "",
-        aoSalvar: function () { if (escopo !== "meus") { escopo = "meus"; busca = ""; tipoFiltro = ""; } carregar(); },
+        sistemaSugerido: B.sistema(),
+        aoSalvar: aoNovo,
         editarCriatura: function (s) {
-          if (escopo !== "meus") { escopo = "meus"; busca = ""; tipoFiltro = ""; carregar(); }
-          if (s === "vampiro") { escolherModeloVampiro(); return; }
-          if (s === "universal") { editar(null, "criatura"); return; }
-          editar(null, "criatura", { sistema: s });
+          if (s === "vampiro") { escolherModeloVampiro(aoNovo); return; }
+          if (s === "universal") { editar(null, "criatura", null, aoNovo); return; }
+          editar(null, "criatura", { sistema: s }, aoNovo);
         },
-        editarRitual: function () { editar(null, "ritual"); },
-        editarHabilidadeLegada: function () { editar(null, "habilidade"); },
+        editarRitual: function () { editar(null, "ritual", null, aoNovo); },
+        editarHabilidadeLegada: function () { editar(null, "habilidade", null, aoNovo); },
       });
       return;
     }
-    escolherTipoAntigo();
+    escolherTipoAntigo(aoNovo);
   }
-  function escolherTipoAntigo() {
+  function escolherTipoAntigo(aoNovo) {
     var m = UI.modal({
       titulo: "Criar na biblioteca",
       conteudo: el("div.pilha.hb-criar", {}, [
@@ -847,8 +791,7 @@
         type: "button",
         onclick: function () {
           m.fechar();
-          if (escopo !== "meus") { escopo = "meus"; busca = ""; tipoFiltro = ""; carregar(); }
-          if (tipo === "criatura-sistema") escolherSistemaDaCriatura(); else editar(null, tipo);
+          if (tipo === "criatura-sistema") escolherSistemaDaCriatura(aoNovo); else editar(null, tipo, null, aoNovo);
         },
       }, [
         el("span.t-secao", { texto: rotulo }),
@@ -867,9 +810,10 @@
     goblins: "Inimigo: Combate, Noção, Habilidade e Vitalidade, bônus da arma, proteção e efeitos.",
     tormenta20: "Ameaça de Tormenta20: ND, Defesa, resistências, PV, ataques, habilidades e magias.",
     ordem2: "Ameaça de Ordem II: dados de atributo e perícia, PV, ações com RA + n, habilidades e lacunas. Entra no combate pela mesa de Ordem II.",
+    hda: "Personagem ou criatura de Hora de Aventura: classificação, tamanho, atributos e proezas do Catálogo. Entra na Mesa de Ooo pelo mestre.",
     universal: "Mini ficha livre: status, atributos, perícias, ataques e habilidades.",
   };
-  function escolherSistemaDaCriatura() {
+  function escolherSistemaDaCriatura(aoNovo) {
     var Capa = global.RAMACapaSistema;
     var m = UI.modal({
       titulo: "Nova criatura · sistema",
@@ -881,9 +825,9 @@
             type: "button", role: "listitem", dataset: { sistema: s.id },
             onclick: function () {
               m.fechar();
-              if (s.id === "vampiro") { escolherModeloVampiro(); return; }
-              if (s.id === "universal") { editar(null, "criatura"); return; }
-              editar(null, "criatura", { sistema: s.id });
+              if (s.id === "vampiro") { escolherModeloVampiro(aoNovo); return; }
+              if (s.id === "universal") { editar(null, "criatura", null, aoNovo); return; }
+              editar(null, "criatura", { sistema: s.id }, aoNovo);
             },
           }, [
             Capa ? Capa.elemento(s, { tamanho: "p" }) : null,
@@ -893,82 +837,87 @@
       ]),
     });
   }
-  function escolherModeloVampiro() {
+  function escolherModeloVampiro(aoNovo) {
     var m = UI.modal({
       titulo: "Nova criatura · Vampiro",
       conteudo: el("div.pilha--curta", { class: "pilha" }, [["compacto", "Antagonista compacto", "Paradas de dados padrão e excepcionais, Vitalidade, Força de Vontade e regras especiais (p. 370–373)."],
         ["completo", "Ficha completa", "Atributos, Habilidades, Disciplinas, Humanidade e Potência do Sangue (p. 374–377)."]].map(function (x) {
         return el("button.r-botao.r-botao--bloco", {
           type: "button", estilo: { flexDirection: "column", alignItems: "flex-start", gap: "2px", textTransform: "none", padding: "var(--e3)" },
-          onclick: function () { m.fechar(); editar(null, "criatura", { sistema: "vampiro", modelo: x[0] }); },
+          onclick: function () { m.fechar(); editar(null, "criatura", { sistema: "vampiro", modelo: x[0] }, aoNovo); },
         }, [el("span.t-secao", { texto: x[1] }), el("span.t-mini", { texto: x[2] })]);
       })),
     });
   }
 
-  function editar(registro, tipoNovo, opcoesCriatura) {
+  /* Depois de EDITAR: a pasta não muda, só a lista é relida. Se a que estava
+     aberta foi excluída em outra tela, o que entrou é outra criação
+     (`outra`), e quem mostra onde ela está é `aoCriar`. */
+  function recarregar() { return B.reler(); }
+  /* Sem registro, é uma criação: `aoNovo(id)` leva o id gravado. */
+  function editar(registro, tipoNovo, opcoesCriatura, aoNovo) {
     if (registro && registro.modelo && registro.modelo.grupo === "estrutural" && registro.modelo.subtipo === "classe" && registro.modelo.sistema === "tormenta20" && global.RAMAHomebrewClasseT20) {
-      global.RAMAHomebrewClasseT20.editor({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewClasseT20.editor({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (registro && registro.modelo && registro.modelo.grupo === "estrutural" && registro.modelo.subtipo === "classe" && registro.modelo.sistema === "ordem" && global.RAMAHomebrewClasse) {
-      global.RAMAHomebrewClasse.editor({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewClasse.editor({ registro: registro, aoSalvar: recarregar });
       return;
     }
     /* v9.9: Origem e Trilha de Ordem têm editores próprios. */
     var stHb = registro && registro.modelo && registro.modelo.grupo === "estrutural" ? registro.modelo.subtipo : "";
     if (stHb === "raca" && global.RAMAHomebrewRacaT20) {
-      global.RAMAHomebrewRacaT20.editor({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewRacaT20.editor({ registro: registro, aoSalvar: recarregar });
       return;
     }
     var sisHb = registro && registro.modelo ? registro.modelo.sistema : "";
     /* Schema 41: o modelo de progressão da Universal. */
     if (sisHb === "universal" && stHb === "progressao" && global.RAMAHomebrewProgressao) {
-      global.RAMAHomebrewProgressao.editor({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewProgressao.editor({ registro: registro, aoSalvar: recarregar });
       return;
     }
-    if (sisHb === "ordem2" && (stHb === "perfil" || stHb === "ocupacao") && global.RAMAHomebrewOrdem2) {
-      global.RAMAHomebrewOrdem2[stHb]({ registro: registro, aoSalvar: carregar });
+    if (sisHb === "ordem2" && (stHb === "perfil" || stHb === "vocacao" || stHb === "ocupacao") && global.RAMAHomebrewOrdem2) {
+      global.RAMAHomebrewOrdem2[stHb]({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "vampiro" && ["cla", "predador", "disciplina", "vantagem", "conhecimento"].indexOf(stHb) >= 0 && global.RAMAHomebrewVampiro) {
-      global.RAMAHomebrewVampiro[stHb]({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewVampiro[stHb]({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "oblivio" && ["papel", "motivacao", "mazela", "fardo"].indexOf(stHb) >= 0 && global.RAMAHomebrewOblivio) {
-      global.RAMAHomebrewOblivio[stHb]({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewOblivio[stHb]({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "brutal" && ["arquetipo", "estilo", "assassino", "ameaca", "apavoro"].indexOf(stHb) >= 0 && global.RAMAHomebrewBrutal) {
-      global.RAMAHomebrewBrutal[stHb]({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewBrutal[stHb]({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "goblins" && (stHb === "ocupacao" || stHb === "descritor") && global.RAMAHomebrewGoblins) {
-      global.RAMAHomebrewGoblins[stHb]({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewGoblins[stHb]({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "tormenta20" && registro.modelo.grupo === "habilidade" && registro.modelo.subtipo === "poder" && global.RAMAHomebrewT20Estruturais) {
-      global.RAMAHomebrewT20Estruturais.poder({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewT20Estruturais.poder({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "tormenta20" && (stHb === "origem" || stHb === "divindade") && global.RAMAHomebrewT20Estruturais) {
-      global.RAMAHomebrewT20Estruturais[stHb]({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewT20Estruturais[stHb]({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "ordem" && registro.modelo.grupo === "habilidade" && registro.modelo.subtipo === "poderClasse" && global.RAMAHomebrewOrigemTrilha) {
-      global.RAMAHomebrewOrigemTrilha.poderClasse({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewOrigemTrilha.poderClasse({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "ordem" && registro.modelo.grupo === "habilidade" && registro.modelo.subtipo === "poderParanormal" && global.RAMAHomebrewOrigemTrilha) {
-      global.RAMAHomebrewOrigemTrilha.poder({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewOrigemTrilha.poder({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (sisHb === "ordem" && (stHb === "origem" || stHb === "trilha") && global.RAMAHomebrewOrigemTrilha) {
-      global.RAMAHomebrewOrigemTrilha[stHb]({ registro: registro, aoSalvar: carregar });
+      global.RAMAHomebrewOrigemTrilha[stHb]({ registro: registro, aoSalvar: recarregar });
       return;
     }
     if (registro && registro.modelo && global.RAMAHomebrewEditor) {
-      global.RAMAHomebrewEditor.editor({ registro: registro, aoSalvar: function () { if (global.RAMAOrdemHomebrew) global.RAMAOrdemHomebrew.carregarBiblioteca(true); carregar(); } });
+      global.RAMAHomebrewEditor.editor({ registro: registro, aoSalvar: function () { if (global.RAMAOrdemHomebrew) global.RAMAOrdemHomebrew.carregarBiblioteca(true); recarregar(); } });
       return;
     }
     var criando = !registro;
@@ -977,20 +926,21 @@
     /* Criatura e habilidade têm editores próprios: os campos delas não
        se parecem em nada com peso e dano. */
     if (tipo === "criatura" || tipo === "criatura-ordem") {
-      global.RAMAHomebrewCriatura.editar(criando ? null : registro, carregar,
+      global.RAMAHomebrewCriatura.editar(criando ? null : registro, criando ? aoNovo : recarregar,
         tipo === "criatura-ordem" ? { sistema: global.RAMACriaturas.SISTEMA_ORDEM } : opcoesCriatura);
       return;
     }
     if (tipo === "habilidade") {
-      editarHabilidade(criando ? null : registro);
+      editarHabilidade(criando ? null : registro, aoNovo);
       return;
     }
     if (tipo === "ritual") {
-      editarRitual(criando ? null : registro);
+      editarRitual(criando ? null : registro, aoNovo);
       return;
     }
 
     var atual = registro || F.criarItem(tipo, {});
+    var gravacao = global.RAMAApi.gravacaoDe(aoNovo, registro);
 
     var nome = UI.campo({ rotulo: "Nome", valor: atual.nome, limite: 80 });
     /* A categoria acompanha o modelo para chegar junto na ficha quando
@@ -1056,13 +1006,13 @@
             var montado = coletar(tipo, atual, nome, descricao, extras);
             if (!montado) return;
 
-            var r = await global.RAMAApi.salvarHomebrew(montado);
+            var r = await global.RAMAApi.salvarHomebrew(montado, gravacao);
             if (!r.ok) { UI.avisoDeFalha(r, "gravação na biblioteca"); return; }
             await subirImagem(imgItem, r, registro);
 
             fechar();
-            await carregar();
-            UI.avisoOk(criando ? "Registro criado." : "Registro atualizado.");
+            await (criando ? aoNovo(r.dados && r.dados.id) : r.outra ? aoCriar(r.dados.id) : recarregar());
+            B.feito(criando || r.outra ? "Registro criado." : "Registro atualizado.");
           },
         },
       ],
@@ -1137,10 +1087,16 @@
   }
 
   /* =================================================================
-     DUPLICAR, EXCLUIR, EXPORTAR, IMPORTAR
+     DUPLICAR, EXPORTAR, IMPORTAR
      ================================================================= */
 
-  async function duplicar(registro) {
+  /* A cópia fica na pasta em que o original está à vista; a de quem está em
+     Favoritos ou em Públicas começa fora de pasta. Lido no clique. */
+  function duplicar(registro) {
+    var daqui = B.area() === "meus", destino = daqui ? comoDestino(B.G.lugarDe(chaveDe(registro))) : null;
+    return comConteudo(registro, "cópia", function (inteiro) { return copiar(inteiro, destino, daqui); });
+  }
+  async function copiar(registro, destino, daqui) {
     var copia = registro.modelo ? JSON.parse(JSON.stringify(registro)) : registro.tipo === "criatura"
       ? global.RAMACriaturas.normalizar(registro)
       : (registro.tipo === "habilidade"
@@ -1155,37 +1111,30 @@
     copia.visibilidade = "privado";
     copia.nome = registro.nome + " (cópia)";
 
-    var r = await global.RAMAApi.salvarHomebrew(copia);
-    if (!r.ok) { UI.avisoDeFalha(r, "duplicação"); return; }
-    /* v9.14: a imagem vai junto (um arquivo da cópia, independente). */
-    if (global.RAMAHomebrewImagem && registro.id && r.dados && r.dados.id) {
-      var ri = await global.RAMAHomebrewImagem.copiar(registro.id, r.dados.id);
-      if (ri && !ri.ok) UI.avisoAtencao("A cópia foi criada, mas a imagem não foi copiada. Adicione-a pelo editor.");
+    var gravacao = { pastaId: destino && destino.id };
+    await gravarCopia(gravacao);
+
+    /* "Tentar de novo" retoma ESTA cópia, até ela terminar; outro Duplicar é
+       outra. */
+    async function gravarCopia(envio) {
+      var r = await global.RAMAApi.salvarHomebrew(copia, envio);
+      if (!r.ok) { UI.avisoDeFalha(r, "duplicação", { nome: copia.nome, tentarDeNovo: function () { gravarCopia(r.retomar); } }); return; }
+      /* v9.14: a imagem vai junto (um arquivo da cópia, independente). */
+      if (global.RAMAHomebrewImagem && registro.id && r.dados && r.dados.id) {
+        var ri = await global.RAMAHomebrewImagem.copiar(registro.id, r.dados.id);
+        if (ri && !ri.ok) UI.avisoAtencao("A cópia foi criada, mas a imagem não foi copiada. Adicione-a pelo editor.");
+      }
+
+      /* De Públicas ou de Favoritos a pessoa continua onde está. */
+      var nova = r.dados && r.dados.id;
+      if (!daqui && nova) {
+        await B.reler();
+        B.feito("Cópia criada em " + aspas(B.RAIZ) + ".", { acao: { rotulo: "Mostrar", aoClicar: function () { B.mostrar([nova]); } } });
+        return;
+      }
+      await aoCriar(nova, destino, gravacao);
+      B.feito("Cópia criada" + ondeFicou(nova) + ".");
     }
-
-    /* Copiar de Públicas: a cópia é sua e mora em Minhas criações. */
-    if (escopo !== "meus") { delete contagens.meus; UI.avisoOk("Cópia criada em Minhas criações."); return; }
-    await carregar();
-    UI.avisoOk("Cópia criada.");
-  }
-
-  async function excluir(registro) {
-    var certeza = await UI.confirmar({
-      titulo: "Excluir " + registro.nome + "?",
-      texto: "O modelo sai da biblioteca.",
-      detalhe: "As fichas que já usam uma cópia dele não são afetadas — elas guardam a própria versão.",
-      rotuloConfirmar: "Excluir",
-      perigo: true,
-    });
-    if (!certeza) return;
-
-    var r = await global.RAMAApi.excluirHomebrew(registro.id);
-    if (!r.ok) { UI.avisoDeFalha(r, "exclusão"); return; }
-
-    registros = registros.filter(function (x) { return x.id !== registro.id; });
-    contagens[escopo] = registros.length;
-    desenhar();
-    UI.avisoOk(registro.nome + " foi removido da biblioteca.");
   }
 
   function exportar(registro) {
@@ -1215,18 +1164,21 @@
   }
 
   /* Para a aba Pacotes consultar uma entrada com o mesmo desenho. */
-  global.RAMAHomebrew = { consultar: consultar, irPara: trocarEscopo };
+  global.RAMAHomebrew = { consultar: consultar, irPara: irPara };
 
-  function importar() {
+  /* O arquivo entra na pasta aberta, como o que se cria. */
+  function importar(pastaId) {
+    var destino = comoDestino(pastaId);
     global.RAMAImportar.abrir({
       /* sem `tipo`: a biblioteca aceita item, criatura e habilidade, e a
          janela reconhece qual é pelo próprio arquivo */
-      aoConfirmar: async function (dados) {
-        var r = await global.RAMAApi.salvarHomebrew(dados);
+      aoConfirmar: async function (dados, gravacao) {
+        if (destino) gravacao.pastaId = destino.id;
+        var r = await global.RAMAApi.salvarHomebrew(dados, gravacao);
         if (!r.ok) { UI.avisoDeFalha(r, "importação"); return false; }
-        if (escopo !== "meus") { escopo = "meus"; busca = ""; tipoFiltro = ""; }
-        await carregar();
-        UI.avisoOk(dados.nome + " foi importado para a biblioteca.");
+        var id = r.dados && r.dados.id;
+        await aoCriar(id, destino, gravacao);
+        B.feito(dados.nome + " foi importado para a biblioteca" + (ondeFicou(id) ? "," + ondeFicou(id) : "") + ".");
         return true;
       },
     });

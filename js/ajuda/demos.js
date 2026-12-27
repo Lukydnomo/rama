@@ -20,7 +20,7 @@
   function F() { return global.RAMAFicha; }
   function H() { return global.RAMAHabilidades; }
 
-  var SISTEMAS_COM_DEMO = ["ordem", "ordem2", "oblivio", "vampiro", "goblins", "brutal", "tormenta20"];
+  var SISTEMAS_COM_DEMO = ["ordem", "ordem2", "oblivio", "vampiro", "goblins", "brutal", "tormenta20", "hda"];
 
   /* Rafa Duarte: investigador(a) de uma mesa de mistério urbano qualquer.
      Atributos, recursos, perícias, habilidades e itens contam a mesma

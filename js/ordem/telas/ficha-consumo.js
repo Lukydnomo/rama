@@ -820,6 +820,7 @@
     var feridoEstado = (o.estadoDasOrigens && o.estadoDasOrigens.feridoPorRitual) || {};
     var adq = est ? est.adquiridos.filter(function (a) { return a.valido !== false; }) : [];
     var placas = adq.filter(function (a) { return a.chave === "placasSanguinolentas"; });
+    var placasAf = placas.some(function (a) { return a.afinidade || a.comAfinidade; });
     var x = {
       circulo: circulo,
       macula: !!(vindo && vindo.poder === "maculaRitualistica" && o.origem === "feridoPorRitual"),
@@ -827,7 +828,7 @@
       cena: cena,
       reter: !!(OPC() && OPC().ligada(o, "reterRitual") && /^\s*cena\b/i.test(String(ritual.duracao || ""))),
       placas: placas.length && elementos.indexOf("sangue") >= 0 && circulo
-        ? { valor: circulo + (placas.some(function (a) { return a.afinidade; }) ? 2 : 0), afinidade: placas.some(function (a) { return a.afinidade; }) }
+        ? { valor: circulo + (placasAf ? 2 : 0), afinidade: placasAf }
         : null,
     };
     /* Arquivos Secretos 2: o Catalisador Sofisticado e Horrorizado (3d6

@@ -91,7 +91,7 @@
   var PERCURSOS = {
     ordem2: { nome: "Tutorial: Ordem Paranormal RPG II (Experimental)", passos: [
       abertura("Ordem Paranormal RPG II", [
-        "Um sistema à parte e experimental, montado a partir dos playtests. Esta é uma das fichas prontas do Playtest Beta, que a criação oferece.",
+        "Um sistema à parte e experimental, montado a partir dos playtests. Esta é uma das fichas prontas do Playtest Gamma, que a criação oferece.",
       ], "tutorial-ordem2", [1, 2, 3]),
       { id: "degraus", titulo: "Dados por degrau e PD",
         texto: ["Atributos e perícias são degraus de dado (d4 a d12). Os recursos são PV e PD — os PD pagam as habilidades. Lesões, traumas e pavor aparecem conforme o jogo avança."],
@@ -101,7 +101,7 @@
         tarefa: "na aba Ficha, toque numa perícia e role o teste.",
         alvo: function () { return $(".o2-pericia__rolar"); } }),
       { id: "investigacao", titulo: "Investigação e combate",
-        texto: ["As abas Investigação e Combate seguem os procedimentos dos playtests: pontos de interesse e pistas; combate em fases. Onde os playtests divergem, vale a regra unificada do R.A.M.A., registrada na Ajuda."],
+        texto: ["As abas Investigação e Combate seguem os procedimentos dos playtests: pontos de interesse e pistas; combate em fases. Vale a regra do Playtest Gamma, o mais recente; o que ele não trata segue o Beta e o Alpha."],
         alvo: aba("investigacao") },
       campanha(["Na campanha de Ordem II, a Mesa do Mestre pede testes, conduz a investigação e o combate em fases; as rolagens da mesa são feitas no servidor."]),
     ] },
@@ -150,6 +150,23 @@
       campanha(["Na campanha, o Covil do mestre traz combate com ordem manual, inimigos do livro, sorteios e encontros."]),
     ] },
 
+
+    hda: { nome: "Tutorial: Hora de Aventura (Roleplaying Game)", passos: [
+      abertura("Hora de Aventura (Roleplaying Game)", [
+        "Lina Pé-de-Vento é uma heroína recém-criada: Músculos 5, Maneirice 4 e Esperteza 3 em destaque; os outros atributos ficam em 2. O atributo é a quantidade de d6; cada 4, 5 ou 6 é um sucesso e o 6 também é magnífico.",
+      ], "tutorial-hda", [1, 2]),
+      etapaDeTeste({ aba: "geral",
+        texto: ["Na aba Aventura, toque num atributo: o painel de ação mostra as ações dele. Escolha uma e a reserva já vem pronta (de onde vem cada dado); ajuste só o que o teste pede e role. Os dados, os magníficos e o que vai acontecer continuam no mesmo painel."],
+        tarefa: "toque em Músculos, escolha uma ação e clique em Rolar.",
+        alvo: function () { return $(".hda-atributo-jogo--destaque") || $(".hda-atributo-jogo"); } }),
+      { id: "proezas", titulo: "Proezas",
+        texto: ["A aba Proezas mostra a coleção por atributo, com o jeito de usar cada uma: sempre vale, condicional, ativável (ponto de Herói ou forma) ou combinada com a mesa. Cada ponto acima de 2 é um espaço de proeza."],
+        alvo: aba("proezas") },
+      { id: "evolucao", titulo: "Pontos de Herói e experiência",
+        texto: ["No topo da ficha, o escudo guarda os pontos de Herói (toque para recuperar saúde, ignorar um estado ou ativar proezas; +2 dados e repetir ficam no próprio teste) e a medalha leva à aba Experiência, que compra atributos e proezas pelo custo do livro."],
+        alvo: aba("evolucao") },
+      campanha(["Na campanha, a Mesa de Ooo do mestre cuida dos turnos, das reações, dos estados, dos personagens do mestre e da experiência, com as mesmas regras da ficha."]),
+    ] },
 
     tormenta20: { nome: "Tutorial: Tormenta20 (Jogo do Ano)", passos: [
       abertura("Tormenta20 (Jogo do Ano)", [

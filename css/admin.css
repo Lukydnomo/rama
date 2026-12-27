@@ -43,7 +43,14 @@ body.pagina-console #painel-console { display: flex; flex: 1 1 auto; flex-direct
 /* ---------- topo ---------- */
 
 .console-adm__topo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; background: var(--mc-veu); }
-.console-adm__titulo { flex: 1 1 auto; margin: 0; color: inherit; font: inherit; letter-spacing: 0; text-transform: none; }
+.console-adm__frente { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+/* O lugar fica guardado: acender o selo não mexe no resto do topo. */
+.console-adm__atividade { flex: 0 1 auto; min-width: 0; }
+.console-adm__atividade > .r-sincronia { position: static; display: flex; align-items: center; min-width: 0; padding: 0; border: 0; box-shadow: none; background: none; color: var(--mc-fraco); font: inherit; }
+.console-adm__atividade > .r-sincronia[hidden] { display: flex !important; visibility: hidden; }
+.console-adm__atividade .r-sincronia__ponto { flex: 0 0 auto; background: var(--mc-verde); }
+.console-adm__atividade .r-sincronia__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console-adm__titulo { flex: 0 0 auto; margin: 0; color: inherit; font: inherit; letter-spacing: 0; text-transform: none; }
 .console-adm__tempo { color: var(--mc-fraco); }
 
 .console-adm__botao {
@@ -177,7 +184,7 @@ body.pagina-console #painel-console { display: flex; flex: 1 1 auto; flex-direct
 }
 @media (max-width: 760px) {
   .console-adm { font-size: 16px; }
-  .console-adm__titulo { flex-basis: 100%; }
+  .console-adm__frente { flex-basis: 100%; }
   .console-adm__tempo { flex: 1 1 auto; }
   .console-adm__linha { flex-wrap: wrap; justify-content: flex-end; }
   .console-adm__campo { flex: 1 0 100%; border-bottom: 1px solid rgba(255, 255, 255, 0.35); }
@@ -187,6 +194,7 @@ body.pagina-console #painel-console { display: flex; flex: 1 1 auto; flex-direct
 /* Celular deitado: a altura fica para as respostas. */
 @media (max-height: 480px) {
   .console-adm__titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .console-adm__frente { flex: 0 1 auto; }
   .console-adm__tempo { flex: 1 1 auto; }
 }
 

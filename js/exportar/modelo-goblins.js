@@ -26,8 +26,8 @@
     var vm = { nome: ficha.nome + (o.nomeDeFamilia ? " " + o.nomeDeFamilia : ""), nivel: o.nivel };
     vm.ocupacao = tentar(function () { return G.nomeDaOcupacao(o); }, o.ocupacao) || "";
     (o.epicas || []).forEach(function (e) { vm.ocupacao += " · " + tentar(function () { return G.nomeDaOcupacao(o, e.ocupacao); }, e.ocupacao) + " " + e.nivel; });
-    var desc = tentar(function () { return C.DESCRITORES[o.descritor].nome; }, "");
-    vm.caracteristicas = [desc].concat((o.caracteristicas || []).map(function (x) { return tentar(function () { return C.CARACTERISTICAS[x.chave].nome; }, x.chave) + (x.quantidade ? " (" + x.quantidade + ")" : ""); })).filter(Boolean).join(", ");
+    var desc = tentar(function () { return G.nomeDoDescritor(o); }, "");
+    vm.caracteristicas = [desc].concat((o.caracteristicas || []).map(function (x) { return tentar(function () { return G.nomeDaCaracteristica(x); }, x.chave) + (x.quantidade ? " (" + x.quantidade + ")" : ""); })).filter(Boolean).join(", ");
     vm.caracteristicasTexto = (o.caracteristicas || []).map(function (x) { var d = C.CARACTERISTICAS[x.chave]; return d ? { titulo: d.nome, texto: d.texto } : null; }).filter(Boolean);
     vm.atributos = (C.ATRIBUTOS || []).map(function (a) { return { nome: a.nome, valor: tentar(function () { return c.atributos[a.chave].valor; }, 0) }; });
     vm.vitalidade = c.vitalidade || 0;

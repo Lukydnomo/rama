@@ -83,7 +83,7 @@
       capa: "assets/sistemas/ordem-as9-capa.webp", capaAlt: "Capa de Arquivos Secretos 9: o esquadrão Hell Hunters armado diante de prédios ao entardecer, com um helicóptero no céu" },
     /* Arquivos Secretos 11: Gaudérios e as Estradas. */
     { id: "ordem.as11", sistema: "ordem", grupo: "arquivos", ordem: 11, fontes: ["AS11"], nome: "Arquivos Secretos 11: Gaudérios e as Estradas", curto: "AS11",
-      descricao: "Viagens nas estradas (itinerários, veículos, encontros e acidentes), regalias novas para veículos, a missão Carcaças Vermelhas com os aliados Bruna, Nicole e Rômulo, e a regra da comunidade Limite de Dados.",
+      descricao: "Viagens nas estradas (itinerários, veículos, encontros e acidentes), regalias novas para veículos, os aliados Bruna, Nicole e Rômulo, a origem Gaudério Abutre e a regra da comunidade Limite de Dados.",
       capa: "assets/sistemas/ordem-as11-capa.webp", capaAlt: "Capa de Arquivos Secretos 11: dois motociclistas cantam ao redor de uma fogueira, um tocando violão, com motos e araucárias sob a lua cheia ao fundo" },
     /* v6.2: o conteúdo oficial avulso (fonte EXTRA: marca-páginas e
        materiais promocionais) também é complemento — habilitável como os
@@ -439,7 +439,7 @@
       largo: true,
       conteudo: [
         o.texto ? el("p", { texto: o.texto }) : null,
-        painel(Object.assign({}, o, { selecao: atual, aoMudar: function (s) { atual = s; } })),
+        painel(Object.assign({}, o, { selecao: atual, aoMudar: function (s) { atual = s; if (o.aoMudar) o.aoMudar(s); } })),
         el("p.t-mini", { texto: "Desativar tira o suplemento das novas escolhas. O que já está em uso continua valendo. Ativar não liga nenhuma regra opcional." }),
       ],
       botoes: o.somenteLeitura ? [{ rotulo: "Fechar", classe: "r-botao--principal" }] : [

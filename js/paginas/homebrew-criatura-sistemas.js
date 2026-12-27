@@ -277,13 +277,46 @@
     };
   }
 
-  var FORMS = { oblivio: formOblivio, vampiro: formVampiro, goblins: formGoblins, tormenta20: formTormenta20, ordem2: formOrdem2 };
+  /* Hora de Aventura (schema 42): o modelo que o mestre põe na Mesa de
+     Ooo — classificação, tamanho, atributos e proezas do Catálogo
+     (escritas pelo nome: "Voar, Regeneração (exceto fogo)"). Nome que o
+     Catálogo não conhece não grava. */
+  function formHda(b) {
+    var HH = global.RAMAHdAHomebrew, K = global.RAMAHdACatalogo, M = global.RAMAHdAMotor;
+    var tipo = selecao("Classificação", [["principal", "Personagem principal"], ["secundaria", "Personagem secundário"], ["figurante", "Figurante"]], b.tipo || "figurante");
+    var tam = selecao("Tamanho", [["diminuto", "Diminuto"], ["pequeno", "Pequeno"], ["medio", "Médio"], ["grande", "Grande"], ["gigante", "Gigante"]], b.tamanho || "medio");
+    var nomes = [["jeitinho", "Jeitinho"], ["confusao", "Confusão"], ["musculos", "Músculos"], ["cachola", "Cachola"], ["contatos", "Contatos"], ["esperteza", "Esperteza"], ["falastrice", "Falastrice"], ["maneirice", "Maneirice"], ["teimosia", "Teimosia"]];
+    var atrs = nomes.map(function (x) { var c = numero(x[1], (b.atributos || {})[x[0]] === undefined ? 2 : b.atributos[x[0]], 8); c.chave = x[0]; return c; });
+    var textoProezas = (b.proezas || []).map(function (p) { var x = K && K.PROEZA_POR_CHAVE ? K.PROEZA_POR_CHAVE[p.proeza] : null; return (x ? x.nome : p.proeza) + (p.especificacao ? " (" + p.especificacao + ")" : ""); }).join(", ");
+    var proezas = texto("Proezas (nomes do Catálogo, separados por vírgula)", textoProezas, 800, true);
+    var ajuste = numero("Ajuste de saúde (caixas a mais ou a menos)", b.ajusteSaude || 0, 6);
+    var defeito = texto("Defeito (opcional)", b.defeito, 200);
+    return {
+      nos: [
+        secao("Personagem ou criatura (p. 186)", [grade([tipo, tam, ajuste]), el("p.r-ajuda", { texto: "2 é sem destaque. A saúde vem da classificação (figurante, 1 caixa; os outros, " + (M ? M.TIPOS.principal.saude : 4) + "), do tamanho e das proezas; o ajuste soma." })]),
+        secao("Atributos", [grade(atrs)]),
+        secao("Proezas e defeito", [proezas, defeito, K ? null : el("p.t-aviso", { texto: "O Catálogo de Hora de Aventura não carregou nesta página: as proezas não podem ser conferidas." })]),
+      ],
+      ler: function () {
+        if (!HH || !K || !M) return { ok: false, motivo: "O Catálogo de Hora de Aventura não carregou nesta página." };
+        var desconhecidas = HH.proezasDesconhecidas(proezas.valor());
+        if (desconhecidas.length) return { ok: false, motivo: "Proeza que o Catálogo não conhece: " + desconhecidas.slice(0, 3).join(", ") + ". Use os nomes do Catálogo." };
+        var at = {};
+        atrs.forEach(function (c) { var v = c.valor(); if (v !== null && v !== 2) at[c.chave] = Math.max(0, Math.min(8, v)); });
+        return { ok: true, bloco: { tipo: tipo.valor(), tamanho: tam.valor(), atributos: at, proezas: HH.proezasDoTexto(proezas.valor()), ajusteSaude: ajuste.valor() || 0, defeito: defeito.valor() } };
+      },
+    };
+  }
+
+  var FORMS = { oblivio: formOblivio, vampiro: formVampiro, goblins: formGoblins, tormenta20: formTormenta20, ordem2: formOrdem2, hda: formHda };
 
   /* ---------- o editor ---------- */
 
   function editar(original, aoSalvar, opcoes) {
     var o = opcoes || {};
     var criando = !original;
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(aoSalvar, original);
     var c = criando ? C().criarNativa(o.sistema, { modelo: o.modelo }) : C().normalizar(original);
     if (!criando && original.id) c.id = original.id;
     var sistema = c.sistema;
@@ -330,11 +363,11 @@
           if (c.id) pronta.id = c.id;
           var problemas = C().validar(bruta);
           if (problemas.length) { UI.avisoErro("Confira antes de salvar: " + problemas.slice(0, 3).join("; ") + "."); return; }
-          var s = await global.RAMAApi.salvarHomebrew(pronta);
+          var s = await global.RAMAApi.salvarHomebrew(pronta, gravacao);
           if (!s.ok) { UI.avisoDeFalha(s, "gravação da criatura"); return; }
           if (imagem) await imagem.salvarEm((s.dados && s.dados.id) || c.id);
           fechar();
-          if (aoSalvar) aoSalvar();
+          if (aoSalvar) aoSalvar(s.dados && s.dados.id);
         } },
       ],
     });
@@ -352,6 +385,7 @@
     if (c.sistema === "goblins") linha = FN() ? FN().linhaGoblin(b) : "";
     if (c.sistema === "tormenta20") linha = FN() ? FN().linhaTormenta20(b) : "";
     if (c.sistema === "ordem2") linha = FN() ? FN().linhaOrdem2(b) : "";
+    if (c.sistema === "hda") linha = FN() ? FN().linhaHda(b) : "";
     return el("dl.r-dados", {}, [
       el("dt", { texto: "Sistema" }), el("dd", { texto: C().NOMES_DOS_SISTEMAS[c.sistema] }),
       el("dt", { texto: "Ficha" }), el("dd", { texto: linha }),

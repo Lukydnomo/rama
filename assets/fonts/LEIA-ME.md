@@ -26,3 +26,12 @@ arquivo fica cerca de quatro vezes menor.
 Se você renomear os arquivos, ajuste os quatro blocos `@font-face` no
 `css/base.css`. **Não** renomeie outra fonte para PixelMplus: o sistema ficaria
 mentindo sobre a própria identidade e a grade de 12px não bateria.
+
+## Walter Turncoat (acompanha o repositório)
+
+A letra feita à mão de Hora de Aventura (nome da personagem, atributos em destaque e poucos títulos), de
+Font Diner (Sideshow), sob a **Apache License 2.0**. O arquivo é o do repositório oficial do Google Fonts
+(`apache/walterturncoat`), sem alterações; a licença está em `WalterTurncoat-LICENSE.txt`.
+
+- Quem a declara é o `css/hda-ficha.css`; nenhuma outra tela a baixa.
+- Ela tem os acentos do português e um peso só (400): não use negrito com ela.

@@ -134,7 +134,8 @@
     v.recursos = { pv: rc.pv === null || rc.pv === undefined ? null : inteiro(rc.pv), pm: rc.pm === null || rc.pm === undefined ? null : inteiro(rc.pm),
       pvRef: rc.pvRef === null || rc.pvRef === undefined ? null : inteiro(rc.pvRef), pmRef: rc.pmRef === null || rc.pmRef === undefined ? null : inteiro(rc.pmRef),
       pvTemp: Math.max(0, inteiro(rc.pvTemp)), pmTemp: Math.max(0, inteiro(rc.pmTemp)), naoLetal: Math.max(0, inteiro(rc.naoLetal)), sangrando: !!rc.sangrando, estavel: rc.estavel !== false };
-    v.operacoes = lista(b.operacoes).map(function (x) { return texto(x, 80); }).filter(Boolean).slice(-120);
+    /* `parte:…` diz quais fichas vinham depois na mesma ação (Dados.gs). */
+    v.operacoes = lista(b.operacoes).map(function (x) { return texto(x, String(x).indexOf("parte:") === 0 ? 4000 : 80); }).filter(Boolean).slice(-120);
     v.condicoes = lista(b.condicoes).slice(0, 40).map(function (c) { var y = obj(c); return { id: texto(y.id, 40), origem: texto(y.origem, 120), duracao: texto(y.duracao, 60), rodadas: y.rodadas === undefined || y.rodadas === null ? null : inteiro(y.rodadas), notas: texto(y.notas, 300) }; }).filter(function (c) { return c.id; });
     v.ativos = lista(b.ativos).slice(0, 40).map(function (a) { var y = obj(a); return { id: texto(y.id, 80) || novoId(), fonte: texto(y.fonte, 120), nome: texto(y.nome, 120), x: Math.max(0, inteiro(y.x)), duracao: texto(y.duracao, 40), sustentada: !!y.sustentada, estado: texto(y.estado, 40), escolha: y.escolha === undefined ? null : clone(y.escolha), efeitos: clone(lista(y.efeitos)).slice(0, 20), categoria: ["habilidade", "magia", "item", "parceiro", "ambiente"].indexOf(y.categoria) >= 0 ? y.categoria : "habilidade", alvo: texto(y.alvo, 120), contador: Math.max(0, inteiro(y.contador)), magia: texto(y.magia, 60) || undefined, engenhoca: texto(y.engenhoca, 80) || undefined, naoMagico: y.naoMagico === true || undefined }; });
     v.usos = {};

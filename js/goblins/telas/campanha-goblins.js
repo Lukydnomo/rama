@@ -43,7 +43,7 @@
 
   function aba(ctx) {
     var alvo = el("div.pilha.gob-covil", {}, [UI.carregando("Abrindo o Covil", { forma: "mesa", recursos: 2 })]);
-    var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, ocupado: false, personagens: [] };
+    var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, personagens: [] };
 
     /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
        a revisão nem o papel. */
@@ -51,10 +51,12 @@
     async function carregar(segundoPlano) {
       var vez = leituras.pedir();
       var r = await global.RAMAApi.lerGoblins(ctx.campanhaId, { segundoPlano: !!segundoPlano });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.rev)) return;
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.rev)) return r;
       receber(r);
       if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      mesa.conferir();
+      return r;
     }
     function receber(r) {
       mem.rev = U.inteiro(r.rev, 0);
@@ -63,59 +65,70 @@
       mem.vista = mem.mestre ? null : r.dados.vista;
       if (r.dados && Array.isArray(r.dados.personagens)) mem.personagens = r.dados.personagens;
     }
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return mesa.ocupada() ? global.RAMASincronia.OCUPADA : carregar(true); }
     if (ctx.aoAtualizar) {
-      ctx.aoAtualizar("covil", function () { if (!mem.ocupado) carregar(true); });
-      ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) carregar(true); });
+      ctx.aoAtualizar("covil", reler);
+      ctx.aoAtualizar("fichas", reler);   /* os números delas vêm nesta leitura */
     }
 
     function pc(id) { return mem.personagens.filter(function (p) { return p.id === id; })[0]; }
     function nomeDoPC(id) { var p = pc(id); return p ? p.nome : "—"; }
 
-    /* Uma ação no Covil: cópia → regra → gravação → momentos. */
-    async function operar(fn, opcoes) {
-      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
-      U.tentarGravar(alvo);
-      if (mem.ocupado) return false;
-      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
-         ação partiu. */
-      if (U.restaurandoRascunhos()) return false;
-      var envio = U.prepararEnvio(alvo);
-      var o = opcoes || {};
-      var copia = MS().normalizar(U.copiar(mem.estado));
-      var r = fn(copia) || { ok: true };
-      if (r.ok === false) { UI.avisoAtencao(r.motivo || "Não deu para aplicar."); return false; }
-      mem.ocupado = true;
-      var id = opId("gc");
-      try {
-        var g = await global.RAMAApi.salvarGoblins(ctx.campanhaId, mem.rev, id, copia);
-        if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) { if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar); UI.avisoAtencao("O Covil mudou em outra janela (um ataque de jogador, talvez). A tela foi atualizada: confira e refaça."); return false; }
-          UI.avisoDeFalha(g, "gravação do Covil");
-          return false;
-        }
-        /* Confirmado: revisão, estado e envio valem desde já — uma leitura
-           antiga que chegue enquanto os momentos vão às fichas não volta a
-           tela; a releitura de depois dos efeitos (operarFichas) já parte
-           do envio confirmado. A confirmação atrasada não volta uma leitura
-           mais nova já aceita. */
-        if (leituras.gravou(g.rev)) receber(g);
-        U.confirmarEnvio(envio);
-        var momentos = (r.eventos || []).filter(function (e) { return e.tipo === "momento"; }).map(function (e) { return { tipo: e.momento, personagemId: e.personagemId || "" }; });
-        if (o.momentos) momentos = momentos.concat(o.momentos);
-        if (momentos.length && mem.personagens.length) await operarFichas({ tipo: "momentos", momentos: momentos });
-        narrarMesa(r.eventos || []);
-        U.manterRascunhos(alvo, pintar, { envio: envio });
-        return r;
-      } finally { mem.ocupado = false; }
+    /* A gravação do estado inteiro, o que ela leva às fichas (`r.fichas`, ou
+       os momentos dos eventos), e o que cada parte faz sem resposta
+       (js/fila.js). */
+    var mesa = global.RAMAFila.mesa({
+      chave: "covil:" + ctx.campanhaId, raiz: alvo, contexto: "gravação do Covil",
+      outra: "O Covil mudou em outra janela (um ataque de jogador, talvez). A tela foi atualizada: confira e refaça.",
+      rev: function () { return mem.rev; }, novoId: function () { return opId("gc"); },
+      salvar: function (rev, id, estado) { return global.RAMAApi.salvarGoblins(ctx.campanhaId, rev, id, estado); },
+      /* Só uma revisão mais nova já aceita fica no lugar do estado desta resposta. */
+      receber: function (g) { if (leituras.gravou(g.rev)) receber(g); },
+      reler: function () { return carregar(true); }, pintar: pintar,
+      antes: function (p) { narrarMesa(p.r.eventos || []); },
+      depois: function (p) {
+        var momentos = (p.r.eventos || []).filter(function (e) { return e.tipo === "momento"; }).map(function (e) { return { tipo: e.momento, personagemId: e.personagemId || "" }; });
+        var op = p.r.fichas || (momentos.length ? { tipo: "momentos", momentos: momentos } : null);
+        return op && mem.personagens.length ? levar(p.id + "-m", op, true) : null;
+      },
+    });
+
+    /* Uma ação no Covil: cópia → regra → gravação → fichas. `aoGravar(r)` corre
+       quando ela entra, mesmo que seja pelo botão do aviso. */
+    function operar(fn, aoGravar) {
+      return mesa.operar(function () {
+        var copia = MS().normalizar(U.copiar(mem.estado));
+        var r = fn(copia) || { ok: true };
+        if (r.ok === false) { UI.avisoAtencao(r.motivo || "Não deu para aplicar."); return null; }
+        return { estado: copia, r: r };
+      }, aoGravar);
     }
 
-    async function operarFichas(operacao) {
-      var r = await global.RAMAApi.goblinsOperar(ctx.campanhaId, opId("go"), operacao);
-      if (!r.ok) { UI.avisoDeFalha(r, "aplicar nas fichas"); return r; }
+    /* Só nas fichas. `id`: o da janela de onde sai. → { ok: true, dados } quando
+       foi feito agora; numa repetição, o que a primeira deu não volta. */
+    async function operarFichas(operacao, id) {
+      var r = await levar(id || opId("go"), operacao);
+      /* A regra recusou: o motivo dela diz o que fazer. */
+      if (!r.ok) { if (r.erro === "dados_invalidos" && r.motivo) UI.avisoAtencao(r.motivo); else UI.avisoDeFalha(r, "aplicar nas fichas"); }
+      return UI.avisoDeRepetida(r) ? { ok: false, repetida: true } : r;
+    }
+
+    /* A janela fica até o servidor aceitar: repetir por ela é o mesmo pedido. */
+    async function naFicha(fechar, operacao, id) {
+      var r = await operarFichas(operacao, id);
+      if (r.ok || r.repetida) fechar();
+      return r;
+    }
+
+    /* Nas fichas: o servidor aplica, uma vez por id. */
+    async function levar(id, operacao, daMesa) {
+      var r = await global.RAMAApi.goblinsOperar(ctx.campanhaId, id, operacao, daMesa);
+      if (!r.ok) return r;
       var evs = (r.dados && r.dados.eventos) || [];
       var frases = evs.map(function (e) { var f = T().narrar([e], { silencioso: true })[0]; return f ? nomeDoPC(e.personagem) + ": " + f : ""; }).filter(Boolean);
       if (frases.length) UI.aviso(frases.slice(0, 4).join(" · ") + (frases.length > 4 ? " …" : ""), { duracao: 10000 });
-      if (r.dados && r.dados.gravadas && ctx.sincronizarAgora) ctx.sincronizarAgora();
+      if (ctx.sincronizarAgora && (r.repetida || (r.dados && r.dados.gravadas))) ctx.sincronizarAgora();
       await carregar(true);
       return r;
     }
@@ -194,7 +207,7 @@
         el("p", { texto: "Dia " + e.dia }),
         el("div.faixa", {}, [
           mini("Novo dia (todos descansam)", function () { operar(function (x) { return MS().novoDia(x); }); }, { dica: "−1 ferimento em cada goblin, usos do dia de volta (p. 5)" }),
-          mini("Novo dia sem descanso", function () { operar(function (x) { MS().novoDia(x); return { ok: true, eventos: [] }; }, { momentos: [{ tipo: "novoDia", descansou: false }] }); }, { classe: "r-botao--fantasma" }),
+          mini("Novo dia sem descanso", function () { operar(function (x) { MS().novoDia(x); return { ok: true, eventos: [], fichas: { tipo: "momentos", momentos: [{ tipo: "novoDia", descansou: false }] } }; }); }, { classe: "r-botao--fantasma" }),
           T().regra("ferimentos"),
         ]),
         el("details.gob-regras-opcionais", {}, [
@@ -206,7 +219,7 @@
             marca("Níveis Épicos", rg.niveisEpicos, function (v) { rg.niveisEpicos = v; }), marca("Explosões uma a uma", rg.explosoesManuais, function (v) { rg.explosoesManuais = v; }),
           ].concat(Object.keys(C().ADAPTACOES).map(function (k) { return marca(C().ADAPTACOES[k].nome, rg.adaptacoes[k], function (v) { rg.adaptacoes[k] = v; }); }))),
           el("div.faixa", {}, [
-            mini("Salvar e aplicar às fichas", function () { operar(function (x) { x.regras = rg; MS().registrar(x, "Regras da campanha atualizadas"); return { ok: true }; }).then(function (r) { if (r) operarFichas({ tipo: "regras", regras: rg }); }); }),
+            mini("Salvar e aplicar às fichas", function () { operar(function (x) { x.regras = rg; MS().registrar(x, "Regras da campanha atualizadas"); return { ok: true, fichas: { tipo: "regras", regras: U.copiar(rg) } }; }); }),
             linha("Marcar não muda nada até salvar. Desligar não apaga os dados de nenhuma adaptação nas fichas."),
           ]),
         ]),
@@ -215,7 +228,10 @@
 
     /* ---------------- combate ---------------- */
     function painelCombate(e) {
-      var cb = e.combate;
+      var cb = e.combate, rev = mem.rev;
+      /* Antes de sair, uma ação pode terminar a anterior, e com isso reler a
+         mesa: o combate a encerrar é o que se via no botão. */
+      function encerrar(x) { return mem.rev === rev ? MS().encerrarCombate(x) : { ok: false, motivo: "O Covil mudou em outra janela. Confira o combate: se ainda quiser encerrar, repita." }; }
       var ad = e.regras.adaptacoes;
       var inimigos = Object.keys(C().INIMIGOS).filter(function (k) { var d = C().INIMIGOS[k]; return !d.adaptacao || ad[d.adaptacao]; });
       var escolha = selecao("Inimigo do livro", inimigos.map(function (k) { var d = C().INIMIGOS[k]; return { valor: k, rotulo: d.nome + " (p. " + d.pagina + ")" }; }), inimigos[0]);
@@ -227,7 +243,7 @@
         el("p", { texto: cb.ativo ? "Rodada " + cb.rodada + (vez ? " · vez de " + vez.nome : "") + (cb.surpresa === "goblins" ? " · os goblins surpreenderam" : cb.surpresa === "inimigos" ? " · os inimigos agiram primeiro" : "") : "Nenhum combate em curso." }),
         el("div.faixa", {}, cb.ativo ? [
           mini("Próxima vez", function () { operar(function (x) { return MS().proximaVez(x, rolador); }); }),
-          mini("Encerrar combate", function () { operar(function (x) { return MS().encerrarCombate(x); }); }, { classe: "r-botao--fantasma" }),
+          mini("Encerrar combate", function () { operar(encerrar); }, { classe: "r-botao--fantasma" }),
           mini("Tirar os derrotados", function () { operar(function (x) { return MS().limparDerrotados(x); }); }, { classe: "r-botao--fantasma" }),
         ] : [
           mini("Começar: os goblins surpreenderam", function () { operar(function (x) { return MS().iniciarCombate(x, "goblins"); }); }, { dica: "Goblins agem primeiro (e escolhem a ordem entre si)" }),
@@ -322,8 +338,8 @@
       UI.modal({ titulo: "Ataque de " + p.nome, conteudo: [tipo, dif, linha(m.ok ? m.parada + " dado(s): " + T().composicaoTexto(m.composicao) : m.motivo)], botoes: [{ rotulo: "Rolar", classe: "r-botao--principal", aoClicar: function (f) {
         var t = tipo.entrada.value, d = dif.entrada.value;
         f();
-        operar(function (x) { var r = MS().rolarPorParticipante(x, p.id, { dificuldade: d, rotulo: t === "teia" ? "Teia" : t === "baforada" ? "Baforada" : "" }, rolador); if (r.ok) mem.ultima = r.rolagem; return r; }).then(function (r) {
-          if (!r || !r.rolagem) return;
+        operar(function (x) { var r = MS().rolarPorParticipante(x, p.id, { dificuldade: d, rotulo: t === "teia" ? "Teia" : t === "baforada" ? "Baforada" : "" }, rolador); if (r.ok) mem.ultima = r.rolagem; return r; }, function (r) {
+          if (!r.rolagem) return;
           T().mostrarRolagem(r.rolagem);
           destinoDoAtaque(p, r.rolagem.classificacao.hits, t, def);
         });
@@ -336,26 +352,27 @@
       var outros = e.combate.participantes.filter(function (x) { return x.tipo !== "pc" && x.id !== p.id && !x.derrotado; });
       var opcoes = pcs.map(function (x) { return { valor: "pc:" + x.personagemId, rotulo: x.nome + " (goblin)" }; }).concat(outros.map(function (x) { return { valor: "pa:" + x.id, rotulo: x.nome }; }));
       if (!opcoes.length) { UI.aviso(hits + " hit(s). Ninguém para receber."); return; }
-      var alvo = selecao("Em quem", opcoes, opcoes[0].valor);
+      var alvo = selecao("Em quem", opcoes, opcoes[0].valor), id = opId("go"), teia = null;
       var fogo = tipo === "baforada";
       UI.modal({ titulo: p.nome + ": " + hits + " hit(s)" + (tipo === "teia" ? " (Teia)" : ""), conteudo: [alvo, tipo === "baforada" ? linha("Baforada: todos são alvo. Aplique em cada um (fogo).") : null, tipo === "teia" ? linha("Teia: se acertou (1+ hit), paralisa por 1d6 turnos, sem ferimento.") : null, def.etereo ? linha("Etéreo: ignora a proteção do goblin.") : null], botoes: [{ rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: function (f) {
         var v = alvo.entrada.value;
-        f();
         if (tipo === "teia") {
-          if (hits < 1) { UI.aviso("A teia errou."); return; }
-          var q = D().quantidade("1d6", rolador);
-          var ef = { chave: "teia", nome: "Paralisado pela teia (" + q.total + " turno(s))", ate: "turnos", turnos: q.total, semAgir: true, fonte: p.nome };
-          if (v.indexOf("pc:") === 0) operarFichas({ tipo: "efeito", personagens: [v.slice(3)], efeito: ef });
-          else operar(function (x) { return MS().efeitoEmParticipante(x, v.slice(3), ef); });
+          if (hits < 1) { f(); UI.aviso("A teia errou."); return; }
+          teia = teia || D().quantidade("1d6", rolador);
+          var ef = { chave: "teia", nome: "Paralisado pela teia (" + teia.total + " turno(s))", ate: "turnos", turnos: teia.total, semAgir: true, fonte: p.nome };
+          if (v.indexOf("pc:") === 0) return naFicha(f, { tipo: "efeito", personagens: [v.slice(3)], efeito: ef }, id);
+          f();
+          operar(function (x) { return MS().efeitoEmParticipante(x, v.slice(3), ef); });
           return;
         }
+        f();
         if (v.indexOf("pc:") === 0) danoEmPC(v.slice(3), hits, p.nome, { fogo: fogo, etereo: !!def.etereo, mordida: (def.habilidades || []).some(function (h) { return h.mordida; }) ? p.id : "" });
         else ferirParticipante(mem.estado.combate.participantes.filter(function (x) { return x.id === v.slice(3); })[0], hits, { fogo: fogo });
       } }] });
     }
 
     function rolarParticipante(p, pedido) {
-      operar(function (x) { return MS().rolarPorParticipante(x, p.id, pedido, rolador); }).then(function (r) { if (r && r.rolagem) T().mostrarRolagem(r.rolagem); });
+      operar(function (x) { return MS().rolarPorParticipante(x, p.id, pedido, rolador); }, function (r) { if (r.rolagem) T().mostrarRolagem(r.rolagem); });
     }
 
     function testeDeParticipante(p) {
@@ -381,7 +398,7 @@
     /* Ataque num goblin de jogador: a reação é dele (esquiva rolada na
        ficha, bloqueio com a proteção, Sorte); o servidor aplica. */
     function danoEmPC(personagemId, hits, fonte, extra) {
-      var x0 = extra || {};
+      var x0 = extra || {}, id = opId("go");
       var r = pc(personagemId);
       var res = r && r.resumo;
       var acertos = campo("Hits do atacante", hits === null || hits === undefined ? 1 : hits, { tipo: "numero" });
@@ -394,24 +411,23 @@
         var oper = { tipo: "dano", personagem: personagemId, acertos: U.inteiro(acertos.entrada.value, 0), distancia: origem.entrada.value === "distancia", fogo: t === "fogo", armaDeFogo: t === "armaDeFogo", etereo: t === "etereo", automatico: t === "automatico", fonte: fonte || "Mestre" };
         if (esq !== "") oper.esquiva = U.inteiro(esq, 0);
         if (prot.entrada.value) oper.protecaoId = prot.entrada.value;
-        f();
-        operarFichas(oper).then(function (rr) {
-          if (rr && rr.ok && x0.mordida && rr.dados.resultado.recebidos > 0) operar(function (x) { return MS().curarParticipante(x, x0.mordida, "todos"); }).then(function () { UI.aviso("Mordida: o Vampiro removeu os próprios ferimentos."); });
+        return naFicha(f, oper, id).then(function (rr) {
+          if (rr.ok && x0.mordida && rr.dados.resultado.recebidos > 0) operar(function (x) { return MS().curarParticipante(x, x0.mordida, "todos"); }, function () { UI.aviso("Mordida: o Vampiro removeu os próprios ferimentos."); });
         });
       } }] });
     }
 
     function curarPC(personagemId) {
-      var v = selecao("Remover", [{ valor: "1", rotulo: "1 ferimento" }, { valor: "todos", rotulo: "Todos" }], "1");
-      UI.modal({ titulo: "Curar " + nomeDoPC(personagemId), conteudo: [v], botoes: [{ rotulo: "Curar", classe: "r-botao--principal", aoClicar: function (f) { var x = v.entrada.value; f(); operarFichas({ tipo: "curar", personagem: personagemId, valor: x === "todos" ? "todos" : 1 }); } }] });
+      var v = selecao("Remover", [{ valor: "1", rotulo: "1 ferimento" }, { valor: "todos", rotulo: "Todos" }], "1"), id = opId("go");
+      UI.modal({ titulo: "Curar " + nomeDoPC(personagemId), conteudo: [v], botoes: [{ rotulo: "Curar", classe: "r-botao--principal", aoClicar: function (f) { return naFicha(f, { tipo: "curar", personagem: personagemId, valor: v.entrada.value === "todos" ? "todos" : 1 }, id); } }] });
     }
 
     function efeitoEmPCs(ids) {
       var nome = campo("Efeito", "");
       var ate = selecao("Dura", [{ valor: "turnos", rotulo: "Turnos" }, { valor: "fimDaBatalha", rotulo: "Até o fim da batalha" }, { valor: "fimDoDia", rotulo: "Até o fim do dia" }, { valor: "manual", rotulo: "Até encerrar" }], "turnos");
       var turnos = campo("Turnos", 1, { tipo: "numero" });
-      var semAgir = false;
-      UI.modal({ titulo: "Efeito", conteudo: [nome, ate, turnos, marca("Não age", false, function (v) { semAgir = v; })], botoes: [{ rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: function (f) { var n = nome.entrada.value.trim(); if (!n) return; f(); operarFichas({ tipo: "efeito", personagens: ids, efeito: { chave: "mestre-" + U.uuid().slice(0, 6), nome: n, ate: ate.entrada.value, turnos: U.inteiro(turnos.entrada.value, 1), semAgir: semAgir, fonte: "Mestre" } }); } }] });
+      var semAgir = false, id = opId("go"), chave = "mestre-" + U.uuid().slice(0, 6);
+      UI.modal({ titulo: "Efeito", conteudo: [nome, ate, turnos, marca("Não age", false, function (v) { semAgir = v; })], botoes: [{ rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: function (f) { var n = nome.entrada.value.trim(); if (!n) return; return naFicha(f, { tipo: "efeito", personagens: ids, efeito: { chave: chave, nome: n, ate: ate.entrada.value, turnos: U.inteiro(turnos.entrada.value, 1), semAgir: semAgir, fonte: "Mestre" } }, id); } }] });
     }
 
     /* ---------------- sorteios ---------------- */
@@ -494,19 +510,22 @@
     function painelNegociacao(e) {
       var pcs = mem.personagens.filter(function (p) { return p.resumo && p.resumo.atributos; });
       if (!pcs.length) return UI.painel("Negociação (p. 18)", [linha("Sem goblins na campanha.")]);
-      var neg = selecao("Negociador", pcs.map(function (p) { return { valor: p.id, rotulo: p.nome + " (Noção " + p.resumo.atributos.nocao + ")" }; }), pcs[0].id);
+      var neg = U.campoDeAlvo(selecao("Negociador", pcs.map(function (p) { return { valor: p.id, rotulo: p.nome + " (Noção " + p.resumo.atributos.nocao + ")" }; }), pcs[0].id));
       var vitimas = Object.keys(C().INIMIGOS).filter(function (k) { return C().INIMIGOS[k].combate !== null; });
       var vit = selecao("Vítima", vitimas.map(function (k) { return { valor: k, rotulo: C().INIMIGOS[k].nome + " (Com " + C().INIMIGOS[k].combate + ", Noç " + num(C().INIMIGOS[k].nocao) + ")" }; }), "campones");
       var maisForte = pcs.reduce(function (m, p) { return Math.max(m, p.resumo.atributos.combate || 0); }, 0);
       return UI.painel("Negociação (p. 18)", [
         neg, vit, linha("O goblin mais forte do bando tem Combate " + maisForte + "."),
         mini("Negociar", function () {
-          var p = pc(neg.entrada.value), d = C().INIMIGOS[vit.entrada.value];
+          var p = pc(U.alvoDe(neg)), d = C().INIMIGOS[vit.entrada.value];
+          if (!p) return;
           if (d.nocao === null) { UI.avisoAtencao(d.nome + " não tem Noção: não negocia."); return; }
-          operar(function (x) { var r = MS().negociar(x, { negociador: { nome: p.nome, nocao: p.resumo.atributos.nocao, personagemId: p.id }, maisForte: maisForte, vitima: { nome: d.nome, combate: d.combate, nocao: d.nocao } }, opId("ng"), rolador); if (r.ok) mem.negociou = r.negociacao; return r; }).then(function (r) {
-            if (!r || !r.negociacao) return;
-            UI.aviso(r.negociacao.texto, { duracao: 10000, tipo: r.negociacao.goblinExplode ? "atencao" : "info" });
-            if (r.negociacao.goblinExplode) operarFichas({ tipo: "explodir", personagem: p.id, causa: "Todos os dados em 1 na negociação" });
+          operar(function (x) { var r = MS().negociar(x, { negociador: { nome: p.nome, nocao: p.resumo.atributos.nocao, personagemId: p.id }, maisForte: maisForte, vitima: { nome: d.nome, combate: d.combate, nocao: d.nocao } }, opId("ng"), rolador);
+            if (r.ok) mem.negociou = r.negociacao;
+            if (r.ok && r.negociacao.goblinExplode) r.fichas = { tipo: "explodir", personagem: p.id, causa: "Todos os dados em 1 na negociação" };
+            return r;
+          }, function (r) {
+            if (r.negociacao) UI.aviso(r.negociacao.texto, { duracao: 10000, tipo: r.negociacao.goblinExplode ? "atencao" : "info" });
           });
         }),
       ].concat(e.negociacoes.slice().reverse().slice(0, 5).map(function (n) { return linha(n.negociador + " × " + n.vitima + (n.hits ? " (" + n.hits.goblin + " × " + n.hits.vitima + " hits)" : "") + ": " + n.texto); })), { acoes: [T().regra("negociacao")] });

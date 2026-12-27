@@ -147,6 +147,8 @@
           body: typeof corpo === "string" ? corpo : JSON.stringify(corpo),
           redirect: "follow",
         }, limites[i]);
+        /* A conexão também cai no meio da resposta. */
+        ultimoTexto = await resposta.text();
       } catch (e) {
         var abortou = e && e.name === "AbortError";
         var ultima = i === tentativas - 1;
@@ -175,13 +177,14 @@
       }
 
       ultimoStatus = resposta.status;
-      ultimoTexto = await resposta.text();
 
       var lido = lerCorpo(ultimoTexto);
 
       if (resposta.ok && lido.ok) {
         if (i > 0) registrar("info", "Resposta veio na tentativa " + (i + 1));
         anotarMedicao(acao, Date.now() - comecou, lido.dados);
+        /* Houve um envio antes deste, que pode ter chegado. */
+        if (i > 0 && lido.dados && typeof lido.dados === "object") lido.dados.repetiuNaRede = true;
         return lido.dados;
       }
 

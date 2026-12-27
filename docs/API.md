@@ -1,5 +1,58 @@
 # A API
 
+## Hora de Aventura — entrega em desenvolvimento
+
+Rotas de `HoraDeAventura.gs`; só respondem numa campanha de Hora de Aventura
+(`exigirFerramenta('mesaHda')`, senão `outro_sistema`). Fora da campanha: `nao_encontrado`;
+espectador: `sem_permissao`.
+
+- `ler_hda { campanhaId }` → `{ rev, dados }`. O mestre recebe
+  `{ mestre: true, rev, estado, personagens, controla, fichas, pendentes }` (`fichas`: o bloco
+  `hda` de cada ficha vinculada); a jogadora,
+  `{ mestre: false, rev, vista, personagens, controla, fichas, pendentes }` — `vista` é
+  `RAMAHdAMesa.vista` e `fichas` só traz as que ela controla.
+- `hda_operar { campanhaId, opId, operacao, rev? }` — toda mudança da mesa. `opId`:
+  `/^[A-Za-z0-9_-]{8,80}$/`. `operacao.tipo` é um dos 30 do mestre (tempo, combate,
+  iniciativa, participantes, áreas, dano, cura, estados, PH, PH do mestre, XP, notas, regras da
+  mesa — `configurarMesa` — e competições: abrir, ajustar, registrar à mão, encerrar, cancelar)
+  ou dos 23 do participante (resolução: iniciar, escolher quem recebe — `definirAlvos` —, rolar, converter, somar o extra, repetir,
+  travar, ajudar, reagir, converter, travar, recusar e repetir a reação, alocar, aplicar,
+  cancelar; ação gratuita — contra-ataque, investida —; gastar e ganhar PH, forma, tamanho,
+  mover, fim do turno). Os do mestre exigem o mestre (menos `moverParticipante`); os do
+  participante exigem controlar o ator. Os dados são rolados no servidor. Respostas:
+  - sucesso: `{ rev, dados: (como ler_hda), resultado: { resolucao, rolagens, historico } }`;
+  - `opId` repetido: `{ repetida: true, rev, dados }`, sem aplicar de novo;
+  - `seguir: true` (em rolar, converter, repetir, travar, reagir, mexer na reação e escolher quem
+    recebe): a mesma operação passa sozinha pelas etapas em que ninguém tem o que decidir. Com
+    `concluir: true`, também encerra o teste que falhou sem nenhuma consequência. Sem os campos, tudo
+    anda passo a passo, como antes;
+  - Rebelde com dados informados à mão: `dados_invalidos` com
+    `faltaRebelde: { pid, nome, quantos }`, sem mudar a mesa, até virem as faces repetidas;
+  - `rev` é a revisão da mesa que a pessoa tinha na frente, e vale em toda ação. Se outra decisão veio
+    depois sobre o mesmo assunto (a área de alguém, a vez, uma nota, uma regra), `conflito`, com o estado
+    atual, mesmo que o valor tenha voltado ao de antes. O que só soma (dano, um teste) cai apenas se a cena
+    já acabou, e o que não tem relação segue. Mais de 200 revisões atrás, também `conflito`. Sem `rev`,
+    nada disso é conferido;
+  - recusa do motor: `dados_invalidos` com `motivo` (e `precisaEscolha` quando falta uma
+    escolha). Um pagamento (ponto de Herói, 2 XP) que não fecha recusa antes de gravar, com a
+    `rev` inalterada;
+  - `aplicarResolucao` leva `magnificos` (as escolhas, gravadas junto com a aplicação) e `previas`
+    (a assinatura da prévia de cada ficha que a pessoa viu; `previa`, a única de antes, ainda
+    vale) e é revalidada
+    contra a mesa e as fichas de agora. As recusas vêm como `conflito`, com o estado atual: a
+    prévia que não bate mais ("confira de novo"); a situação que mudou (`mudou` com o que mudou,
+    `estrutural: false`), que se aplica repetindo com `confirmarMudancas: true`, só ao que
+    continua valendo; e a mudança estrutural (`estrutural: true`: o autor saiu da mesa, a poção
+    sumiu, o mago perdeu o foco, a escola ou a proeza), que pede cancelar o teste.
+    `refazerMagnificos: true` pede só outro destino para os magníficos;
+  - `iniciarResolucao` e `definirAlvos` com alguém fora da cena: `alvoAusente: true`;
+  - uma ficha não gravada no meio: `parcial` com `pendente: true` — repetir o mesmo `opId`
+    termina sem aplicar duas vezes;
+  - estado grande demais: `dados_grandes`; aba não criada: `instalacao_incompleta`.
+- `salvar_homebrew`: o grupo `estrutural` de `hda` aceita `defeito`, `estado` e `acao`; a
+  criatura aceita `sistema: "hda"` com o bloco `hda`. As cópias que chegam pela mesa
+  (`acaoHomebrew`, `estado.homebrew`, `modeloHomebrew`) são normalizadas de novo no servidor.
+
 ## Console administrativo — entrega em desenvolvimento
 
 Tudo em `backend/Admin.gs`. Cada ação exige a sessão da conta autorizada e, menos nas três
@@ -13,7 +66,7 @@ leitura; sem elevação válida, `admin_bloqueado`. Toda resposta traz `painel: 
 | `admin_sair` | `adminChave` | revoga a elevação |
 | `admin_consultar` | `comando, args, pagina, parte` | comandos que só leem |
 | `admin_sugerir` | `tipo, texto` | contas, códigos, fichas e rotinas para completar |
-| `admin_preparar` | `comando, args, segredos, operacaoId` | resolve o alvo, descreve o impacto e devolve uma `confirmacao` assinada, de 5 min |
+| `admin_preparar` | `comando, args, segredos, operacaoId` | resolve o alvo, descreve o impacto e devolve uma `confirmacao` assinada, de 5 min. Com `digitar`, a pessoa precisa escrever aquele texto; a tela não aceita só “sim” |
 | `admin_executar` | o mesmo, com `confirmacao` | aplica uma vez |
 | `admin_operacao` | `operacaoId` | como a operação terminou |
 | `admin_lote` | `operacaoId, passo` | o lote seguinte de uma rotina |
@@ -22,11 +75,35 @@ leitura; sem elevação válida, `admin_bloqueado`. Toda resposta traz `painel: 
 - Os comandos são a lista fechada de `js/admin/comandos.js`, copiada no `Admin.gs`.
 - A `confirmacao` vale para a operação, os argumentos, a elevação e o estado do alvo. Se algo
   mudou: `confirmacao`, e é preciso preparar de novo.
+- Na exclusão de uma conta, o estado são as identidades, e não as quantidades: o login e o nome, as campanhas, o nome e os
+  participantes das que têm outras pessoas, as fichas, as criações e os pacotes. A recusa traz `revisar: true` e diz na
+  `mensagem` o que mudou; nada começou. O texto da confirmação leva só marcas (cerca de 200 caracteres, para qualquer conta),
+  sem nomes nem ids. A conferência acontece na mesma trava que bloqueia a conta. Dali em diante, o mesmo `operacaoId`
+  continua sem conferir; uma operação que caiu antes do bloqueio não começou, e é conferida outra vez.
+- Em `/manutencao limpar-campanhas`, o estado são os ids que não existem mais. Se outra campanha sumiu depois da pergunta, é preciso conferir de novo.
 - O mesmo `operacaoId` de novo devolve o resultado gravado (`repetida: true`); com outros
   argumentos: `operacao`.
+- As rotinas (`/campanha recalcular`, `/manutencao …`, `/conta excluir`) andam em lotes: `admin_executar`
+  e `admin_lote` devolvem `rotina: { nome, feitos, total, fim }`. Um lote pode pedir `espere` (ms antes do próximo) e
+  dizer `mudou` (o tipo de sugestão que ficou velho). Fechada a página, `/rotina retomar` continua de onde parou.
 - `login` e `sessao` devolvem `agente.administracao: true` só para a conta autorizada.
 - `ler_personagem` devolve `skinIndisponivel: true` quando a skin da ficha deixou de estar
   disponível para o dono.
+
+**Os comandos de conta** (os de ler, criar, bloquear, senha e sessões já existiam):
+
+| Comando | O que faz |
+|---|---|
+| `/conta nome <conta> "Nome novo"` | troca o nome de exibição (até 80 caracteres). Aparece na hora para todo mundo |
+| `/conta login <conta> <login novo>` | troca o login. As sessões abertas continuam, e o login em uso por outra conta é recusado |
+| `/conta limpar-foto <conta>` | tira a foto do perfil |
+| `/conta excluir <conta>` | exclui a conta e o que é só dela (também `/conta deletar` e `/conta apagar`) |
+
+`/conta excluir` mostra antes o que sai, pede o **login digitado** e não tem volta. A própria conta que administra é
+recusada. Ao confirmar, a conta fica bloqueada e as sessões caem na mesma hora; o resto sai em lotes, um por vez,
+cada um com a trava. A linha da conta é a última a sair, e só 40 segundos depois da última retirada: é o tempo de um
+pedido dela que já estava no servidor terminar, para não sobrar nada sem dono. O que sai e o que fica está em
+[DATABASE](DATABASE.md#o-que-conta-excluir-tira-e-o-que-fica).
 
 ## Regras da mesa sobre valores calculados (Ordem I) — entrega em desenvolvimento
 
@@ -59,12 +136,11 @@ leitura; sem elevação válida, `admin_bloqueado`. Toda resposta traz `painel: 
   não reveladas, remissões e linhas privadas do histórico).
 - `viagem_operar` (gravação; `campanhaId`, `opId`, `operacao: { tipo, … }`): uma
   operação de `RAMAViagens.OPS_DO_MESTRE` (só o mestre) ou `OPS_DO_JOGADOR`
-  (`caca_gastar`, `sonnenblume`, `passageiro`, `querida` — o dono do agente ou o
-  mestre). Suplemento `ordem.as11` desligado na campanha: `suplemento_desligado`
+  (`querida` — o dono do agente ou o mestre). Suplemento `ordem.as11` desligado na campanha: `suplemento_desligado`
   (desligar a ferramenta continua). Regra recusada: `operacao_recusada` com
   `motivo`. O servidor rola os dados da operação; o mesmo `opId` de novo devolve
-  `{ repetida: true, resultado }` gravado, sem rolar nem cobrar. Sonnenblume e
-  `missao_encerrar` escrevem nas fichas (com o `opId`). Resposta: `{ ok, rev,
+  `{ repetida: true, resultado }` gravado, sem rolar nem cobrar. As operações da
+  missão pronta que existiu (`carcacas_iniciar`, `cena`, `perseguicao`…) são recusadas. Resposta: `{ ok, rev,
   dados, resultado: { texto, resultado } }`.
 - `salvar_campanha` aceita `limiteDeDados` (booleano; ligar exige o AS11
   permitido); `ler_campanha` devolve `limiteDeDados`.
@@ -248,7 +324,10 @@ Rotas de `HomebrewPacotes.gs`. Todas exigem sessão. Detalhes em
   `nao_encontrado` (pacote ou criação de outra conta), `dados_invalidos`.
 - `codigo_pacote {pacoteId, tipo: gerar|revogar}`: só o dono. `gerar`
   devolve `dados.codigo` uma única vez.
-- `excluir_pacote {pacoteId}`: só o dono.
+- `excluir_pacote {pacoteId}`: só o dono. A partir da resposta, ou de a execução cair depois da primeira gravação, o
+  pacote não existe para mais ninguém: nenhuma leitura, código, capa, importação ou gravação o encontra. Repetir termina o
+  que faltar sair (`repetida: true` se só restavam sobras). `salvar_pacote` com o `opId` que criou um pacote já excluído:
+  `nao_encontrado` com `detalhe: "pacote_excluido"`.
 - `importar_pacote {pacoteId, codigo?, rev, opId, entradas ≤ 40}` →
   `{ copiados, existentes, falhas }`. `pacote_mudou` (com `rev`) quando a
   prévia ficou velha. O mesmo opId devolve as mesmas cópias, sem duplicar.
@@ -339,36 +418,44 @@ Mesmas rotas (`ler_ordem2`, `ordem2_operar` com `opId`); novos tipos de
   `evolucao` (pendente, últimos registros) e `paranormal` (rituais, em
   andamento, ativos).
 
-## Ordem Paranormal RPG II · procedimentos das missões — v9.1
+## Ordem Paranormal RPG II · procedimentos de cena — v9.1
 
 Mesmas duas rotas; novos tipos de `operacao` (registrados por
 `js/ordem2/procedimentos.js` na porta `RAMAOrdem2Mesa.aplicar`).
 
-- `ler_ordem2` — o Mestre recebe também `pacotes` (só id, nome e cenas dos
-  pacotes que o projeto do Apps Script tem em `PACOTES_ORDEM2`) e `cena` (a
-  cena carregada, hidratada: anexos, compêndio, roteiro, efeitos). O `estado`
-  do Mestre vem com os pontos do pacote; o do jogador (`vista`) ganha `proc`:
-  desafios visíveis sem segredo (senha, resposta, ordem) nem config oculta,
-  pistas do grupo, itens com ele, posse/cargas das ferramentas, o compêndio
-  **só** se um dos personagens dele o carrega ou tem permissão, anexos **só** de
-  pistas recebidas, tabelas ativas sem as linhas futuras da maldição,
-  perseguição, esconderijo (dados próprios; dos outros, a contagem), recursos.
-- Operações do Mestre: `carregarCena {pacote, cena, jogadores?, manterFlags?}`
-  e `descarregarCena` (com `rev`), `configurarCena`, `revelarPista {ponto,
-  pista | texto, para: [pids] | "grupo"}`, `concederPista {solicitacao, ponto?,
-  pista? | texto}`, `flag`, `anexo {id, documentoId?, url?}`, `item`,
-  `desafioMestre {id, acao: anunciar|resolver|reabrir|danificar|ajustar|
-  aceitarResposta|criar|remover}`, `travessiaArea`, `ferramentaPosse`,
+- `ler_ordem2` — o Mestre recebe também `documentos` (`[{ id, nome, visiveis }]`, os
+  documentos da campanha e as contas que já veem cada um) e, em cada personagem,
+  `dono` (a conta). O `estado` do Mestre vem inteiro; o do jogador (`vista`) ganha
+  `proc`: desafios visíveis sem segredo (senha, resposta, ordem) nem config oculta,
+  pistas do grupo, posse e cargas das ferramentas, o compêndio **só** se um dos
+  personagens dele o carrega ou tem permissão, tabelas ativas, perseguição,
+  esconderijo (dados próprios; dos outros, a contagem). Uma pista descoberta leva
+  `documento: { id, nome }` **só** quando a conta que pede pode ver o documento.
+- Operações do Mestre: `configurarCena`, `revelarPista {ponto, pista | texto, para:
+  [pids] | "grupo", compartilhar?, documentoId?, contas?}`, `concederPista
+  {solicitacao, ponto?, pista? | texto}`, `compartilharDocumento {ponto, pista,
+  para: [pids], documentoId, contas}`, `desafioMestre {id, acao: anunciar|resolver|reabrir|danificar|ajustar|
+  aceitarResposta|criar|remover}`, `ferramentaPosse`,
   `tabela {id, acao: criar|ativar|suspender|isentar}`, `encerrarRodada
   {rodada}`, `encontro {acao: iniciar|etapa|ondas|ondaAgora|bloqueio|encerrar}`,
   `adicionarAmeaca {ameaca | ficha, quantidade, rd?}`, `adicionarObjeto`,
   `efeitoEmGrupo {efeito, alvos?, abrigo?}`, `acaoEspecial {ator, especial,
   alvo?, esquivou?, concluir?}`, `perseguicao {acao: iniciar|encerrar}`,
   `desempatePerseguicao`, `esconderijo {acao: iniciar|criaturas|chegou|encerrar}`.
+- Ferramentas montadas pelo Mestre: `preparadoSalvar {que: "efeito" |
+  "encontro", dado}` e `preparadoRemover {que, id}` guardam em `proc.preparados`;
+  `efeitoEmGrupo` aceita o `id` de um efeito guardado (e aí exige `alvos`) e
+  `encontro {acao: "iniciar", preparado: id}` começa um encontro guardado (exige
+  combate aberto e nenhum encontro em andamento). `preparadoSalvar`,
+  `preparadoRemover` e `encontro` aceitam `de`, o estado que a tela via: se outra
+  tela mudou antes, `conflito` e nada muda. O jogador não recebe `preparados`.
+- Desafio `resposta` (`desafioMestre {acao: criar, tipo: "resposta", …}`): quem
+  joga manda `desafioAgir {id, acao: "responder", quem, texto | escolhas}`. A vista
+  leva pergunta, modo, opções, limite e erros; nunca a resposta nem o dano por erro.
 - Operações de personagem (o dono de `quem`, ou o Mestre): `desafioAgir {id,
   acao, quem, …}`, `usarFerramenta {quem, ferramenta, ponto | area}`,
   `passarFerramenta`, `laboratorio {id, acao: rolar|rerrolar|concluir}`,
-  `compendium {acao: permitir|marcar}`, `passarItem`, `perseguir {quem, acao:
+  `compendium {acao: permitir|marcar}`, `perseguir {quem, acao:
   avancar|carregar|recuperar|sacrificio|outra, folego?, esforco?, pericia?,
   alvo?}`, `esconder {quem, acao: inicial|esconderSe|distrair|chamarAtencao|
   chamativa|sopro|parar}`, `usarRecurso`.
@@ -378,8 +465,13 @@ Mesmas duas rotas; novos tipos de `operacao` (registrados por
   aplicam duas vezes.
 - `configurarFases {preset: "tres" | "quatro"}` remapeia as declarações da
   rodada para a fase equivalente sem perder nem repetir ação.
-- Anexo ligado a documento: ao revelar a pista, o servidor acrescenta ao
-  `visiveisJson` do documento as contas de quem a recebeu (nunca remove).
+- Documento de uma pista: `ponto` aceita `documentoId` em cada pista e recusa o
+  que não é da campanha. Revelar **não** dá acesso. Com `compartilhar: true`,
+  `documentoId` e `contas` (as que a tela mostrou), o servidor acrescenta essas contas
+  ao `visiveisJson` do documento, na mesma gravação; se as contas não são mais as de
+  quem recebe a pista, ou o documento mudou, `conflito` e nada muda.
+- Retiradas em 27/12/2026: `carregarCena`, `descarregarCena`, `flag`, `anexo`, `item`,
+  `passarItem` e as dos roteiros prontos. Uma página antiga recebe recusa.
 - `respostaDaFechadura` (motor) passou a dizer onde está a senha (o exemplo do
   livro: 3-5-2 × 4-5-1 → baixo, exato, alto); a v9.0 respondia ao contrário.
 
@@ -393,7 +485,13 @@ Só numa campanha de Ordem II (ferramenta `mesaOrdem2`; de outro sistema:
   personagens, pode }` — a vista não tem nota privada, descrição contextual, DT
   nem pistas não descobertas (só as perícias listadas de cada ponto), nem NPCs
   ocultos; NPCs aparecem só com a situação (de pé, ferido, caído, fora).
-  `pode` são os personagens da campanha que a conta conduz.
+  `pode` são os personagens da campanha que a conta conduz. `paradas`: os
+  pedidos com relação que pararam no meio nesta missão, prontos para mandar de
+  novo; o jogador só recebe os dos personagens que conduz. Os de item,
+  preparado, cura por teste e ritual vêm de qualquer missão, com `nome`, `para`
+  e `retomar` (o `opId` do uso): com `retomar`, o pedido só termina aquele uso;
+  se já terminou, volta `repetida`; se não existe ou o pedido é outro, é
+  recusado, sem usar nada.
 - `ordem2_operar { campanhaId, opId, operacao, rev? }` — TODA ação (testes,
   escolhas pós-rolagem, habilidades, ajuda, relações, investigação, combate,
   dano, cura, pavor, condições, correções, configuração). `operacao.tipo` é uma
@@ -401,7 +499,13 @@ Só numa campanha de Ordem II (ferramenta `mesaOrdem2`; de outro sistema:
   dono do personagem `quem`, ou o Mestre). Os dados são rolados no servidor e
   entram em `CAMPANHA_ROLAGENS` (tipo `ordem2`; id derivado do opId). A segunda
   chegada do mesmo `opId` responde `{ ok: true, repetida: true }` sem aplicar
-  nada — nem custo, nem dano. `configurar`, `ponto`, `removerPonto` e
+  nada — nem custo, nem dano; a de uma ação que parou no meio a termina.
+  `encerrarCombate` e `novaCena` aceitam `combate` (o id do que a tela mostrava,
+  `daqui`): já é outro, `conflito`
+  (“Uma ação da mesa em várias partes”). `novaMissao`, `novaCena`,
+  `iniciarCombate`, `aplicarFase`, `configurarCena`, `ritualSalvar` e
+  `ritualRemover` aceitam `de`, o ponto de onde a tela partia
+  (`RAMAOrdem2Mesa.daqui`): a mesa já em outro, `conflito`. `configurar`, `ponto`, `removerPonto` e
   `configurarFases` aceitam `rev` (estado velho: `conflito`, com os dados
   atuais). Resposta: `{ ok, rev, dados (como ler_ordem2), resultado: { eventos,
   tocadas, resultado } }`; recusa da regra: `dados_invalidos` com `motivo`.
@@ -421,7 +525,8 @@ Rotas de `Tormenta20.gs`; só respondem numa campanha de Tormenta20
   e os desafios e tesouros já distribuídos contra um estado vindo do cliente.
 - `tormenta20_operar { campanhaId, opId, operacao }` — operações que mudam
   fichas (e a mesa), roladas e aplicadas aqui, uma vez por `opId` (repetir
-  devolve `repetida`; o `opId` fica na mesa e em cada ficha tocada).
+  devolve `repetida`; o `opId` fica na mesa e em cada ficha tocada; a que parou
+  no meio: “Uma ação da mesa em várias partes”).
   Do mestre: `recompensa` (XP, tibares e itens por ficha), `dano`, `curar`,
   `condicao`, `descanso`, `fimDeCena`, `ataqueAmeaca` (ataque de uma ameaça
   contra a Defesa da ficha), `sangramento`, `manobraDeAmeaca`. De quem conduz
@@ -450,10 +555,15 @@ Rotas de `Brutal.gs`; só respondem numa campanha de BRUTAL
   a Diretora). O motor valida cena, vez, custos e recargas: recusa é
   `dados_invalidos` com `motivo`. Os dados são rolados aqui e gravados em
   `CAMPANHA_ROLAGENS`. `opId` repetido devolve `repetida` com o estado atual;
-  `rev` velha numa configuração devolve `conflito`. Resposta:
+  `rev` velha numa configuração devolve `conflito`. `marcador`, `passarVez`,
+  `novaSessao`, `encerrarEncontro` e `escapar` aceitam `de` (o valor, de quem é
+  a vez, a sessão, o Encontro que a tela mostrava, `RAMABrutalMesa.qualEncontro`):
+  já é outro, `conflito`. Resposta:
   `{ rev, dados: (como ler_brutal), resultado: { eventos, pendente, rolagens, faltam } }`
   (eventos privados só para a Diretora). Revelar o Desejo Obscuro grava também
-  a ficha.
+  a ficha, depois da mesa. Se ela não recebeu a marca, `dados.fichasPendentes`
+  traz os ids (aqui e em `ler_brutal`, só das fichas que a conta conduz; ausente
+  quando não falta nada): qualquer `ler_brutal`, ação ou repetição completa.
 
 ## Malditos Goblins — v6.0
 
@@ -469,7 +579,8 @@ Rotas de `Goblins.gs`; só respondem numa campanha de Malditos Goblins
   repetido devolve `repetida`; rev velha, `conflito` com os dados atuais. Goblins
   de jogador de fora da campanha saem do combate.
 - `goblins_operar { campanhaId, opId, operacao }` — aplicado com o motor em
-  todas as fichas que a operação toca; o opId fica em cada ficha e no Covil.
+  todas as fichas que a operação toca; o opId fica em cada ficha e no Covil. A
+  que parou no meio: “Uma ação da mesa em várias partes”.
   - do mestre: `momentos { momentos: [{ tipo: novoDia|iniciarBatalha|fimDaBatalha|fimDoTurno, descansou, personagemId }] }`,
     `dano { personagem, acertos, distancia, fogo, armaDeFogo, etereo, automatico, esquiva, protecaoId, sorteId, paraParceiro, fonte }`,
     `curar { personagem, valor }`, `efeito { personagens, efeito }`, `medo { personagens, valor, fonte }`,
@@ -519,6 +630,13 @@ recebem `outro_sistema`). Ver [VAMPIRO.md](VAMPIRO.md).
   `sincronizar_campanha` tem a parte `vampiro`.
 - Rolagem (`registrar_rolagem`): o resultado pode levar `marcas` — uma por
   face, `"fome"` nos dados de Fome; o histórico mostra "de Fome: …".
+- Rolagem repetida ou longa: o resultado também pode levar `repeticoes` (os
+  valores, na ordem), `rodadas` (`[{ valor, sucesso?, dados: [{ texto,
+  rolagens, marcas?, eleito?, sucessos?, fate? }] }]`), `vereditos` (uma letra
+  por posição de `repeticoes`: `s` passou, `f` falhou, `-` sem comparação; só
+  existe quando houve comparação e vai mesmo com a conta resumida), `fate`,
+  `sucesso` e `resumida` (a conta não coube inteira). São opcionais, guardados
+  como vieram; registros anteriores não os têm.
 
 ## A plataforma e os sistemas — v4.0
 
@@ -561,7 +679,7 @@ respondem `acao_desconhecida`.
 ## Feedback — v2.50
 
 Uma ação nova, em arquivo novo (`backend/Feedback.gs`), anunciada ao núcleo por
-`rotasDoFeedback()` — o mesmo contrato do `Cris.gs`: sem o arquivo, a ação
+`rotasDoFeedback()` — o mesmo contrato do `Campanhas.gs`: sem o arquivo, a ação
 responde `acao_desconhecida`.
 
 #### `solicitar_acesso` (v6.6, pública)
@@ -903,6 +1021,12 @@ normalização de tudo o mais, para o contexto de destino: até 200 KB, `rama`,
 cores de outro sistema ficam de fora, e a prévia diz o que ficou. O tema entra no
 rascunho do editor e só é gravado em Salvar (conta) ou Aplicar (ficha).
 
+## Lista ou grade na biblioteca de Homebrew — entrega em desenvolvimento
+
+Nenhuma ação nova. `salvar_perfil` aceita `preferencias.bibliotecaNoComputador` e `preferencias.bibliotecaNoCelular`, cada uma
+`"lista"` ou `"grade"`; `login` e `sessao` as devolvem (padrão: `"lista"` e `"grade"`). `exibicaoPastasHomebrew`, da primeira versão das
+pastas, continua aceita e nenhuma tela a usa. Num servidor anterior, a escolha fica no aparelho.
+
 ## Exibição das pastas — v2.35
 
 Nenhuma ação nova. `salvar_perfil` aceita a preferência
@@ -913,63 +1037,23 @@ pastas), e `login` e `sessao` devolvem `agente.preferencias` com
 não toca no tema. Servidor anterior à v2.35 recusa a chave nova com
 `dados_invalidos`; a página mantém a escolha no aparelho e avisa.
 
-## Importação do CRIS — v2.34
+## Importação do CRIS — retirada
 
-Uma ação nova, em arquivo novo (`backend/Cris.gs`), anunciada ao núcleo por
-`rotasDoCris()` — o mesmo contrato do `Campanhas.gs`: sem o arquivo, a ação
-responde `acao_desconhecida` e a tela do Perfil explica que o servidor precisa
-ser atualizado.
+A ação `ler_ficha_cris` e o arquivo `Cris.gs` não existem mais: o pedido responde
+`acao_desconhecida`, e o servidor não consulta o CRIS. As fichas já importadas
+são personagens comuns, gravadas e lidas pelas ações de sempre; o bloco
+`ordem.importacao` delas está em
+[CHARACTER_SCHEMA.md](CHARACTER_SCHEMA.md#importação-do-cris--v234--schema-15).
 
-#### `ler_ficha_cris`
+**Para retirar de um projeto do Apps Script já publicado:**
 
-```jsonc
-{ acao: "ler_ficha_cris", token: "...", url: "https://crisordemparanormal.com/agente/ID" }
-→ { ok: true, dados: { adaptador: "cris-firestore-v1",
-                       fonte: { url, documentId, lidoEm, updateTime },
-                       ficha: { ...campos permitidos },
-                       resumo: { ... }, avisos: [ { codigo, gravidade, campo, mensagem } ] } }
-```
+1. Cole de novo o `Codigo.gs`.
+2. Apague o arquivo `Cris.gs` do projeto (⋮ ao lado do nome → Excluir).
+3. Implantar → Gerenciar implantações → editar → **Nova versão** → Implantar.
 
-É **leitura**: não grava nada, não cria personagem e não entra no `lote` nem na
-repetição automática do frontend. A conversão para o formato do R.A.M.A.
-acontece no navegador (`js/importar-cris.js`); a criação é o `criar_personagem`
-de sempre, com `operacaoId` fixo por leitura (repetir depois de uma falha
-devolve a mesma ficha).
-
-- **Link**: só HTTPS, host `crisordemparanormal.com`, rota `/agente/{ID}`, ID
-  `[A-Za-z0-9_-]{1,128}` com as maiúsculas preservadas. Parâmetros e fragmento
-  são descartados. O endereço consultado é um prefixo fixo do documento
-  público mais o ID validado — nunca o texto que veio no pedido.
-- **Pedido ao CRIS**: `GET`, só o cabeçalho `Accept`, sem seguir
-  redirecionamento, com certificado validado e prazo de 20 s. Nenhum token,
-  cookie ou dado do R.A.M.A. vai junto. Nenhuma outra coleção é consultada.
-- **Resposta**: até 2 MiB; o documento precisa ser o do ID pedido e ter
-  `private` igual a `false` (explícito). Volta só a lista branca de campos da
-  ficha (identidade, atributos, recursos, perícias, poderes, inventário,
-  ataques, rituais, descrições, resistências); dono, permissões, vínculos de
-  campanha e histórico de rolagens ficam de fora. Listas não são cortadas: o
-  que passa dos limites (300 itens, poderes, ataques ou rituais; 100 perícias)
-  recusa a leitura. A foto só volta se for do armazenamento do CRIS.
-- **NEX & Experiência**: o CRIS guarda o progresso em `nex` como porcentagem;
-  o `resumo.progressao.valor` traz o nível (“55%” → 11, “99%” → 20).
-- **Limite**: 20 consultas a cada 5 minutos por conta (CacheService, pela conta
-  da sessão — nunca pela do pedido).
-- **Registro**: nada do corpo da ficha, do link da foto ou da resposta bruta vai
-  para o log.
-
-Erros próprios (além de `sem_token`/`sessao`):
-
-| Código | Quando |
-|---|---|
-| `cris_url_invalida` | o link não é de uma ficha do CRIS |
-| `cris_nao_encontrada` | o CRIS respondeu 404 |
-| `cris_acesso_negado` | 401 ou 403 |
-| `cris_nao_publica` | a ficha não está marcada como pública |
-| `cris_limite_temporario` | 429 no CRIS, ou o limite por conta do R.A.M.A. |
-| `cris_indisponivel` | 5xx, redirecionamento, falha de rede ou prazo |
-| `cris_resposta_invalida` | a resposta não é JSON |
-| `cris_formato_incompativel` | o documento não tem a forma esperada (ou é de outro ID) |
-| `cris_limite_excedido` | tamanho, profundidade ou quantidade acima do limite |
+Não rode `setupRama()` por causa disso: nenhuma aba ou propriedade era do
+importador. Mantenha o escopo `script.external_request` do manifesto; o
+`Feedback.gs` usa a mesma permissão para o Discord.
 
 ## Arquivos Secretos 3 — v2.33
 
@@ -1016,7 +1100,9 @@ combate `criatura_instancia` com `chave: "forma"`, uma forma com `somaAtuais`
 - `ler_imagem_do_turno` devolve `retratoCatalogo` (o id do catálogo, como
   `op.criatura.zumbi-de-sangue`) quando a criatura do turno vem do catálogo e não
   tem imagem enviada; o site monta o caminho em `assets/criaturas/`. O campo só
-  existe quando há o que mostrar.
+  existe quando há o que mostrar. A criatura que não pode ter imagem enviada (veio
+  do catálogo, ou foi escrita na hora) nem precisa do pedido: `listar_combates` já
+  traz esse id em `ativo.retrato`, vazio se não há nenhum.
 - Combates grandes vão para blocos (`CAMPANHA_COMBATES_BLOCOS`) sem mudar
   nenhuma ação: `listar_combates` e `atualizar_combate` respondem igual. Blocos
   que não conferem fazem o combate vir com `ilegivel: true` (sem participantes) e
@@ -1043,7 +1129,7 @@ a cópia usa apenas `salvar_personagem`.
 `registrar_rolagem` recebe o resultado pronto, o personagem como contexto e o
 nome do aliado na ação. Mantém visibilidade e o mesmo ID/resultado nas retentativas.
 
-Combates e `ler_imagem_do_turno` consultam o nome atual do personagem vinculado.
+Combates consultam o nome atual do personagem vinculado.
 Exige atualizar `Campanhas.gs` na implantação. Não altera ID, iniciativa ou revisão
 do combate; o frontend recebe o nome mesmo com revisão igual. Nomes históricos
 das ações não são reescritos.
@@ -1125,7 +1211,8 @@ página de erro quando estoura), o `rede.js` reconhece pelo que é e converte em
 | `dados_invalidos`  | o corpo não passou na validação                      |
 | `dados_grandes`    | um campo de célula única (imagem, nota do mestre, homebrew, combate) passou do limite seguro da célula. Numa **ficha** só aparece com servidor anterior à v2.15 |
 | `ficha_grande_demais` | a ficha inteira passou do limite operacional (`LIMITE_TOTAL_FICHA`); vem com `tamanho` e `limite`. Nada é gravado |
-| `ficha_ilegivel`   | o conteúdo guardado da ficha não se montou; vem com `motivo`. Nada é gravado, nunca volta ficha vazia |
+| `ficha_ilegivel`   | o conteúdo guardado da ficha não se montou; vem com `motivo`. Nada é gravado, nunca volta ficha vazia. Numa ação da mesa, o `motivo` é uma frase com o nome da ficha |
+| `marca_pendente`   | a ficha ia deixar a campanha de BRUTAL devendo uma marca (o Desejo Obscuro já revelado na mesa), e não foi possível gravá-la nela. Vem com `motivo`; nada muda, e ela continua na campanha. De `vincular_personagem`, `salvar_personagem` (trocando a campanha), `salvar_participantes` e `excluir_campanha` |
 | `armazenamento_falhou` | a planilha não confirmou a gravação dos blocos; vem com `etapa`. A versão anterior continua valendo — repetir o mesmo pedido é seguro |
 | `sem_token`        | não veio token                                       |
 | `sessao`           | token não reconhecido ou encerrado                   |
@@ -1135,8 +1222,17 @@ página de erro quando estoura), o `rede.js` reconhece pelo que é e converte em
 | `bloqueado`        | tentativas demais; vem com `minutos`                 |
 | `nao_encontrado`   | não existe **ou não é seu**                          |
 | `conflito`         | a revisão mudou; vem com `rev` e `dados`             |
-| `ocupado`          | a trava não foi obtida em 25 s                       |
+| `homebrew_editado` | a criação já não é a que a pessoa abriu; vem com `id`, `nome`, `visibilidade` e `atualizadoEm`. Nada é gravado |
+| `homebrew_excluido` | o pedido é de uma criação que a conta excluiu, ou a edição de uma que não está mais lá: ela não volta |
+| `homebrew_alterado` | a correção de uma tentativa de criar chegou depois de a criação ser editada |
+| `imagem_mudou`     | a imagem da criação já é outra, ou foi retirada (`removida: true`); fica como está |
+| `foto_mudou`       | esta foto não entrou: a da ficha foi trocada ou retirada depois da escolha, e fica como está |
+| `copia_sem_conferir` | BRUTAL: a mesa não se deixou ler, e a cópia poderia sair com o Desejo Obscuro livre; nada foi criado |
+| `nome_mudou`       | a pasta mudou de nome em outra tela, mesmo que tenha voltado ao texto de antes; vem com o nome |
+| `previa_mudou`     | o que sairia numa exclusão já não é o que foi conferido; vem com a prévia nova, e nada sai |
+| `ocupado`          | a trava não foi obtida em 25 s; ou, numa leitura, a planilha mudou no meio dela três vezes seguidas. Nada foi gravado, e o mesmo pedido pode ser feito de novo |
 | `sem_permissao`    | você alcança a campanha, mas não esta ação nela      |
+| `parou_no_meio`    | uma ação da mesa foi interrompida entre as fichas, e o resto dependia dos dados já rolados; `motivo` diz quem já recebeu. Nada é rolado de novo, e repetir responde o mesmo |
 | `feedback_invalido` | um campo do feedback foi recusado; vem com `campo` e `motivo` (`vazio`, `curto`, `longo`, `tipo`, `categoria`, `formatado`) |
 | `feedback_limite`  | freio do feedback; vem com `segundos` (e `geral: true` no limite do canal) |
 | `feedback_em_andamento` | outro envio de feedback da mesma conta ainda não terminou |
@@ -1164,6 +1260,7 @@ nome é fácil de errar, lista é fácil de conferir.
 ping · sessao · resumo · listar_personagens · ler_personagem · ler_foto
 ler_fotos · ler_avatares
 listar_homebrew · ler_homebrew · ler_imagem_criatura
+biblioteca_homebrew · previa_excluir_homebrew
 listar_campanhas · ler_campanha · listar_usuarios · sincronizar_campanha
 listar_personagens_campanha · listar_rolagens · listar_documentos
 ler_imagem_documento · listar_notas_mestre · listar_combates · ler_perfil
@@ -1175,8 +1272,10 @@ criar registro — repetir não cria nada:
 
 ```
 salvar_foto · salvar_perfil · salvar_imagem_criatura · salvar_imagem_documento
-salvar_capa_campanha
+salvar_capa_campanha · visibilidade_homebrew
 ```
+
+`salvar_imagem_criatura` e `visibilidade_homebrew` levam `visto`: repetidas depois de outra decisão, elas são recusadas em vez de passar por cima.
 
 E `lote`, que só carrega leitura.
 
@@ -1188,6 +1287,19 @@ E três casos especiais, que só estão aqui por causa de uma chave:
   lote chegando de novo responde `repetida: true` e **não** é aplicado outra vez.
 - `atualizar_resumo_personagem` substitui um valor derivado, e só se a revisão da
   ficha ainda for a mesma: repetir grava o mesmo número ou é recusado por revisão.
+
+**Uma leitura pode responder `ocupado`** (entrega em desenvolvimento). Se outra execução muda a
+planilha enquanto uma leitura acontece, a ação é refeita com o acesso de agora, até três vezes; o
+que ainda assim não puder ser provado do registro pedido não sai ([DATABASE](DATABASE.md), “A linha
+certa”). Num lote, só a sub-ação afetada vem com `ocupado`, e as outras seguem. Um registro excluído
+no meio é `nao_encontrado`, ou fica de fora nas consultas por lista (`ler_fotos`, `ler_miniaturas_homebrew`…).
+O site trata `ocupado` e `servidor_falhou` como passageiros: mostra “Tentar novamente” e não guarda a
+falha como se fosse “não tem imagem”.
+
+**Todo texto volta como foi enviado**: “=Luz do Farol”, “0042”, “+2 de Defesa” ou “'Relíquias”, em
+qualquer campo de texto e por qualquer versão do site. O que protege o texto na planilha não aparece em
+resposta nenhuma. A exceção é o que uma versão anterior já tinha deixado a planilha converter: um nome
+desses chega como a célula o tem, e pode vir como número ([DATABASE](DATABASE.md), “Os dados de antes”).
 
 E, desde a v2.15, as gravações de ficha levam um `operacaoId` (texto de 8 a 80
 caracteres, `[A-Za-z0-9_-]`):
@@ -1273,9 +1385,17 @@ Várias leituras numa requisição só.
 `respostas` tem o mesmo tamanho de `pedidos` e vem na mesma ordem. Cada
 resposta é exatamente a que a ação devolveria sozinha, mais um campo `acao`.
 
-**O ganho é de latência, não de planilha.** Cada chamada ao Apps Script paga o
-custo de preparar uma execução; abrir uma ficha pedia quatro chamadas em duas
-ondas e passou a pedir uma.
+**O ganho é de latência.** Cada chamada ao Apps Script paga o custo de preparar uma
+execução; abrir uma ficha pedia quatro chamadas em duas ondas e passou a pedir uma. Há ganho de
+planilha quando as sub-ações usam as mesmas linhas: a execução as lê uma vez só
+(`listar_personagens_campanha` com `listar_combates`, por exemplo).
+
+A campanha aberta usa o lote na atualização automática: as buscas que uma mesma resposta de
+`sincronizar_campanha` pede (`listar_personagens_campanha`, `listar_combates`,
+`listar_documentos`, `listar_rolagens`) vão juntas (`RAMAApi.juntas`). `ler_campanha` vai antes e
+sozinha, porque decide se ainda há acesso; as leituras das mesas dos sistemas vão depois, em
+separado, porque algumas completam uma gravação interrompida. Uma leitura pedida dentro de
+`juntas` nunca reaproveita outra igual que já estava no ar: ela pode ter começado antes da mudança.
 
 Quatro coisas que valem sempre:
 
@@ -1366,8 +1486,56 @@ mestre da mesa não muda isso. Nome: texto de 1 a 60 caracteres (espaços juntad
 (`limite_pastas`). Ids malformados: `dados_invalidos`. Sem as abas:
 `instalacao_incompleta`. Mover grava só no índice — não sobe a `rev`, não muda
 campanha, datas nem conteúdo. `criar_pasta` repete com segurança pelo
-`operacaoId`; `mover_personagem` e `renomear_pasta` gravam um valor e também
-podem ser repetidos.
+`operacaoId`; `renomear_pasta` grava um valor e também pode ser repetido.
+`mover_personagem` aceita `operacaoId` (opcional): repetido, não desfaz um
+movimento posterior.
+
+#### `organizar_personagens` (entrega em desenvolvimento)
+Um gesto da tela inicial (modo Ícones), inteiro, num pedido só:
+
+```js
+{ acao: "organizar_personagens", operacaoId: "op-...", vista: ["p:<id>", "c:<id>", …], pedido: …,
+  viu: { marca, minhas: ["op-...", …] } }                   // a organização que a tela mostrava
+  { tipo: "mover", item: "c:<id>" | "p:<id>", de: "<pasta>" | null, para: "<pasta>" | null,
+    antes: "<chave>" | null, depois: "<chave>" | null,    // antes de quem; ou depois de quem; sem os dois, o fim
+    lugar: "inicio" | "fim" | "entre" }                    // opcional: o que a pessoa escolheu
+  { tipo: "juntar", alvo: "c:<id>", item: "c:<id>", de: "<pasta>" | null, nome: "Investigadores" }
+  { tipo: "excluir_pasta", pastaId: "<id>" }               // os personagens ocupam o lugar dela, na ordem de dentro
+  { tipo: "fixar" }                                        // guarda a ordem atual de quem nunca organizou
+  { tipo: "conferir" }                                     // termina o que ficou por terminar e dá o aviso por lido
+→ { ok: true, dados: { organizacao, pastaId?, liberados?, repetida? } }
+→ { ok: false, erro, dados: { organizacao, pastaId?, item?, itens?, antigo? } }
+```
+- `c:` é personagem, `p:` é pasta. `organizacao` é a da conta inteira **depois** do pedido
+  (`pastas`, `itens: { <personagemId>: { pastaId, posicao } }`, `ordem: { disponivel, marca }`) e vem também nas
+  recusas: a tela adota o estado de verdade sem outra leitura.
+- `de` é onde a pessoa viu o item. Se outra tela o levou para um terceiro lugar: `organizacao_mudou`, com o
+  lugar de agora, e nada é gravado. Se já está no destino, o pedido está cumprido.
+- `vista` só importa para quem nunca organizou: a ordem que estava na tela é a que passa a valer.
+- `viu` protege o item: se ele foi movido depois de `marca` por uma operação fora de `minhas` (as do próprio aparelho), `organizacao_mudou`, mesmo que
+  tenha voltado ao mesmo lugar. Não há prazo: cada item leva o número do próprio movimento. Marca que a conta nunca teve, `null` ou anterior à
+  migração não prova nada, e também pergunta. Inserção, exclusão, nome e renumeração não contam. Sem `viu` (site antigo), só `de` protege.
+- Em `juntar`, `viu` protege os dois participantes: `itens` traz quem mudou (o alvo primeiro) e `item`, o primeiro deles.
+- `antigo: true` na recusa: este mesmo pedido pode já ter sido feito e esquecido; a tela não deve dizer que foi outro aparelho.
+- Vizinho que sumiu ou foi movido não serve de referência: vale o outro. Com `lugar: "entre"` e nenhum dos dois,
+  `destino_mudou`, e nada é gravado; `inicio` e `fim` valem sempre.
+- A operação vale inteira ou não vale: é anotada antes de tocar nas abas (docs/DATABASE.md, `ORGANIZACAO_CONTAS`). Um
+  `servidor_falhou` não diz qual dos dois foi: repita com a mesma `operacaoId`, ou leia a lista.
+- Repetir a mesma `operacaoId` devolve o resultado da primeira, sem reaplicar. Em `juntar` a marca também fica na
+  linha da pasta (`PASTAS.operacao`); em todos, na linha de cada item movido, até ele ser movido mais 4 vezes. Depois disso o pedido pergunta.
+- `organizacao_indisponivel`: o estado da conta não pôde ser lido agora. `organizacao_sem_espaco`: não há onde anotar a operação. Nos dois, esta tentativa
+  não gravou nada; se uma anterior do mesmo pedido ficou sem resposta, o resultado dela continua desconhecido.
+- Recusas: `dados_invalidos` (também pasta dentro de pasta), `nao_encontrado`, `pasta_nao_encontrada`,
+  `pasta_repetida`, `limite_pastas`, `organizacao_mudou`, `destino_mudou`, `instalacao_incompleta` e `ordem_indisponivel` (falta a
+  coluna `posicao`; mover para pasta, retirar, juntar e excluir funcionam sem ela).
+- Só o dono, como nas ações acima. Grava só em `PASTAS`, `PERSONAGENS_ORGANIZACAO` e `ORGANIZACAO_CONTAS`.
+
+`listar_personagens` traz `posicao` (número ou `null`) em cada pasta e personagem da organização e
+`organizacao.ordem` (`disponivel`, `marca`). `organizacao.incerta: true` (com `marca: null`): o estado da conta não pôde ser lido; a lista vem como está nas
+abas, e um `conferir` resolve. `organizacao.pendente: true`: há uma operação ainda não gravada nas abas, e a
+lista já traz o resultado dela. `organizacao.aviso: { tipo, itens }`: algo não pôde ser concluído com certeza. `excluir_pasta` e `mover_personagem` seguem com o contrato de antes e usam a mesma conta.
+
+As pastas do Homebrew têm rotas próprias: ver [A biblioteca de Homebrew](#a-biblioteca-de-homebrew-entrega-em-desenvolvimento).
 
 #### `ler_personagem`
 ```js
@@ -1388,7 +1556,9 @@ motivo — **nunca** uma ficha vazia.
 → { ok: true, rev: 1, dados: { id: "..." }, repetida: true }   // a mesma criação de novo
 → { ok: false, erro: "ficha_grande_demais", tamanho: 1234567, limite: 1000000 }
 ```
-É também a ação da importação. A ficha nasce em blocos.
+É também a ação da importação. A ficha nasce em blocos. Sem resposta, repetir com o
+mesmo `operacaoId` devolve a ficha já criada, como está agora, sem ler os `dados`: quem
+mudou o formulário precisa de outra identificação (`RAMAUI.criacaoDeFicha` cuida disso).
 `ownerId` e `id` que venham no corpo são **descartados**. O dono sai da sessão;
 o id nasce no servidor. `campanhaId` só vale se a conta for mestre ou jogadora
 daquela campanha; senão vira vazio — na coluna e dentro da ficha guardada.
@@ -1441,7 +1611,9 @@ dela no índice de organização (a pasta fica).
 ```
 Copia ficha e foto num registro novo, com `rev` 1, " (cópia)" no nome e blocos
 próprios. A cópia fica na mesma pasta e com o mesmo sistema da original (v2.26),
-sem criar pasta. Uma ficha que não se monta não é duplicada (`ficha_ilegivel`) — a cópia
+sem criar pasta. Em BRUTAL, um Desejo Obscuro revelado na mesa sai revelado na cópia,
+mesmo que a ficha ainda não tenha a marca (`copiar_personagem` também); se a mesa não se
+deixa ler, `copia_sem_conferir`. Uma ficha que não se monta não é duplicada (`ficha_ilegivel`) — a cópia
 seria vazia.
 
 ---
@@ -1454,6 +1626,25 @@ seria vazia.
 ```
 Só aceita data URL de imagem, dentro do limite de célula. A foto anda **fora**
 do `fichaJson` para não subir junto a cada tecla digitada numa anotação.
+
+`soSeNaoHouver: true` é da foto que acompanha uma **criação**: ela só entra se
+ninguém decidiu nada sobre a foto dessa ficha, e tirar também é decidir. A
+própria foto chegando de novo volta `repetida: true`, sem gravar; com outra
+decisão no lugar, volta `foto_mudou` e nada muda. Conferência e gravação
+acontecem sob a mesma trava.
+
+Trocar ou tirar pela ficha leva a escolha identificada, e a repetição manda os mesmos
+valores:
+
+- `base`: a `versao` que a página conhecia (`""`: nenhuma). `ler_foto` e `salvar_foto`
+  devolvem `versao`, a data da linha.
+- `operacaoId`: a escolha. `minhas`: até 8 da mesma página que ficaram sem resposta.
+- `escolhidaEm`: quando a pessoa escolheu, em ms, na hora do servidor (a `hora` das
+  respostas mais o que passou desde então).
+
+Entra se a gravada é a `base`, é uma das `minhas` ou é de antes de `escolhidaEm`. Se já é
+desta escolha, volta `repetida: true`, sem gravar. Senão, `foto_mudou`. Sem `base` (página
+de uma versão anterior), a foto é trocada ou retirada, como sempre.
 
 #### `ler_fotos` / `ler_avatares` / `ler_capas` (v2.16)
 ```js
@@ -1480,9 +1671,21 @@ A capa segue a regra que já existia — toda conta ativa aparece em `listar_usu
 
 #### `listar_homebrew`
 ```js
-{ acao: "listar_homebrew", escopo?, tipo?, tipos? }
+{ acao: "listar_homebrew", escopo?, tipo?, tipos?, comOrganizacao? }
 → { ok: true, dados: [ { id, tipo, nome, visibilidade, meu, criadoEm, atualizadoEm, ... } ] }
 ```
+`comOrganizacao: true` com escopo `meus` (entrega em desenvolvimento; a página Homebrew só o usa quando o
+servidor ainda não conhece `biblioteca_homebrew`) acrescenta, ao lado de `dados`:
+
+```js
+organizacao: { disponivel: true, pastas: [ { id, nome, criadoEm } ],
+               vinculos: { "<id da criação>": "<id da pasta>" },
+               comImagem: [ "<id>", … ] }   // quais têm imagem; nunca a imagem
+```
+Os registros não mudam: nenhum traz pasta. Falha ao ler as pastas vira
+`disponivel: false`, com a lista inteira; falha ao ler as imagens só tira `comImagem`.
+Públicas e os seletores nunca recebem `organizacao`.
+
 Os modelos que a conta **alcança**, com o conteúdo — são registros pequenos.
 
 - `escopo`: `meus` (padrão), `publicos` (só o que OUTRAS contas publicaram) ou
@@ -1500,12 +1703,68 @@ Um servidor anterior à v2.13 ignora `tipos` e devolve tudo do escopo; o navegad
 filtra de novo por isso.
 
 #### `salvar_homebrew`
+Criar ou editar é o que o pedido **diz**, e nunca o que se adivinha pelo conteúdo:
+
+| O pedido traz | É |
+| --- | --- |
+| nenhum `dados.id` | uma criação nova, com a visibilidade escolhida |
+| `base` | a edição da versão que a pessoa abriu. Se ela não está mais lá, `homebrew_excluido`, e nada nasce no lugar |
+| `dados.id` sem `base` (página da v10.0 ou de antes) | da conta: a edição, e vale o último pedido. De outra conta: uma cópia, **privada**. De ninguém: uma criação nova com a visibilidade escolhida, porque aquele id foi a própria página que deu |
+
+Três campos opcionais acompanham uma CRIAÇÃO (entrega em desenvolvimento) e nunca entram
+no conteúdo:
+
+- `operacaoId`: o id do registro novo é calculado dele e da conta. O mesmo pedido chegando
+  de novo devolve o registro que já existe (`repetida: true`). Sem ele, num registro novo que
+  veio com id, o id faz as vezes da operação: o mesmo pedido é a mesma criação, e outro
+  conteúdo é outra. Os editores da v10.0 sorteiam um id a cada clique em Criar: outro clique
+  é outro pedido, e faz outra criação.
+- `tentativa` (1, 2, 3…; sem ela, 1): a versão do rascunho, que só sobe quando ele muda. A
+  `rev` de uma criação guarda a mais nova já gravada; por isso uma criação corrigida
+  pode nascer com `rev` maior que 1.
+- `pastaId`: guarda a criação na pasta, no mesmo pedido, e só quando o registro nasce. A
+  resposta traz `pasta: { pastaId, erro? }`; pasta inválida não impede a criação.
+
+| O registro já existe e… | Resultado |
+| --- | --- |
+| a tentativa é a mesma | devolve o registro; `rev` e datas não mudam |
+| a tentativa é mais nova | substitui; `rev` passa a ser a da tentativa |
+| a tentativa é mais velha (chegou atrasada) | não grava nada |
+| foi editado depois de criado | a edição fica (`editada: true`); uma correção (tentativa 2 em diante) com outro conteúdo é recusada com `homebrew_alterado` |
+| foi excluído | recusa com `homebrew_excluido`, sem prazo. A conta guarda a impressão digital do id, e nada do conteúdo ([DATABASE](DATABASE.md), área `excluidas`) |
+
+"Editado depois" se vê pelas datas do servidor: enquanto ninguém editou, `criadoEm` é
+igual a `atualizadoEm` (a correção do rascunho renova as duas). Uma repetição nunca mexe
+na pasta. O site não repete esta ação sozinho.
+
+Uma EDIÇÃO leva `base`, `operacaoId` e `tentativa`:
+
+- `base`: o `atualizadoEm` da versão que a pessoa abriu. Se a criação já é outra, nada é
+  gravado, e volta `homebrew_editado` com `dados: { id, nome, visibilidade, atualizadoEm }`:
+  gravar por cima exige mandar de novo com a `base` de agora. Igual ao que já está
+  gravado, é o mesmo pedido chegando de novo (`repetida: true`).
+- `operacaoId` e `tentativa`: a criação guarda quem fez a **última** gravação (coluna `gravacao`).
+  Se foi este mesmo pedido e a resposta se perdeu, a correção do rascunho entra (tentativa maior), e
+  o rascunho velho que chega atrasado não grava nada. Se outra tela gravou depois, volta
+  `homebrew_editado`, ainda que ela tenha voltado ao mesmo texto: conteúdo igual não prova nada.
+- Com operação e sem `base` (nenhuma página publicada manda assim), a operação vale uma vez:
+  repetida depois de outra gravação, `homebrew_editado`.
+
+Sem `visibilidade` em `dados`, fica a que a criação tem. O site só a manda quando ela foi
+trocada naquele editor, para guardar um texto não publicar de novo o que outra tela tornou privado.
+
 ```js
-{ acao: "salvar_homebrew", dados: { id?, tipo, nome, ... } }
-→ { ok: true, dados: { id }, rev }
+{ acao: "salvar_homebrew", dados: { id?, tipo, nome, ... }, operacaoId?, tentativa?, pastaId?, base? }
+→ { ok: true, dados: { id, atualizadoEm }, rev, repetida?, editada? }
 ```
-Cria ou atualiza conforme o `id` vier — e conforme ele ser mesmo da conta. Um id
-de outra pessoa **não** vira atualização: vira registro novo, sob quem pediu.
+O id de algo que a conta excluiu é `homebrew_excluido`. Se foi excluído antes desta versão do
+servidor, não ficou impressão, e um pedido antigo com aquele id não se distingue de uma criação nova.
+
+**Guardar a partir de uma ficha** é uma edição como as outras, feita por quem não abriu a criação.
+O site pergunta antes a versão de agora, com `ler_homebrew { homebrewId, versao: true }`
+→ `{ ok: true, rev, dados: { id, nome, visibilidade, atualizadoEm, meu, agora } }` (uma leitura
+leve, sem o conteúdo; `agora` é o relógio do servidor), e manda a cópia com essa `base`. “Tentar
+de novo” repete o mesmo pedido, com a mesma `base`.
 
 `tipo` aceita `item`, `arma`, `armadura`, `mochila`, `criatura`, `habilidade` e
 `ritual`; qualquer outro vira `item`. Um `ritual` guarda o mesmo schema do ritual
@@ -1516,8 +1775,139 @@ reescritas: `listar_homebrew` e `ler_homebrew` leem o tipo do conteúdo guardado
 (que sempre disse `habilidade`), e o próximo salvamento do registro corrige a
 coluna.
 
+#### `salvar_imagem_criatura`
+```js
+{ acao: "salvar_imagem_criatura", criaturaId, imagem, miniatura?, visto?, soSeNaoHouver? }   // imagem "": retira
+→ { ok: true, dados: { atualizadoEm, removida?, mantida? }, repetida? }
+→ { ok: false, erro: "imagem_mudou", dados: { versao, removida } }
+```
+A imagem tem versão, e a **falta** dela também: retirar é uma decisão com hora.
+
+- `visto`: a versão que a pessoa tinha na frente. `""` é “nunca houve nenhuma”, e não vale para uma
+  criação cuja imagem foi retirada. Se a de agora é outra, nada muda, e volta `imagem_mudou`
+  (`removida: true`: a de agora é nenhuma). Se o que se pede já é o que está lá, `repetida: true`.
+- `soSeNaoHouver: true`: a imagem que acompanha uma criação. Só entra onde ninguém decidiu nada ainda;
+  senão a resposta traz `mantida: true` ou `removida: true`, e fica como estava.
+- Sem nenhum dos dois (página da v10.0), vale o último pedido que chegar.
+
+A versão vem em `ler_imagem_criatura` (`{ imagem, versao }`, também com a imagem vazia), em
+`ler_miniaturas_homebrew` (`{ miniatura, versao }`) e na resposta de cada gravação.
+
 #### `excluir_homebrew`
-Não afeta as fichas que já usam uma cópia daquele modelo.
+```js
+{ acao: "excluir_homebrew", homebrewId, visto? }
+```
+Uma criação. Não afeta as fichas que já usam uma cópia daquele modelo. Com `visto` (o `atualizadoEm` do que
+foi conferido) diferente do de agora: `homebrew_editado`, e nada sai. A página Homebrew exclui por
+`organizar_homebrew`, que confere a prévia inteira.
+
+### A biblioteca de Homebrew (entrega em desenvolvimento)
+
+Rotas de `HomebrewBiblioteca.gs`, usadas pela página Homebrew. Os seletores das fichas, o Catálogo, o combate e as campanhas continuam com `listar_homebrew` e
+`ler_homebrew`.
+
+As chaves dizem o que é cada item: `p:<id>` pasta, `c:<id>` criação da conta, `f:<id da criação original>` favorito. `""` é a raiz da biblioteca. O id de pasta começa por `hb-`.
+
+#### `biblioteca_homebrew`
+```js
+{ acao: "biblioteca_homebrew", area: "minha" }            // o padrão
+→ { ok: true, dados: {
+      registros: [ { id, tipo, nome, visibilidade, meu: true, leve: true, criadoEm, atualizadoEm, … } ],
+      favoritos: [ { …, meu: false, leve: true, autor } ],   // só os que continuam públicos
+      comImagem: [ "<id>", … ],                              // quais têm imagem; nunca a imagem
+      organizacao: {
+        disponivel: true, completa: true, marca: 41, pendente, incerta, aviso,
+        pastas: [ { id, nome, paiId, posicao: number | null, criadoEm, atualizadoEm } ],   // atualizadoEm: quando ganhou este nome
+        vinculos: { "<id da criação>": ["<pasta>", posicao?] },     // só quem está numa pasta ou tem lugar
+        favoritos: [ { id, pastaId, posicao, desde } ],              // todos, também os indisponíveis
+        limites: { niveis: 8, pastas: 300, favoritos: 1000, conjunto: 500 } } } }
+
+{ acao: "biblioteca_homebrew", area: "publicas" }
+→ { ok: true, dados: { registros: [ { …, meu: false, autor } ], comImagem: [ … ] } }   // só de outras contas
+```
+- **Registro leve** (`leve: true`): o mesmo formato, sem o conteúdo inteiro (`js/homebrew-leve.js`). Serve para listar, buscar e filtrar. Para abrir, editar, copiar ou
+  exportar, `ler_homebrew`. `salvar_homebrew` recusa um registro com essa marca (`dados_invalidos`).
+- **Favorito indisponível**: está em `organizacao.favoritos` e não em `favoritos`. O autor o tornou privado ou o excluiu; a resposta não diz qual, nem o nome. Uma
+  falha ao ler a planilha é erro da consulta inteira, e nunca vira “indisponível”.
+- `marca`, `pendente`, `incerta` e `aviso`: como em `organizar_personagens`; `aviso.itens` traz chaves `c:`, `p:` ou `f:`.
+- **Sem a estrutura nova** (falta `setupRama()`): `organizacao: { completa: false, disponivel, pastas, vinculos: { "<id>": "<pasta>" } }`, com as pastas num nível só, e
+  `favoritos: []`. Um servidor de antes responde `acao_desconhecida`, e a página volta a `listar_homebrew` com `comOrganizacao`. Nos dois casos ela avisa o que falta.
+- Nenhuma escrita: abrir a biblioteca só grava se houver uma operação interrompida para terminar.
+
+#### `organizar_homebrew`
+Um gesto inteiro num pedido só. Toda resposta, também a recusa, traz `dados.organizacao` como ficou.
+
+```js
+{ acao: "organizar_homebrew", operacaoId: "op-...", viu: { marca, minhas: ["op-...", …] }, pedido: … }
+  { tipo: "mover", itens: ["p:…", "c:…", "f:…"], para: "<pasta>" | "",
+    antes: "<chave>", depois: "<chave>", lugar: "inicio" | "fim" | "entre",   // opcionais: a posição
+    nomes: { "<pasta>": "nome novo" } }                                      // resolve nomes_em_conflito
+  { tipo: "criar_pasta", pasta: { id: "hb-<uuid>", nome }, para }             // o id nasce no site
+  { tipo: "renomear_pasta", pastaId, nome, visto: "o nome que estava na tela" }
+  { tipo: "excluir_pasta", pastaId, visto?, nomes? }                          // só a pasta: o conteúdo ocupa o lugar dela
+  { tipo: "favoritar", itens: ["f:…"], para }
+  { tipo: "desfavoritar", itens: ["f:…"], desde: { "f:…": "<a data vista>" } }
+  { tipo: "excluir", itens, selo }                                            // com tudo o que houver dentro
+  { tipo: "conferir" }                                                        // sem operacaoId: termina o pendente e dá o aviso por lido
+→ { ok: true,  dados: { organizacao, pastaId?, liberados?, faltaram?, jaEram?, indisponiveis?, repetida? } }
+→ { ok: false, erro, dados: { organizacao, itens?, conflitos?, limite?, nome?, previa?, antigo? } }
+```
+- `mover`: `antes` é o item que fica logo depois do lugar escolhido, e `depois`, o que fica logo antes. Sem posição, o item vai para a pasta e entra na ordem natural. O que está
+  dentro de uma pasta que também vai não conta de novo. `faltaram`: o que já não existe; o resto vai.
+- `excluir` só vale com o `selo` de uma prévia que ainda corresponda ao que há lá. Senão, `previa_mudou`, com a prévia nova, e nada sai.
+- `renomear_pasta` compara quem deu nome à pasta por último, e não o texto: se foi outra tela, depois de `viu.marca`, `nome_mudou`, mesmo que o nome de agora seja igual ao
+  `visto`. Um pedido sem `viu` só renomeia quem nunca mudou de nome. Mover não conta: as duas coisas de dois aparelhos convivem.
+- `excluir_pasta` com `visto` diferente do nome de agora: `nome_mudou`. Os filhos diretos entram no lugar da pasta, juntos e na ordem que tinham, também numa conta que
+  nunca arrumou nada (o destino é numerado na mesma operação).
+- `nomes`: o nome escolhido para resolver um conflito. Se outra tela renomeou a pasta depois de `viu.marca`, vale o nome de lá; se ele também se repete no destino,
+  `nomes_em_conflito` de novo.
+- `favoritar`: só criação pública de outra conta. Repetida, volta em `jaEram`; as que deixaram de ser públicas, em `indisponiveis`. `desfavoritar` com um `desde` que não é
+  o de agora é outra referência (saiu e voltou): `organizacao_mudou`.
+- `viu` e `antigo`: como em `organizar_personagens`. Se outra tela moveu parte do conjunto, `organizacao_mudou` com `itens`, e nada é gravado; o site manda de novo o que não está
+  em disputa e pergunta do resto.
+- Repetir a mesma `operacaoId` devolve `repetida: true`, sem reaplicar.
+- Recusas, todas sem gravar nada: `dados_invalidos`, `muitos_itens` (`limite`: 500 chaves, ou 500 criações numa exclusão), `nao_encontrado`, `pasta_nao_encontrada`, `pasta_repetida`,
+  `nomes_em_conflito` (`conflitos: [{ id, nome, com, sugestao }]`), `nome_mudou` (`nome`), `destino_dentro`, `destino_mudou`, `profundidade` (`limite`), `limite_pastas`, `limite_favoritos`,
+  `organizacao_mudou`, `previa_mudou`, `instalacao_incompleta`, `ocupado`, `organizacao_indisponivel` e `organizacao_sem_espaco`.
+- `servidor_falhou`, ou nenhuma resposta, não diz se valeu: repita com a mesma `operacaoId`, ou leia a biblioteca.
+- Só da conta da sessão: pasta, criação ou favorito de outra pessoa é `nao_encontrado` ou `pasta_nao_encontrada`. Grava em `PASTAS`, `PERSONAGENS_ORGANIZACAO`, `HOMEBREW_FAVORITOS` e
+  `ORGANIZACAO_CONTAS`; em `HOMEBREW` e `CRIATURAS_IMAGENS`, só ao excluir.
+
+#### `previa_excluir_homebrew`
+```js
+{ acao: "previa_excluir_homebrew", itens: ["p:…", "c:…"] }
+→ { ok: true, dados: { selo,
+      escolhidos: [ { chave, caminho: [ { id, nome } ] } ],   // o que foi marcado e onde está, da raiz para dentro
+      itens: { "<chave>": { nome, pasta, publica?, versao?, desde? } },   // tudo o que sairia, com o nome de agora
+      ausentes: 0,                              // marcados que já não existem
+      pastas: [ids], criacoes: [ids], publicas: [ids], favoritos: [ids],
+      pacotes: [ { id, nome, criacoes, origens: [ids] } ],   // da conta, com CÓPIA de alguma: não mudam
+      usadas:  [ { id, nome, usa: [ids] } ],    // outras criações da conta que usam alguma
+      limite?: 500 } }                          // passou do que cabe numa exclusão
+```
+Só leitura. `organizacao_indisponivel` enquanto houver uma operação por terminar: sem saber como a árvore ficou, não se diz o que sairia.
+
+- A janela usa só isto, e não o que o aparelho tem guardado. `versao` muda quando a criação é editada, publicada, tornada privada ou troca de imagem; `desde` é quando o favorito
+  foi guardado, e o nome dele só vem se o original continua público.
+- O `selo` resume o que a pessoa lê: o caminho dos escolhidos (ids e nomes), o nome, a pasta, a `versao` e a visibilidade de cada coisa que sai, os pacotes e quem usa.
+- Ficam fora do selo: a posição entre irmãos, a edição de uma criação que fica (se a ligação é a mesma), a `rev` de um pacote e o que o autor de um favorito faz com o original.
+
+#### `visibilidade_homebrew`
+```js
+{ acao: "visibilidade_homebrew", homebrewId, visibilidade: "publico" | "privado", visto? }
+→ { ok: true, rev, dados: { id, visibilidade, atualizadoEm } }
+```
+Muda só a visibilidade, sem mandar o conteúdo de volta: uma edição feita em outro aparelho fica. Já estando assim, não grava nada. Com `visto` (o `atualizadoEm` do que a pessoa
+tinha na frente) diferente do de agora, `homebrew_editado`: um “publicar” atrasado não desfaz o “tornar privada” que veio depois.
+
+#### `criar_pasta_homebrew` · `renomear_pasta_homebrew` · `excluir_pasta_homebrew` · `mover_homebrew`
+As ações da primeira versão das pastas, com o contrato de `criar_pasta` e companhia (`mover_homebrew { homebrewId, pastaId | null }`). Ficam para uma página antiga ainda aberta e
+para a planilha sem a estrutura nova; uma área não alcança as pastas da outra. Com a estrutura nova passam pela mesma operação de `organizar_homebrew`: criar é sempre na raiz, e
+excluir sobe o conteúdo um nível (se o nome repetir, com o nome sugerido).
+
+Aqui `visto`, em renomear e excluir, é o `atualizadoEm` da pasta (quando ela ganhou o nome que estava na tela). Diferente do de agora, `nome_mudou`. Uma página que não o manda só
+renomeia quem nunca mudou de nome: sem saber o que ela via, não há como distinguir um pedido novo de um atrasado. `criar_pasta_homebrew` repetido com o mesmo `operacaoId` não refaz
+uma pasta já excluída. `mover_homebrew` não tem essa proteção: vale o último que chegar.
 
 ---
 
@@ -1568,35 +1958,87 @@ assunto exclusivo do editor do Apps Script.
 
 Todas em `backend/Campanhas.gs`. A primeira linha de cada uma é
 `contextoDaCampanha()` ou `exigirMestre()` — não existe caminho que pule isso.
+As que gravam conferem **dentro da trava**: vale a campanha, o papel e a configuração do momento em que se grava, e não os de quando o pedido chegou.
 
 | Ação | Quem | Observação |
 |---|---|---|
-| `listar_campanhas` | qualquer | as suas, as que joga, e as públicas |
 | `ler_campanha` | membro ou espectador | espectador não recebe a lista de membros; traz `rolagensMestreOcultas`, `ocultarStatusJogadores`, `capa` (só se existe, tamanho e data) e `marcas` |
 | `sincronizar_campanha` | membro ou espectador | só as marcas de cada parte, lidas do cache (espectador: `campanha` e `membros`) |
-| `criar_campanha` | qualquer | nasce privada |
-| `salvar_campanha` | mestre | com `rev`; aceita `ocultarStatusJogadores` e devolve o valor gravado; aceita `regrasOrdem` (regras da mesa de Ordem, conferidas e com histórico) |
-| `excluir_campanha` | **criador** | leva membros, rolagens, documentos, notas, combates e a capa; fichas ficam só sem campanha |
+| `criar_campanha` | qualquer | nasce privada; repetível com a mesma `operacaoId` |
+| `salvar_campanha` | mestre | com `rev`, ou `visto` e `operacaoId` (“As decisões do mestre”, abaixo); aceita `ocultarStatusJogadores` e devolve o valor gravado; aceita `regrasOrdem` (regras da mesa de Ordem, conferidas e com histórico) |
+| `excluir_campanha` | **criador** | leva tudo o que é da mesa, de todos os sistemas por que ela passou; fichas ficam só sem campanha (“Excluir uma campanha”, abaixo) |
 | `ler_capa_campanha` | membro ou espectador | a imagem da capa; acesso conferido de novo; aceita no `lote` |
-| `salvar_capa_campanha` | mestre | substitui; `imagem` vazia remove |
+| `salvar_capa_campanha` | mestre | substitui; `imagem` vazia remove; aceita `visto` e `operacaoId` |
 | `listar_usuarios` | qualquer | diretório mínimo: id, usuario, nome, `avatarVersao` (a imagem vem por `ler_avatares`) |
-| `listar_campanhas` | qualquer | as que a conta alcança, com `capaVersao` (a imagem vem por `ler_capas`) |
-| `salvar_participantes` | mestre | ids de usuário; quem sai leva os personagens junto |
+| `listar_campanhas` | qualquer | as suas, as que joga e as públicas, com `capaVersao` (a imagem vem por `ler_capas`). Continua as exclusões paradas desta conta; se faltar, `excluindo: [{ id, nome }]`, fora de `dados` |
+| `salvar_participantes` | mestre | ids de usuário; quem sai leva os personagens junto; aceita `visto` e `operacaoId`, e devolve `{ membros, decisoes }` |
 | `listar_personagens_campanha` | membro | identificação para todos; recursos atuais e máximos dos outros só com a ocultação desligada; dados de cálculo e `resumoRecursos` só para mestre e dono; nunca a ficha inteira. Espectador recebe lista vazia |
 | `atualizar_resumo_personagem` | dono ou mestre | máximo de PV, PE e SAN de ficha de Ordem, **com `rev`**; a revisão não sobe |
 | `vincular_personagem` | dono ou mestre | só entra ficha de quem é mestre ou jogador da campanha; tira da campanha anterior; é o que o botão "Adicionar personagem" usa. Grava só colunas (e o manifesto, que acompanha a revisão) — a ficha não é lida nem reescrita |
 | `ajustar_personagem` | dono ou mestre | um campo, por id, **com `rev`** e `operacaoId` opcional |
-| `registrar_rolagem` | membro | idempotente pelo `rolagemId` |
+| `registrar_rolagem` | membro | idempotente pelo `rolagemId`; a campanha, o papel, o vínculo da ficha e a visibilidade são os do momento da gravação |
 | `listar_rolagens` | membro | paginado **por cursor**; oculta do mestre não sai para jogador |
-| `limpar_rolagens` | mestre | só daquela campanha |
+| `limpar_rolagens` | mestre | só daquela campanha; anota antes a hora da limpeza, que barra a repetição atrasada (`historico_limpo`) |
 | `listar_documentos` | membro | filtrado no servidor |
-| `salvar_documento` / `excluir_documento` | mestre | `visiveis` só aceita membros |
+| `salvar_documento` / `excluir_documento` | mestre | `visiveis` só aceita membros; criar é repetível com a mesma `operacaoId`; excluir aceita `visto` (o `rev` à vista) |
 | `ler_imagem_documento` | quem pode ver o documento | permissão conferida de novo |
-| `salvar_imagem_documento` | mestre | |
-| `listar_notas_mestre` / `salvar_nota_mestre` / `excluir_nota_mestre` | **mestre** | não existe variação para jogador |
+| `salvar_imagem_documento` | mestre | aceita `visto` (o `atualizadoEm` do documento à vista) |
+| `listar_notas_mestre` / `salvar_nota_mestre` / `excluir_nota_mestre` | **mestre** | não existe variação para jogador; criar é repetível com a mesma `operacaoId`; editar e excluir aceitam `visto` (o `atualizadoEm` à vista) |
 | `listar_combates` | membro autorizado | com `turno`; jogador não recebe o snapshot das criaturas nem `visiveis`; recursos de personagem pela regra dos cartões |
-| `salvar_combate` / `excluir_combate` | mestre | com `rev`; `salvar_combate` cria e é o caminho das versões anteriores do site — preserva turno e `opId` guardados |
+| `salvar_combate` / `excluir_combate` | mestre | `salvar_combate`, com `rev`, cria (repetível com a mesma `operacaoId`) e é o caminho das versões anteriores do site: preserva turno e `opId` guardados; excluir aceita `visto` (o `rev` à vista) e `minha` (o `opId` do lote desta tela ainda sem resposta: se só ele entrou depois do que ela via, ninguém mais mexeu, e não é conflito) |
 | `atualizar_combate` | mestre | lote de operações, **com `rev` e `opId`**; tudo ou nada |
+
+### As decisões do mestre (entrega em desenvolvimento)
+
+```js
+{ acao: "salvar_campanha", campanhaId, rev, visto: { config: 4 }, operacaoId: "op-...", dados: { visibilidade: "privado" } }
+→ { ok: true, rev, dados: { nome, …, decisoes: { inicio, de: { assunto: [versão, operação] } } } }
+→ { ok: true, repetida: true, … }                       // esta mesma decisão já tinha valido: nada é gravado
+→ { ok: false, erro: "conflito", rev, dados: { … } }    // outra decisão veio depois: nada é gravado, e `dados` é como está
+```
+
+- **`visto`** diz a versão de cada assunto que a pessoa tinha na frente. Vem em `decisoes`, de `ler_campanha` e de cada gravação, só para o mestre. O que não estiver em `de` está em `inicio`. Os
+  assuntos estão em [DATABASE.md](DATABASE.md). Com `visto`, a `rev` da campanha não decide: mudar o nome não derruba uma remoção de capa à espera.
+- **`operacaoId`** é o da escolha, o mesmo em toda repetição dela. Quem repete manda também o mesmo `visto`: trocar pelo de agora seria decidir de novo.
+- Vale também em `salvar_participantes`, `salvar_capa_campanha` e, ao ligar ou desligar, `salvar_hexatombe`, `salvar_hacking`, `salvar_perigos` e `viagem_operar`.
+- **Sem `visto`** (o site da v10.0 e antes), vale a regra de sempre, pela `rev`. A proteção contra um pedido antigo depende de o site mandar os dois.
+- `vincular_personagem` tem o `visto` dele, para pôr e para tirar: a revisão da ficha na lista de quem pede. A que mudou de mesa depois disso responde `conflito`. Tirar uma ficha que não está nesta campanha responde
+  `{ ok: true, jaFora: true }`, sem mexer nela, esteja onde estiver.
+
+**Criar** (`criar_campanha`, e um documento, nota ou combate novo) com `operacaoId`: repetido, responde `{ ok: true, repetida: true, igual, rev, editada, dados }` com o que já nasceu, sem
+gravar. `igual: false` quer dizer que o conteúdo pedido agora é outro, e a página o leva como edição. Se o registro foi excluído depois: `{ ok: false, erro: "nao_encontrado", excluido: true }`,
+a mesma resposta de editar um documento ou nota que não existe mais. Nenhum dos dois o recria.
+
+### Excluir uma campanha (entrega em desenvolvimento)
+
+```js
+{ acao: "excluir_campanha", campanhaId }
+→ { ok: true, dados: { estado: "concluida" } }
+→ { ok: true, dados: { estado: "limpando" } }    // vale desde já; ainda há o que tirar
+→ { ok: false, erro: "nao_encontrado" }          // não há mais nada, ou não é de quem pede
+→ { ok: false, erro: "instalacao_incompleta", detalhe: "ABA.coluna" }   // não dá para saber o que é dela nesta aba: nem começa
+```
+
+Uma recusa ou uma falha antes da aceitação deixa a campanha inteira. Depois dela, a campanha responde `nao_encontrado` a todos (para quem a excluiu, com `excluindo: true`), e
+pedir de novo continua a mesma exclusão. `listar_campanhas` também continua, em qualquer aparelho. Sem resposta, repetir é seguro. O contrato inteiro está em [DATABASE.md](DATABASE.md).
+
+### Uma ação da mesa em várias partes (entrega em desenvolvimento)
+
+Nas rotas `*_operar`, uma ação pode mexer na mesa e em várias fichas. São gravações separadas, e a execução pode acabar entre duas. O mesmo pedido de novo, com o mesmo `opId`:
+
+| Como ela ficou | Resposta |
+|---|---|
+| Chegou ao fim | `{ ok: true, repetida: true }`; nada é aplicado |
+| Parou, e o que falta não depende de dados | Segue nas fichas que faltam. Quem já recebeu não recebe de novo |
+| Parou, e o resto dependia dos dados já rolados | `{ ok: false, erro: "parou_no_meio", motivo }`; o motivo diz quem já recebeu |
+| Uma das fichas que ela alcança não se monta | `{ ok: false, erro: "ficha_ilegivel", motivo }`, com o nome dela, sem aplicar nada em ninguém. As ações que não mexem nela continuam |
+
+- O terceiro caso é o de `gritoDeGuerra`, `conjurar` e `atacarInimigo` (Goblins), `habilidade` e `acao` (Oblívio) e, em Tormenta20, de tudo menos `recompensa`, `condicao`, `descanso` e `fimDeCena`.
+- O que se vê é o que se prova: uma ficha que saiu da campanha, ou que já passou por muitas outras ações, não conta como faltando ([DATABASE.md](DATABASE.md), “O que uma ação em várias partes guarda”).
+- Em Ordem II, a ação é refeita sobre a mesa de agora, com os dados da primeira vez, e as fichas que já a receberam ficam como estão. Se a ficha que já pagou não deixa refazer, a resposta é `dados_invalidos`, e o motivo diz quem recebeu.
+- Em Hora de Aventura, o diário (`pendentes`) é terminado pela próxima chamada de quem estiver na mesa. Se uma ficha dele deixou de se montar, a parte dela espera, e o pedido repetido responde `parcial` até ela ser recuperada.
+- A rolagem entra no histórico logo depois da primeira gravação da ação: a que não chegou a valer não aparece, e a que valeu aparece. Só falta se a execução acaba exatamente na gravação dela.
+- `opId` novo é ação nova. O site só o repete enquanto a ação anterior, igual, estiver sem resposta.
 
 ### `ajustar_personagem`
 
@@ -1621,15 +2063,25 @@ pedido é pequeno, o conteúdo é um só. Ficha que não se monta não é ajusta
 ### `registrar_rolagem`
 
 ```js
-{ acao: "registrar_rolagem", campanhaId, rolagemId, personagemId, tipo, nome, dados }
+{ acao: "registrar_rolagem", campanhaId, rolagemId, personagemId, tipo, nome, dados, visto? }
 ```
+
+`visto` (entrega em desenvolvimento) é a última hora do servidor que a página conhecia quando rolou: `hora`, em milissegundos, nas respostas de `lote`,
+`sincronizar_campanha`, `registrar_rolagem` e `limpar_rolagens`. Se o histórico foi limpo depois dela, a resposta é `historico_limpo`, com `dados.limpoEm`, e nada
+é gravado. Quem tem certeza de que aquela rolagem nunca chegou manda de novo, com o mesmo `rolagemId` e `visto: limpoEm`; quem não tem, desiste. Sem `visto`, vale o comportamento antigo.
 
 O `rolagemId` é gerado por quem rolou. **Nunca gere um id novo ao repetir o
 envio**: é ele que impede a mesma rolagem de virar duas linhas. A resposta traz
-`repetida: true` quando o servidor reconhece a segunda chegada.
+`repetida: true`, em `dados`, quando o servidor reconhece a segunda chegada.
+
+Quem grava é a execução que tem a trava, e nela se confere de novo: numa campanha excluída, ou de que o autor saiu, a resposta é `nao_encontrado`; com a
+ficha já fora da mesa, `sem_permissao`; nada fica gravado. A visibilidade é a da configuração daquele momento.
 
 A `visibilidade` **não é aceita do cliente**. Rolagem de jogador é sempre
 pública na mesa; a do mestre segue a configuração da campanha.
+
+`dados.oculta: true` (entrega em desenvolvimento) diz que o mestre rolou com as rolagens dele escondidas. Só esconde: chegando atrasada, a rolagem entra oculta mesmo que a campanha já as
+mostre; de quem não é mais mestre, `sem_permissao`. O campo não é guardado com o resultado.
 
 ### `listar_rolagens`
 
@@ -1661,7 +2113,7 @@ varrer o histórico inteiro a cada página — ver [DATABASE.md](DATABASE.md).
 ```js
 { acao: "sincronizar_campanha", campanhaId }
 → { ok: true, dados: { papel: "jogador", mestre: false,
-      marcas: { campanha, membros, personagens, combates, documentos, rolagens } } }
+      marcas: { campanha, membros, personagens, combates, documentos, rolagens, limpeza, … } } }
 → { ok: false, erro: "nao_encontrado" }   // esta conta não alcança mais a campanha
 ```
 
@@ -1669,8 +2121,14 @@ A pergunta leve da atualização automática. As marcas são carimbos opacos: co
 com as anteriores e, na parte que mudou, busque pelo caminho normal
 (`ler_campanha`, `listar_personagens_campanha`, `listar_combates`,
 `listar_documentos`, `listar_rolagens`). Com as marcas e o papel no cache, nenhuma
-aba da planilha é lida. Uma marca que o cache perdeu vira `r` + o minuto atual — a
-parte é buscada de novo no máximo uma vez por minuto até a próxima gravação. Ver
+aba da planilha é lida. Uma marca que o cache perdeu é criada de novo na pergunta
+de quem alcança a campanha (espectador: só as duas que ele recebe): a parte
+é buscada uma vez, e só volta a ser quando mudar. Se o cache não a guarda, ela vira
+`r` + o minuto atual, e a parte é buscada no máximo uma vez por minuto. A exceção é
+`limpeza` (a última limpeza do histórico), que então não vem: diferente ou ausente, o que foi
+pedido de `listar_rolagens` antes desta resposta pode ter sido apagado. `ler_campanha`
+não cria: pode trazer `r…`, que a primeira pergunta troca. As que ela traz foram
+lidas antes dos dados: o que mudar durante a leitura aparece na primeira pergunta. Ver
 [CAMPAIGNS.md](CAMPAIGNS.md#atualização-automática).
 
 ### `ler_capa_campanha` / `salvar_capa_campanha`
@@ -1806,6 +2264,9 @@ ordem.
   dele, depois de gravar o combate (ver [CAMPAIGNS.md](CAMPAIGNS.md#condições-pelo-turno-do-combate-v219)).
   Uma ficha que não se monta não é tocada, e `avisos` traz
   `{ aviso: "condicao_nao_contada", personagemId }`.
+- Se a execução acabou depois de gravar o combate e antes das fichas, o mesmo lote de
+  novo conta o turno nas que ninguém gravou desde então (entrega em desenvolvimento), e a
+  resposta repetida também traz `avisos`. Vale enquanto ele for o último lote do combate.
 
 As regras de turno estão em [CAMPAIGNS.md](CAMPAIGNS.md#turnos-e-rodadas).
 
@@ -1823,10 +2284,14 @@ nome }` e — só com a configuração ligada — `vida { atual, maximo }` nas c
   modificadores, recusa modelos de rastreador (morrendo, enlouquecendo,
   inconsciente, perturbado) e imunidade (`dados_invalidos`, `motivo: "imune"`), e
   grava `aplicadoPor`/`aplicadoEm` pela sessão;
-- `renovar` — `efeitoId`, `duracao`;
+- `renovar` — `efeitoId`, `duracao` e, opcional, `visto`;
 - `encerrar` — `efeitoId`;
 - `rastreador` — `chave` (`morrendo`, `enlouquecendo`, `inconsciente`,
-  `perturbado`) e, opcional, `encerrar`.
+  `perturbado`) e, opcionais, `encerrar` e `visto`.
+
+`visto: { valendo, desde }` (entrega em desenvolvimento) é como o contador ou o efeito estava para quem
+pediu. Se ele foi ligado, renovado ou encerrado depois, `conflito`, sem gravar: um pedido atrasado não
+liga de novo o que já acabou.
 
 Dono ou mestre da campanha; outro jogador recebe `nao_encontrado`, mesmo
 trocando o id. Grava pela mesma gravação da ficha (revisão, blocos, projeção).
@@ -1840,9 +2305,17 @@ trajetória e sacrifícios continuam fora.
 
 ### `ler_imagem_do_turno` (v2.20)
 
-`{ campanhaId, combateId }` → `{ participanteId, tipo, nome, imagem }` de quem tem
+`{ campanhaId, combateId }` → `{ participanteId, tipo, imagem, versao }` de quem tem
 o turno: a foto do personagem ou a imagem da criatura. Só para quem pode ver o
-combate, e só com o combate em andamento.
+combate, e só com o combate em andamento. O nome não vem: já está no combate.
+
+`participanteId` e `versao`, no pedido, dizem que imagem a tela já tem. Se a vez e a
+versão ainda são essas, volta `{ participanteId, tipo, versao, mesma: true }`, sem a
+imagem. Nenhum dos dois escolhe a imagem: ela é sempre a de quem está com a vez.
+
+O site só usa esta ação para uma criação da biblioteca e para o personagem que
+ficou no combate depois de sair da mesa. A foto de quem está na mesa vem por
+`ler_fotos`, com a `fotoVersao` que `listar_personagens_campanha` traz.
 
 ---
 

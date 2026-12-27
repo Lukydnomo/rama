@@ -58,7 +58,7 @@
 
   function aba(ctx) {
     var alvo = el("div.pilha", {}, [UI.carregando("Consultando o Hexatombe", { forma: "painel", secoes: 2 })]);
-    var memoria = { estado: null, rev: 0, vista: null, mestre: ctx.ehMestre(), ocupado: false };
+    var memoria = { estado: null, rev: 0, vista: null, mestre: ctx.ehMestre() };
 
     /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
        a revisão nem o papel. */
@@ -66,10 +66,12 @@
     async function carregar(segundoPlano) {
       var vez = leituras.pedir();
       var r = await global.RAMAApi.lerHexatombe(ctx.campanhaId, { segundoPlano: !!segundoPlano });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.rev)) return;
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.rev)) return r;
       receber(r);
       if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      mesa.conferir();
+      return r;
     }
 
     function receber(r) {
@@ -79,46 +81,50 @@
       memoria.vista = memoria.mestre ? null : r.dados.vista;
     }
 
-    ctx.aoAtualizar("hexatombe", function () { if (!memoria.ocupado) carregar(true); });
-    ctx.aoAtualizar("personagens", function () { if (memoria.mestre && !memoria.ocupado) U.manterRascunhos(alvo, pintar); });
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return mesa.ocupada() ? global.RAMASincronia.OCUPADA : carregar(true); }
+    ctx.aoAtualizar("hexatombe", reler);
+    ctx.aoAtualizar("personagens", function () {
+      if (mesa.ocupada()) return global.RAMASincronia.OCUPADA;
+      if (memoria.mestre) U.manterRascunhos(alvo, pintar);
+    });
 
-    /* Uma operação: cópia → regra → lançamentos nas fichas → gravação. */
-    async function operar(fn, sucesso) {
-      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
-      U.tentarGravar(alvo);
-      if (memoria.ocupado) return false;
-      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
-         ação partiu. */
-      if (U.restaurandoRascunhos()) return false;
-      var envio = U.prepararEnvio(alvo);
-      var copia = H().normalizar(U.copiar(memoria.estado));
-      var r = fn(copia);
-      if (!r || !r.ok) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return false; }
-      memoria.ocupado = true;
-      try {
+    /* A gravação do estado inteiro, e o que ela faz sem resposta (js/fila.js). */
+    function salvar(rev, id, estado) { return global.RAMAApi.salvarHexatombe(ctx.campanhaId, rev, id, estado); }
+    /* Só uma revisão mais nova já aceita fica no lugar do estado desta resposta. */
+    function aceitar(g) { if (leituras.gravou(g.rev)) receber(g); }
+    var mesa = global.RAMAFila.mesa({
+      chave: "hexatombe:" + ctx.campanhaId, raiz: alvo, contexto: "gravação do Hexatombe",
+      outra: "Outra janela mudou o Hexatombe antes. A tela foi atualizada: confira e refaça.",
+      rev: function () { return memoria.rev; },
+      novoId: function () { return "hx-" + U.uuid().replace(/-/g, "").slice(0, 20); },
+      salvar: salvar, receber: aceitar, reler: function () { return carregar(true); }, pintar: pintar,
+      antes: function (p) { (p.r.avisos || []).forEach(function (a) { UI.aviso(a, { duracao: 9000 }); }); },
+      depois: levarAsFichas,
+    });
+
+    /* Uma operação: cópia → regra → gravação → lançamentos nas fichas. */
+    function operar(fn, sucesso) {
+      return mesa.operar(function () {
+        var copia = H().normalizar(U.copiar(memoria.estado));
+        var r = fn(copia);
+        if (!r || !r.ok) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return null; }
         H().guardarPendentes(copia, r);
-        await enviarPendentes(copia);
-        var g = await global.RAMAApi.salvarHexatombe(ctx.campanhaId, memoria.rev, "hx-" + U.uuid().replace(/-/g, "").slice(0, 20), copia);
-        if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) {
-            if (leituras.gravou(g.rev)) receber(g);
-            U.manterRascunhos(alvo, pintar);
-            UI.avisoAtencao("Outra janela mudou o Hexatombe antes. A tela foi atualizada: confira e refaça.");
-            return false;
-          }
-          UI.avisoDeFalha(g, "gravação do Hexatombe");
-          return false;
-        }
-        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
-        if (leituras.gravou(g.rev)) receber(g);
-        U.confirmarEnvio(envio);
-        (r.avisos || []).forEach(function (a) { UI.aviso(a, { duracao: 9000 }); });
-        if (sucesso) sucesso(r);
-        U.manterRascunhos(alvo, pintar, { envio: envio });
-        return true;
-      } finally {
-        memoria.ocupado = false;
-      }
+        return { estado: copia, r: r };
+      }, sucesso);
+    }
+
+    /* A mesa vai primeiro, com os lançamentos na lista dos que faltam: a que
+       não entrou (outra janela gravou antes) não deixa castigo nem consumo em
+       ficha nenhuma. Depois eles vão às fichas, e o que chegou sai da lista. */
+    async function levarAsFichas(p) {
+      var copia = H().normalizar(U.copiar(memoria.estado)), eram = JSON.stringify(copia.pendentes);
+      if (!copia.pendentes.length) return;
+      await enviarPendentes(copia);
+      if (JSON.stringify(copia.pendentes) === eram) return;
+      var g = await salvar(memoria.rev, p.id + "f", copia);
+      if (g.ok || (g.erro === "conflito" && g.dados)) aceitar(g);
+      if (!g.ok) UI.aviso("Os lançamentos chegaram às fichas, mas a lista de pendentes não foi atualizada. Reenviar não duplica nada.", { duracao: 9000 });
     }
 
     /* Manda os lançamentos pendentes, uma ficha por pedido. O que não
@@ -268,16 +274,12 @@
           }, { desligado: e.dia >= H().DIAS }),
         ]) : null,
         el("div.faixa", {}, [
-          botao(e.ativo ? "Desativar o modo" : "Ativar o Hexatombe", function () {
+          botao(e.ativo ? "Desativar o modo" : "Ativar o Hexatombe", function (ev) {
+            var entrada = ev.currentTarget, versao = ctx.versao("hexatombe");
             UI.confirmar({ titulo: e.ativo ? "Desativar o Hexatombe?" : "Ativar o Hexatombe?",
               texto: e.ativo ? "Nada é apagado, mas a aba some desta campanha para todos — inclusive para você. Para ligar de novo: Configurações → Mecânicas opcionais." : "Os jogadores da campanha passam a ver a aba Hexatombe, só com o que é deles.",
               rotuloConfirmar: e.ativo ? "Desativar" : "Ativar" })
-              .then(function (sim) {
-                if (!sim) return;
-                operar(function (c) { return H().ligar(c, !c.ativo); }, function () {
-                  if (ctx.definirMecanica) ctx.definirMecanica("hexatombe", memoria.estado.ativo);
-                });
-              });
+              .then(function (sim) { if (sim) ctx.ligarMecanica("hexatombe", !e.ativo, entrada, versao); });
           }),
           e.ativo ? el("label.ordenacao", {}, [
             el("span.ordenacao__rotulo", { texto: "Tabela de recursos" }),
@@ -467,8 +469,10 @@
     function editarEquipe(e, q) {
       var nome = campo("nome", { rotulo: "Nome", valor: q ? q.nome : "", limite: 60 });
       var notas = campo("notas", { rotulo: "Notas do mestre (privadas)", tipo: "area", linhas: 3, valor: q ? q.notas : "", limite: 1000 });
-      formulario(q ? "Editar equipe" : "Nova equipe", [nome, notas], function (v) {
-        return operar(function (c) { return H().salvarEquipe(c, { id: q ? q.id : undefined, nome: v.nome, notas: v.notas }); });
+      var campos = [nome, notas], edicao = q && UI.edicao(q, campos);
+      formulario(q ? "Editar equipe" : "Nova equipe", campos, function (v) {
+        if (q) v = edicao.conferir(v, H().equipe(memoria.estado, q.id));
+        return !!v && operar(function (c) { return H().salvarEquipe(c, { id: q ? q.id : undefined, nome: v.nome, notas: v.notas }); });
       }, "Salvar");
     }
 
@@ -485,8 +489,10 @@
       var original = marcaCheck("original", "Eleito sacrifício na origem (regra VI)", p ? p.original : true);
       var notas = campo("notas", { rotulo: "Notas do mestre (privadas)", tipo: "area", linhas: 2, valor: p ? p.notas : "", limite: 600 });
       if (!personagens.length && ctx.buscarPersonagens) ctx.buscarPersonagens().then(function () { /* a próxima abertura já lista */ });
-      formulario(p ? "Editar participante" : "Novo participante", [nome, equipeSel, ficha, sac, estigma, original, notas], function (v) {
-        return operar(function (c) {
+      var campos = [nome, equipeSel, ficha, sac, estigma, original, notas], edicao = p && UI.edicao(p, campos);
+      formulario(p ? "Editar participante" : "Novo participante", campos, function (v) {
+        if (p) v = edicao.conferir(v, H().participante(memoria.estado, p.id));
+        return !!v && operar(function (c) {
           return H().salvarParticipante(c, { id: p ? p.id : undefined, nome: v.nome, equipeId: v.equipeId, personagemId: v.personagemId,
             sacrificio: v.sacrificio, estigma: v.estigma, original: v.sacrificio && v.original, notas: v.notas });
         });
@@ -494,12 +500,18 @@
     }
 
     function ajustarEstoque(e, q) {
-      var agua = campo("agua", { rotulo: "Água", tipo: "numero", valor: q.estoque.agua });
-      var comida = campo("comida", { rotulo: "Comida", tipo: "numero", valor: q.estoque.comida });
-      var sucata = campo("sucata", { rotulo: "Sucata", tipo: "numero", valor: q.estoque.sucata });
-      var itens = campo("itens", { rotulo: "Outros itens (um por linha: “2 Bandagem”)", tipo: "area", linhas: 4, limite: 2000,
-        valor: q.estoque.itens.map(function (i) { return i.qtd + " " + i.nome; }).join("\n") });
-      formulario("Estoque de " + q.nome, [agua, comida, sucata, itens], function (v) {
+      function doEstoque(x) {
+        return x && { agua: x.estoque.agua, comida: x.estoque.comida, sucata: x.estoque.sucata, itens: x.estoque.itens.map(function (i) { return i.qtd + " " + i.nome; }).join("\n") };
+      }
+      var tem = doEstoque(q);
+      var agua = campo("agua", { rotulo: "Água", tipo: "numero", valor: tem.agua });
+      var comida = campo("comida", { rotulo: "Comida", tipo: "numero", valor: tem.comida });
+      var sucata = campo("sucata", { rotulo: "Sucata", tipo: "numero", valor: tem.sucata });
+      var itens = campo("itens", { rotulo: "Outros itens (um por linha: “2 Bandagem”)", tipo: "area", linhas: 4, limite: 2000, valor: tem.itens });
+      var campos = [agua, comida, sucata, itens], edicao = UI.edicao(tem, campos);
+      formulario("Estoque de " + q.nome, campos, function (v) {
+        v = edicao.conferir(v, doEstoque(H().equipe(memoria.estado, q.id)));
+        if (!v) return false;
         var lista = String(v.itens || "").split(/\n+/).map(function (l) {
           var m = /^\s*(\d+)\s*[x×]?\s+(.+)$/.exec(l);
           return m ? { qtd: Number(m[1]), nome: m[2].trim() } : (l.trim() ? { qtd: 1, nome: l.trim() } : null);
@@ -752,22 +764,16 @@
     return alvo;
   }
 
-  /* Ligar ou desligar o modo de fora da aba — Configurações → Mecânicas
-     opcionais (v2.47). Lê o estado, aplica a mesma regra (que registra no
-     diário) e grava pelo caminho de sempre; um conflito relê e tenta mais
-     uma vez. Só o mestre grava: o servidor confere. */
-  async function definirAtivo(campanhaId, ativo) {
-    for (var tentativa = 0; tentativa < 2; tentativa++) {
-      var r = await global.RAMAApi.lerHexatombe(campanhaId);
-      if (!r.ok) return r;
-      if (!r.dados || !r.dados.mestre) return { ok: false, erro: "sem_permissao" };
-      var estado = H().normalizar(r.dados.estado);
-      if (!!estado.ativo === !!ativo) return { ok: true };
+  /* Ligar ou desligar de fora da aba (Configurações → Mecânicas opcionais).
+     `decisao` é a de quem clicou (js/api.js): repetir usa a mesma. Só o mestre
+     grava: o servidor confere. */
+  function definirAtivo(campanhaId, ativo, decisao) {
+    return global.RAMAApi.ligarMecanica(campanhaId, "hexatombe", decisao, function (bruto) {
+      var estado = H().normalizar(bruto);
+      if (!!estado.ativo === !!ativo) return null;
       H().ligar(estado, ativo);
-      var g = await global.RAMAApi.salvarHexatombe(campanhaId, U.inteiro(r.rev, 0), "hx-" + U.uuid().replace(/-/g, "").slice(0, 20), estado);
-      if (g.ok || g.erro !== "conflito") return g;
-    }
-    return g;
+      return estado;
+    });
   }
 
   global.RAMACampanhaHexatombe = { aba: aba, definirAtivo: definirAtivo };

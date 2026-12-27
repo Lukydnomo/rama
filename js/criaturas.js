@@ -181,8 +181,8 @@
      Ordem e Universal. Tudo é limitado aqui; o que não vale cai.
      ================================================================= */
 
-  var SISTEMAS_NATIVOS = ["oblivio", "vampiro", "goblins", "tormenta20", "ordem2"];
-  var NOMES_DOS_SISTEMAS = { ordem: "Ordem Paranormal", oblivio: "Oblívio", vampiro: "Vampiro: A Máscara", goblins: "Malditos Goblins", tormenta20: "Tormenta20", ordem2: "Ordem Paranormal RPG II", universal: "Universal" };
+  var SISTEMAS_NATIVOS = ["oblivio", "vampiro", "goblins", "tormenta20", "ordem2", "hda"];
+  var NOMES_DOS_SISTEMAS = { ordem: "Ordem Paranormal", oblivio: "Oblívio", vampiro: "Vampiro: A Máscara", goblins: "Malditos Goblins", tormenta20: "Tormenta20", ordem2: "Ordem Paranormal RPG II", hda: "Hora de Aventura", universal: "Universal" };
   var ACOES_OBLIVIO = ["regular", "extra", "movimento", "completa", "passiva"];
   var ATRIBUTOS_OBLIVIO = ["carne", "forca", "fuga", "determinacao", "mente"];
   var NATUREZAS_VAMPIRO = ["mortal", "carnical", "animal", "vampiro", "criatura"];
@@ -327,7 +327,31 @@
     return A ? A.normalizar(b) : (b && typeof b === "object" ? JSON.parse(JSON.stringify(b)) : {});
   }
 
-  var NORMALIZAR_NATIVO = { oblivio: normalizarOblivio, vampiro: normalizarVampiro, goblins: normalizarGoblins, tormenta20: normalizarTormenta20, ordem2: normalizarOrdem2 };
+  /* Hora de Aventura (schema 42): o modelo no formato do bestiário
+     (classificação, tamanho, atributos, proezas do Catálogo). O motor
+     (js/hda/regras.js) normaliza quando está na página; sem ele, os
+     campos passam limitados e as proezas guardam só a chave. */
+  var TIPOS_HDA = ["principal", "secundaria", "figurante"], TAMANHOS_HDA = ["diminuto", "pequeno", "medio", "grande", "gigante"];
+  var ATRIBUTOS_HDA = ["jeitinho", "confusao", "musculos", "cachola", "contatos", "esperteza", "falastrice", "maneirice", "teimosia"];
+  function normalizarHda(b) {
+    var x = b && typeof b === "object" ? b : {};
+    var R = global.RAMAHdA;
+    if (R && R.normalizarCriaturaHomebrew) {
+      var d = R.normalizarCriaturaHomebrew(x);
+      return { tipo: d.tipo, tamanho: d.tamanho, atributos: d.atributos, proezas: d.proezas, ajusteSaude: d.ajusteSaude, defeito: d.defeito, resumo: d.resumo };
+    }
+    var at = {}, base = x.atributos && typeof x.atributos === "object" ? x.atributos : {};
+    ATRIBUTOS_HDA.forEach(function (a) { var v = numero(base[a], 0, 8, 2); if (v !== 2) at[a] = v; });
+    return {
+      tipo: TIPOS_HDA.indexOf(x.tipo) >= 0 ? x.tipo : "figurante",
+      tamanho: TAMANHOS_HDA.indexOf(x.tamanho) >= 0 ? x.tamanho : "medio",
+      atributos: at,
+      proezas: lista(x.proezas).slice(0, 12).map(function (p) { return p && typeof p === "object" && /^[a-z0-9-]{1,60}$/.test(String(p.proeza || "")) ? { proeza: String(p.proeza), especificacao: U.aparar(p.especificacao, 120) } : null; }).filter(Boolean),
+      ajusteSaude: numero(x.ajusteSaude, -2, 6, 0), defeito: U.aparar(x.defeito, 200), resumo: U.aparar(x.resumo, 800),
+    };
+  }
+
+  var NORMALIZAR_NATIVO = { oblivio: normalizarOblivio, vampiro: normalizarVampiro, goblins: normalizarGoblins, tormenta20: normalizarTormenta20, ordem2: normalizarOrdem2, hda: normalizarHda };
 
   function normalizarNativa(b) {
     var c = {
@@ -351,6 +375,7 @@
     if (sistema === "vampiro") bloco = { modelo: d.modelo === "completo" ? "completo" : "compacto", natureza: d.modelo === "completo" ? "vampiro" : "mortal" };
     if (sistema === "goblins") bloco = { combate: 0, nocao: 0, habilidade: 0, vitalidade: 1 };
     if (sistema === "ordem2") bloco = { natureza: "criatura", pv: 10, atributos: { fisico: 6, mente: 4, emocao: 4 }, pericias: { luta: 6 }, acoes: [{ id: "garras", nome: "Ataque", alcance: "corpo", pericia: "luta", dano: 1 }] };
+    if (sistema === "hda") bloco = { tipo: "figurante", tamanho: "medio", atributos: {}, proezas: [] };
     if (sistema === "tormenta20") bloco = { nd: "1", tipo: "monstro", tam: "medio", def: 16, pv: 20, ini: 2, per: 2, fort: 4, ref: 2, von: 1, desl: 9, atr: [2, 1, 2, 0, 0, 0], ataques: [{ n: "Ataque", a: 9, d: "1d8+6", t: "C" }] };
     var base = { sistema: sistema, nome: U.aparar(d.nome, 120) || "Nova criatura", visibilidade: d.visibilidade, origem: { tipo: "homebrew" } };
     base[sistema] = bloco;

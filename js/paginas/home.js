@@ -113,6 +113,7 @@
         ilustracao: ilustracaoSalvamento(),
       }),
       aviso(),
+      porTras(),
     ]);
   });
 
@@ -412,6 +413,18 @@
       el("p.t-mini", {
         texto: "Os resumos de regras servem para consulta durante o jogo e não substituem os livros. Para jogar, tenha os livros de regras e os suplementos.",
       }),
+    ]);
+  }
+
+  /* O fecho da página: a porta para a história e os créditos (sobre/). */
+  function porTras() {
+    return el("section.home-projeto", { "aria-labelledby": "home-projeto" }, [
+      el("div.home-projeto__simbolo", { "aria-hidden": "true" }, [global.RAMAUI.marca(48)]),
+      el("div.home-projeto__texto", {}, [
+        el("h2.home-projeto__titulo", { id: "home-projeto", texto: "Por trás do R.A.M.A." }),
+        el("p", { texto: "Uma ideia que começou entre amigos e foi crescendo a cada sessão. Conheça a história do projeto e as pessoas que ajudam a construí-lo." }),
+      ]),
+      el("a.r-botao", { href: U.url("sobre/"), texto: "Conhecer o projeto" }),
     ]);
   }
 })(window);

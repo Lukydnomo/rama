@@ -146,7 +146,7 @@ de ativar.
 |---|---|---|
 | Identidade completa, campanha (seletor na edição), suplementos em uso, trocar origem | Geral | Geral · Personagem · Identidade |
 | Cicatrizado: sacrificar, nova sessão, desfazer, registro | Geral | Geral · Personagem |
-| Proficiências e resistências | Geral | Geral, coluna da esquerda |
+| Proficiências e resistências | Geral | Geral, coluna da esquerda; no modo Edição, `edicaoDeResistencias` corrige as proficiências (`ordem.proficienciasManuais`, até 40, cada uma com volta ao automático) e ajusta as resistências (`ordem.ajustes`); recusa e ajuste fora do total são avisados ali |
 | Munição (regra opcional) | Geral | Geral, junto dos Ataques |
 | Componentes ritualísticos (regra opcional) | Geral | Geral · Personagem |
 | Regras da mesa (antes "Ajustes da mesa"): operações da campanha (só leitura) e desta ficha, modalidade por valor, prévia | Geral | **Regras** (fim da aba); a composição de cada número mostra a operação |
@@ -158,7 +158,7 @@ de ativar.
 | Ataques | Geral | `SecaoInventarioOrdem.botoesDaArma` (Ataque, Dano, dano alternativo), `R.armaEfetiva` |
 | Perícias — consulta rápida | Geral | `botaoDoNome` (consulta dos usos), `rolarPericia`, `abrirComposicao`, a mesma ordem da aba Perícias |
 | Proteção em uso | Geral · Defesa | `R.protecaoEmUso` (só leitura; usar e guardar continuam no Inventário) |
-| Item em uso | Inventário | `classeDoItem` do perfil de Ordem marca a proteção em uso |
+| Item em uso | Inventário | `RAMAFichaItemOrdem.modelo` (`estado`: emUso, guardada, superada); o PDF e o PNG escrevem o mesmo estado (`js/exportar/modelo-ordem.js`) |
 
 A aba **Perícias** continua sendo onde se edita grau, atributo e extra, onde
 se escolhe a ordem e onde se arrasta. As demais abas (Progressão, Habilidades,

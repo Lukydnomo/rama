@@ -31,11 +31,12 @@ const MOTORES = [
   "js/vampiro/catalogo.js", "js/vampiro/disciplinas-dados.js", "js/vampiro/antagonistas-dados.js", "js/vampiro/dados.js", "js/vampiro/regras.js", "js/vampiro/poderes.js",
   "js/goblins/catalogo.js", "js/goblins/dados.js", "js/goblins/regras.js",
   "js/brutal/catalogo.js", "js/brutal/regras.js",
+  "js/hda/catalogo.js", "js/hda/acoes.js", "js/hda/proezas.js", "js/hda/bestiario.js", "js/hda/motor.js", "js/hda/regras.js",
   "js/tormenta20/dados.js", "js/tormenta20/expressao.js", "js/tormenta20/racas.js", "js/tormenta20/classes-a.js", "js/tormenta20/classes-b.js",
   "js/tormenta20/classes-c.js", "js/tormenta20/origens.js", "js/tormenta20/deuses.js", "js/tormenta20/poderes.js", "js/tormenta20/equipamento.js",
   "js/tormenta20/magias.js", "js/tormenta20/magias-1.js", "js/tormenta20/magias-2.js", "js/tormenta20/magias-3.js", "js/tormenta20/magias-4.js",
   "js/tormenta20/magias-5.js", "js/tormenta20/parceiros.js", "js/tormenta20/itens-magicos.js", "js/tormenta20/itens-magicos-2.js", "js/tormenta20/regras.js",
-  "js/ordem2/catalogo.js", "js/ordem2/regras.js", "js/ordem2/motor.js", "js/ordem2/evolucao.js", "js/ordem2/paranormal.js",
+  "js/ordem2/catalogo.js", "js/ordem2/gamma.js", "js/ordem2/regras.js", "js/ordem2/motor.js", "js/ordem2/evolucao.js", "js/ordem2/paranormal.js",
   "js/criaturas.js", "js/ordem/companheiro.js", "js/testes-universais.js", "js/ficha.js",
 ];
 const RAIZ = new URL("../", import.meta.url);
@@ -68,12 +69,12 @@ export function receitas() {
       return { ficha, foto: "" };
     },
 
-    /* Ordem II: uma ficha pronta do Playtest Beta (o sistema oferece
+    /* Ordem II: uma ficha pronta do Playtest Gamma (o sistema oferece
        essas fichas na criação, com a procedência registrada). */
     ordem2() {
       const R = globalThis.RAMAOrdem2;
       const K = globalThis.RAMAOrdem2Catalogo;
-      const id = K.PRESETS.filter((p) => /beta/i.test(p.fonte || ""))[0]?.id || K.PRESETS[0].id;
+      const id = "raven_gamma";
       const bloco = R.dePreset(id, "2026-01-01T00:00:00.000Z");
       const ficha = nova("ordem2", K.preset(id).nome, bloco);
       return { ficha, foto: "" };
@@ -139,6 +140,28 @@ export function receitas() {
         apegos: { item: { nome: "Bloco de notas" }, relacao: { nome: "O irmão mais novo" }, desejo: { texto: "Provar que o fantasma do acampamento é um homem de verdade." } },
       });
       return { ficha: nova("brutal", "Iva Martins", bloco), foto: "assets/brutal/arquetipos/cetica.webp" };
+    },
+
+    /* Hora de Aventura: heroína recém-criada (padrão 5/4/3, p. 18–29),
+       com uma proeza por atributo em destaque, defeito do livro e os
+       objetos iniciais — a criação concluída pelo próprio motor. */
+    hda() {
+      const R = globalThis.RAMAHdA;
+      const b = R.fichaVazia();
+      b.tipo = "heroi";
+      b.conceito = "Aventureira de capa remendada que nunca recusa uma missão";
+      Object.assign(b.atributos, { musculos: 5, maneirice: 4, esperteza: 3 });
+      b.proezas = [
+        { id: "p1", chave: "bruto", origem: "criacao", atributo: "musculos" },
+        { id: "p2", chave: "amigavel", origem: "criacao", atributo: "maneirice" },
+        { id: "p3", chave: "intuitivo", origem: "criacao", atributo: "esperteza" },
+      ];
+      b.defeito = { tipo: "medo", descricao: "Medo de lugares fechados" };
+      b.criacao = { concluida: false, etapa: 5, equipamentoInicial: "um-por-atributo",
+        objetos: { musculos: { nome: "Luvas de escalada" }, maneirice: { nome: "Gaita de bolso" }, esperteza: { nome: "Mapa dobrável" } }, objetoUnico: {}, narrativos: ["Mochila com lanche"] };
+      const r = R.concluirCriacao(R.normalizar(b), "2026-12-18T12:00:00Z");
+      if (!r.ok) throw new Error("hda: " + r.motivo);
+      return { ficha: nova("hda", "Lina Pé-de-Vento", r.bloco), foto: "" };
     },
 
     /* Tormenta20: guerreiro humano de 1º nível, soldado (p. 19, 64 e 92). */

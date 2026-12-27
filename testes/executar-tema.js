@@ -842,7 +842,7 @@ t.igual("  outra chave não mexe na densidade", densidadeNaTela(), "compacta");
 
 t.grupo("Densidade · as páginas e a folha");
 {
-  const PAGINAS = ["index.html", "personagens/index.html", "campanhas/index.html", "campanha/index.html", "ficha/index.html", "homebrew/index.html", "perfil/index.html"];
+  const PAGINAS = ["index.html", "personagens/index.html", "campanhas/index.html", "campanha/index.html", "ficha/index.html", "homebrew/index.html", "perfil/index.html", "sobre/index.html"];
   const ruins = [], semFolha = [];
   for (const p of PAGINAS) {
     const html = await Deno.readTextFile(new URL("../" + p, import.meta.url));
@@ -865,7 +865,7 @@ t.grupo("Densidade · as páginas e a folha");
 
 t.grupo("Estilo da interface · as páginas e o isolamento das folhas");
 {
-  const PAGINAS = ["index.html", "personagens/index.html", "campanhas/index.html", "campanha/index.html", "ficha/index.html", "homebrew/index.html", "perfil/index.html"];
+  const PAGINAS = ["index.html", "personagens/index.html", "campanhas/index.html", "campanha/index.html", "ficha/index.html", "homebrew/index.html", "perfil/index.html", "sobre/index.html"];
   const semPares = [], foraDeOrdem = [];
   for (const p of PAGINAS) {
     const html = await Deno.readTextFile(new URL("../" + p, import.meta.url));
@@ -951,6 +951,8 @@ t.grupo("Estilo da interface · as páginas e o isolamento das folhas");
   const comp = await Deno.readTextFile(new URL("../css/componentes.css", import.meta.url));
   t.ok("r-dados: o rótulo ocupa no máximo 45% e o valor fica com o resto", /\.r-dados \{[^}]*grid-template-columns: fit-content\(45%\) minmax\(0, 1fr\)/.test(comp));
   t.ok("atributos da criação quebram de linha em vez de espremer o nome", /\.criacao-atributo \{[^}]*display: flex;[^}]*flex-wrap: wrap/.test(comp) && /\.criacao-atributo__nome \{[^}]*flex: 1 1 7rem/.test(comp));
+  const hdaCss = await Deno.readTextFile(new URL("../css/hda-ficha.css", import.meta.url));
+  t.ok("Hora de Aventura: atributos da criação também quebram de linha (o controle − valor + desce inteiro)", /\.hda-passo \{[^}]*display: flex;[^}]*flex-wrap: wrap/.test(hdaCss) && /\.hda-passo__nome \{[^}]*flex: 1 1 7rem/.test(hdaCss) && /\.hda-passo__controle \{[^}]*display: inline-flex/.test(hdaCss));
 }
 
 t.grupo("Perfil (v8.2): uma seção por vez, teclado e movimento curto");
@@ -970,23 +972,23 @@ t.grupo("Perfil (v8.2): uma seção por vez, teclado e movimento curto");
 
 t.grupo("Personagens (v8.2.1): Exibição Abas/Ícones só no celular");
 {
-  const pg = await Deno.readTextFile(new URL("../js/paginas/personagens.js", import.meta.url));
-  t.ok("o controle de Exibição só entra na tela estreita", /organizacao\.suportada && celular\(\) \? controleDeExibicao\(\)/.test(pg));
+  const pg = (await Deno.readTextFile(new URL("../js/paginas/personagens.js", import.meta.url))) + (await Deno.readTextFile(new URL("../js/pastas-tela.js", import.meta.url)));
+  t.ok("o controle de Exibição só entra na tela estreita", /if \(celularDesenhado\) desenharNoCelular\(/.test(pg) && (pg.match(/[^o] controleDeExibicao\(\)/g) || []).length === 3 && /function desenharNoCelular[\s\S]{0,500}exibicao: controleDeExibicao\(\)/.test(pg) && /function pastasNoCelular[\s\S]{0,700}controleDeExibicao\(\)/.test(pg));
   t.ok("no desktop Ícones não vale, mesmo salvo (vale a escolha do desktop)", /function exibicaoEfetiva\(\) \{ return celular\(\) \? exibicao\(\) : exibicaoDesktopLocal; \}/.test(pg) && /exibicaoEfetiva\(\) === "icones"/.test(pg) && /=== "lateral" \? "lateral" : "abas"/.test(pg));
   t.ok("redimensionar a tela redesenha quando a exibição efetiva muda", /function ouvirTela\(\)/.test(pg) && /ouvirTela\(\);/.test(pg));
 }
 
 t.grupo("Personagens (v8.3): Pastas laterais no desktop");
 {
-  const pg = await Deno.readTextFile(new URL("../js/paginas/personagens.js", import.meta.url));
+  const pg = (await Deno.readTextFile(new URL("../js/paginas/personagens.js", import.meta.url))) + (await Deno.readTextFile(new URL("../js/pastas-tela.js", import.meta.url)));
   const arr = await Deno.readTextFile(new URL("../js/arrastar.js", import.meta.url));
   const css = (await Deno.readTextFile(new URL("../css/personagens.css", import.meta.url))).replace(/\/\*[\s\S]*?\*\//g, "");
   const html = await Deno.readTextFile(new URL("../personagens/index.html", import.meta.url));
-  t.ok("a escolha do desktop fica no navegador, separada de exibicaoPastas", /CHAVE_DESKTOP = "rama\.personagens\.exibicaoDesktop"/.test(pg) && !/salvar\("exibicaoPastas", *exibicaoDesktop/.test(pg) && /localStorage\.setItem\(CHAVE_DESKTOP/.test(pg));
+  t.ok("a escolha do desktop fica no navegador, separada de exibicaoPastas", /chaveDesktop: "rama\.personagens\.exibicaoDesktop"/.test(pg) && !/salvar\(c\.preferencia, *exibicaoDesktop/.test(pg) && /localStorage\.setItem\(c\.chaveDesktop/.test(pg));
   t.ok("Abas é o padrão do desktop", /function lerExibicaoDesktop\(\)[\s\S]{0,200}: "abas"/.test(pg));
-  t.ok("o seletor Abas | Pastas laterais fica no cabeçalho, só no desktop e com pastas", /contexto === "meus" && organizacao\.disponivel && !celular\(\) \? controleDeExibicaoDesktop\(\)/.test(pg) && /rotulo: "Pastas laterais"/.test(pg));
-  t.ok("sem pastas disponíveis, a lista simples continua", /function modoLateral\(\) \{ return organizacao\.disponivel && /.test(pg));
-  t.ok("a lista à direita é a MESMA `resultado` das abas, com os mesmos filtros", /function conteudoLateral\(m\)[\s\S]*?filtros\(m\)[\s\S]*?resultado\(m\)/.test(pg));
+  t.ok("o seletor Abas | Pastas laterais fica no cabeçalho, só no desktop e com pastas", /contexto === "meus" && organizacao\.disponivel && !celular\(\) \? P\.controleDeExibicaoDesktop\(\)/.test(pg) && /rotulo: "Pastas laterais"/.test(pg));
+  t.ok("sem pastas disponíveis, a lista simples continua", /function modoLateral\(\) \{ return disponivel\(\) && /.test(pg));
+  t.ok("a lista à direita é a MESMA `resultado` das abas, com os mesmos filtros", /function conteudoLateral\(m\)[\s\S]*?c\.filtros\(m\)[\s\S]*?c\.resultado\(m\)/.test(pg));
   t.ok("Sem pasta e as pastas recebem arraste na linha inteira; Todos recusa com motivo", /arrastarPastaInteira: "1"/.test(pg) && /data-arrastar-pasta-inteira/.test(arr) && /destino\.lista === O\.TODOS\) return \{ ok: false/.test(pg));
   t.ok("Todos e Sem pasta ficam presos acima da lista que rola", /pastas-laterais__fixas/.test(pg) && /\.pastas-laterais__rolagem \{[^}]*overflow-y: auto/.test(css));
   t.ok("a pasta aberta não depende só de cor (barra, ▸ e aria-current)", /\.pasta-lateral\[aria-current="true"\] \.pasta-lateral__nome::before \{ content: "▸ "; \}/.test(css) && /"aria-current": aberta \? "true"/.test(pg));
@@ -998,13 +1000,17 @@ t.grupo("Acabamento do fluxo de personagens: composição e sombra (docs/INTERFA
 {
   const ler = (c) => Deno.readTextFile(new URL("../" + c, import.meta.url)).then((x) => x.replace(/\r\n/g, "\n"));
   const semComentario = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "");
-  const pg = await ler("js/paginas/personagens.js");
+  const pg = await ler("js/paginas/personagens.js") + await ler("js/pastas-tela.js");
   const criar = await ler("js/ordem/telas/ordem-criar.js");
   const m20 = semComentario(await ler("css/modern20/componentes.css"));
   const pcss = semComentario(await ler("css/personagens.css"));
   const bloco = (css, sel) => { const i = css.indexOf(sel + " {"); return i < 0 ? "" : css.slice(i, css.indexOf("}", i)); };
   t.ok("Modern20: o painel no fluxo não tem sombra em repouso", bloco(m20, "& .r-painel") !== "" && !/box-shadow/.test(bloco(m20, "& .r-painel")));
   t.ok("Modern20: janela, menu e aviso continuam com sombra (flutuam)", /box-shadow: var\(--m20-sombra-3\)/.test(bloco(m20, "& .r-modal")) && /m20-sombra-2/.test(bloco(m20, "& .r-menu__lista")) && /m20-sombra-2/.test(bloco(m20, "& .r-aviso")));
+  {
+    const c = semComentario(await ler("css/componentes.css"));
+    t.ok("  aviso com botão: numa tela estreita com letra grande o botão desce, em vez de sair da tela", /flex-wrap: wrap/.test(bloco(c, ".r-aviso--acao")) && /flex: 1 1 8em/.test(bloco(c, ".r-aviso--acao .r-aviso__texto")) && /flex-basis: 14em/.test(bloco(c, ".r-aviso--fixo .r-aviso__texto")) && !/flex|wrap/.test(bloco(m20, "& .r-aviso__texto")));
+  }
   t.ok("Personagens: a lista é uma moldura com linhas, e o nome não é cortado", /registros--personagens/.test(pg) && /\.registros--personagens \.registro__nome \{[^}]*white-space: normal/.test(pcss));
   t.ok("  identidade (sistema, classe, origem) separada do contexto (campanha, pasta)", /function identidadeDoRegistro\(/.test(pg) && /function contextoDoRegistro\(/.test(pg) && !/function subtitulo\(/.test(pg));
   t.ok("  como mover fica numa ajuda recolhida, acessível por teclado e toque", /details\.r-ajuda-recolhida\.pastas__ajuda/.test(pg) && /summary/.test(pg.slice(pg.indexOf("function ajudaDeMover"))));
@@ -1026,7 +1032,7 @@ t.grupo("Catálogo e Homebrew: consulta, lista e retorno (docs/INTERFACE.md)");
   const ler = (c) => Deno.readTextFile(new URL("../" + c, import.meta.url)).then((x) => x.replace(/\r\n/g, "\n"));
   const semComentario = (x) => x.replace(/\/\*[\s\S]*?\*\//g, "");
   const cat = await ler("js/paginas/catalogo.js");
-  const hb = await ler("js/paginas/homebrew.js");
+  const hb = await ler("js/paginas/homebrew.js"), bib = await ler("js/homebrew-biblioteca.js");
   const comp = semComentario(await ler("css/componentes.css"));
   const hbcss = semComentario(await ler("css/homebrew.css"));
   t.ok("Catálogo: a situação diz quantas entradas e quais filtros valem, com Limpar ao lado", /function filtrosAtivos\(/.test(cat) && /div\.catalogo-situacao/.test(cat) && /catalogo-limpar", \{ type: "button", texto: "Limpar filtros"/.test(cat) && /botaoLimpar\.hidden = !filtrando \|\| !v\.length/.test(cat));
@@ -1034,10 +1040,11 @@ t.grupo("Catálogo e Homebrew: consulta, lista e retorno (docs/INTERFACE.md)");
   t.ok("  voltar pelo navegador reencontra busca, filtros, abertos e posição (só em back_forward, na sessão da aba)", /nav\.type !== "back_forward"/.test(cat) && /sessionStorage\.setItem\(CHAVE_CONSULTA/.test(cat) && /addEventListener\("pagehide", guardarConsulta\)/.test(cat));
   t.ok("Bibliotecas: entradas numa moldura só, com linha entre elas (não uma caixa por entrada)", /\.bib-itens \{[^}]*gap: 0;/.test(comp) && /\.bib-item \+ \.bib-item \{ border-top-width: 0; \}/.test(comp));
   t.ok("  conjuração do ritual no celular: símbolo em cima, campos na largura toda", /\.ritual-conjuracao-simbolo \{ flex-wrap: wrap; \}/.test(comp));
-  t.ok("Homebrew: o resumo da linha não repete o tipo nem o sistema", /function semRepetir\(/.test(hb) && /semRepetir\(resumoDe\(registro\)/.test(hb));
-  t.ok("  recarregar a mesma área mantém a lista à vista, a rolagem e o foco; trocar de área começa do topo", /var recarga = estado === "pronto" && escopoNaTela === escopo/.test(hb) && /window\.scrollTo\(0, rolagem\)/.test(hb) && /mesmo\.focus\(\{ preventScroll: true \}\)/.test(hb));
-  t.ok("  depois de criar fora de Minhas criações, a ida a Minhas criações continua (filtros zerados)", /if \(escopo !== "meus"\) \{ escopo = "meus"; busca = ""; tipoFiltro = ""; \}/.test(hb));
-  t.ok("  sistema é um filtro da barra; no celular as três áreas cabem", /\.hb-barra__sistema \{ flex: 0 1 15rem;/.test(hbcss) && /\.hb-abas \.r-aba \{ flex: 1 1 auto;/.test(hbcss));
+  t.ok("Homebrew: o resumo da linha não repete o tipo nem o sistema", /function semRepetir\(/.test(hb) && /return semRepetir\(resumoDe\(r\), \[rotuloDe\(r\)/.test(hb) && /resumo: resumoDaLinha/.test(hb));
+  const corpoDe = (nome) => { const m = new RegExp("\\n( +)(?:async )?function " + nome + "\\(").exec(bib); return m ? bib.slice(m.index, bib.indexOf("\n" + m[1] + "}\n", m.index)) : ""; };
+  t.ok("  reler a mesma área troca só o que mudou e devolve o foco; mudar de área ou de pasta começa do topo", /\.conciliar\(/.test(corpoDe("pintarConteudo")) && /devolverFoco\(foco\)/.test(corpoDe("desenhar")) && /aoTopo\(\)/.test(corpoDe("trocarArea")) && /aoTopo\(\)/.test(corpoDe("ir")));
+  t.ok("  depois de criar fora de Minha biblioteca, a página leva até a criação, sem filtro que a esconda", /if \(B\.area\(\) === "meus"\) B\.apontar\(\[id\], pedida\); else B\.mostrar\(\[id\]\);/.test(hb) && /trocarArea\("meus"\)/.test(corpoDe("mostrar")) && /filtros\.meus = semFiltro\(\);/.test(corpoDe("ir")));
+  t.ok("  sistema é um filtro da barra; no celular as quatro áreas cabem, e os filtros vão para uma janela", /chave: "sistema"/.test(corpoDe("pintarFiltros")) && /J\(\)\.filtros\(/.test(corpoDe("pintarFiltros")) && /\.hb-abas \.r-aba \{ flex: 1 1 auto;/.test(hbcss));
   t.ok("Pacote sem capa: o recuo da lombada vem do próprio volume (não do pai)", /\.pc-volume--g\.pc-volume--lombada \{ padding-left: calc\(var\(--pc-largura\) \* \.16\); \}/.test(hbcss));
   const crb = await ler("js/paginas/criaturas-biblioteca.js");
   const pac = await ler("js/paginas/homebrew-pacotes.js");

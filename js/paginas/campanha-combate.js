@@ -91,7 +91,7 @@
           ? el("div.faixa", {}, [
               el("button.r-botao.r-botao--principal", {
                 type: "button", texto: "+ Novo combate",
-                onclick: function (ev) { criar(ctx, ev.currentTarget, carregar); },
+                onclick: function (ev) { criar(ctx, ev.currentTarget); },
               }),
             ])
           : null,
@@ -103,22 +103,30 @@
           lista.setAttribute("aria-busy", "true");
           U.trocar(lista, UI.carregando("Consultando combates", { forma: "mesa", recursos: 2, tamanho: "medio" }));
         }
-        var r = await global.RAMAApi.listarCombates(ctx.campanhaId, segundoPlano ? { segundoPlano: true } : null);
+        var r = await buscarLista(ctx, segundoPlano);
         lista.removeAttribute("aria-busy");
-        if (!document.body.contains(raiz)) return;
+        if (!document.body.contains(raiz)) return null;
 
         if (!r.ok) {
           if (!carregado) U.trocar(lista, UI.erroDeTela(r, function () { carregar(false); }));
           else if (!segundoPlano) UI.avisoDeFalha(r, "atualização dos combates", { tentarDeNovo: function () { carregar(false); } });
-          return;
+          return r;
         }
 
         carregado = true;
-        aplicarCombates(ctx, lista, r.dados || [], carregar);
+        aplicarCombates(ctx, lista, r.dados || []);
+        return r;
       }
+      carregarAVista = carregar;
 
-      ctx.aoAtualizar("combates", function () { carregar(true); });
-      ctx.aoAtualizar("personagens", function () { recarregarFichasAbertas(); carregar(true); });
+      /* Uma lista que já estava a caminho pode ter saído antes desta mudança:
+         quando ela chega, pede-se outra. A mudança das fichas também chega por
+         aqui, na mesma requisição da lista da mesa. */
+      ctx.aoAtualizar("combates", function () { if (pedida) mudancas++; return carregar(true); });
+      ctx.aoAtualizar("fichas", recarregarFichasAbertas);
+      /* A lista da mesa traz a versão de cada foto; e a imagem que falhou. */
+      ctx.aoAtualizar("personagens", function () { cada(function (c) { c.repintarImagem(); }); });
+      ctx.aoAtualizar("devidas", function () { cada(function (c) { c.tentarImagem(true); }); });
 
       carregar(false);
       return raiz;
@@ -132,9 +140,12 @@
     descartarTudo: descartarTudo,
   };
 
+  function cada(fn) { Object.keys(controladores).forEach(function (id) { fn(controladores[id]); }); }
+
   function descartarTudo() {
     Object.keys(controladores).forEach(function (id) { controladores[id].destruir(); });
     controladores = {};
+    pedida = null;
   }
 
   /* Sair da página com alteração por subir pede confirmação. */
@@ -161,27 +172,39 @@
   });
 
   function recarregarFichasAbertas() {
-    Object.keys(controladores).forEach(function (id) { controladores[id].recarregarFicha(); });
+    return Promise.all(Object.keys(controladores).map(function (id) { return controladores[id].recarregarFicha(); }));
   }
 
   /* =================================================================
      A LISTA DE COMBATES
      ================================================================= */
 
-  function aplicarCombates(ctx, lista, combates, recarregar) {
+  /* A aba se refaz (ao trocar de aba, com a campanha que chega em segundo
+     plano), e os blocos continuam: quem recarrega é a que está à vista.
+     Uma lista por vez, e a que foi pedida antes de esta tela criar ou excluir
+     um combate não sabe disso: quando ela chega, pede-se outra. */
+  var carregarAVista = null, pedida = null, mudancas = 0;
+
+  function recarregarLista(segundoPlano) {
+    mudancas++;
+    return carregarAVista(segundoPlano);
+  }
+
+  async function buscarLista(ctx, segundoPlano) {
+    for (;;) {
+      if (!pedida) pedida = { mudancas: mudancas, resposta: global.RAMAApi.listarCombates(ctx.campanhaId, segundoPlano ? { segundoPlano: true } : null) };
+      var esta = pedida, r = await esta.resposta;
+      if (pedida === esta) pedida = null;
+      if (!r.ok || esta.mudancas === mudancas) return r;
+    }
+  }
+
+  function aplicarCombates(ctx, lista, combates) {
     var chegaram = {};
     combates.forEach(function (c) { chegaram[c.id] = true; });
 
-    /* Combate que sumiu — excluído, ou o acesso a ele foi retirado: sai
-       da tela e da memória. */
     Object.keys(controladores).forEach(function (id) {
-      if (chegaram[id]) return;
-      var c = controladores[id];
-      if (c.fila.temPendencias()) {
-        UI.avisoAtencao("O combate \"" + c.nome() + "\" não está mais disponível. As alterações pendentes dele foram descartadas.");
-      }
-      c.destruir();
-      delete controladores[id];
+      if (!chegaram[id]) controladores[id].retirar(controladores[id].fila.pendentes());
     });
 
     if (!combates.length) {
@@ -203,10 +226,10 @@
       if (existente) {
         existente.ctx = ctx;
         existente.fila.receberRemoto(c);
-        if (!lista.contains(existente.raiz)) lista.insertBefore(existente.raiz, lista.firstChild);
+        if (!lista.contains(existente.raiz)) { lista.insertBefore(existente.raiz, lista.firstChild); existente.tentarImagem(); }
         return;
       }
-      var novo = criarControlador(ctx, c, recarregar);
+      var novo = criarControlador(ctx, c);
       controladores[c.id] = novo;
       lista.insertBefore(novo.raiz, lista.firstChild);
     });
@@ -216,7 +239,7 @@
      UM COMBATE
      ================================================================= */
 
-  function criarControlador(ctx, combate, recarregarLista) {
+  function criarControlador(ctx, combate) {
     var mestre = ctx.ehMestre();
     var c = {
       ctx: ctx,
@@ -244,9 +267,9 @@
       aoAviso: function (texto, tipo) {
         if (tipo === "info") UI.aviso(texto); else UI.avisoAtencao(texto);
       },
-      aoRecusa: function (r) {
+      aoRecusa: function (r, ops) {
         if (r && r.erro === "nao_encontrado") {
-          UI.avisoAtencao("Este combate foi excluído em outro lugar.");
+          c.retirar(ops);
           recarregarLista(false);
           return;
         }
@@ -383,71 +406,154 @@
 
     /* ---------- o painel do jogador: quem está com o turno ---------- */
 
-    var IMAGEM_VALE_MS = 120000;
+    /* DE ONDE VEM A IMAGEM DE QUEM ESTÁ COM A VEZ
+       ---------------------------------------------------------------
+       personagem da mesa   pela VERSÃO da foto, que a lista da mesa já
+                            traz: é a mesma imagem, e o mesmo guardado, dos
+                            cartões (js/imagens.js). Trocada, a versão muda,
+                            e a antiga nunca mais é a de agora. Versão
+                            vazia: não tem foto, e nada é pedido
+                            Enquanto a lista não chega, espera-se por ela
+       criatura que só      o servidor diz qual no próprio combate
+       tem o do catálogo,   (`ativo.retrato`): nada é pedido
+       ou nenhum
+       a outra criatura,    ler_imagem_do_turno. Ninguém avisa que essas
+       e o personagem que   mudaram: depois de CONFERE_MS elas são conferidas
+       saiu da mesa         ao desenhar, com a versão que está aqui, e só voltam
+                            inteiras se mudaram. Enquanto isso, fica a de antes
+
+       Cada imagem é guardada pela origem dela (a versão, ou o participante),
+       e o painel mostra a da origem de AGORA: uma resposta atrasada não tem
+       como pôr a de outra pessoa, nem a de antes. */
+    var CONFERE_MS = 120000, BUSCA = "aba:imagem-" + combate.id;
+    var pintado = null, buscando = {}, semDizer = null, naVez = "", buscas = 0;
+
+    function origemDaImagem(v) {
+      var a = v.ativo, p = (v.participantes || []).filter(function (x) { return String(x.id) === String(a.participanteId); })[0];
+      if (a.tipo === "criatura" && a.retrato !== undefined) return { pronta: retratoLocal(a.retrato) };
+      if (a.tipo === "personagem" && p && p.personagemId && global.RAMAImagens) {
+        /* A lista já foi pedida. Se ela falhou, a foto vem pelo outro caminho. */
+        if (!c.ctx.temPersonagens() && !c.ctx.falhaPersonagens) return { espera: true };
+        var ficha = c.ctx.personagens.filter(function (f) { return String(f.id) === String(p.personagemId); })[0];
+        if (ficha) return ficha.fotoVersao ? { chave: "foto|" + ficha.id + "|" + ficha.fotoVersao, id: ficha.id, versao: ficha.fotoVersao } : { pronta: "" };
+      }
+      return { chave: "vez|" + a.participanteId, participanteId: a.participanteId };
+    }
+
+    /* Criatura do catálogo sem imagem enviada: o retrato que mora no próprio
+       site (v2.28). O servidor só diz QUAL — o caminho é daqui. */
+    function retratoLocal(id) {
+      var catalogo = id ? global.RAMACriaturas.imagensDoCatalogo(id) : null;
+      return catalogo ? catalogo.retrato : "";
+    }
+
+    /* A imagem que se tem ("" é a ausência confirmada; undefined, não se sabe). */
+    function imagemDaOrigem(o) {
+      if (o.pronta !== undefined) return o.pronta;
+      if (!o.chave) return undefined;
+      if (!c.imagens[o.chave] && o.versao) {
+        var guardada = global.RAMAImagens.ja("foto", o.id, o.versao);
+        if (guardada !== undefined) c.imagens[o.chave] = { imagem: guardada };
+      }
+      return c.imagens[o.chave] ? c.imagens[o.chave].imagem : undefined;
+    }
 
     function pintarPainelDoTurno(v) {
-      if (!painelDoTurno) return;
-      var chave = v.estado + "|" + (v.ativo ? v.ativo.participanteId : "");
-      if (painelDoTurno.dataset.chave === chave && painelDoTurno.dataset.imagem === String(!!imagemEmCache(v))) return;
-      painelDoTurno.dataset.chave = chave;
-
-      if (v.estado !== "ativo") {
-        painelDoTurno.dataset.imagem = "false";
-        U.trocar(painelDoTurno, el("div.combate-turno-imagem.combate-turno-imagem--vazio", {}, [
-          el("p.t-mini", { texto: v.estado === "encerrado" ? "Combate encerrado." : "O combate ainda não começou." }),
+      if (!painelDoTurno || c.fora) return;
+      var ativo = v.estado === "ativo" ? v.ativo : null, origem = ativo ? origemDaImagem(v) : null;
+      var imagem = origem ? imagemDaOrigem(origem) : undefined;
+      var sinal = [v.estado, ativo ? ativo.participanteId : "", ativo ? ativo.nome : "", ativo ? ativo.tipo : ""].join("|");
+      if (!pintado || pintado.sinal !== sinal || pintado.imagem !== imagem) {
+        pintado = { sinal: sinal, imagem: imagem };
+        U.trocar(painelDoTurno, ativo ? retratoDaVez(ativo, imagem) : el("div.combate-turno-imagem.combate-turno-imagem--vazio", {}, [
+          el("p.t-mini", {
+            texto: v.estado === "encerrado" ? "Combate encerrado." : v.estado === "ativo" ? "Ninguém está com o turno agora." : "O combate ainda não começou.",
+          }),
         ]));
-        return;
       }
-      if (!v.ativo) {
-        painelDoTurno.dataset.imagem = "false";
-        U.trocar(painelDoTurno, el("div.combate-turno-imagem.combate-turno-imagem--vazio", {}, [
-          el("p.t-mini", { texto: "Ninguém está com o turno agora." }),
-        ]));
-        return;
-      }
+      /* A busca não depende do desenho: um painel que já está pintado com as
+         iniciais pode estar assim porque a imagem falhou. */
+      naVez = origem && origem.chave || "";
+      if (naVez) buscarImagem(origem, v.rev); else semDizer = null;
+    }
 
-      var guardada = imagemEmCache(v);
-      painelDoTurno.dataset.imagem = String(!!guardada);
-      var nome = v.ativo.nome || "Participante";
-      var figura = guardada && guardada.imagem
-        ? el("img.combate-turno-imagem__foto", { src: guardada.imagem, alt: "Imagem de " + nome })
-        : el("div.combate-turno-imagem__vazia", { "aria-hidden": "true", texto: iniciais(nome) });
-      U.trocar(painelDoTurno, el("figure.combate-turno-imagem", {}, [
-        figura,
+    function retratoDaVez(ativo, imagem) {
+      var nome = ativo.nome || "Participante";
+      return el("figure.combate-turno-imagem", {}, [
+        imagem
+          ? el("img.combate-turno-imagem__foto", { src: imagem, alt: "Imagem de " + nome })
+          : el("div.combate-turno-imagem__vazia", { "aria-hidden": "true", texto: iniciais(nome) }),
         el("figcaption", {}, [
           el("span.combate-turno-imagem__vez", { texto: "Vez de" }),
           el("span.combate-turno-imagem__nome", { texto: nome }),
-          el("span.r-etiqueta", { texto: v.ativo.tipo === "criatura" ? "Criatura" : "Personagem" }),
-          guardada && !guardada.imagem ? el("span.t-mini", { texto: "sem imagem" }) : null,
+          el("span.r-etiqueta", { texto: ativo.tipo === "criatura" ? "Criatura" : "Personagem" }),
+          imagem === "" ? el("span.t-mini", { texto: "sem imagem" }) : null,
         ]),
-      ]));
-      if (!guardada) buscarImagemDoTurno(v.ativo.participanteId);
-    }
-
-    function imagemEmCache(v) {
-      var g = v.ativo ? c.imagens[v.ativo.participanteId] : null;
-      return g && Date.now() - g.em < IMAGEM_VALE_MS ? g : null;
+      ]);
     }
 
     function iniciais(nome) {
       return String(nome || "?").trim().split(/\s+/).slice(0, 2).map(function (x) { return x.charAt(0).toUpperCase(); }).join("") || "?";
     }
 
-    var buscando = {};
-    async function buscarImagemDoTurno(participanteId) {
-      if (buscando[participanteId]) return;
-      buscando[participanteId] = true;
-      var r = await global.RAMAApi.lerImagemDoTurno(c.ctx.campanhaId, combate.id);
-      buscando[participanteId] = false;
-      if (!r || !r.ok || !r.dados) return;
-      /* A resposta diz de quem é a imagem: se o turno andou enquanto ela
-         vinha, ela vai para quem ela é, e o painel pede a nova. */
-      /* Criatura do catálogo sem imagem enviada: o retrato que mora no
-         próprio site (v2.28). O servidor só diz QUAL — o caminho é daqui. */
-      var catalogo = !r.dados.imagem && r.dados.retratoCatalogo ? global.RAMACriaturas.imagensDoCatalogo(r.dados.retratoCatalogo) : null;
-      if (r.dados.participanteId) c.imagens[r.dados.participanteId] = { imagem: r.dados.imagem || (catalogo ? catalogo.retrato : ""), em: Date.now() };
+    /* `semDizer` { chave, rev }: a origem cuja última busca não respondeu. Um
+       desenho novo não insiste nela; quem tenta de novo é a pergunta de sempre
+       da campanha, cada vez mais espaçada, ou a vez que passa e volta. Com
+       `rev`, a resposta foi de outro participante: a vez andou, e se pergunta de
+       novo quando o combate daqui também andar. Só vale para quem está com a
+       vez: a busca antiga de outro não mexe nas tentativas deste. */
+    async function buscarImagem(o, rev) {
+      if (semDizer && (semDizer.chave !== o.chave || (semDizer.rev !== undefined && semDizer.rev !== rev))) semDizer = null;
+      var tem = c.imagens[o.chave];
+      if (semDizer || buscando[o.chave] || (tem && (o.versao || Date.now() - tem.em < CONFERE_MS))) return;
+      buscando[o.chave] = true;
+      var fim = c.ctx.comecarBusca ? c.ctx.comecarBusca(BUSCA) : function () {};
+      var desfecho = await (o.versao ? pedirFoto(o) : pedirDaVez(o, tem));
+      buscando[o.chave] = false;
+      if (naVez === o.chave && (desfecho !== "veio" || !c.imagens[o.chave])) semDizer = { chave: o.chave, rev: desfecho === "de outro" ? rev : undefined };
+      fim(desfecho === "de outro" ? "veio" : desfecho);
       pintarPainelDoTurno(c.fila.vista());
     }
+
+    async function pedirFoto(o) {
+      var r = await global.RAMAImagens.obter("foto", o.id, o.versao);
+      if (r.falhou) return "falhou";
+      c.imagens[o.chave] = { imagem: r.imagem };
+      return "veio";
+    }
+
+    /* A resposta diz de quem é a imagem: se o turno andou enquanto ela vinha,
+       ela vai para quem ela é, e a que faltava fica para a próxima pergunta. */
+    async function pedirDaVez(o, tem) {
+      var n = ++buscas, saiu = Date.now();
+      var r = await global.RAMAApi.lerImagemDoTurno(c.ctx.campanhaId, combate.id, o.participanteId, tem ? tem.versao : "");
+      if (!r || !r.ok || !r.dados) return global.RAMASincronia.desfecho(r || { ok: false, erro: "sem_resposta" });
+      var d = r.dados, sua = String(d.participanteId) === String(o.participanteId);
+      if (d.mesma) { if (tem) { tem.em = saiu; tem.n = n; } }
+      else if (d.participanteId) guardarDaVez("vez|" + d.participanteId, { imagem: d.imagem || retratoLocal(d.retratoCatalogo), versao: d.versao || "", em: saiu, n: n });
+      return sua ? "veio" : "de outro";
+    }
+
+    /* Duas buscas podem trazer a imagem do mesmo participante, e chegar em
+       qualquer ordem. Entre duas versões, vale a mais nova (o servidor as dá
+       sempre crescentes). A ausência não tem versão: aí vale a busca que saiu
+       por último. `em`, o começo do prazo, é a saída da busca, não a chegada. */
+    function guardarDaVez(chave, nova) {
+      var tem = c.imagens[chave];
+      if (tem && (tem.versao && nova.versao && tem.versao !== nova.versao ? tem.versao > nova.versao : tem.n > nova.n)) return;
+      c.imagens[chave] = nova;
+    }
+
+    c.repintarImagem = function () { pintarPainelDoTurno(c.fila.vista()); };
+
+    /* A tentativa que falhou, na hora de tentar outra vez (`devidas`), ou a aba
+       que voltou à vista. A que ninguém mais quer deixa de ser devida. */
+    c.tentarImagem = function (devida) {
+      if (!painelDoTurno || c.fora) return;
+      if (devida && !semDizer && c.ctx.comecarBusca) c.ctx.comecarBusca(BUSCA)("veio");
+      semDizer = null;
+      pintarPainelDoTurno(c.fila.vista());
+    };
 
     function nomeDe(v, id) {
       var p = (v.participantes || []).filter(function (x) { return String(x.id) === String(id); })[0];
@@ -534,11 +640,14 @@
           var texto = linha.iniciativa.value.trim().replace("−", "-");
           if (/^-?\d{1,4}$/.test(texto)) {
             linha.iniciativa.removeAttribute("aria-invalid");
-            c.fila.definirIniciativa(p.id, parseInt(texto, 10));
+            c.fila.definirIniciativa(p.id, parseInt(texto, 10), linha.visto);
+            linha.visto = c.fila.vista();
           } else {
             linha.iniciativa.setAttribute("aria-invalid", texto === "" || texto === "-" ? "false" : "true");
           }
         });
+        /* Com o campo aberto, o número dele não acompanha o que chega. */
+        linha.iniciativa.addEventListener("focus", function () { linha.visto = c.fila.vista(); });
         linha.iniciativa.addEventListener("keydown", function (ev) {
           if (ev.key === "Enter") { ev.preventDefault(); linha.iniciativa.blur(); }
         });
@@ -783,26 +892,43 @@
       });
     }
 
-    function abrirJanelaDeCondicao(alvo, v) {
+    async function abrirJanelaDeCondicao(alvo, v) {
       if (!global.RAMAJanelaDeEfeitos) return;
       var CDm = global.RAMAOrdemCondicoes;
       var EFm = global.RAMAOrdemEfeitos;
-      var daMesa = (c.ctx.personagens || []).filter(function (p) { return String(p.id) === String(alvo.personagemId); })[0];
-      var cond = CDm && daMesa && daMesa.ordem ? CDm.normalizar(daMesa.ordem.condicoes) : null;
+      var cond = null;
       var eu = global.RAMAAuth && global.RAMAAuth.agente ? global.RAMAAuth.agente() : null;
+      /* Repetir nesta janela, depois de uma resposta perdida, é o mesmo
+         pedido. */
+      var operacaoId = global.RAMAApi.novaOperacao();
 
-      function enviar(dados) {
-        var opId = "efeito-" + U.uuid().replace(/[^A-Za-z0-9_-]/g, "");
-        return global.RAMAApi.efeitoPersonagem(c.ctx.campanhaId, alvo.personagemId, opId, dados).then(function (r) {
-          if (!r.ok) {
-            if (r.motivo === "imune") return { ok: false, motivo: alvo.nome + " tem imunidade a esta condição." };
-            UI.avisoDeFalha(r, "aplicação do efeito");
-            return { ok: false };
-          }
-          UI.avisoOk(r.dados && r.dados.mudou === false ? "Nada mudou em " + alvo.nome + "." : "Aplicado em " + alvo.nome + ".");
-          if (c.ctx.recarregarPersonagens) c.ctx.recarregarPersonagens();
-          return { ok: true };
-        });
+      function lerCondicoes() {
+        var daMesa = c.ctx.personagens.filter(function (p) { return String(p.id) === String(alvo.personagemId); })[0];
+        cond = CDm && daMesa && daMesa.ordem ? CDm.normalizar(daMesa.ordem.condicoes) : null;
+      }
+      if (!c.ctx.temPersonagens()) await c.ctx.buscarPersonagens();
+      lerCondicoes();
+
+      /* O que a janela mostra desta condição ou deste efeito: se ele foi
+         ligado ou encerrado depois, o servidor não mexe (`conflito`). */
+      function ligado(chave) { return cond ? { valendo: cond[chave].ativa, desde: cond[chave].desde } : undefined; }
+
+      async function enviar(dados) {
+        var r = await global.RAMAApi.efeitoPersonagem(c.ctx.campanhaId, alvo.personagemId, operacaoId, dados);
+        if (r.erro === "conflito") {
+          await c.ctx.buscarPersonagens();
+          lerCondicoes();
+          operacaoId = global.RAMAApi.novaOperacao();
+          return { ok: false, cond: cond, motivo: "As condições de " + alvo.nome + " mudaram depois que esta janela abriu, e nada foi aplicado. Confira e repita, se ainda quiser." };
+        }
+        if (!r.ok) {
+          if (r.motivo === "imune") return { ok: false, motivo: alvo.nome + " tem imunidade a esta condição." };
+          UI.avisoDeFalha(r, "aplicação do efeito");
+          return { ok: false };
+        }
+        if (!UI.avisoDeGesto(r)) UI.avisoOk(r.dados && r.dados.mudou === false ? "Nada mudou em " + alvo.nome + "." : "Aplicado em " + alvo.nome + ".");
+        c.ctx.sincronizarAgora();
+        return { ok: true };
       }
 
       global.RAMAJanelaDeEfeitos.abrir({
@@ -814,11 +940,12 @@
         cena: cond ? cond.cena.id : "",
         aplicadoPor: { id: eu ? eu.id : "", nome: eu ? (eu.nome || eu.usuario || "") : "", papel: "mestre" },
         avisoPrivacidade: true,
-        aoRastreador: function (chave) { return enviar({ op: "rastreador", chave: chave }); },
+        aoRastreador: function (chave) { return enviar({ op: "rastreador", chave: chave, visto: ligado(chave) }); },
         aoConfirmar: function (inst, modo) {
           if (modo === "renovar" && cond) {
             var existente = EFm.avaliarAplicacao(cond, inst).conflito;
-            if (existente) return enviar({ op: "renovar", efeitoId: existente.existente.id, duracao: inst.duracao });
+            if (existente) return enviar({ op: "renovar", efeitoId: existente.existente.id, duracao: inst.duracao,
+              visto: { valendo: !existente.existente.encerrado, desde: existente.existente.aplicadoEm } });
           }
           if (modo === "substituir" && cond) {
             var antiga = EFm.avaliarAplicacao(cond, inst).conflito;
@@ -828,7 +955,7 @@
             var copia = JSON.parse(JSON.stringify(cond));
             var r = EFm.aplicar(copia, inst, "repetir");
             if (!r.ok) return { ok: false, motivo: r.motivo };
-            if (r.acao === "rastreador") return enviar({ op: "rastreador", chave: r.rastreador, encerrar: r.encerrada.id });
+            if (r.acao === "rastreador") return enviar({ op: "rastreador", chave: r.rastreador, encerrar: r.encerrada.id, visto: ligado(r.rastreador) });
             if (r.acao === "repetida") return enviar({ op: "aplicar", efeito: r.instancia, encerrar: r.encerrada.id });
           }
           return enviar({ op: "aplicar", efeito: inst });
@@ -862,32 +989,46 @@
     }
 
     function renomear() {
+      var abriu = c.fila.vista(), antes = c.nome();
       UI.pedirTexto({
-        titulo: "Renomear combate", rotulo: "Nome", valor: c.nome(), limite: 120,
+        titulo: "Renomear combate", rotulo: "Nome", valor: antes, limite: 120,
       }).then(function (nome) {
-        if (nome === null || !nome.trim()) return;
-        c.fila.enfileirar({ tipo: "renomear", nome: nome.trim() });
+        if (nome === null || !nome.trim() || nome.trim() === antes) return;
+        c.fila.enfileirar({ tipo: "renomear", nome: nome.trim() }, abriu);
       });
     }
 
-    async function excluir() {
+    /* Exclui-se o que está à vista. Se outra pessoa mexeu no combate com a
+       pergunta aberta, a pergunta se repete; se mexeu e ainda não chegou
+       aqui, o servidor não exclui. */
+    async function excluir(mudou) {
+      var deFora = c.fila.estado().deFora;
       var certeza = await UI.confirmar({
         titulo: "Excluir " + c.nome() + "?",
-        texto: "O combate e as criaturas dentro dele serão removidos.",
+        texto: (mudou ? "Ele mudou em outro lugar enquanto a pergunta estava aberta. " : "") + "O combate e as criaturas dentro dele serão removidos.",
         detalhe: (c.fila.temPendencias() ? "Há alterações pendentes neste combate — elas serão descartadas. " : "") +
                  "Os modelos na biblioteca continuam intactos.",
         rotuloConfirmar: "Excluir", perigo: true,
       });
-      if (!certeza) return;
+      if (!certeza || controladores[c.id] !== c) return;
+      if (c.fila.estado().deFora !== deFora) { excluir(true); return; }
 
       var aviso = UI.aviso("Excluindo combate…", { duracao: 30000 });
-      var r = await global.RAMAApi.excluirCombate(c.ctx.campanhaId, c.id);
+      var r = await global.RAMAApi.excluirCombate(c.ctx.campanhaId, c.id, c.fila.confirmado().rev, c.fila.noAr());
       aviso();
-      if (!r.ok) { UI.avisoDeFalha(r, "exclusão", { tentarDeNovo: excluir }); return; }
-      c.destruir();
-      delete controladores[c.id];
-      if (c.raiz.parentNode) c.raiz.parentNode.removeChild(c.raiz);
-      UI.avisoOk("Combate excluído.");
+      if (r.erro === "conflito") {
+        UI.avisoAtencao("O combate mudou em outra tela depois do que estava à vista aqui. Nada foi excluído: confira e, se ainda quiser, exclua de novo.", { duracao: 12000 });
+        recarregarLista(false);
+        return;
+      }
+      /* Sem o combate lá, o envio anterior tinha chegado, ou outra tela
+         excluiu antes. */
+      if (!r.ok && r.erro !== "nao_encontrado") {
+        UI.avisoDeFalha(semRetorno(r), "exclusão", { repetirPor: "Se ele continuar na lista, exclua de novo." });
+        return;
+      }
+      c.retirar();
+      if (r.ok) UI.avisoOk("Combate excluído."); else UI.aviso("Este combate já tinha sido excluído.");
       recarregarLista(true);
     }
 
@@ -944,9 +1085,9 @@
     }
 
     function permissoes(botao) {
-      var v = c.fila.vista();
+      var abriu = c.fila.vista();
       var escolhidos = {};
-      (v.visiveis || []).forEach(function (id) { escolhidos[id] = true; });
+      (abriu.visiveis || []).forEach(function (id) { escolhidos[id] = true; });
 
       var eu = global.RAMAAuth.agente();
       var candidatos = c.ctx.membros.filter(function (m) { return m.id !== (eu && eu.id); });
@@ -980,7 +1121,7 @@
             /* A janela mostra "Salvando…" no botão enquanto a promessa não
                termina (ver UI.modal). */
             aoClicar: async function (fechar) {
-              var r = await c.fila.enfileirar({ tipo: "visiveis", lista: Object.keys(escolhidos) });
+              var r = await c.fila.enfileirar({ tipo: "visiveis", lista: Object.keys(escolhidos) }, abriu);
               if (r && r.ok) { fechar(); UI.avisoOk("Acesso ao combate atualizado."); }
             },
           },
@@ -1099,7 +1240,7 @@
         },
         recarregar: function () {
           var f = janelaDaFicha();
-          if (f && f.recarregarSeLivre) f.recarregarSeLivre();
+          return f && f.recarregarSeLivre ? f.recarregarSeLivre() : null;
         },
         antesDeTrocar: async function () {
           var f = janelaDaFicha();
@@ -1119,18 +1260,53 @@
     }
 
     c.recarregarFicha = function () {
-      if (c.painel && c.painel.recarregar) c.painel.recarregar();
+      return c.painel && c.painel.recarregar ? c.painel.recarregar() : null;
     };
 
     c.destruir = function () {
+      c.fora = true;
       pararRelogioDaBarra();
       if (c.gaveta) { var g = c.gaveta; c.gaveta = null; g.fechar(); }
       if (c.painel && c.painel.destruir) c.painel.destruir();
       c.fila.parar();
     };
 
+    /* O combate não está mais lá — excluído, ou o acesso a ele foi retirado:
+       sai da tela e da memória, e nada o traz de volta. `perdidas`: o que
+       ainda ia subir. O que a pessoa escreveu continua na frente dela. */
+    c.retirar = function (perdidas) {
+      if (controladores[c.id] !== c) return;
+      var v = c.fila.vista(), escrito = {};
+      (perdidas || []).forEach(function (op) { if (op.chave === "nota") escrito[op.participanteId] = op.valor; });
+      if (perdidas && c.painel && c.painel.rascunho && c.painel.rascunho()) escrito[c.selecionadoId] = c.painel.rascunho();
+
+      c.destruir();
+      delete controladores[c.id];
+      if (c.raiz.parentNode) c.raiz.parentNode.removeChild(c.raiz);
+
+      var textos = Object.keys(escrito).filter(function (id) { return escrito[id]; })
+        .map(function (id) { return nomeDe(v, id) + ": " + escrito[id]; });
+      var sumiu = "O combate \"" + (v.nome || "Combate") + "\" não está mais disponível.";
+      if (textos.length) {
+        var area = el("textarea.r-area", { rows: 4, readonly: true, "aria-label": "O que você tinha escrito" });
+        area.value = textos.join("\n\n");
+        UI.modal({
+          titulo: "O que você escreveu não foi salvo",
+          conteudo: [el("p", { texto: sumiu + " As alterações pendentes dele foram descartadas. O texto que você tinha escrito está aqui, para copiar se quiser." }), area],
+          botoes: [{ rotulo: "Fechar", classe: "r-botao--principal" }],
+        });
+      } else if (perdidas && perdidas.length) {
+        UI.avisoAtencao(sumiu + " As alterações pendentes dele foram descartadas.");
+      }
+    };
+
     pintar();
     return c;
+  }
+
+  /* A gravação que ficou sem resposta pode ter chegado, e o aviso diz isso. */
+  function semRetorno(r) {
+    return global.RAMAApi.semResposta(r) ? Object.assign({}, r, { gravacaoIncerta: true, daCampanha: true, gesto: true }) : r;
   }
 
   function corDoRecurso(chave, rotulo) {
@@ -1147,6 +1323,7 @@
      ================================================================= */
 
   function perguntarConflito(conflitos) {
+    function dito(v) { return v === "" ? "(vazio)" : v; }
     return new Promise(function (resolver) {
       var escolhas = {};
       conflitos.forEach(function (c) { escolhas[c.chave] = "deles"; });
@@ -1161,14 +1338,14 @@
             var nome = "conflito-" + i + "-" + U.uuid().slice(0, 6);
             return el("fieldset.combate-conflito", {}, [
               el("legend.t-forte", { texto: c.rotulo }),
-              el("p.t-mini", { texto: "Antes: " + c.antes }),
+              el("p.t-mini", { texto: "Antes: " + dito(c.antes) }),
               el("label.r-marca", {}, [
                 el("input", { type: "radio", name: nome, value: "minha", onchange: function () { escolhas[c.chave] = "minha"; } }),
-                el("span", { texto: "Manter o meu: " + c.minha }),
+                el("span", { texto: "Manter o meu: " + dito(c.minha) }),
               ]),
               el("label.r-marca", {}, [
                 el("input", { type: "radio", name: nome, value: "deles", checked: true, onchange: function () { escolhas[c.chave] = "deles"; } }),
-                el("span", { texto: "Usar o da outra pessoa: " + c.deles }),
+                el("span", { texto: "Usar o da outra pessoa: " + dito(c.deles) }),
               ]),
             ]);
           })),
@@ -1192,20 +1369,41 @@
      ================================================================= */
 
   function painelDeCriatura(controlador, participante) {
+    /* O campo aberto, o texto que ele mostrava quando a pessoa entrou nele e
+       o combate de então: com o campo em foco, o que chega de outra tela não
+       o redesenha. O que ela muda ali é o que ela passa a ver. */
+    var campo = null, texto = "", visto = null;
+    function abrir(no) {
+      campo = no && /^(TEXTAREA|INPUT)$/.test(no.tagName) ? no : null;
+      texto = campo ? campo.value : "";
+      visto = campo ? controlador.fila.vista() : null;
+    }
+    function mudar(op, como, chave) {
+      if (campo && !painel.raiz.contains(campo)) abrir(null);
+      controlador.fila[como](participante.id, chave, op.valor, visto);
+      if (campo) { texto = campo.value; visto = T.aplicar(visto, [op]); }
+    }
     var painel = global.RAMACriaturaPainel.criar(participante.snapshot, {
       nome: participante.nome, rotulo: "Criatura deste combate",
       /* Limite de Dados nas ameaças (AS11 p. 103–104): ligado pelo mestre
          em Configurações da campanha. */
       limiteDeDados: !!(controlador.ctx && controlador.ctx.campanha && controlador.ctx.campanha.limiteDeDados),
-      aoStatus: function (id, valor) { controlador.fila.definirStatusCriatura(participante.id, id, valor); },
+      aoStatus: function (id, valor) {
+        mudar({ tipo: "criatura_status", participanteId: participante.id, statusId: id, valor: valor }, "definirStatusCriatura", id);
+      },
       /* Estado de fase, usos, marcadores, Enigma e anotação: só desta
          ocorrência, pela fila do combate (v2.28). */
-      aoInstancia: function (chave, valor) { controlador.fila.definirInstanciaCriatura(participante.id, chave, valor); },
+      aoInstancia: function (chave, valor) {
+        mudar({ tipo: "criatura_instancia", participanteId: participante.id, chave: chave, valor: valor }, "definirInstanciaCriatura", chave);
+      },
       /* A iniciativa continua sendo do mestre: o total rolado só vira
          ordem quando ele clica em "Usar na ordem". */
       aoIniciativa: function (total) { controlador.fila.definirIniciativa(participante.id, total); },
     });
+    painel.raiz.addEventListener("focusin", function (ev) { abrir(ev.target); });
+    painel.raiz.addEventListener("focusout", function () { abrir(null); });
     return { titulo: painel.titulo, raiz: el("div.combate-criatura-caixa", {}, [painel.raiz]),
+      rascunho: function () { return campo && campo.tagName === "TEXTAREA" && campo.value !== texto ? campo.value : ""; },
       atualizar: function (p) { painel.atualizar(p.snapshot); } };
   }
 
@@ -1213,22 +1411,32 @@
      NOVO COMBATE
      ================================================================= */
 
-  function criar(ctx, botao, recarregar) {
-    UI.pedirTexto({
-      titulo: "Novo combate", rotulo: "Nome", valor: "Combate", limite: 120,
-    }).then(async function (nome) {
-      if (nome === null) return;
+  /* A criação que ficou sem resposta: { campanhaId, nome, operacaoId }.
+     Repetir com o mesmo nome continua aquela, e não faz outro combate. */
+  var semDesfecho = null;
 
-      var r = await UI.ocupar(botao, function () {
-        return global.RAMAApi.salvarCombate(ctx.campanhaId, {
-          nome: nome || "Combate", estado: "preparando", visiveis: [], participantes: [],
-        });
-      }, { rotulo: "Criando…" });
-
-      if (!r || r.ignorado) return;
-      if (!r.ok) { UI.avisoDeFalha(r, "criação do combate"); return; }
-      UI.avisoOk("Combate criado.");
-      await recarregar(false);
+  async function criar(ctx, botao) {
+    if (semDesfecho && semDesfecho.campanhaId !== ctx.campanhaId) semDesfecho = null;
+    var nome = await UI.pedirTexto({
+      titulo: "Novo combate", rotulo: "Nome", valor: semDesfecho ? semDesfecho.nome : "Combate", limite: 120,
     });
+    if (nome === null) return;
+    nome = nome || "Combate";
+
+    var r = await UI.ocupar(botao, function () {
+      if (!semDesfecho || semDesfecho.nome !== nome) {
+        semDesfecho = { campanhaId: ctx.campanhaId, nome: nome, operacaoId: global.RAMAApi.novaOperacao() };
+      }
+      return global.RAMAApi.salvarCombate(ctx.campanhaId, {
+        nome: nome, estado: "preparando", visiveis: [], participantes: [],
+      }, undefined, semDesfecho.operacaoId);
+    }, { rotulo: "Criando…" });
+
+    if (!r || r.ignorado) return;
+    if (!global.RAMAApi.semResposta(r)) semDesfecho = null;
+    if (r.excluido) UI.avisoAtencao("O combate \"" + nome + "\" tinha sido criado, e foi excluído em outra tela. Para criar outro, toque de novo.");
+    else if (!r.ok) { UI.avisoDeFalha(semRetorno(r), "criação do combate"); return; }
+    else if (!UI.avisoDeGesto({ reconhecida: r.repetida })) UI.avisoOk("Combate criado.");
+    await recarregarLista(false);
   }
 })(window);

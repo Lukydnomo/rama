@@ -5,6 +5,64 @@ padrão e normaliza o que chega de fora. Onde ela é guardada — inteira em
 `fichaJson` (formato antigo) ou em blocos (v2.15) — é assunto do backend, e não muda
 nada aqui: ver [DATABASE.md](DATABASE.md).
 
+## Hora de Aventura — schema 42 (entrega em desenvolvimento)
+
+`tipoFicha: "hda"` e o bloco `hda` (`js/hda/regras.js`, `RAMAHdA.normalizar`). As regras estão
+em [HDA.md](HDA.md).
+
+```jsonc
+"hda": {
+  "versao": 1,
+  "tipo": "heroi",                    // heroi | principal | secundaria | figurante (p. 16–17)
+  "conceito", "ocupacao", "aparencia", "conhecidos", "familia", "notas", "diario",   // texto
+  "historico": "",                    // a BIOGRAFIA, texto da pessoa (folha, página 1)
+  "registro": [{ "id", "em", "tipo", "texto", "autor" }],   // o registro mecânico (compras, mesa)
+  "tamanho": "medio",                 // diminuto | pequeno | medio | grande | gigante
+  "modoCriacao": "padrao",            // padrao (5, 4 e 3) | alternativa (seis pontos)
+  "mestreAutorizou6": false,
+  "atributos": { "jeitinho": 2, "confusao": 2, "musculos": 2, "cachola": 2, "contatos": 2,
+                 "esperteza": 2, "falastrice": 2, "maneirice": 2, "teimosia": 2 },   // 2 = sem destaque
+  "proezas": [{ "id", "chave", "atributo?", "especificacao", "origem": "criacao|xp|manual|homebrew|temporaria",
+                "compra?", "inativa?": { "porCompra" }, "anulada?", "notas" }],   // inativa/anulada: não vale
+  "proezasHomebrew": { "hbp-…": { /* a cópia da proeza da biblioteca */ } },
+  "defeito": { "tipo", "descricao?", "acao?", "nome?", "gatilho?", "consequencia?",
+               "enfrentamento?", "homebrewId?" } | null,
+  "equipamento": [{ "id", "nome", "chave", "tipo", "atributo", "bonus", "automaticos", "acoes",
+                    "equipado", "disponivel", "origem", "notas", "pocao?", "efeitos?", "homebrewId?" }],
+  "magia": { "escola", "foco": { "nome", "disponivel" },
+             "encantamentos": [{ "id", "nome", "escola", "nivel", "efeito" }] },
+  "xp": { "lancamentos": [{ "id", "valor", "motivo", "em" }],
+          "compras": [{ "id", "tipo", "custo", "em", "autor", "proezaNova", "proezaAntiga", …,
+                        "desfeita?": { "em", "autor" } }] },   // desfeita: fica no histórico, não vale
+  "criacao": { "concluida", "etapa", "equipamentoInicial", "objetos", "objetoUnico",
+               "narrativos", "beneficiosAplicados", "concluidaEm" },
+  "estado": { "dano", "danoEspecial", "ph", "saudeTemporaria", "derrotado",
+              "estados": [{ "chave", "parametro?", "duracao", "homebrew?" }],
+              "formas", "tamanhoAtual", "marcadores", "usosPH", "temporarios",
+              "tempo": { "aventura", "sessao", "cena", "rodada", "turno" } },
+  "local": null,                      // a mesa local, numa ficha sem campanha
+  "operacoes": []                     // opId da Mesa de Ooo já aplicados
+}
+```
+
+Nada calculado é gravado (saúde, reserva, limiares e espaços saem do motor). Estados Homebrew
+levam a cópia (`homebrew`) e a chave versionada `hbe-…`. Sem conversão: as outras fichas não
+mudam; o schema subiu para uma aba antiga recusar a ficha em vez de tratá-la como de um sistema
+desconhecido.
+
+**Biografia, registro e diário são três coisas.** `historico` é o texto que a pessoa escreve;
+`registro` guarda as linhas que o sistema anota (compras com XP, operações da mesa; as 120 mais
+recentes); `diario` é o diário de aventuras da página 2. Uma ficha gravada antes desta separação,
+com `historico` em lista, tem a lista lida como `registro` e o histórico fica vazio — nada vira
+`"[object Object]"` e nada é inventado. Os limites de texto são os mesmos na tela e na gravação
+(`RAMAHdA.LIMITES_TEXTO`): conceito 300, ocupação 200, família 300, aparência 2000, histórico,
+conhecidos e notas 6000, diário 12000.
+
+**O que entra em contas permanentes não é cortado.** Lançamentos e compras de XP, proezas e
+objetos têm um limite declarado (`RAMAHdA.LIMITES`: 2000 lançamentos, 600 compras, 150 proezas,
+200 objetos, 120 encantamentos); no limite, a inclusão nova é recusada com motivo **antes** de
+gravar — nada antigo some do saldo. Compras desfeitas continuam na lista, marcadas.
+
 ## Progressão personalizada da Universal — schema 41 (entrega em desenvolvimento)
 
 Módulo **opcional** (`modulos.progressao === true`; nasce desligado e uma ficha
@@ -159,11 +217,10 @@ existem quando usados: uma perícia simples não mudou.
 
 ## Arquivos Secretos 11 — schema 38
 
-- `ordem.arquivo11`: `{ temporarios: [{ id, recurso: pv|pe|san, valor, origem,
-  missao, expirado, expirou, desfeito }], efeitos: [{ id, chave: "apfelstrudel",
-  origem, missao, expirado, desfeito }], usos: [] }`. Escrito pelo servidor
-  (`viagem_operar`); os pontos em si continuam em `ordem.temporarios`. Na
-  expiração sai o menor entre o concedido e o que resta daquele recurso.
+- `ordem.arquivo11` **saiu em 27/12/2026** com a missão pronta do livro. Ao ler uma
+  ficha antiga, os temporários que a missão deu e ainda restavam saem de
+  `ordem.temporarios` (nunca abaixo de zero) e o bloco é descartado. O que veio de
+  outra fonte fica. O schema não mudou.
 - Veículo operacional (`ordem.arquivo3.veiculos[]`): aceita as 11 regalias do
   AS11 e ganha `reservas: { estepe, extintor }` (ausente = cheio).
 - Sem conversão. Uma aba antiga descartaria as regalias novas e o registro; com
@@ -236,14 +293,16 @@ as listas e a mesa. Sem conversão: nota antiga abre com `imagens: []`.
 ## Ordem Paranormal RPG II — v9.0 / schema 35
 
 `tipoFicha: "ordem2"` e o bloco `ordem2` (`js/ordem2/regras.js`). O formato
-completo está em [ORDEM2.md](ORDEM2.md#a-ficha-fichaordem2-schema-do-bloco-1-ficha-schema-35).
+completo está em [ORDEM2.md](ORDEM2.md#a-ficha-fichaordem2-schema-do-bloco-1-ficha-schema-35);
+os campos do Playtest Gamma, na seção “Playtest Gamma” de lá (mesmo schema).
 Dados-base (atributos e perícias) ficam separados dos efeitos temporários; PV e
 PD são os impressos (fichas prontas) ou os decididos (livre/guiada) — nada é
 calculado por fórmula. Perfil de regras, ambientação, modo de criação e
 procedência (com a versão dos dados do preset) ficam gravados. Sistema à parte
 de `ordem`: nenhuma conversão entre os dois. Sem conversão de schema.
 Exportar não leva `operacoes`, o estado local da mesa nem o vínculo de relação
-com outra ficha; importar dá ids novos.
+com outra ficha; importar dá ids novos. A vocação, a ocupação e as condições
+atravessam com a entrada do catálogo em `ref`.
 
 ## Tormenta20 — v8.0 / schema 34
 
@@ -631,9 +690,23 @@ somam). Bônus, temporário e dados extras somam por cima nos dois caminhos.
 `null` explícito fica `null`; um id que não existe (ou ausente) continua sendo
 religado ao primeiro atributo. A fórmula é guardada como foi escrita, mesmo com
 erro — quem recusa é a rolagem, com o motivo. Renomear a sigla ou o nome de um
-atributo reescreve as fórmulas que o citam; remover um atributo deixa sem atributo
+atributo reescreve as fórmulas que o citam (a referência segue o atributo, não o
+texto: `RAMATestes.reescrever`), e uma sigla ou nome que já é de outro atributo,
+de um eixo ou contador da Progressão ou o `@ATRIBUTO` não é aceito; remover um atributo deixa sem atributo
 as perícias com fórmula e avisa quantas fórmulas o citavam. Na importação, `null`
 não é tratado como vínculo perdido.
+
+O limite de uma fórmula é 200 caracteres (`RAMADados.MAX_FORMULA`), e quem o
+aplica é a digitação e a leitura: guardar nunca corta. Uma fórmula mais longa
+fica inteira e não rola. Renomear usa a forma mais curta sem ambiguidade (`@FOR`
+no lugar de `@{Nome}`) e, se alguma ainda não couber, não reescreve nenhuma. Na
+sincronização, a referência a um atributo que saiu ou perdeu o nome, e dois
+atributos que ficariam com o mesmo nome, param a gravação até a pessoa decidir
+(`RAMATestes.pendenciasDaMescla`, `js/paginas/ficha-referencias.js`). O tamanho é
+conferido no estado final, depois de todos os nomes: uma fórmula que valia nunca é
+gravada acima do limite. Eixos e contadores da Progressão seguem as mesmas regras,
+pelo id (`eixo:<id>`, `contador:<id>`), inclusive nas fórmulas do próprio modelo;
+trocar o modelo passa por `RAMAReferencias.mudarModelo`.
 
 ## Ordem das perícias da universal — v2.42 / schema 20
 
@@ -758,6 +831,10 @@ para uma aba ainda aberta na v2.35 recusar a ficha em vez de descartar o tema ao
 gravar (e o servidor mantém o bloco quando uma versão antiga grava sem ele).
 
 ## Importação do CRIS — v2.34 / schema 15
+
+> O importador foi retirado do R.A.M.A. Estes campos continuam: são dado de
+> fichas existentes, lidos, gravados, exportados e reimportados como sempre.
+> Nada novo os cria. Não remover, não converter e não baixar o schema.
 
 Três campos novos, todos opcionais; uma ficha 14 abre igual. O schema sobe para
 15 para uma aba antiga não descartar o marco ao gravar.
@@ -1213,7 +1290,9 @@ Ao importar, nesta ordem:
    conhecida;
 2. **arranca** `ownerId`, `userId`, `id`, `rev`, `token`, `senha`, `hashSenha`,
    `salt` e afins, em qualquer nível — um arquivo que declara `ownerId` está
-   tentando escrever no arquivo de outra pessoa;
+   tentando escrever no arquivo de outra pessoa. Numa ficha, a campanha
+   também sai (`campanhaId` e `ordem.hexatombe.campanhaId`): a nova começa sem
+   campanha. A exportação já não as leva;
 3. normaliza a estrutura, consertando o que dá e descartando o que não dá;
 4. mostra a **prévia**;
 5. só então grava, sempre como registro **novo**, sob a conta de quem importou.
@@ -1534,6 +1613,10 @@ Só existe na ficha de Ordem. Guarda **escolhas**, **recursos gastos** e
     "tipo": "poderClasse",
     "valor": "transcender",       // chave do catálogo
     "opcoes": { "poder": { "valor": "resistirAElemento", "opcoes": { "elemento": "morte" } } },
+        // poder repetível (opcionais, ao lado de "valor"): "nova": true, mais uma aquisição;
+        // "aprimora": "d6.poderClasse|<chave>", desenvolve a afinidade daquela aquisição.
+        // "duvida": "<id>", ficou guardada das duas formas e espera resposta (não soma).
+        // No máximo um dos três. Vale também num poder extra. Ausentes: uma aquisição, como sempre.
     "nome": "Transcender → Resistir a Morte",   // retrato do rótulo, só para leitura
     "ignorarRequisitos": false,   // "manter mesmo assim", decisão da mesa
     "registradoEm": "2026-09-12T10:00:00.000Z"
@@ -1584,6 +1667,9 @@ Só existe na ficha de Ordem. Guarda **escolhas**, **recursos gastos** e
   "ajustes": [ { "id", "alvo", "valor", "motivo", "manual": true } ],   // regras da mesa desta ficha:
   //   somar { valor } (os ajustes antigos e do CRIS), multiplicar { operacao, fator },
   //   formula { operacao, formula }, + arredondar ("cima"|"proximo"), ativo: false
+  //   o ajuste feito no painel de resistências tem id fixo por alvo ("resistencia-manual:rd:sangue")
+  "proficienciasManuais": [ { "id": "armas taticas", "texto": "Armas táticas" }, { "id", "texto", "retirada": true } ],
+  //   só a diferença para as regras, feita no modo Edição (opcional; ausente = nenhuma)
   "heranca": { "pe": { "modo": "complementar", "antes": true } },  // herdar|complementar|substituir, por valor (opcional)
   "temporarios": { "pv": 0, "pe": 0, "san": 0, "defesa": 0, "capacidade": 0 },
   "bonusExtra": { "defesa": 2, "bloqueio": 3, "esquiva": -1 },   // −99 a +99; fica até mudar

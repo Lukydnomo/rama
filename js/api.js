@@ -40,6 +40,10 @@
     "listar_compartilhamentos",
     "listar_compartilhados_comigo",
     "listar_homebrew",
+    /* A biblioteca de Homebrew (pastas dentro de pastas e favoritos): a
+       consulta leve e a prévia do que uma exclusão leva. */
+    "biblioteca_homebrew",
+    "previa_excluir_homebrew",
     "listar_campanhas",
     "ler_campanha",
     "ler_perfil",
@@ -59,11 +63,13 @@
     "sincronizar_campanha",
     "ler_hexatombe",
     "ler_hacking",
+    "ler_perigos",
     "ler_viagens",
     "ler_oblivio",
     "ler_vampiro",
     "ler_goblins",
     "ler_brutal",
+    "ler_hda",
     "ler_tormenta20",
     "ler_ordem2",
     "ler_planos_evolucao",
@@ -114,6 +120,8 @@
     "salvar_hexatombe",
     /* E para o Hacking (v2.38). */
     "salvar_hacking",
+    /* E para os perigos complexos (v2.48). */
+    "salvar_perigos",
     /* E para os planos de evolução da Ramificação (v9.5): rev e opId. */
     "salvar_planos_evolucao",
     /* E para os pacotes de Homebrew (v9.6): salvar com rev e opId;
@@ -135,6 +143,9 @@
     /* E para a Mesa da Diretora de BRUTAL (v7.0): cada operação leva
        opId, e o servidor reconhece a segunda chegada pelo Thriller. */
     "brutal_operar",
+    /* E para a Mesa de Ooo de Hora de Aventura: opId na mesa e em cada
+       ficha tocada (com o diário das operações em várias fichas). */
+    "hda_operar",
     /* E para a mesa de Tormenta20 (v8.0): salvar com rev e opId; operar
        com opId gravado na mesa e em cada ficha tocada. */
     "salvar_tormenta20",
@@ -160,6 +171,11 @@
        nome a uma pasta gravam um VALOR — repetir grava o mesmo valor. */
     "mover_personagem",
     "renomear_pasta",
+    "mover_homebrew",
+    "renomear_pasta_homebrew",
+    /* Publicar ou tornar privada grava um VALOR: pedir de novo o que já
+       está gravado não muda nada. */
+    "visibilidade_homebrew",
   ];
 
   function podeRepetir(acao) { return IDEMPOTENTES.indexOf(acao) >= 0; }
@@ -190,6 +206,13 @@
     /* Criar uma pasta (v2.26): a segunda chegada do mesmo id devolve a
        pasta que a primeira criou. */
     criar_pasta: true,
+    criar_pasta_homebrew: true,
+    /* Um gesto da tela inicial de Personagens (modo Ícones): a segunda
+       chegada do mesmo id devolve a organização, sem repetir o gesto. */
+    organizar_personagens: true,
+    /* O mesmo na biblioteca de Homebrew, inclusive para excluir: a segunda
+       chegada devolve o que a primeira fez. */
+    organizar_homebrew: true,
     /* Resgatar um código (v2.40): a mesma operação chegando de novo
        devolve a concessão que a primeira fez — nunca concede duas vezes. */
     resgatar_codigo: true,
@@ -238,6 +261,7 @@
     atualizar_combate: true,
     salvar_hexatombe: true,
     salvar_hacking: true,
+    salvar_perigos: true,
     salvar_planos_evolucao: true,
     salvar_pacote: true,
     importar_pacote: true,
@@ -248,10 +272,12 @@
     salvar_goblins: true,
     goblins_operar: true,
     brutal_operar: true,
+    hda_operar: true,
     salvar_tormenta20: true,
     tormenta20_operar: true,
     ordem2_operar: true,
     viagem_operar: true,
+    visibilidade_homebrew: true,
   };
 
   var LEITURAS = {};
@@ -309,7 +335,7 @@
     } catch (e) { /* ambiente sem DOM */ }
   }
 
-  var emVoo = {};
+  var emVoo = {}, semRetorno = [];   /* `semRetorno`: os ids das gravações da campanha sem desfecho */
 
   function chaveDoPedido(dados) {
     var copia = {};
@@ -332,6 +358,20 @@
       if (t) dados.token = t;
     }
 
+    /* Outra conta entrou neste navegador, e o token guardado já é o dela: nada
+       da campanha aberta nesta página é decidido, nem lido, em nome de outra
+       pessoa. A leitura que já estava no ar também não vale mais. */
+    var outraConta = function () { return !!(dados.campanhaId && global.RAMAAuth && global.RAMAAuth.contaMudou && global.RAMAAuth.contaMudou()); };
+    var MUDOU = { ok: false, erro: "conta_mudou", daCampanha: true };
+    if (outraConta() || (dados.acao === "criar_campanha" && global.RAMAAuth && global.RAMAAuth.contaMudou && global.RAMAAuth.contaMudou())) return MUDOU;
+    if ((dados.campanhaId && !LEITURAS[dados.acao]) || dados.acao === "criar_campanha") {
+      /* Quem continua usando a campanha desistiu de excluí-la. O pedido que
+         vai de novo (por uma fila, ou pelo aviso dele) não é um gesto novo, e
+         a rolagem conta quando sai, não quando sobe (js/historico.js). */
+      var id = dados.operacaoId || dados.opId || "";
+      if (dados.campanhaId && ["excluir_campanha", "registrar_rolagem"].indexOf(dados.acao) < 0 && semRetorno.indexOf(id) < 0) superarDecisao(dados.campanhaId, "exclusao");
+    }
+
     var operacao = {
       id: ++proximaOperacao,
       acao: dados.acao,
@@ -346,6 +386,8 @@
     var r;
     try {
       r = await postSemAnuncio(dados);
+      if (LEITURAS[dados.acao] && outraConta()) r = MUDOU;
+      if (id) semRetorno = semRetorno.filter(function (x) { return x !== id; }).concat(semResposta(r) || (r && r.erro === "ocupado") ? id : []).slice(-100);
       return r;
     } finally {
       delete emAndamento[operacao.id];
@@ -356,21 +398,74 @@
   async function postSemAnuncio(dados) {
     if (!LEITURAS[dados.acao]) return enviar(dados);
 
-    var chave = chaveDoPedido(dados);
+    var chave = chaveDoPedido(dados), junta = juntando;
 
-    if (emVoo[chave]) {
-      var r0 = await emVoo[chave];
+    /* Quem junta está atrás do que ACABOU de mudar: a leitura que já estava no
+       ar pode ter saído antes da mudança, e não serve. */
+    var igual = junta ? junta.promessas[chave] : emVoo[chave];
+    if (igual) {
+      var r0 = await igual;
       return global.RAMAUtil.copiar(r0);
     }
 
-    var promessa = enviar(dados);
+    var promessa = junta && JUNTAVEIS[dados.acao]
+      ? new Promise(function (resolver) { junta.lista.push({ dados: dados, resolver: resolver }); })
+      : enviar(dados);
+    if (junta) junta.promessas[chave] = promessa;
     emVoo[chave] = promessa;
 
     try {
       return await promessa;
     } finally {
-      delete emVoo[chave];
+      if (emVoo[chave] === promessa) delete emVoo[chave];
     }
+  }
+
+  /* =================================================================
+     LEITURAS JUNTAS
+     -----------------------------------------------------------------
+     juntas(fn): as leituras que `fn` pedir, antes de devolver o controle,
+     vão numa requisição só (a ação `lote`). Quem pediu não percebe: cada
+     uma tem a própria resposta, com o próprio erro, e continua anunciada
+     por si. Nada espera por companhia: uma leitura sozinha vai como sempre
+     foi, e a que `fn` só pedir depois de uma espera vai por conta própria.
+
+     Só o que a sincronização da campanha busca, e só leitura pura. As das
+     mesas dos sistemas ficam de fora: a de BRUTAL pode completar uma marca
+     que falta numa ficha, e isso é gravar. Pedidas aqui, elas vão cada uma na
+     própria requisição, e também não aproveitam a que já estava no ar. O
+     servidor aceita até 8 por vez.
+     ================================================================= */
+  var JUNTAVEIS = { listar_personagens_campanha: true, listar_combates: true, listar_documentos: true, listar_rolagens: true };
+  var juntando = null;
+
+  function juntas(fn) {
+    if (juntando) return fn();
+    var esta = juntando = { lista: [], promessas: {} };
+    try { return fn(); } finally {
+      juntando = null;
+      if (esta.lista.length) mandarJuntas(esta.lista);
+    }
+  }
+
+  async function mandarJuntas(lista) {
+    function sozinha(x) { enviar(x.dados).then(x.resolver, function () { x.resolver({ ok: false, erro: "sem_resposta" }); }); }
+    if (lista.length < 2 || !servidorAceitaLote) { lista.forEach(sozinha); return; }
+
+    var token = lista[0].dados.token, respostas;
+    try {
+      respostas = await respostasDoLote(lista.map(function (x) {
+        var d = Object.assign({}, x.dados);
+        delete d.token;
+        return d;
+      }), function (corpo) { return enviar(token ? Object.assign({ token: token }, corpo) : corpo); });
+    } catch (e) { respostas = []; }
+
+    lista.forEach(function (x, i) {
+      var r = respostas[i] || { ok: false, erro: "sem_resposta" };
+      /* Um servidor antigo, que não conhece o lote ou esta ação nele. */
+      if (r.erro === "acao_desconhecida") sozinha(x); else x.resolver(r);
+    });
   }
 
   /* =================================================================
@@ -399,9 +494,23 @@
     return demonstracao;
   }
 
+  /* A hora do servidor na última resposta que esta página recebeu (0: nenhuma,
+     ou um backend que ainda não a manda). */
+  var horaDeLa = 0, referencia = null;
+  function horaDoServidor() { return horaDeLa; }
+  /* Que horas são lá agora, sem depender de acertarem o relógio daqui: uma hora
+     ouvida, mais o que passou desde então. Erra para antes (a viagem da resposta
+     não conta, e um aparelho que dormiu também não), nunca para depois; por isso
+     a referência é a resposta que chegou com menos atraso. */
+  function agoraNoServidor() {
+    return referencia ? referencia.hora + Math.max(0, Math.floor(Math.min(passaram(referencia.p), Date.now() - referencia.d))) : 0;
+  }
+
   async function enviar(dados) {
     if (demonstracao && !permitidaNaDemonstracao(dados)) return { ok: false, erro: "demonstracao" };
     var r = await global.RAMARede.postar(dados, { repetir: podeRepetirPedido(dados) });
+    if (r && r.hora > horaDeLa) horaDeLa = r.hora;
+    if (r && r.hora > agoraNoServidor()) referencia = { hora: r.hora, p: passaram(0), d: Date.now() };
 
     /* Sessão morta é assunto de autenticação, não de tela: quem
        descobre avisa o RAMAAuth, que limpa e leva ao portão. Sem isto
@@ -478,8 +587,11 @@
     var lista = pedidos || [];
     if (!lista.length) return [];
     if (!servidorAceitaLote) return semLote(lista);
+    return respostasDoLote(lista, post);
+  }
 
-    var r = await post({ acao: "lote", pedidos: lista });
+  async function respostasDoLote(lista, mandar) {
+    var r = await mandar({ acao: "lote", pedidos: lista });
 
     if (r && !r.ok && r.erro === "acao_desconhecida") {
       servidorAceitaLote = false;
@@ -518,28 +630,23 @@
      resposta seria megabytes para desenhar uma lista de nomes.
      ================================================================= */
 
-  function listarPersonagens() { return post({ acao: "listar_personagens" }); }
+  function listarPersonagens(opcoes) { return post({ acao: "listar_personagens" }, opcoes); }
 
   function lerPersonagem(id) {
     return post({ acao: "ler_personagem", personagemId: id });
   }
 
-  /* A criação (e a importação, que é uma criação) leva um id de
-     operação: repetida porque a resposta não chegou, não vira dois. */
-  /* `operacaoId` (opcional, v2.34): quem precisa repetir a MESMA criação
-     depois de uma resposta perdida (a importação do CRIS) guarda o id e o
-     manda de novo — o servidor devolve o personagem que a primeira criou. */
-  function criarPersonagem(dados, operacaoId) {
-    return post({ acao: "criar_personagem", dados: dados, operacaoId: operacaoId || novaOperacao() });
-  }
-
-  /* Leitura de uma ficha PÚBLICA do CRIS (v2.34), pelo Apps Script. Só o
-     link vai; o servidor valida, lê e devolve o retrato filtrado. É
-     leitura, mas fica fora do lote e da lista de repetição automática:
-     cada ida conta no limite por conta, e quem decide tentar de novo é a
-     pessoa, na tela. */
-  function lerFichaCris(url) {
-    return post({ acao: "ler_ficha_cris", url: String(url || "") });
+  /* Criar uma ficha (importar também é criar). `gravacao`: o objeto de UMA
+     criação, ou o `retomar` do aviso dela (ver salvarHomebrew). Sem resposta,
+     repetir com o mesmo objeto retoma a mesma, e o servidor devolve a ficha
+     que ela já tiver criado, como está agora; com outra conta no navegador,
+     nada sai. Os dados têm de ser os mesmos da primeira vez: quem cuida disso
+     nas janelas de criação é RAMAUI.criacaoDeFicha. */
+  async function criarPersonagem(dados, gravacao) {
+    var inicio = comecar(gravacao), g = inicio.g;
+    if (inicio.recusa) return inicio.recusa;
+    if (!g.operacao) g.operacao = novaOperacao();
+    return enviarUmaVez(g, { acao: "criar_personagem", dados: dados, operacaoId: g.operacao });
   }
 
   /* A rev é obrigatória: é ela que impede sobrescrever em silêncio o
@@ -561,8 +668,8 @@
 
   /* Pastas da página Personagens (v2.26). Só o dono; o servidor confere
      pasta e personagem contra a sessão. */
-  function criarPasta(nome) {
-    return post({ acao: "criar_pasta", nome: nome, operacaoId: novaOperacao() });
+  function criarPasta(nome, operacaoId) {
+    return post({ acao: "criar_pasta", nome: nome, operacaoId: operacaoId || novaOperacao() });
   }
   function renomearPasta(pastaId, nome) {
     return post({ acao: "renomear_pasta", pastaId: pastaId, nome: nome });
@@ -571,12 +678,29 @@
     return post({ acao: "excluir_pasta", pastaId: pastaId });
   }
   /* pastaId nulo: Sem pasta. */
-  function moverPersonagem(personagemId, pastaId) {
-    return post({ acao: "mover_personagem", personagemId: personagemId, pastaId: pastaId || null });
+  function moverPersonagem(personagemId, pastaId, operacaoId) {
+    return post({ acao: "mover_personagem", personagemId: personagemId, pastaId: pastaId || null, operacaoId: operacaoId || novaOperacao() });
   }
 
-  function duplicarPersonagem(id) {
-    return post({ acao: "duplicar_personagem", personagemId: id, operacaoId: novaOperacao() });
+  /* Um gesto da tela inicial (js/ordem-manual.js diz os pedidos): reposicionar,
+     trocar de pasta, criar pasta com dois ou excluir a pasta. A resposta,
+     também a de recusa, traz a organização inteira de agora. `vista` é a
+     ordem que a tela mostrava, usada só na primeira organização da conta.
+     `viu` é a marca da organização que estava na tela: é por ela que o
+     servidor sabe se outra tela moveu o mesmo item depois. */
+  function organizarPersonagens(pedido, operacaoId, vista, opcoes, viu) {
+    var corpo = { acao: "organizar_personagens", pedido: pedido, operacaoId: operacaoId || novaOperacao() };
+    if (vista && vista.length) corpo.vista = vista;
+    if (viu) corpo.viu = viu;
+    return post(corpo, opcoes);
+  }
+
+  /* `gravacao`: como em criarPersonagem e copiarPersonagem. */
+  async function duplicarPersonagem(id, gravacao) {
+    var inicio = comecar(gravacao), g = inicio.g;
+    if (inicio.recusa) return inicio.recusa;
+    if (!g.operacao) g.operacao = novaOperacao();
+    return enviarUmaVez(g, { acao: "duplicar_personagem", personagemId: id, operacaoId: g.operacao });
   }
 
   /* =================================================================
@@ -606,17 +730,24 @@
     return post({ acao: "acesso_personagem", personagemId: personagemId }, { segundoPlano: true });
   }
 
-  /* `operacaoId`: o mesmo numa nova tentativa, para não virar duas cópias. */
-  function copiarPersonagem(personagemId, operacaoId, pastaId) {
-    var corpo = { acao: "copiar_personagem", personagemId: personagemId, operacaoId: operacaoId || novaOperacao() };
-    if (pastaId) corpo.pastaId = pastaId;
-    return post(corpo);
+  /* `gravacao`: o objeto de UMA cópia, ou o `retomar` do aviso dela (ver
+     salvarHomebrew). Repetir com o mesmo não faz a segunda; depois de
+     concluída (`encerrada`), quem copia de novo traz outro. */
+  async function copiarPersonagem(personagemId, gravacao) {
+    var inicio = comecar(gravacao), g = inicio.g;
+    if (inicio.recusa) return inicio.recusa;
+    if (!g.operacao) g.operacao = novaOperacao();
+    return enviarUmaVez(g, { acao: "copiar_personagem", personagemId: personagemId, operacaoId: g.operacao });
   }
 
   /* A foto anda fora da ficha, e por um motivo prático: ela é o campo
      mais pesado do registro e o que menos muda. Junto no fichaJson,
      cada tecla digitada numa anotação reenviaria a imagem inteira. */
-  function lerFoto(id) { return post({ acao: "ler_foto", personagemId: id }); }
+  async function lerFoto(id) {
+    var r = await post({ acao: "ler_foto", personagemId: id });
+    fotoLida(id, r);
+    return r;
+  }
 
   /* Várias fotos numa viagem (v2.16). As listagens passaram a devolver
      só a VERSÃO de cada foto; quem desenha os cartões pede aqui as que
@@ -635,8 +766,65 @@
     return post({ acao: "ler_capas", campanhaIds: ids });
   }
 
-  function salvarFoto(id, imagem) {
-    return post({ acao: "salvar_foto", personagemId: id, imagem: imagem });
+  /* A FOTO TROCADA OU TIRADA PELA FICHA
+     Cada escolha é uma decisão: leva quando foi feita (na hora do servidor), a
+     versão que esta página conhecia e uma identificação. A repetição, sozinha
+     (js/rede.js) ou por um toque, vai com as mesmas. Se outra tela decidiu
+     depois, volta `foto_mudou`, com a foto de agora em `dados.imagem`, e escolher
+     de novo já é outra decisão.
+
+       versao      a que esta página conhece ("": nenhuma, ou não leu)
+       pendente    a decisão que ainda não teve desfecho
+       minhas      as desta página que ficaram sem resposta
+       feitas      quantas decisões saíram; `certa`, a mais nova que entrou */
+  var fotos = {};
+  function fotoDaPagina(id) { return fotos[id] || (fotos[id] = { conta: contaDaPagina(), versao: "", pendente: null, minhas: [], feitas: 0, certa: 0 }); }
+  /* A resposta de `ler_foto`. A que chega atrasada não volta a versão. */
+  function fotoLida(id, r) {
+    if (!r || !r.ok || !r.dados) return;
+    var g = fotoDaPagina(id), v = r.dados.versao || "";
+    if (instante(v) >= instante(g.versao)) g.versao = v;
+  }
+  /* Só até os milésimos: o resto é a marca da escolha, e o navegador erraria a
+     conta com ela (instanteDe, no backend). */
+  function instante(v) { return Date.parse(String(v).replace(/(\.\d{3})\d+Z$/, "$1Z")) || 0; }
+
+  async function salvarFoto(id, imagem) {
+    if (demonstracao) return { ok: false, erro: "demonstracao" };
+    var g = fotoDaPagina(id), A = global.RAMAAuth;
+    if ((A && A.contaMudou && A.contaMudou()) || g.conta !== contaDaPagina()) return { ok: false, erro: "conta_mudou" };
+    if (!g.pendente || g.pendente.imagem !== imagem) {
+      if (g.pendente) g.minhas = g.minhas.concat(g.pendente.operacao).slice(-8);
+      g.pendente = { imagem: imagem, operacao: novaOperacao(), quando: agoraNoServidor(), base: g.versao, numero: ++g.feitas };
+    }
+    var d = g.pendente;
+    var r = (await post({ acao: "salvar_foto", personagemId: id, imagem: imagem, base: d.base, operacaoId: d.operacao, escolhidaEm: d.quando, minhas: g.minhas })) || { ok: false, erro: "sem_resposta" };
+    /* Uma escolha mais nova desta página já entrou, ou é ela que responde. */
+    if (d.numero < g.certa || (!r.ok && g.pendente !== d)) return superada();
+    if (r.ok) {
+      g.certa = d.numero;
+      if (r.versao) g.versao = r.versao;
+      if (g.pendente === d) { g.pendente = null; g.minhas = []; }
+      return r;
+    }
+    if (r.erro !== "foto_mudou") return r;
+    g.pendente = null; g.minhas = [];
+    var nova = await lerFoto(id);
+    if (g.pendente) return superada();
+    return Object.assign({}, r, { dados: nova.ok && nova.dados ? { imagem: nova.dados.imagem || "" } : null });
+  }
+  /* Há uma escolha sem desfecho? Então a que está na tela pode já não ser a
+     gravada, e escolhê-la de novo também é uma decisão. */
+  function fotoEmDuvida(id) { return !!(fotos[id] && fotos[id].pendente); }
+
+  /* A foto que acompanha uma criação. Repetir não a grava duas vezes, e o
+     servidor não a põe por cima do que outra tela decidiu depois
+     (`foto_mudou`). `conta` é a que criou a ficha: com outra no navegador,
+     nada sai. */
+  function salvarFotoDaCriacao(id, imagem, conta) {
+    var inicio = comecar({ conta: conta });
+    if (inicio.recusa) return Promise.resolve(inicio.recusa);
+    return post({ acao: "salvar_foto", personagemId: id, imagem: imagem, soSeNaoHouver: true });
   }
 
   /* Imagens da ficha (v9.13): retratos e anotações, fora do fichaJson.
@@ -671,15 +859,513 @@
     /* resumo (v2.28): só o que uma LISTA desenha — a ficha inteira vem
        depois, por ler_homebrew, quando alguém escolhe. */
     if (o.resumo) corpo.resumo = true;
+    /* A página Homebrew pede também as pastas da conta: vêm em
+       `organizacao`, fora dos registros. */
+    if (o.comOrganizacao) corpo.comOrganizacao = true;
     return post(corpo, o.segundoPlano ? { segundoPlano: true } : undefined);
   }
 
-  function salvarHomebrew(registro) {
-    return post({ acao: "salvar_homebrew", dados: registro });
+  /* Criar com a resposta perdida não pode criar duas vezes. `gravacao` é o
+     objeto de UMA intenção de criar: um editor aberto, um clique em
+     Duplicar, um arquivo na janela de Importar. Ele guarda o id da operação
+     e o número da tentativa, que só sobe quando o rascunho muda: é o que
+     diz ao servidor qual versão é a mais nova, chegue em que ordem chegar.
+
+     Repetir é passar o MESMO objeto (o botão do editor, "Tentar de novo").
+     Sem ele, ou com outro, é outra criação, ainda que o conteúdo seja
+     igual: nada aqui compara conteúdos para adivinhar a intenção. Não entra
+     na repetição automática da rede: um servidor antigo criaria outra.
+
+     EDITAR leva a versão que a pessoa abriu (`registro`). Se a criação já é
+     outra, o servidor não grava e devolve `homebrew_editado`; salvar de novo
+     com o mesmo objeto põe esta versão no lugar da que ele acabou de
+     mostrar. E a visibilidade só vai quando foi trocada neste editor:
+     guardar um texto não publica de novo o que outra tela tornou privado.
+
+     Um registro que NÃO foi aberto da biblioteca é novo, tenha id ou não: o
+     ritual e a habilidade já nascem na página com um, que só vale nela. Esse
+     id não vai; os de dentro (versões, ações, efeitos) vão, como vieram.
+
+     DA FICHA (`gravacaoDaFicha`) vai a cópia que mora nela, e ninguém abriu a
+     da biblioteca. Então pergunta-se antes qual é a versão de agora, e é
+     sobre essa que se guarda: um clique troca o que está lá, e repetir o
+     mesmo clique nunca troca o que veio depois dele.
+
+     EXCLUÍDA em outra tela (`homebrew_excluido`), nada volta: gravar de novo
+     com o mesmo objeto faz outra criação, e privada. Só quando ela já não
+     estava lá ANTES do clique é que a ficha faz a nova sem perguntar.
+
+       pastaId    a pasta em que a criação nasce (vai no mesmo pedido)
+       daFicha    quem guarda é uma ficha, com a própria cópia
+       resposta   a última resposta que chegou
+       vez        o que faz um aviso antigo deixar de valer (ver `superar`)
+
+     Na resposta, `outra` diz que o que estava aberto não existe mais e o que
+     entrou é uma criação nova. */
+  function contaDaPagina() {
+    var A = global.RAMAAuth, agente = A && A.agente && A.agente();
+    return (agente && agente.id) || "";
+  }
+  function gravacaoDe(aoSalvar, registro) {
+    var g = { pastaId: (aoSalvar && aoSalvar.pastaId) || "", conta: contaDaPagina() };
+    if (registro && registro.id) { g.base = registro.atualizadoEm || ""; g.visibilidade = registro.visibilidade; }
+    if (aoSalvar) aoSalvar.gravacao = g;
+    return g;
+  }
+  /* `chave`: a ficha e o que dela se guarda. Um envio no ar, ou que ficou sem
+     resposta, é retomado pelo próximo clique; com uma pergunta aberta (mudou
+     ou saiu de lá), o clique pergunta de novo, sobre como está agora; depois
+     de concluído, é outra decisão. */
+  var daFicha = {};
+  function gravacaoDaFicha(chave) {
+    var g = daFicha[chave], conta = contaDaPagina();
+    if (!g || g.encerrada || g.conta !== conta) {
+      if (g) superar(g);
+      g = daFicha[chave] = { daFicha: true, conta: conta, clique: { p: passaram(0), d: Date.now() } };
+    }
+    return g;
+  }
+  /* Quantos ms desde `inicio`, sem depender de acertarem o relógio. */
+  function passaram(inicio) { return (global.performance && global.performance.now ? global.performance.now() : Date.now()) - inicio; }
+
+  /* O servidor não chegou a responder: o pedido pode ter sido atendido. */
+  function semResposta(r) { return !(r && r.ok) && ["sem_conexao", "prazo", "sem_resposta", "servidor_falhou"].indexOf((r && r.erro) || "sem_resposta") >= 0; }
+
+  /* UM AVISO VALE PARA O QUE ELE MOSTROU. Uma gravação guarda a `vez`, que
+     muda a cada envio e a cada desfecho. A resposta que pede alguma coisa a
+     quem guardou traz `retomar`: a gravação, a vez em que o aviso nasceu e se
+     o botão dele DECIDE (pôr a da ficha por cima, fazer outra). É isso que o
+     botão devolve no lugar da gravação. Se a vez já é outra, nada sai daqui,
+     e a resposta vem com `superada`, que não se mostra. Não basta o aviso
+     sumir da tela: quem perdeu a validade foi o que ele autorizava. */
+  function superar(g) {
+    var fechar = g.avisos || [];
+    g.avisos = [];
+    g.vez = (g.vez || 0) + 1;
+    fechar.forEach(function (f) { f(); });
+    return g.vez;
+  }
+  /* O aviso de uma resposta fecha quando ela deixa de valer. */
+  function aoSuperar(retomar, fechar) {
+    if (retomar.vez !== retomar.de.vez) fechar();
+    else retomar.de.avisos.push(fechar);
+  }
+  /* A pessoa fechou uma pergunta sem responder: o próximo clique de quem
+     guarda é outra decisão. (Fechar “Tentar de novo” não encerra o envio.) */
+  function dispensar(retomar) {
+    if (!retomar.decide || retomar.vez !== retomar.de.vez) return;
+    superar(retomar.de);
+    retomar.de.encerrada = true;
+  }
+  function superada() { return { ok: false, erro: "superada", superada: true, ignorado: true }; }
+  var DECIDIR = ["homebrew_alterado", "homebrew_excluido", "homebrew_editado"];
+  function pedeDecisao(r) { return !r.ok && DECIDIR.indexOf(r.erro) >= 0; }
+  function comRetomar(g, r) {
+    if (r.ok) return r;
+    if (!g.vez) superar(g);
+    return Object.assign({}, r, { retomar: { de: g, vez: g.vez, decide: !!g.daFicha && pedeDecisao(r) } });
+  }
+  /* `gravacao`: a própria, ou o `retomar` de um aviso. */
+  function comecar(gravacao) {
+    var pedido = gravacao && gravacao.de ? gravacao : null, g = pedido ? pedido.de : gravacao || {};
+    var A = global.RAMAAuth, conta = contaDaPagina();
+    if (pedido && pedido.vez !== g.vez) return { recusa: superada() };
+    if ((A && A.contaMudou && A.contaMudou()) || (g.conta && g.conta !== conta)) return { recusa: comRetomar(g, { ok: false, erro: "conta_mudou" }) };
+    g.conta = conta;
+    g.encerrada = false;
+    return { g: g, vez: superar(g), decide: !!(pedido && pedido.decide) };
+  }
+  /* Manda e diz o que a resposta quer dizer para ESTA gravação. Quem conclui
+     é a primeira resposta do envio mais novo; as outras (de um clique
+     anterior, ou que chegaram depois) não mudam nem mostram nada. Enquanto
+     algum envio não tiver desfecho conhecido, a operação continua a mesma. */
+  async function enviarUmaVez(g, corpo) {
+    g.noAr = (g.noAr || 0) + 1;
+    var r = (await post(corpo)) || { ok: false, erro: "sem_resposta" };
+    g.noAr--;
+    if (g.operacao !== corpo.operacaoId) return superada();
+    var perdeu = semResposta(r), doUltimo = g.tentativa === corpo.tentativa;
+    if (perdeu) g.incerta = true;
+    if (perdeu || !doUltimo) {
+      if (g.noAr || !g.incerta) return superada();
+      return comRetomar(g, Object.assign({}, perdeu ? r : { ok: false }, { erro: (perdeu && r.erro) || "sem_resposta", gravacaoIncerta: true }));
+    }
+    superar(g);
+    if (r.ok || pedeDecisao(r)) { g.operacao = ""; g.incerta = false; }
+    g.resposta = r;
+    if (r.ok) { r.tentativa = corpo.tentativa; g.encerrada = true; return r; }
+    /* Recusado agora, com um envio anterior ainda sem desfecho. */
+    if (g.incerta) return comRetomar(g, r.erro === "ocupado" ? Object.assign({}, r, { gravacaoIncerta: true }) : r);
+    g.encerrada = !pedeDecisao(r);
+    return comRetomar(g, r);
   }
 
-  function excluirHomebrew(id) {
-    return post({ acao: "excluir_homebrew", homebrewId: id });
+  async function salvarHomebrew(registro, gravacao) {
+    var inicio = comecar(gravacao), g = inicio.g;
+    if (inicio.recusa) return inicio.recusa;
+
+    var aberta = registro.id && (g.daFicha || g.base !== undefined) ? String(registro.id) : "", recusa = null;
+    /* Há uma pergunta à espera, e quem mandou não foi o botão dela: pergunta-se
+       de novo, sobre como está agora. */
+    if (g.decidir && !inicio.decide) recusa = await perguntarDeNovo(aberta, g);
+    else if (aberta && !g.base && !g.nova) recusa = await perguntarVersao(aberta, g);
+    if (g.vez !== inicio.vez) return superada();
+    if (recusa) return perguntar(g, recusa);
+    g.decidir = null;
+    var dados = Object.assign({}, registro), editando = !!aberta && !g.nova;
+    if (!editando) delete dados.id;
+    if (g.nova) dados.visibilidade = "privado";
+    else if (editando && dados.visibilidade === g.visibilidade) delete dados.visibilidade;
+
+    if (!g.operacao) { g.operacao = novaOperacao(); g.tentativa = 0; g.texto = null; }
+    /* O id e as datas do topo são do servidor; o resto é o rascunho. */
+    var texto = JSON.stringify(dados, function (k, v) { return this === dados && /^(id|criadoEm|atualizadoEm)$/.test(k) ? undefined : v; });
+    if (texto !== g.texto) { g.texto = texto; g.tentativa++; g.dados = JSON.parse(JSON.stringify(dados)); }
+    var corpo = { acao: "salvar_homebrew", dados: g.dados, operacaoId: g.operacao, tentativa: g.tentativa };
+    if (g.pastaId) corpo.pastaId = g.pastaId;
+    if (editando) corpo.base = g.base;
+
+    var r = await enviarUmaVez(g, corpo);
+    if (r.superada || r.gravacaoIncerta) return r;
+    if (!r.ok && !pedeDecisao(r)) return r;
+    if (editando && r.dados && r.dados.atualizadoEm) g.base = r.dados.atualizadoEm;
+    if (r.ok && editando && dados.visibilidade !== undefined) g.visibilidade = dados.visibilidade;
+    g.nova = r.erro === "homebrew_excluido";
+    if (r.ok && aberta && r.dados && String(r.dados.id) !== aberta) r.outra = true;
+    return r.ok ? r : perguntar(g, r);
+  }
+  /* A pergunta fica guardada na gravação da ficha até alguém responder. (Num
+     editor aberto, quem responde é o botão de salvar dele.) */
+  function perguntar(g, r) {
+    if (g.daFicha && pedeDecisao(r)) g.decidir = r;
+    return comRetomar(g, r);
+  }
+
+  /* A versão de agora, sem o conteúdo. Dois cliques seguidos perguntam uma
+     vez só. */
+  function lerVersao(id, g) {
+    if (!g.pergunta) {
+      g.pergunta = post({ acao: "ler_homebrew", homebrewId: id, versao: true }).then(function (r) { g.pergunta = null; return r || { ok: false, erro: "sem_resposta" }; });
+    }
+    return g.pergunta;
+  }
+
+  /* Qual é a versão de agora da criação que vai receber uma cópia que não
+     saiu dela? Sem resposta, nada é enviado. → a recusa, ou nada.
+
+     A pergunta repetida pode já encontrar o que veio DEPOIS do clique: a
+     idade da versão, contada no relógio do servidor, diz se ela é mais nova
+     que a decisão. Na dúvida, quem decide é a pessoa. */
+  async function perguntarVersao(id, g) {
+    var deNovo = g.semVersao, r = await lerVersao(id, g);
+    var d = r.ok ? r.dados || {} : null;
+    if (!d && r.erro !== "nao_encontrado") { g.semVersao = true; return r; }
+    g.semVersao = false;
+    if (d && d.meu !== false) {
+      g.base = d.atualizadoEm;
+      var c = deNovo && g.clique, idade = Date.parse(d.agora) - Date.parse(d.atualizadoEm);
+      if (!c || !(idade <= Math.max(passaram(c.p), Date.now() - c.d))) return null;
+      return { ok: false, erro: "homebrew_editado", dados: d };
+    }
+    g.nova = true;
+    /* A de outra conta é só de onde a cópia veio: guardar faz a desta. */
+    if (d || (g.daFicha && !deNovo)) return null;
+    return { ok: false, erro: "homebrew_excluido" };
+  }
+  /* A mesma pergunta, sobre como a criação está agora. A que foi excluída não
+     volta, e a cópia que mudou continua sendo outra: essas não mudam. */
+  async function perguntarDeNovo(id, g) {
+    if (!id || g.decidir.erro !== "homebrew_editado") return g.decidir;
+    var r = await lerVersao(id, g);
+    if (r.ok) { g.base = r.dados.atualizadoEm; return { ok: false, erro: "homebrew_editado", dados: r.dados }; }
+    if (r.erro !== "nao_encontrado") return r;
+    g.nova = true;
+    return { ok: false, erro: "homebrew_excluido" };
+  }
+
+  /* `visto` (opcional): o `atualizadoEm` do que a pessoa tinha na frente ao
+     decidir. Se a criação já é outra, nada muda: `homebrew_editado`. */
+  function excluirHomebrew(id, visto) {
+    return post(comVisto({ acao: "excluir_homebrew", homebrewId: id }, visto));
+  }
+  function comVisto(corpo, visto) {
+    if (visto !== undefined && visto !== null) corpo.visto = visto;
+    return corpo;
+  }
+
+  /* As pastas da biblioteca: da conta, separadas das de Personagens. */
+  function criarPastaHomebrew(nome, operacaoId) {
+    return post({ acao: "criar_pasta_homebrew", nome: nome, operacaoId: operacaoId || novaOperacao() });
+  }
+  function renomearPastaHomebrew(pastaId, nome, visto) {
+    return post(comVisto({ acao: "renomear_pasta_homebrew", pastaId: pastaId, nome: nome }, visto));
+  }
+  function excluirPastaHomebrew(pastaId, visto) {
+    return post(comVisto({ acao: "excluir_pasta_homebrew", pastaId: pastaId }, visto));
+  }
+  function moverHomebrew(homebrewId, pastaId) {
+    return post({ acao: "mover_homebrew", homebrewId: homebrewId, pastaId: pastaId || null });
+  }
+
+  /* A biblioteca de Homebrew (backend/HomebrewBiblioteca.gs).
+       area "minha" (padrão)  as criações da conta e as que ela favoritou,
+                              em versão leve, com a organização inteira
+       area "publicas"        as públicas de outras contas, também leves
+     O registro inteiro vem depois, por ler_homebrew, quando alguém abre. */
+  function bibliotecaHomebrew(area, opcoes) {
+    return post({ acao: "biblioteca_homebrew", area: area || "minha" }, opcoes);
+  }
+
+  /* Um gesto na biblioteca (js/homebrew-arvore.js diz os pedidos). A
+     resposta, também a de recusa, traz a organização inteira de agora.
+     `viu` é o que a tela mostrava: { marca, minhas: [ids das operações
+     desta tela que já estavam somadas ao que se via] }. */
+  function organizarHomebrew(pedido, operacaoId, viu, opcoes) {
+    var corpo = { acao: "organizar_homebrew", pedido: pedido };
+    if (operacaoId) corpo.operacaoId = operacaoId;
+    if (viu) corpo.viu = viu;
+    return post(corpo, opcoes);
+  }
+
+  /* O que uma exclusão leva, com os nomes e os lugares de agora, o que está
+     em pacotes e quem usa o que sai, e o `selo` disso tudo. Excluir pede o
+     selo: se algo mudou, o servidor recusa com outra prévia. */
+  function previaExcluirHomebrew(itens) {
+    return post({ acao: "previa_excluir_homebrew", itens: itens });
+  }
+
+  function visibilidadeHomebrew(homebrewId, visibilidade, visto) {
+    return post(comVisto({ acao: "visibilidade_homebrew", homebrewId: homebrewId, visibilidade: visibilidade }, visto));
+  }
+
+  /* =================================================================
+     DECISÕES DA CAMPANHA
+     -----------------------------------------------------------------
+     O que o mestre escolhe (configurações, participantes, sistema, capa,
+     mecânica ligada) sai daqui como uma decisão: o que foi escolhido, por
+     qual conta e com qual versão do assunto na frente (DECISÕES DA CAMPANHA,
+     em backend/Campanhas.gs). Repetir manda isso de novo, igual, e não o que
+     estiver na tela na hora do clique.
+
+     De cada assunto vale a última desta página. Outra decisão, aqui ou em
+     outra tela, tira a validade da anterior: o aviso dela fecha, e o botão
+     que alguém tenha guardado não envia mais nada. Assuntos diferentes não
+     se atrapalham.
+
+     A decisão sem resposta pode ter chegado. A seguinte leva o id dela em
+     `minhas`: se é ela que o servidor mostra no lugar do que a pessoa tinha
+     visto, ninguém mais decidiu nada, e a nova entra por cima.
+
+       var g = novaDecisao(id, "config", versao)
+       r = await salvarCampanha(id, rev, dados, g)
+       r = await repetirDecisao(r.retomar)      o botão do aviso
+     ================================================================= */
+
+  var daCampanha = {};   /* "campanha|assunto" → a última decisão desta página */
+  var conhecidas = {};   /* campanha → as versões mais novas que chegaram aqui */
+
+  function decisaoAtual(decisoes, assunto) { return (decisoes.de && decisoes.de[assunto]) || [decisoes.inicio || 0, ""]; }
+  /* `null`: este servidor não conhece as versões, e vale a revisão. */
+  function versaoDoAssunto(decisoes, assunto) { return decisoes ? decisaoAtual(decisoes, assunto)[0] : null; }
+  /* `a` é de antes de `b`? */
+  function decisoesAnteriores(a, b) {
+    return !!a && !!b && Object.keys(Object.assign({}, a.de, b.de)).some(function (assunto) { return versaoDoAssunto(a, assunto) < versaoDoAssunto(b, assunto); });
+  }
+
+  function novaDecisao(campanhaId, assunto, versao) {
+    var chave = campanhaId + "|" + assunto, antes = daCampanha[chave], conta = contaDaPagina();
+    var g = daCampanha[chave] = { chave: chave, campanhaId: campanhaId, assunto: assunto, conta: conta, operacao: novaOperacao(), minhas: [], corpo: null, visto: versao === undefined ? null : versao };
+    if (antes) {
+      if (antes.conta === conta) g.minhas = antes.minhas.concat(antes.operacao || []).slice(-8);
+      largar(antes);
+    }
+    return g;
+  }
+  function largar(g) { superar(g); g.espera = false; g.encerrada = true; }
+  /* O que está na tela já não é o que esta decisão mandou: o botão do aviso
+     deixa de valer (a que ainda está no ar não chega a ter um). Se ela tiver
+     chegado, a próxima ainda a reconhece. */
+  function superarDecisao(campanhaId, assunto) {
+    var g = daCampanha[campanhaId + "|" + assunto];
+    if (g && g.noAr) g.caduca = true;
+    else if (g) largar(g);
+  }
+  /* O que vale agora é um envio desta página que ficou sem resposta? */
+  function decisaoDaqui(campanhaId, assunto, decisoes) {
+    var g = daCampanha[campanhaId + "|" + assunto], op = decisoes && decisaoAtual(decisoes, assunto)[1];
+    return !!op && !!g && (g.operacao === op || g.minhas.indexOf(op) >= 0);
+  }
+  function daMesmaCampanha(campanhaId) {
+    return Object.keys(daCampanha).map(function (k) { return daCampanha[k]; }).filter(function (g) { return g.campanhaId === campanhaId; });
+  }
+  /* A campanha foi excluída, ou a conta saiu dela: nem a resposta que ainda
+     vier muda alguma coisa. */
+  function superarCampanha(campanhaId) {
+    daMesmaCampanha(campanhaId).forEach(function (g) { largar(g); g.operacao = ""; });
+  }
+
+  /* Junta à campanha da página o que uma resposta trouxe dela, assunto por
+     assunto: o valor à vista e a versão dele andam sempre juntos. O que a
+     página já tem mais novo fica. */
+  var CAMPOS_DO_ASSUNTO = { config: ["nome", "descricao", "visibilidade", "rolagensMestreOcultas"], regras: ["regrasOrdem"], limite: ["limiteDeDados"], status: ["ocultarStatusJogadores"] };
+  var ASSUNTOS = ["config", "sistema", "suplementos", "regras", "limite", "status", "membros", "capa", "hexatombe", "hacking", "perigos", "viagens"];
+  function juntarDaCampanha(campanha, dados) {
+    var vieram = dados.decisoes, minhas = campanha.decisoes;
+    ASSUNTOS.forEach(function (assunto) {
+      var campos = (CAMPOS_DO_ASSUNTO[assunto] || [assunto]).filter(function (k) { return dados[k] !== undefined; });
+      if (!campos.length) return;
+      if (vieram && minhas) {
+        if (versaoDoAssunto(vieram, assunto) < versaoDoAssunto(minhas, assunto)) return;
+        minhas.de = minhas.de || {};
+        minhas.de[assunto] = decisaoAtual(vieram, assunto);
+      }
+      campos.forEach(function (k) { campanha[k] = dados[k]; });
+    });
+  }
+
+  /* As versões de agora, por qualquer leitura que as traga. → as decisões à
+     espera do “Tentar de novo” que elas resolvem: [{ de, feita }], `feita` se
+     foi esta que o servidor gravou, ou não, se outra veio depois. */
+  function reconhecerDecisoes(campanhaId, decisoes) {
+    if (!decisoes) return [];
+    if (decisoesAnteriores(decisoes, conhecidas[campanhaId])) decisoes = conhecidas[campanhaId];
+    conhecidas[campanhaId] = decisoes;
+    return daMesmaCampanha(campanhaId).filter(function (g) { return g.espera && !g.noAr && g.visto !== null; }).map(function (g) {
+      var agora = decisaoAtual(decisoes, g.assunto), feita = agora[1] === g.operacao;
+      /* `<`: o que se sabia era de antes do que ela já viu. */
+      if (!feita && (agora[0] <= g.visto || g.minhas.indexOf(agora[1]) >= 0)) return null;
+      largar(g);
+      if (feita) g.operacao = "";
+      return { de: g, feita: feita };
+    }).filter(Boolean);
+  }
+
+  /* `gravacao`: a decisão, ou o `retomar` do aviso dela. `g.corpo` é o pedido
+     congelado. O da mecânica, que grava sobre o estado da mesa dela, é uma
+     função que o monta de novo a cada envio: muda o estado, não a decisão. */
+  async function repetirDecisao(gravacao) {
+    var g = gravacao.de || gravacao, minhas = 0, r;
+    for (var i = 0; i < 4; i++) {
+      if (daCampanha[g.chave] !== g) return superada();
+      var inicio = comecar(i ? g : gravacao);
+      if (inicio.recusa) return inicio.recusa;
+      g.espera = g.caduca = false;
+      var corpo = typeof g.corpo === "function" ? await g.corpo(g) : g.corpo;
+      if (g.vez !== inicio.vez) return superada();
+      if (corpo.pronto) { largar(g); return { ok: true, repetida: true }; }
+      if (corpo.recusa) r = comRetomar(g, corpo.recusa);
+      else {
+        corpo = Object.assign({ operacaoId: g.operacao }, corpo);
+        if (g.visto !== null) { corpo.visto = {}; corpo.visto[g.assunto] = g.visto; }
+        r = await enviarUmaVez(g, corpo);
+      }
+      var decisoes = r.decisoes || (r.dados && r.dados.decisoes), agora = decisoes && decisaoAtual(decisoes, g.assunto);
+      /* Ela chegou da outra vez, e alguém decidiu depois. */
+      if (r.ok && r.repetida && agora && agora[1] !== corpo.operacaoId) r.erro = "conflito";
+      if (r.erro !== "conflito") break;
+      var eraMinha = !!agora && g.minhas.indexOf(agora[1]) >= 0 && ++minhas < 3;
+      var soAMesa = !!agora && typeof g.corpo === "function" && agora[0] === g.visto;
+      if (!eraMinha && !soAMesa) {
+        largar(g);
+        return { ok: false, erro: "conflito", rev: r.rev, dados: r.dados, decisoes: decisoes };
+      }
+      g.visto = agora[0];
+    }
+    if (r.superada || r.ok) return r;
+    if (r.erro === "conflito") r = comRetomar(g, { ok: false, erro: "ocupado" });
+    /* A tela já mostra outra coisa: não há o que tentar de novo. */
+    if (g.caduca) { largar(g); return Object.assign({}, r, { retomar: undefined }); }
+    g.espera = semResposta(r) || r.erro === "ocupado";
+    /* A página pode já ter visto, por outra leitura, no que deu o envio que
+       ficou sem resposta. */
+    var q = g.espera && reconhecerDecisoes(g.campanhaId, conhecidas[g.campanhaId]).filter(function (x) { return x.de === g; })[0];
+    return q ? (q.feita ? { ok: true, repetida: true } : { ok: false, erro: "conflito" }) : r;
+  }
+  function decidirOuMandar(corpo, g) {
+    if (!g) return post(corpo);
+    g.corpo = JSON.parse(JSON.stringify(corpo));
+    return repetirDecisao(g);
+  }
+
+  /* Ligar ou desligar uma mecânica que grava o estado inteiro: `chave` é
+     hexatombe, hacking ou perigos. O estado pode ter mudado por outro motivo,
+     e por isso é lido a cada envio. `ligar(estado)` aplica a regra dela e
+     devolve o estado novo, ou nada, se já estava assim. */
+  function ligarMecanica(campanhaId, chave, decisao, ligar) {
+    decisao.corpo = async function (g) {
+      var r = await post({ acao: "ler_" + chave, campanhaId: campanhaId });
+      if (!r.ok) return { recusa: r };
+      if (!r.dados || !r.dados.mestre) return { recusa: { ok: false, erro: "sem_permissao" } };
+      var estado = ligar(r.dados.estado);
+      return estado ? { acao: "salvar_" + chave, campanhaId: campanhaId, rev: Number(r.rev) || 0, opId: g.operacao, estado: estado } : { pronto: true };
+    };
+    return repetirDecisao(decisao);
+  }
+
+  /* =================================================================
+     O MESMO GESTO, OUTRA VEZ
+     -----------------------------------------------------------------
+     Dano, XP, descanso: aplicar duas vezes não é aplicar uma. A resposta se
+     perde, a pessoa toca no mesmo botão, e o servidor precisa saber que é o
+     mesmo gesto. Enquanto um pedido desta página não tiver resposta, o próximo
+     IGUAL a ele (conta, campanha e operação) leva o mesmo id. Respondido, o
+     seguinte é outro gesto. O segundo toque, com o primeiro a caminho, não sai.
+
+     `reconhecida` na resposta: o de antes (`opId`) tinha chegado, e este não fez
+     nada de novo. A tela diz isso, porque a pessoa pode querer mais uma vez. Com
+     `outroConteudo`, o que chegou foi um envio anterior da mesma janela (o id é
+     dela), e o que mudou nela depois não entrou. Sem resposta, `gesto` (o id)
+     diz ao aviso que o caminho é o mesmo botão; ele sai quando o pedido vai de
+     novo.
+     ================================================================= */
+  /* id → os pedidos que saíram com ele e não têm resposta; e quem fecha o que
+     a tela disse deles. */
+  var semDesfecho = {}, avisosDoGesto = {}, aCaminho = {}, MAX_SEM_DESFECHO = 60;
+  /* Um pedido, para comparar com outro. As mesmas pessoas (ou dados a repetir),
+     marcadas em outra ordem, são o mesmo. */
+  var MARCADOS = { agentes: 1, alvos: 1, dados: 1, para: 1, participantes: 1, personagens: 1 };
+  function comoPedido(x) {
+    return JSON.stringify(x, function (campo, v) {
+      return MARCADOS[campo] && Array.isArray(v) && v.every(function (i) { return typeof i === "string"; }) ? v.slice().sort() : v;
+    });
+  }
+  async function gesto(corpo, campo) {
+    var igual = Object.assign({}, corpo);
+    delete igual[campo];
+    delete igual.rev;
+    var pedido = comoPedido([contaDaPagina(), igual]), ids = Object.keys(semDesfecho);
+    if (aCaminho[pedido]) return superada();
+    var id = ids.filter(function (k) { return semDesfecho[k].indexOf(pedido) >= 0; })[0] || corpo[campo], antes = semDesfecho[id];
+    corpo[campo] = id;
+    calarGesto(id);
+    aCaminho[pedido] = true;
+    var r;
+    try { r = await post(corpo); } finally { delete aCaminho[pedido]; }
+    if (semResposta(r)) {
+      semDesfecho[id] = (antes || []).filter(function (p) { return p !== pedido; }).concat(pedido);
+      if (!antes && ids.length >= MAX_SEM_DESFECHO) encerrarGesto(ids[0]);
+      return Object.assign({ ok: false, erro: "sem_resposta" }, r, { gravacaoIncerta: true, daCampanha: true, gesto: id });
+    }
+    /* Este nem foi examinado: o de antes continua sem desfecho. */
+    if (["ocupado", "conta_mudou"].indexOf(r.erro) < 0 && !ehErroDeSessao(r.erro)) encerrarGesto(id);
+    if (antes && r.ok && r.repetida) {
+      r.reconhecida = true;
+      r.opId = id;
+      r.outroConteudo = antes.some(function (p) { return p !== pedido; });
+    }
+    return r;
+  }
+  /* A tela soube por outro caminho que o pedido com este id chegou: o próximo
+     igual já é outro gesto. */
+  function encerrarGesto(id) { delete semDesfecho[id]; calarGesto(id); }
+  function calarGesto(id) { var avisos = avisosDoGesto[id] || []; delete avisosDoGesto[id]; avisos.forEach(function (fechar) { fechar(); }); }
+  function aoRepetirGesto(id, fechar) { if (semDesfecho[id]) (avisosDoGesto[id] = avisosDoGesto[id] || []).push(fechar); }
+
+  /* `daMesa`: a operação segue uma gravação da mesa (js/fila.js), que tem o id
+     dela e a repete sozinha. */
+  function operarNasFichas(acao, campanhaId, opId, operacao, daMesa) {
+    var corpo = { acao: acao, campanhaId: campanhaId, opId: opId, operacao: operacao };
+    return daMesa ? post(corpo) : gesto(corpo, "opId");
   }
 
   /* =================================================================
@@ -690,13 +1376,19 @@
 
   function lerCampanha(id, opcoes) { return post({ acao: "ler_campanha", campanhaId: id }, opcoes); }
 
-  function criarCampanha(dados) { return post({ acao: "criar_campanha", dados: dados }); }
+  /* `operacaoId`: o da janela em que se cria. Repetir com o mesmo devolve a
+     campanha que a primeira fez. */
+  function criarCampanha(dados, operacaoId) { return post({ acao: "criar_campanha", dados: dados, operacaoId: operacaoId || novaOperacao() }); }
 
-  function salvarCampanha(id, rev, dados) {
-    return post({ acao: "salvar_campanha", campanhaId: id, rev: rev, dados: dados });
+  /* `decisao`: ver DECISÕES DA CAMPANHA. */
+  function salvarCampanha(id, rev, dados, decisao) {
+    return decidirOuMandar({ acao: "salvar_campanha", campanhaId: id, rev: rev, dados: dados }, decisao);
   }
 
-  function excluirCampanha(id) { return post({ acao: "excluir_campanha", campanhaId: id }); }
+  /* Pedir de novo continua a mesma exclusão. `estado` na resposta: "concluida",
+     ou "limpando", quando ainda há o que tirar. Um aviso de exclusão perde a
+     validade quando esta página grava qualquer coisa na campanha (post). */
+  function excluirCampanha(id, decisao) { return decidirOuMandar({ acao: "excluir_campanha", campanhaId: id }, decisao); }
 
   /* As marcas de cada parte da campanha. Pergunta leve e automática —
      sempre em segundo plano. Ver "Marcas da mesa" em Campanhas.gs. */
@@ -708,9 +1400,9 @@
     return post({ acao: "ler_capa_campanha", campanhaId: id }, opcoes);
   }
 
-  /* imagem vazia remove a capa. */
-  function salvarCapaCampanha(id, imagem, largura, altura) {
-    return post({ acao: "salvar_capa_campanha", campanhaId: id, imagem: imagem || "", largura: largura, altura: altura });
+  /* imagem vazia remove a capa. `decisao`: ver DECISÕES DA CAMPANHA. */
+  function salvarCapaCampanha(id, imagem, largura, altura, decisao) {
+    return decidirOuMandar({ acao: "salvar_capa_campanha", campanhaId: id, imagem: imagem || "", largura: largura, altura: altura }, decisao);
   }
 
   /* =================================================================
@@ -774,9 +1466,13 @@
 
   /* v9.14: a imagem de qualquer criação do Homebrew (o nome ficou por
      compatibilidade). `miniatura`: a versão pequena das listas. Imagem
-     vazia remove. */
-  function salvarImagemCriatura(id, imagem, miniatura) {
-    var corpo = { acao: "salvar_imagem_criatura", criaturaId: id, imagem: imagem };
+     vazia remove. `visto`: a versão do que a pessoa tinha na frente, que é a
+     da imagem, a da retirada ou "" (nunca houve); se outra decisão entrou
+     depois, ela fica (`imagem_mudou`). */
+  function salvarImagemCriatura(id, imagem, miniatura, soSeNaoHouver, visto) {
+    var corpo = comVisto({ acao: "salvar_imagem_criatura", criaturaId: id, imagem: imagem }, visto);
+    /* A imagem que vem com uma criação não troca a que alguém pôs depois. */
+    if (soSeNaoHouver) corpo.soSeNaoHouver = true;
     if (miniatura) corpo.miniatura = miniatura;
     return post(corpo);
   }
@@ -789,8 +1485,9 @@
 
   function listarUsuarios() { return post({ acao: "listar_usuarios" }); }
 
-  function salvarParticipantes(campanhaId, membros) {
-    return post({ acao: "salvar_participantes", campanhaId: campanhaId, membros: membros });
+  /* `decisao`: ver DECISÕES DA CAMPANHA. */
+  function salvarParticipantes(campanhaId, membros, decisao) {
+    return decidirOuMandar({ acao: "salvar_participantes", campanhaId: campanhaId, membros: membros }, decisao);
   }
 
   function listarPersonagensCampanha(campanhaId, opcoes) {
@@ -806,11 +1503,13 @@
     }, { segundoPlano: true });
   }
 
-  function vincularPersonagem(campanhaId, personagemId, vincular) {
-    return post({
+  /* `visto`: a revisão da ficha quando a pessoa decidiu. Se ela mudou de
+     campanha depois disso, a decisão mais nova fica (`conflito`). */
+  function vincularPersonagem(campanhaId, personagemId, vincular, visto, decisao) {
+    return decidirOuMandar(comVisto({
       acao: "vincular_personagem", campanhaId: campanhaId,
       personagemId: personagemId, vincular: vincular !== false,
-    });
+    }, visto), decisao);
   }
 
   /* O ajuste cirúrgico do painel do mestre: um campo, por id, com a
@@ -852,12 +1551,15 @@
   /* A rolagem JÁ aconteceu. O `rolagemId` é gerado por quem rolou e é a
      chave que impede uma retentativa de virar duas linhas no histórico.
      Nunca gere um id novo ao repetir o envio. */
+  /* `rolagem.visto`: a hora do servidor que a página conhecia no primeiro envio.
+     Se o histórico foi limpo depois dela, volta `historico_limpo`, com `limpoEm`
+     (js/historico.js decide se ela vai de novo). */
   function registrarRolagem(campanhaId, rolagem) {
     return post({
       acao: "registrar_rolagem", campanhaId: campanhaId,
       rolagemId: rolagem.id, personagemId: rolagem.personagemId || "",
       tipo: rolagem.tipo || "", nome: rolagem.nome || "",
-      dados: rolagem.dados,
+      dados: rolagem.dados, visto: rolagem.visto,
     });
   }
 
@@ -873,35 +1575,43 @@
     return post({ acao: "listar_documentos", campanhaId: campanhaId }, opcoes);
   }
 
-  function salvarDocumento(campanhaId, dados, rev) {
-    return post({ acao: "salvar_documento", campanhaId: campanhaId, dados: dados, rev: rev });
+  /* Criar documento, nota ou combate leva o `operacaoId` da janela aberta: se a
+     resposta se perder, repetir acha o que já nasceu (`repetida`; `igual`, se
+     o conteúdo é este; em `dados`, como está). Editar o que não existe mais não
+     o traz de volta (`nao_encontrado`, `excluido`). Excluir leva o que a pessoa
+     tinha na frente: a `rev` do documento ou do combate, a data da nota. Quem
+     usa é UI.janelaDeRegistro e, no combate, a própria seção dele. */
+  function salvarDocumento(campanhaId, dados, rev, operacaoId) {
+    return post({ acao: "salvar_documento", campanhaId: campanhaId, dados: dados, rev: rev, operacaoId: operacaoId });
   }
 
-  function excluirDocumento(campanhaId, documentoId) {
-    return post({ acao: "excluir_documento", campanhaId: campanhaId, documentoId: documentoId });
+  function excluirDocumento(campanhaId, documentoId, visto) {
+    return post(comVisto({ acao: "excluir_documento", campanhaId: campanhaId, documentoId: documentoId }, visto));
   }
 
   function lerImagemDocumento(campanhaId, documentoId, opcoes) {
     return post({ acao: "ler_imagem_documento", campanhaId: campanhaId, documentoId: documentoId }, opcoes);
   }
 
-  function salvarImagemDocumento(campanhaId, documentoId, imagem) {
-    return post({
+  /* `visto`: a data do documento na tela. Uma imagem posta depois dela fica. */
+  function salvarImagemDocumento(campanhaId, documentoId, imagem, visto) {
+    return post(comVisto({
       acao: "salvar_imagem_documento", campanhaId: campanhaId,
       documentoId: documentoId, imagem: imagem,
-    });
+    }, visto));
   }
 
   function listarNotasMestre(campanhaId) {
     return post({ acao: "listar_notas_mestre", campanhaId: campanhaId });
   }
 
-  function salvarNotaMestre(campanhaId, dados) {
-    return post({ acao: "salvar_nota_mestre", campanhaId: campanhaId, dados: dados });
+  /* `visto`: a data (`atualizadoEm`) da nota que a pessoa abriu. */
+  function salvarNotaMestre(campanhaId, dados, visto, operacaoId) {
+    return post(comVisto({ acao: "salvar_nota_mestre", campanhaId: campanhaId, dados: dados, operacaoId: operacaoId }, visto));
   }
 
-  function excluirNotaMestre(campanhaId, notaId) {
-    return post({ acao: "excluir_nota_mestre", campanhaId: campanhaId, notaId: notaId });
+  function excluirNotaMestre(campanhaId, notaId, visto) {
+    return post(comVisto({ acao: "excluir_nota_mestre", campanhaId: campanhaId, notaId: notaId }, visto));
   }
 
   function listarCombates(campanhaId, opcoes) {
@@ -912,11 +1622,12 @@
      o MESMO em toda repetição dele — gerar outro ao repetir seria pedir
      para aplicar duas vezes. */
   /* op: "aplicar" | "renovar" | "encerrar" | "rastreador" — ver
-     backend/Campanhas.gs, acaoEfeitoPersonagem. */
+     acaoEfeitoPersonagem, em backend/Ordem.gs. `dados.visto`, no rastreador e
+     ao renovar: { valendo, desde }, como estava quando a janela abriu. */
   function efeitoPersonagem(campanhaId, personagemId, operacaoId, dados) {
-    return post(Object.assign({
+    return gesto(Object.assign({
       acao: "efeito_personagem", campanhaId: campanhaId, personagemId: personagemId, operacaoId: operacaoId,
-    }, dados || {}));
+    }, dados || {}), "operacaoId");
   }
 
   /* Modo Hexatombe (v2.30): o mestre grava o estado inteiro (rev + opId);
@@ -965,8 +1676,10 @@
     var o = opcoes || {};
     return post({ acao: "ler_viagens", campanhaId: campanhaId, incluirVeiculos: !!o.incluirVeiculos }, o);
   }
-  function operarViagem(campanhaId, opId, operacao) {
-    return post({ acao: "viagem_operar", campanhaId: campanhaId, opId: opId, operacao: operacao });
+  /* `decisao`, só ao ligar e desligar: ver DECISÕES DA CAMPANHA. */
+  function operarViagem(campanhaId, opId, operacao, decisao) {
+    var corpo = { acao: "viagem_operar", campanhaId: campanhaId, opId: decisao ? decisao.operacao : opId, operacao: operacao };
+    return decisao ? decidirOuMandar(corpo, decisao) : gesto(corpo, "opId");
   }
 
   /* Perigos complexos (v2.48, AS5): o mesmo esquema do Hacking. */
@@ -987,9 +1700,7 @@
   function salvarOblivio(campanhaId, rev, opId, estado) {
     return post({ acao: "salvar_oblivio", campanhaId: campanhaId, rev: rev, opId: opId, estado: estado });
   }
-  function oblivioOperar(campanhaId, opId, operacao) {
-    return post({ acao: "oblivio_operar", campanhaId: campanhaId, opId: opId, operacao: operacao });
-  }
+  function oblivioOperar(campanhaId, opId, operacao, daMesa) { return operarNasFichas("oblivio_operar", campanhaId, opId, operacao, daMesa); }
   /* Vampiro (v5.0): a crônica do Narrador — o mesmo esquema do
      Oblívio. Quem não é o Narrador recebe só a vista dos jogadores; as
      operações que tocam fichas (momentos, XP, Máculas, alimentar-se de
@@ -1009,9 +1720,7 @@
   function salvarGoblins(campanhaId, rev, opId, estado) {
     return post({ acao: "salvar_goblins", campanhaId: campanhaId, rev: rev, opId: opId, estado: estado });
   }
-  function goblinsOperar(campanhaId, opId, operacao) {
-    return post({ acao: "goblins_operar", campanhaId: campanhaId, opId: opId, operacao: operacao });
-  }
+  function goblinsOperar(campanhaId, opId, operacao, daMesa) { return operarNasFichas("goblins_operar", campanhaId, opId, operacao, daMesa); }
 
   /* BRUTAL (v7.0): a Mesa da Diretora. Ler e operar o Thriller; `rev`
      só nas configurações (o servidor recusa sobre um estado velho). */
@@ -1021,7 +1730,18 @@
   function brutalOperar(campanhaId, opId, operacao, rev) {
     var corpo = { acao: "brutal_operar", campanhaId: campanhaId, opId: opId, operacao: operacao };
     if (rev !== undefined && rev !== null) corpo.rev = rev;
-    return post(corpo);
+    return gesto(corpo, "opId");
+  }
+  /* Hora de Aventura: a Mesa de Ooo. Ler (o mestre recebe tudo; o
+     jogador, a vista) e operar (rolado e aplicado no servidor, uma vez
+     por opId; `rev` só nas configurações). */
+  function lerHda(campanhaId, opcoes) {
+    return post({ acao: "ler_hda", campanhaId: campanhaId }, opcoes);
+  }
+  function hdaOperar(campanhaId, opId, operacao, rev) {
+    var corpo = { acao: "hda_operar", campanhaId: campanhaId, opId: opId, operacao: operacao };
+    if (rev !== undefined && rev !== null) corpo.rev = rev;
+    return gesto(corpo, "opId");
   }
   /* Tormenta20 (v8.0): a mesa do Mestre. Ler (o mestre recebe tudo; o
      jogador, a vista), salvar o estado (só o mestre, rev + opId) e
@@ -1033,9 +1753,7 @@
   function salvarTormenta20(campanhaId, rev, opId, estado) {
     return post({ acao: "salvar_tormenta20", campanhaId: campanhaId, rev: rev, opId: opId, estado: estado });
   }
-  function tormenta20Operar(campanhaId, opId, operacao) {
-    return post({ acao: "tormenta20_operar", campanhaId: campanhaId, opId: opId, operacao: operacao });
-  }
+  function tormenta20Operar(campanhaId, opId, operacao) { return operarNasFichas("tormenta20_operar", campanhaId, opId, operacao); }
   /* Ordem Paranormal RPG II (v9.0): a mesa. Ler (o Mestre recebe tudo;
      o jogador, a vista sem soluções) e operar (testes, habilidades,
      investigação, combate — rolados e aplicados no servidor, uma vez
@@ -1046,25 +1764,29 @@
   function ordem2Operar(campanhaId, opId, operacao, rev) {
     var corpo = { acao: "ordem2_operar", campanhaId: campanhaId, opId: opId, operacao: operacao };
     if (rev !== undefined && rev !== null) corpo.rev = rev;
-    return post(corpo);
+    return gesto(corpo, "opId");
   }
-  function vampiroOperar(campanhaId, opId, operacao) {
-    return post({ acao: "vampiro_operar", campanhaId: campanhaId, opId: opId, operacao: operacao });
-  }
+  function vampiroOperar(campanhaId, opId, operacao, daMesa) { return operarNasFichas("vampiro_operar", campanhaId, opId, operacao, daMesa); }
   /* Sincronia Conectiva (v2.48, AS5): gastar PE de outro sincronizado ou
      assumir o dano dele — o servidor confere a sincronia dos dois lados. */
   function sincroniaOperar(pedido) {
     var p = pedido || {};
-    return post({ acao: "sincronia_operar", campanhaId: p.campanhaId, personagemId: p.personagemId, alvoId: p.alvoId,
-      tipo: p.tipo, valor: p.valor, recurso: p.recurso, natureza: p.natureza, opId: p.opId });
+    return gesto({ acao: "sincronia_operar", campanhaId: p.campanhaId, personagemId: p.personagemId, alvoId: p.alvoId,
+      tipo: p.tipo, valor: p.valor, recurso: p.recurso, natureza: p.natureza, opId: p.opId }, "opId");
   }
 
   function lancarHexatombe(campanhaId, personagemId, operacaoId, dia, itens) {
     return post({ acao: "lancar_hexatombe", campanhaId: campanhaId, personagemId: personagemId, operacaoId: operacaoId, dia: dia, itens: itens });
   }
 
-  function lerImagemDoTurno(campanhaId, combateId) {
-    return post({ acao: "ler_imagem_do_turno", campanhaId: campanhaId, combateId: combateId });
+  /* `participanteId`: quem a tela mostra com a vez. Não escolhe a imagem, que é
+     sempre a de quem o servidor diz; serve para a busca de um não valer pela de
+     outro, ainda no ar, e para a `versao`: a da imagem que a tela já tem. Se a
+     vez e a versão ainda são essas, ela não vem de novo (`mesma`). */
+  function lerImagemDoTurno(campanhaId, combateId, participanteId, versao) {
+    var corpo = { acao: "ler_imagem_do_turno", campanhaId: campanhaId, combateId: combateId, participanteId: participanteId };
+    if (versao) corpo.versao = versao;
+    return post(corpo);
   }
 
   function atualizarCombate(campanhaId, combateId, rev, opId, ops) {
@@ -1074,12 +1796,15 @@
     });
   }
 
-  function salvarCombate(campanhaId, dados, rev) {
-    return post({ acao: "salvar_combate", campanhaId: campanhaId, dados: dados, rev: rev });
+  function salvarCombate(campanhaId, dados, rev, operacaoId) {
+    return post({ acao: "salvar_combate", campanhaId: campanhaId, dados: dados, rev: rev, operacaoId: operacaoId });
   }
 
-  function excluirCombate(campanhaId, combateId) {
-    return post({ acao: "excluir_combate", campanhaId: campanhaId, combateId: combateId });
+  /* `minha`: o id do lote desta tela que ainda está sem resposta. */
+  function excluirCombate(campanhaId, combateId, visto, minha) {
+    var corpo = comVisto({ acao: "excluir_combate", campanhaId: campanhaId, combateId: combateId }, visto);
+    if (minha) corpo.minha = minha;
+    return post(corpo);
   }
 
   /* =================================================================
@@ -1098,6 +1823,69 @@
     sem_configuracao: {
       titulo: "R.A.M.A. NÃO CONFIGURADO",
       texto: "O endereço do servidor ainda não foi informado. Preencha API_URL em js/config.js.",
+    },
+    homebrew_alterado: {
+      titulo: "ESTA CRIAÇÃO FOI EDITADA EM OUTRA SESSÃO",
+      texto: "Uma tentativa anterior chegou ao servidor, e alguém editou a criação depois. Nada foi sobrescrito, e esta versão não entrou. Se repetir, ela entra como outra criação.",
+    },
+    homebrew_excluido: {
+      titulo: "ESTA CRIAÇÃO FOI EXCLUÍDA EM OUTRA SESSÃO",
+      texto: "Nada foi recriado. O que você escreveu continua aqui: se salvar de novo, entra como uma criação nova, privada.",
+    },
+    homebrew_editado: {
+      titulo: "ESTA CRIAÇÃO MUDOU EM OUTRA TELA",
+      texto: "Nada foi gravado: ela foi alterada depois que você a abriu. Para ver como ficou, feche e abra de novo. Se salvar outra vez por aqui, a sua versão fica no lugar da outra.",
+    },
+    /* As mesmas três quando quem guardou foi uma ficha: não há editor
+       aberto, e o que se pode fazer está no botão do aviso (`acao`). */
+    "ficha:homebrew_editado": {
+      titulo: "ESTA CRIAÇÃO MUDOU EM OUTRA TELA",
+      texto: "Nada foi gravado: ela continua na biblioteca como ficou lá, e a ficha guarda a própria cópia.",
+      acao: "Guardar a da ficha",
+    },
+    "ficha:homebrew_excluido": {
+      titulo: "ESTA CRIAÇÃO FOI EXCLUÍDA DA BIBLIOTECA",
+      texto: "Nada foi recriado, e a cópia da ficha continua aqui. Guardada como nova, ela entra na biblioteca como outra criação, privada.",
+      acao: "Guardar como nova",
+    },
+    "ficha:homebrew_alterado": {
+      titulo: "ESTA CRIAÇÃO FOI EDITADA EM OUTRA TELA",
+      texto: "Um envio anterior chegou, e ela foi editada na biblioteca depois. Nada foi sobrescrito, e o que mudou na ficha não entrou.",
+      acao: "Guardar como outra",
+    },
+    imagem_mudou: {
+      titulo: "A IMAGEM MUDOU EM OUTRA TELA",
+      texto: "A que está na biblioteca foi posta depois que você abriu o editor, e ela ficou. Abra de novo para ver qual é.",
+    },
+    historico_limpo: {
+      titulo: "O HISTÓRICO FOI LIMPO",
+      texto: "O histórico de rolagens foi limpo depois do que esta tela mostrava.",
+    },
+    /* A da criação; a trocada pela ficha tem o próprio aviso (js/paginas/ficha.js). */
+    foto_mudou: {
+      titulo: "A FOTO MUDOU EM OUTRA TELA",
+      texto: "Depois que a ficha foi criada, a foto dela foi trocada ou retirada, e ficou como está lá.",
+    },
+    conta_mudou: {
+      titulo: "OUTRA CONTA ENTROU NESTE NAVEGADOR",
+      texto: "Nada foi enviado, para a criação não ir parar na conta errada. Volte à conta de antes em outra aba e repita aqui.",
+    },
+    /* Numa página de campanha. */
+    "campanha:conta_mudou": {
+      titulo: "OUTRA CONTA ENTROU NESTE NAVEGADOR",
+      texto: "Nada foi enviado: esta página ainda é da conta de antes. Atualize-a para continuar com a de agora.",
+    },
+    "campanha:nao_encontrado": {
+      titulo: "CAMPANHA NÃO ENCONTRADA",
+      texto: "Ela foi excluída, ou a sua conta não participa mais dela. Nada foi gravado.",
+    },
+    "campanha:sem_permissao": {
+      titulo: "ACESSO NEGADO",
+      texto: "A sua conta não pode mais mudar isto nesta campanha. Nada foi gravado.",
+    },
+    "campanha:conflito": {
+      titulo: "A CAMPANHA MUDOU EM OUTRA TELA",
+      texto: "Alguém decidiu isto depois do que estava à vista aqui. Nada foi gravado: confira como ficou e, se ainda quiser, faça de novo.",
     },
     sem_conexao: {
       titulo: "SEM CONEXÃO",
@@ -1148,6 +1936,20 @@
     dados_invalidos: {
       titulo: "DADOS RECUSADOS",
       texto: "O servidor não aceitou o conteúdo enviado. Confira os campos e tente de novo.",
+    },
+    /* Uma ação da mesa que alcança várias fichas; o motivo diz quem recebeu. */
+    parou_no_meio: {
+      titulo: "CONFIRA A MESA E AS FICHAS",
+      texto: "Esta ação parou no meio: uma parte dela foi gravada, e o resto não.",
+    },
+    /* A ficha não sai da campanha devendo uma marca; o motivo diz qual. */
+    copia_sem_conferir: {
+      titulo: "A CÓPIA NÃO FOI FEITA",
+      texto: "Não deu para conferir agora tudo o que esta ficha já usou, e a cópia poderia sair diferente dela. Nada foi criado. Tente de novo; se repetir, avise quem administra o R.A.M.A.",
+    },
+    marca_pendente: {
+      titulo: "A FICHA AINDA NÃO PODE SAIR",
+      texto: "Uma mudança desta campanha ainda não foi guardada na ficha, e agora não foi possível guardá-la. Nada mudou: tente de novo.",
     },
     /* v4.0 — uma ferramenta de um sistema numa campanha de outro (a
        campanha trocou de sistema enquanto a tela estava aberta). */
@@ -1227,9 +2029,58 @@
       titulo: "PASTA NÃO ENCONTRADA",
       texto: "A pasta pode ter sido excluída em outro aparelho. A lista foi mantida como estava.",
     },
+    organizacao_mudou: {
+      titulo: "ORGANIZAÇÃO ALTERADA",
+      texto: "Este personagem mudou de lugar em outra tela. A organização foi atualizada.",
+    },
+    destino_mudou: {
+      titulo: "O LUGAR ESCOLHIDO MUDOU",
+      texto: "Quem estava ao lado do lugar escolhido mudou de lugar em outra tela. Nada foi gravado.",
+    },
+    organizacao_indisponivel: {
+      titulo: "ORGANIZAÇÃO NÃO CONFERIDA AGORA",
+      texto: "O servidor não conseguiu ler o estado da organização e preferiu não mexer em nada. Costuma passar em instantes: tente de novo.",
+    },
+    organizacao_sem_espaco: {
+      titulo: "SEM ESPAÇO PARA ESTA MUDANÇA",
+      texto: "A planilha não tem onde anotar esta mudança com segurança, e nada foi alterado. Tente com menos personagens de uma vez; se continuar, avise quem administra o R.A.M.A.",
+    },
+    ordem_indisponivel: {
+      titulo: "ORDEM AINDA INDISPONÍVEL",
+      texto: "A planilha ainda não tem onde guardar a ordem manual: falta rodar setupRama no Apps Script. As pastas continuam funcionando.",
+    },
     limite_pastas: {
       titulo: "LIMITE DE PASTAS",
       texto: "Esta conta já tem 100 pastas. Exclua uma que não use mais antes de criar outra.",
+    },
+    /* A biblioteca de Homebrew. */
+    destino_dentro: {
+      titulo: "DESTINO DENTRO DA PRÓPRIA PASTA",
+      texto: "Uma pasta não pode ir para dentro dela mesma nem de uma pasta que ela contém. Nada foi alterado.",
+    },
+    profundidade: {
+      titulo: "PASTAS DEMAIS UMA DENTRO DA OUTRA",
+      texto: "A biblioteca aceita até 8 níveis de pastas. Nada foi alterado.",
+    },
+    nomes_em_conflito: {
+      titulo: "JÁ EXISTE UMA PASTA COM ESTE NOME",
+      texto: "No lugar de destino já há uma pasta com o mesmo nome. Dê outro nome a uma delas.",
+    },
+    muitos_itens: {
+      titulo: "ITENS DEMAIS DE UMA VEZ",
+      texto: "Selecione menos itens e repita. Nada foi alterado.",
+    },
+    limite_favoritos: {
+      titulo: "LIMITE DE FAVORITOS",
+      texto: "Esta conta chegou ao limite de favoritos. Retire algum antes de favoritar outro.",
+    },
+    nome_mudou: {
+      titulo: "O NOME MUDOU EM OUTRA TELA",
+      texto: "Esta pasta ganhou outro nome depois que você a abriu aqui. Nada foi alterado.",
+    },
+    previa_mudou: {
+      titulo: "O CONTEÚDO MUDOU",
+      texto: "O que seria excluído mudou depois que você conferiu. Confira de novo antes de confirmar.",
     },
     /* Feedback. Nenhuma frase mostra endereço nem detalhe do Discord. */
     feedback_invalido: {
@@ -1295,8 +2146,13 @@
     return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   }
 
-  function frase(resposta) {
+  /* `opcoes.daFicha`: quem guardou no Homebrew foi uma ficha.
+     `opcoes.daCampanha`: é a gravação de uma campanha; `repetirPor` diz como
+     mandar de novo, quando não é pelo botão do aviso.
+     `opcoes.criando`: é a criação de uma ficha, e isto é o que fazer. */
+  function frase(resposta, opcoes) {
     var codigo = (resposta && resposta.erro) || "servidor_falhou";
+    var daFicha = !!(opcoes && opcoes.daFicha), daCampanha = !!((opcoes && opcoes.daCampanha) || (resposta && resposta.daCampanha));
 
     /* O limite de uma ficha inteira. Os números vêm do servidor — o site
        não guarda cópia dele, então quem mudar o limite lá não precisa
@@ -1312,7 +2168,39 @@
       };
     }
 
-    var f = FRASES[codigo];
+    /* Sem resposta, a gravação pode ter chegado, e nada se repete sozinho. */
+    if (resposta && resposta.gravacaoIncerta && daCampanha) {
+      var repetir = (opcoes && opcoes.repetirPor) || (resposta.gesto && !(opcoes && opcoes.tentarDeNovo)
+        ? "Repita pelo mesmo botão: vai este mesmo pedido, e ele não vale duas vezes."
+        : "“Tentar de novo” manda este mesmo, como foi escolhido, e não passa por cima do que mudar nesse meio tempo.");
+      return { titulo: "O SERVIDOR NÃO RESPONDEU", texto: "O pedido pode ter chegado ou não. " + repetir };
+    }
+    if (resposta && resposta.gravacaoIncerta) {
+      return { titulo: "O SERVIDOR NÃO RESPONDEU", texto: opcoes && opcoes.criando
+        ? "A ficha pode ter sido criada ou não. " + opcoes.criando
+        : daFicha
+        ? "O envio pode ter chegado ou não. “Tentar de novo” repete este mesmo, sem duplicar e sem passar por cima do que tiver mudado na biblioteca."
+        : "A gravação pode ter chegado ou não. Repita pelo mesmo botão; se preferir parar, atualize a página para conferir." };
+    }
+    /* A ficha perguntou antes qual é a versão de lá, e ninguém respondeu. */
+    if (daFicha && semResposta(resposta)) {
+      return { titulo: (FRASES[codigo] || FRASES.prazo).titulo, texto: "Nada foi enviado à biblioteca, e a ficha guarda a própria cópia. “Tentar de novo” repete este envio." };
+    }
+
+    var f = (daFicha && FRASES["ficha:" + codigo]) || (daCampanha && FRASES["campanha:" + codigo]) || FRASES[codigo];
+    var agora = (resposta && resposta.dados) || {};
+    if (codigo === "homebrew_editado" && agora.nome) {
+      var comoEsta = "“" + agora.nome + "” e está " + (agora.visibilidade === "publico" ? "pública" : "privada") + ".";
+      return { titulo: f.titulo, acao: f.acao, texto: daFicha ? f.texto + " A da biblioteca se chama " + comoEsta
+        : f.texto.replace("você a abriu.", "você a abriu, e agora se chama " + comoEsta) };
+    }
+    /* Os tetos da biblioteca de Homebrew vêm do servidor. */
+    var teto = resposta && resposta.dados && Number(resposta.dados.limite);
+    if (f && teto && codigo === "limite_pastas") return { titulo: f.titulo, texto: f.texto.replace("100", String(teto)) };
+    if (f && teto && codigo === "limite_favoritos") return { titulo: f.titulo, texto: "Esta conta já tem " + milhares(teto) + " favoritos. Retire algum antes de favoritar outro." };
+    if (f && teto && codigo === "muitos_itens") return { titulo: f.titulo, texto: "São no máximo " + milhares(teto) + " de cada vez. Selecione menos itens e repita. Nada foi alterado." };
+    if (f && teto && codigo === "profundidade") return { titulo: f.titulo, texto: f.texto.replace("8", String(teto)) };
+    if (f && (codigo === "parou_no_meio" || codigo === "marca_pendente") && resposta.motivo) return { titulo: f.titulo, texto: resposta.motivo };
     if (f) return f;
     return {
       titulo: "ALGO DEU ERRADO",
@@ -1327,13 +2215,30 @@
   }
 
   global.RAMAApi = {
+    novaDecisao: novaDecisao,
+    repetirDecisao: repetirDecisao,
+    superarDecisao: superarDecisao,
+    decisaoDaqui: decisaoDaqui,
+    juntarDaCampanha: juntarDaCampanha,
+    ligarMecanica: ligarMecanica,
+    encerrarGesto: encerrarGesto,
+    comoPedido: comoPedido,
+    aoRepetirGesto: aoRepetirGesto,
+    superarCampanha: superarCampanha,
+    reconhecerDecisoes: reconhecerDecisoes,
+    versaoDoAssunto: versaoDoAssunto,
+    decisoesAnteriores: decisoesAnteriores,
+
     post: post,
     lote: lote,
+    juntas: juntas,
     aoOperar: aoOperar,
     operacoesEmAndamento: resumoDasOperacoes,
     aceitaLote: function () { return servidorAceitaLote; },
     podeRepetir: podeRepetir,
     podeRepetirPedido: podeRepetirPedido,
+    horaDoServidor: horaDoServidor,
+    agoraNoServidor: agoraNoServidor,
     novaOperacao: novaOperacao,
     ehErroDeSessao: ehErroDeSessao,
 
@@ -1346,7 +2251,6 @@
     listarPersonagens: listarPersonagens,
     lerPersonagem: lerPersonagem,
     criarPersonagem: criarPersonagem,
-    lerFichaCris: lerFichaCris,
     salvarPersonagem: salvarPersonagem,
     excluirPersonagem: excluirPersonagem,
     duplicarPersonagem: duplicarPersonagem,
@@ -1356,15 +2260,27 @@
     acessoPersonagem: acessoPersonagem,
     copiarPersonagem: copiarPersonagem,
     criarPasta: criarPasta,
+    criarPastaHomebrew: criarPastaHomebrew,
+    renomearPastaHomebrew: renomearPastaHomebrew,
+    excluirPastaHomebrew: excluirPastaHomebrew,
+    moverHomebrew: moverHomebrew,
+    bibliotecaHomebrew: bibliotecaHomebrew,
+    organizarHomebrew: organizarHomebrew,
+    previaExcluirHomebrew: previaExcluirHomebrew,
+    visibilidadeHomebrew: visibilidadeHomebrew,
     renomearPasta: renomearPasta,
     excluirPasta: excluirPasta,
     moverPersonagem: moverPersonagem,
+    organizarPersonagens: organizarPersonagens,
     lerFoto: lerFoto,
+    fotoLida: fotoLida,
+    fotoEmDuvida: fotoEmDuvida,
     lerFotos: lerFotos,
     lerAvatares: lerAvatares,
     lerCapas: lerCapas,
 
     salvarFoto: salvarFoto,
+    salvarFotoDaCriacao: salvarFotoDaCriacao,
     listarImagensPersonagem: listarImagensPersonagem,
     lerImagensPersonagem: lerImagensPersonagem,
     salvarImagemPersonagem: salvarImagemPersonagem,
@@ -1372,6 +2288,11 @@
 
     listarHomebrew: listarHomebrew,
     salvarHomebrew: salvarHomebrew,
+    gravacaoDe: gravacaoDe,
+    gravacaoDaFicha: gravacaoDaFicha,
+    aoSuperar: aoSuperar,
+    dispensar: dispensar,
+    semResposta: semResposta,
     excluirHomebrew: excluirHomebrew,
 
     listarCampanhas: listarCampanhas,
@@ -1457,6 +2378,8 @@
     lerOrdem2: lerOrdem2,
     ordem2Operar: ordem2Operar,
     brutalOperar: brutalOperar,
+    lerHda: lerHda,
+    hdaOperar: hdaOperar,
     lerTormenta20: lerTormenta20,
     salvarTormenta20: salvarTormenta20,
     tormenta20Operar: tormenta20Operar,

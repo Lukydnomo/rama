@@ -45,7 +45,7 @@
 
   function aba(ctx) {
     var alvo = el("div.pilha", {}, [UI.carregando("Consultando os perigos", { forma: "lista", retrato: false, etiquetas: 2, linhas: 1, tamanho: "medio" })]);
-    var memoria = { estado: null, rev: 0, vista: null, mestre: ctx.ehMestre(), ocupado: false, aberto: "" };
+    var memoria = { estado: null, rev: 0, vista: null, mestre: ctx.ehMestre(), aberto: "" };
 
     /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
        a revisão nem o papel. */
@@ -53,10 +53,12 @@
     async function carregar(segundoPlano) {
       var vez = leituras.pedir();
       var r = await global.RAMAApi.lerPerigos(ctx.campanhaId, { segundoPlano: !!segundoPlano });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.rev)) return;
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.rev)) return r;
       receber(r);
       if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      mesa.conferir();
+      return r;
     }
     function receber(r) {
       memoria.rev = U.inteiro(r.rev, 0);
@@ -65,44 +67,32 @@
       memoria.vista = memoria.mestre ? null : r.dados.vista;
     }
 
-    ctx.aoAtualizar("perigos", function () { if (!memoria.ocupado) carregar(true); });
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return mesa.ocupada() ? global.RAMASincronia.OCUPADA : carregar(true); }
+    ctx.aoAtualizar("perigos", reler);
+
+    /* A gravação do estado inteiro, e o que ela faz sem resposta (js/fila.js). */
+    var mesa = global.RAMAFila.mesa({
+      chave: "perigos:" + ctx.campanhaId, raiz: alvo, contexto: "gravação dos perigos",
+      outra: "Outra janela mudou os perigos antes. A tela foi atualizada: confira e refaça.",
+      rev: function () { return memoria.rev; }, novoId: opId,
+      salvar: function (rev, id, estado) { return global.RAMAApi.salvarPerigos(ctx.campanhaId, rev, id, estado); },
+      /* Só uma revisão mais nova já aceita fica no lugar do estado desta resposta. */
+      receber: function (g) { if (leituras.gravou(g.rev)) receber(g); },
+      reler: function () { return carregar(true); }, pintar: pintar,
+      antes: function (p) { (p.r.avisos || []).forEach(function (a) { UI.aviso(a, { duracao: 9000 }); }); },
+    });
 
     /* Uma operação: cópia → regra → gravação. */
-    async function operar(perigoId, fn, sucesso) {
-      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
-      U.tentarGravar(alvo);
-      if (memoria.ocupado) return false;
-      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
-         ação partiu. */
-      if (U.restaurandoRascunhos()) return false;
-      var envio = U.prepararEnvio(alvo);
-      var copia = P().normalizar(U.copiar(memoria.estado));
-      var inst = perigoId ? P().perigo(copia, perigoId) : null;
-      if (perigoId && !inst) { UI.avisoAtencao("O perigo não existe mais."); return false; }
-      var r = fn(copia, inst);
-      if (!r || !r.ok) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return false; }
-      memoria.ocupado = true;
-      try {
-        var g = await global.RAMAApi.salvarPerigos(ctx.campanhaId, memoria.rev, opId(), copia);
-        if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) {
-            if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar);
-            UI.avisoAtencao("Outra janela mudou os perigos antes. A tela foi atualizada: confira e refaça.");
-            return false;
-          }
-          UI.avisoDeFalha(g, "gravação dos perigos");
-          return false;
-        }
-        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
-        if (leituras.gravou(g.rev)) receber(g);
-        U.confirmarEnvio(envio);
-        (r.avisos || []).forEach(function (a) { UI.aviso(a, { duracao: 9000 }); });
-        if (sucesso) sucesso(r);
-        U.manterRascunhos(alvo, pintar, { envio: envio });
-        return true;
-      } finally {
-        memoria.ocupado = false;
-      }
+    function operar(perigoId, fn, sucesso) {
+      return mesa.operar(function () {
+        var copia = P().normalizar(U.copiar(memoria.estado));
+        var inst = perigoId ? P().perigo(copia, perigoId) : null;
+        if (perigoId && !inst) { UI.avisoAtencao("O perigo não existe mais."); return null; }
+        var r = fn(copia, inst);
+        if (!r || !r.ok) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return null; }
+        return { estado: copia, r: r };
+      }, sucesso);
     }
 
     function pintar() {
@@ -150,14 +140,7 @@
       var partes = [UI.painel("Perigos complexos", el("div.pilha--curta", { class: "pilha" }, [
         linha("Arquivos Secretos 5, p. 66–69. Uma cena por si só, resolvida com testes estendidos (OPRPG p. 77): cada personagem faz UMA ação por rodada; as ações são sugestões, e soluções criativas valem a critério do mestre. As ações pertencem ao perigo — não são usos novos de perícia."),
         el("label.r-marca", {}, [
-          el("input", { type: "checkbox", checked: e.ativo, onchange: function (ev) {
-            var sim = ev.target.checked;
-            operar("", function (c) { return P().ligar(c, sim); }).then(function (ok) {
-              if (!ok) { ev.target.checked = !sim; return; }
-              if (!sim) UI.aviso("Perigos complexos desligados: a aba saiu da campanha. Nada foi apagado — para ligar de novo, Configurações → Mecânicas opcionais.", { duracao: 9000 });
-              if (ctx.definirMecanica) ctx.definirMecanica("perigos", sim);
-            });
-          } }),
+          el("input", { type: "checkbox", checked: e.ativo, onchange: function (ev) { ctx.ligarMecanica("perigos", ev.target.checked, ev.target); } }),
           el("span", { texto: "Usar perigos complexos nesta campanha" }),
         ]),
         e.ativo ? el("div.faixa", {}, [mini("Novo perigo complexo…", novoPerigo, { classe: "r-botao--principal" })]) : null,
@@ -385,22 +368,16 @@
     return alvo;
   }
 
-  /* Ligar ou desligar de fora da aba (Configurações → Mecânicas
-     opcionais). Lê, aplica e grava pelo caminho de sempre; um conflito
-     relê e tenta mais uma vez. Só o mestre grava: o servidor confere. */
-  async function definirAtivo(campanhaId, ativo) {
-    var g = null;
-    for (var tentativa = 0; tentativa < 2; tentativa++) {
-      var r = await global.RAMAApi.lerPerigos(campanhaId);
-      if (!r.ok) return r;
-      if (!r.dados || !r.dados.mestre) return { ok: false, erro: "sem_permissao" };
-      var estado = P().normalizar(r.dados.estado);
-      if (!!estado.ativo === !!ativo) return { ok: true };
+  /* Ligar ou desligar de fora da aba (Configurações → Mecânicas opcionais).
+     `decisao` é a de quem clicou (js/api.js): repetir usa a mesma. Só o mestre
+     grava: o servidor confere. */
+  function definirAtivo(campanhaId, ativo, decisao) {
+    return global.RAMAApi.ligarMecanica(campanhaId, "perigos", decisao, function (bruto) {
+      var estado = P().normalizar(bruto);
+      if (!!estado.ativo === !!ativo) return null;
       P().ligar(estado, ativo);
-      g = await global.RAMAApi.salvarPerigos(campanhaId, U.inteiro(r.rev, 0), opId(), estado);
-      if (g.ok || g.erro !== "conflito") return g;
-    }
-    return g;
+      return estado;
+    });
   }
 
   global.RAMACampanhaPerigos = { aba: aba, definirAtivo: definirAtivo };

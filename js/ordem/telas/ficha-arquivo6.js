@@ -1001,14 +1001,14 @@
     var o = ordemDe(ctx);
     var d = dadosDoItem(item);
     var l = [];
-    if (ehMedicamento(item)) l.push({ rotulo: "Aplicar (ação padrão)…", aoClicar: function () { aplicarMedicamento(ctx, item); } });
+    if (ehMedicamento(item)) l.push({ jogo: "Aplicar", rotulo: "Aplicar (ação padrão)…", aoClicar: function () { aplicarMedicamento(ctx, item); } });
     if (item.origemCatalogoId === ID.anel) {
-      l.push({ rotulo: d.vestida ? "Tirar o anel" : "Usar o anel", aoClicar: function () {
+      l.push({ jogo: d.vestida ? "Tirar" : "Usar", rotulo: d.vestida ? "Tirar o anel" : "Usar o anel", aoClicar: function () {
         if (!item.ordem) item.ordem = {};
         if (d.vestida) delete item.ordem.vestida; else item.ordem.vestida = true;
         salvar(ctx);
       } });
-      if (d.vestida) l.push({ rotulo: "Reação: RD 4d10 contra dano de nidere (2 " + sigla(o) + ")", aoClicar: function () {
+      if (d.vestida) l.push({ jogo: "Reação: RD 4d10", rotulo: "Reação: RD 4d10 contra dano de nidere (2 " + sigla(o) + ")", aoClicar: function () {
         UI.confirmar({ titulo: "Anel Invertido", texto: "Só contra dano causado por um nidere (a mesa confirma). Gastar 2 " + sigla(o) + "?", rotuloConfirmar: "Usar" }).then(function (ok) {
           if (!ok) return;
           var g = gastar(ctx, 2);
@@ -1032,10 +1032,10 @@
     if (!A6()) return [];
     var d = dadosDoItem(item);
     var l = [];
-    if (d.envelhecida === 1) l.push(["Envelhecida", "−1 dado nos testes de ataque (Escudo Espiral Temporal); envelhecer de novo a quebra"]);
-    if (d.envelhecida === 2) l.push(["Envelhecida", "quebrada (Escudo Espiral Temporal, AS6 p. 71)"]);
-    if (A6().ehKitDeMedicina(item) && d.usosFarmaceutico) l.push(["Farmacêutico de Campo", d.usosFarmaceutico + " de " + A6().USOS_DO_KIT + " usos — no 3º, o kit é consumido"]);
-    if (item.origemCatalogoId === ID.anel) l.push(["Em uso", d.vestida ? "sim" : "não — guardado, o anel não protege"]);
+    if (d.envelhecida === 1) l.push(["Envelhecida", "−1 dado nos testes de ataque (Escudo Espiral Temporal); envelhecer de novo a quebra.", { tom: "restricao", aplicacao: "aplicada", curto: "Envelhecida: −1 dado" }]);
+    if (d.envelhecida === 2) l.push(["Envelhecida", "Quebrada (Escudo Espiral Temporal, AS6 p. 71).", { tom: "restricao", curto: "Quebrada" }]);
+    if (A6().ehKitDeMedicina(item) && d.usosFarmaceutico) l.push(["Farmacêutico de Campo", d.usosFarmaceutico + " de " + A6().USOS_DO_KIT + " usos — no 3º, o kit é consumido", { leitura: { valor: d.usosFarmaceutico + " de " + A6().USOS_DO_KIT, nota: "usos; no 3º, o kit é consumido" } }]);
+    if (item.origemCatalogoId === ID.anel) l.push(d.vestida ? ["Em uso", "O anel protege enquanto estiver no dedo.", { tom: "ativo", curto: "Em uso" }] : ["Fora de uso", "Guardado, o anel não protege.", { tom: "condicao" }]);
     return l;
   }
 

@@ -262,7 +262,7 @@
         }
         return { texto: r.texto || "Requisito do livro (conferir pela mesa)" };
       });
-      return { chave: "ordem:" + p.chave, nome: p.nome, elemento: p.elemento || "", texto: p.resumo || "", afinidade: p.afinidade || "", requisitos: reqs, deOrdem: true, fonte: p.fonte, pagina: p.pagina };
+      return { chave: "ordem:" + p.chave, nome: p.nome, elemento: p.elemento || "", texto: p.resumo || "", afinidade: P.textoDaAfinidade(p), requisitos: reqs, deOrdem: true, fonte: p.fonte, pagina: p.pagina };
     });
   }
   function paranormais() { return PARANORMAIS_PROPRIOS.concat(paranormaisDeOrdem()); }

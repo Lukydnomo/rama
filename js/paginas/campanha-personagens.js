@@ -85,7 +85,9 @@
     cartoes: {},
     grade: null,
     contagem: null,
-    /* chave da fila → { base, valor } */
+    /* chave da fila → { base, rev, enviados, valor }: o número e a revisão
+       que estavam na frente de quem começou a mexer, os valores que saíram
+       e ainda não tiveram resposta, e o que a tela mostra. */
     pendentes: {},
   };
 
@@ -212,26 +214,23 @@
     ]);
   }
 
-  async function alternarOcultacao(ctx, botao, ligar) {
-    var r = await UI.ocupar(botao, function () {
-      return global.RAMAApi.salvarCampanha(ctx.campanhaId, undefined, { ocultarStatusJogadores: ligar });
-    }, { rotulo: ligar ? "Ligando…" : "Desligando…" });
-
-    if (!r || r.ignorado) return;
-    if (!r.ok) {
-      UI.avisoDeFalha(r, "configuração de status", {
-        tentarDeNovo: function () { alternarOcultacao(ctx, U.$("#mesa-ocultar-status") || botao, ligar); },
-      });
-      return;
-    }
-
-    ctx.definirCampanha({ ocultarStatusJogadores: !!(r.dados ? r.dados.ocultarStatusJogadores : ligar) }, r.rev);
-    pintarOcultacao(ctx);
-    var foco = U.$("#mesa-ocultar-status");
-    if (foco) foco.focus();
-    UI.avisoOk(ligar
-      ? "Status escondidos: os jogadores deixam de receber os recursos dos outros personagens."
-      : "Status visíveis para a mesa.");
+  /* A chave se redesenha com a campanha (aoAtualizar). */
+  function alternarOcultacao(ctx, botao, ligar) {
+    return ctx.decidir("status", {
+      botao: botao, rotulo: ligar ? "Ligando…" : "Desligando…", contexto: "configuração de status",
+      nome: ligar ? "Esconder status dos jogadores" : "Mostrar status dos jogadores",
+      mandar: function (g) { return global.RAMAApi.salvarCampanha(ctx.campanhaId, ctx.rev, { ocultarStatusJogadores: ligar }, g); },
+      feito: function () {
+        var foco = U.$("#mesa-ocultar-status");
+        if (foco) foco.focus();
+        UI.avisoOk(ligar
+          ? "Status escondidos: os jogadores deixam de receber os recursos dos outros personagens."
+          : "Status visíveis para a mesa.");
+      },
+      mudou: function (r) {
+        UI.avisoAtencao(ctx.textoDoConflito(r, ctx.campanha.ocultarStatusJogadores ? "Os status estão escondidos." : "Os status estão visíveis."), { duracao: 9000 });
+      },
+    });
   }
 
   function contar() {
@@ -252,8 +251,8 @@
 
   function criarCartao(ctx, p) {
     var cartao = {
-      /* O objeto que a fila segura: a revisão sobe nele a cada gravação,
-         e todos os recursos do mesmo personagem enxergam a mesma. */
+      /* `rev`: a ficha que o cartão mostra. Um ajuste parte dela, e guarda
+         consigo a de quando começou (`pendentes`). */
       personagem: { id: p.id, nome: p.nome, rev: U.inteiro(p.rev, 0) },
       resumo: null,
       recursos: {},
@@ -425,6 +424,7 @@
     var c = {
       recurso: recurso,
       editando: false,
+      visto: null,
       exibido: recurso.atual,
       raiz: el("div.mesa-recurso.mesa-recurso--" + recurso.cor),
     };
@@ -469,13 +469,17 @@
       c.raiz.classList.toggle("mesa-recurso--pendente", !!painel.pendentes[chaveFila]);
     }
 
-    function alterar(novo) {
+    function naFrente() { return { base: c.recurso.cru, rev: cartao.personagem.rev }; }
+
+    /* `visto`: o que estava na frente quando a edição abriu. O ajuste vale
+       contra isso, mesmo que a mesa traga outro número antes de ele sair. */
+    function alterar(novo, visto) {
       var r = c.recurso;
       var v = PM.limitar(novo, r);
       if (v === c.exibido) return;
 
       var pend = painel.pendentes[chaveFila];
-      if (!pend) pend = painel.pendentes[chaveFila] = { base: r.cru };
+      if (!pend) pend = painel.pendentes[chaveFila] = Object.assign({ enviados: [] }, visto || naFrente());
       pend.valor = v;
       c.exibido = v;
       pintar();
@@ -485,7 +489,7 @@
         personagem: cartao.personagem,
         alvo: r.alvo, itemId: r.itemId, campo: r.campo,
         valor: v,
-        base: pend.base,
+        pend: pend,
         recurso: r,
         rotulo: r.nome,
       });
@@ -494,6 +498,8 @@
     function abrirEdicao() {
       if (c.editando) return;
       c.editando = true;
+      c.visto = naFrente();
+      var abriu = c.exibido;
 
       var erro = el("span.mesa-recurso__erro", { role: "alert" });
       var campo = el("input.mesa-recurso__entrada", {
@@ -510,7 +516,7 @@
           return;
         }
         fechar();
-        alterar(v.valor);
+        if (v.valor !== abriu) alterar(v.valor, c.visto);
         numero.focus();
       }
 
@@ -521,6 +527,7 @@
 
       function fechar() {
         c.editando = false;
+        if (!painel.pendentes[chaveFila]) c.exibido = c.recurso.atual;
         U.trocar(linha, [menos, barra, mais]);
         pintar();
       }
@@ -547,6 +554,7 @@
     }
 
     c.pintar = pintar;
+    c.naFrente = naFrente;
     c.chaveFila = chaveFila;
 
     /* Uma listagem nova: limites e máximo mudam sempre; o valor só se
@@ -572,10 +580,14 @@
       enviar: function (a) {
         /* Um id por ajuste, criado no primeiro envio e mantido nas
            repetições: é por ele que o servidor reconhece o mesmo ajuste
-           chegando de novo quando a resposta se perdeu. */
+           chegando de novo quando a resposta se perdeu. A revisão é a de
+           quando se começou a mexer neste recurso: a que a mesa trouxe
+           depois não autoriza um valor escolhido antes dela. */
         if (!a.operacaoId) a.operacaoId = global.RAMAApi.novaOperacao();
+        a.rev = a.pend.rev;
+        a.pend.enviados.push(a.valor);
         return global.RAMAApi.ajustarPersonagem(
-          a.personagem.id, a.personagem.rev, a.alvo, a.itemId, a.campo, a.valor, painel.ctx.campanhaId, a.operacaoId
+          a.personagem.id, a.rev, a.alvo, a.itemId, a.campo, a.valor, painel.ctx.campanhaId, a.operacaoId
         );
       },
 
@@ -587,47 +599,72 @@
       },
 
       /* A ficha mudou em outro lugar. Reenviar só se este recurso não
-         mudou lá — ver o cabeçalho. */
+         mudou lá — ver o cabeçalho. O que está lá pode ser um envio daqui
+         cuja resposta se perdeu: este mesmo, e não há o que mandar, ou um
+         anterior dele. */
       aoConflito: async function (a) {
-        var lista = await buscarEAtualizar(painel.ctx, false);
-        if (!lista) return null;
-        var novo = lista.filter(function (x) { return x.id === a.personagem.id; })[0];
+        var r = await painel.ctx.buscarPersonagens();
+        if (!r.ok) return r;
+        aplicarLista(painel.ctx, r.dados || []);
+        var novo = (r.dados || []).filter(function (x) { return x.id === a.personagem.id; })[0];
         if (!novo) { a.motivo = "saiu"; return null; }
-        if (!PM.podeReenviar(novo, a.recurso, a.base)) {
+        var la = PM.valorGuardado(novo, a.recurso), rev = U.inteiro(novo.rev, a.pend.rev);
+        if (la === a.valor) return { ok: true, rev: rev, dados: { valor: la } };
+        if (!PM.podeReenviar(novo, a.recurso, a.pend.base) && a.pend.enviados.indexOf(la) < 0) {
           a.motivo = "mudou";
-          a.valorNovo = PM.valorGuardado(novo, a.recurso);
+          a.valorNovo = la;
           return null;
         }
-        a.personagem.rev = Math.max(a.personagem.rev, U.inteiro(novo.rev, a.personagem.rev));
+        a.pend.base = la;
+        a.pend.rev = rev;
         return a;
       },
 
       aoConcluir: function (chave, a, r) {
-        a.personagem.rev = U.inteiro(r.rev, a.personagem.rev);
         var pend = painel.pendentes[chave];
+        var rev = U.inteiro(r.rev, a.rev);
         var confirmado = r.dados && r.dados.valor !== undefined ? r.dados.valor : a.valor;
         var cartao = painel.cartoes[a.personagem.id];
         var controle = cartao && cartao.recursos[a.recurso.chave];
 
+        /* Só este ajuste mudou a ficha: os outros que esperam por ela
+           partem daqui, sem um conflito com o próprio painel. */
+        if (rev === a.rev + 1) {
+          Object.keys(painel.pendentes).forEach(function (k) {
+            var p = painel.pendentes[k];
+            if (k.indexOf(a.personagem.id + "/") === 0 && p.rev === a.rev) p.rev = rev;
+          });
+        }
+
+        /* A mesa pode já ter trazido a ficha mais nova do que esta resposta:
+           o número dela fica. */
+        if (cartao && cartao.personagem.rev <= rev) {
+          cartao.personagem.rev = rev;
+          if (controle) controle.recurso.cru = controle.recurso.atual = confirmado;
+        }
+
+        /* Chegou clique durante o voo: o próximo envio parte daqui. */
+        if (pend) Object.assign(pend, { base: confirmado, rev: rev, enviados: [] });
         if (pend && pend.valor === a.valor) {
           /* Nada mais novo esperando: a tela passa a mostrar o que o
              servidor confirmou (ele pode ter aparado no máximo). */
           delete painel.pendentes[chave];
-          if (controle) {
-            controle.recurso.cru = confirmado;
-            if (!controle.editando) { controle.exibido = confirmado; controle.pintar(); }
-          }
-        } else if (pend) {
-          /* Chegou clique durante o voo: o próximo envio parte daqui. */
-          pend.base = confirmado;
-          if (controle) controle.recurso.cru = confirmado;
+          if (controle && !controle.editando) { controle.exibido = controle.recurso.atual; controle.pintar(); }
         }
+        if (controle && controle.editando) controle.visto = { base: confirmado, rev: rev };
         if (cartao) mostrarEstado(cartao, "Salvo.", "ok", 1800);
       },
 
       aoFalhar: async function (chave, a, r) {
         delete painel.pendentes[chave];
         var cartao = painel.cartoes[a.personagem.id];
+        var controle = cartao && cartao.recursos[a.recurso.chave];
+
+        /* O número escolhido não está lá nem a caminho: sai da tela já. */
+        if (controle) {
+          controle.visto = controle.naFrente();
+          if (!controle.editando) { controle.exibido = controle.recurso.atual; controle.pintar(); }
+        }
 
         if (a.motivo === "mudou") {
           mostrarEstado(cartao, a.recurso.rotulo + " mudou em outro aparelho. O seu ajuste não foi aplicado.", "erro");
@@ -641,7 +678,9 @@
           UI.avisoAtencao("A ficha de " + a.personagem.nome + " continua sendo alterada em outro aparelho. Os números foram recarregados.");
         } else {
           mostrarEstado(cartao, "Não foi possível salvar " + a.recurso.rotulo + ".", "erro");
-          UI.avisoDeFalha(r, "ajuste de " + a.recurso.nome + " de " + a.personagem.nome);
+          UI.avisoDeFalha(global.RAMAApi.semResposta(r) ? Object.assign({}, r, { gravacaoIncerta: true, daCampanha: true }) : r,
+            "ajuste de " + a.recurso.nome + " de " + a.personagem.nome,
+            { repetirPor: "Quando a conexão voltar, o cartão mostra o número que ficou: confira antes de ajustar de novo." });
         }
 
         /* A tela volta a mostrar o que o servidor tem. */
@@ -695,6 +734,7 @@
     Object.keys(painel.cartoes).forEach(function (id) {
       if (chegaram[id]) return;
       var cartao = painel.cartoes[id];
+      global.RAMAApi.superarDecisao(ctx.campanhaId, "ficha " + id);
       if (cartao.raiz.parentNode) cartao.raiz.parentNode.removeChild(cartao.raiz);
       delete painel.cartoes[id];
     });
@@ -710,7 +750,7 @@
      ================================================================= */
 
   async function desvincular(ctx, cartao) {
-    var nome = cartao.personagem.nome;
+    var nome = cartao.personagem.nome, visto = cartao.personagem.rev;
     var meu = !!(cartao.resumo && cartao.resumo.souDono);
     var certeza = await UI.confirmar({
       titulo: "Tirar " + nome + " da campanha?",
@@ -724,29 +764,25 @@
       perigo: true,
     });
     if (!certeza) return;
-    tirarDaCampanha(ctx, cartao);
+    tirarDaCampanha(ctx, cartao, visto);
   }
 
-  async function tirarDaCampanha(ctx, cartao) {
+  /* `visto`: a revisão da ficha que estava na mesa quando se decidiu. Se ela
+     saiu e voltou depois, o vínculo novo não é o que se mandou desfazer. */
+  function tirarDaCampanha(ctx, cartao, visto) {
     var nome = cartao.personagem.nome;
-    if (cartao.saindo) return;
-    cartao.saindo = true;
-    cartao.raiz.setAttribute("aria-busy", "true");
     mostrarEstado(cartao, "Tirando da campanha…");
-
-    var r = await global.RAMAApi.vincularPersonagem(ctx.campanhaId, cartao.personagem.id, false);
-
-    cartao.saindo = false;
-    cartao.raiz.removeAttribute("aria-busy");
-
-    if (!r.ok) {
-      mostrarEstado(cartao, "Não foi possível tirar da campanha.", "erro", 4000);
-      UI.avisoDeFalha(r, "desvínculo", { tentarDeNovo: function () { tirarDaCampanha(ctx, cartao); } });
-      return;
-    }
-
-    UI.avisoOk(nome + " saiu da campanha.");
-    await buscarEAtualizar(ctx, true);
+    return ctx.decidir("ficha " + cartao.personagem.id, {
+      versao: null, regiao: cartao.raiz, contexto: "desvínculo", nome: "Tirar " + nome + " da campanha", campos: function () { return false; },
+      mandar: function (g) { return global.RAMAApi.vincularPersonagem(ctx.campanhaId, cartao.personagem.id, false, visto, g); },
+      falhou: function () { mostrarEstado(cartao, "Não foi possível tirar da campanha.", "erro", 4000); },
+      feito: function () { UI.avisoOk(nome + " saiu da campanha."); buscarEAtualizar(ctx, true); },
+      mudou: function () {
+        mostrarEstado(cartao, "Entrou de novo na campanha em outra tela.", "aviso", 6000);
+        UI.avisoAtencao(nome + " saiu e voltou à campanha em outra tela. Nada foi feito aqui: se ainda quiser tirar a ficha, repita.", { duracao: 9000 });
+        buscarEAtualizar(ctx, true);
+      },
+    });
   }
 
   /* =================================================================
@@ -888,12 +924,20 @@
         ocupados[p.id] = true;
         pintar();
 
-        var r = await global.RAMAApi.vincularPersonagem(ctx.campanhaId, p.id, true);
+        /* `p.rev`: a ficha como esta lista a mostra. Se ela entrou e saiu
+           depois disso, ou foi para outra mesa, não é esta janela que a traz
+           de volta. */
+        var r = await global.RAMAApi.vincularPersonagem(ctx.campanhaId, p.id, true, p.rev);
         delete ocupados[p.id];
 
         if (!r.ok) {
           pintar();
-          UI.avisoDeFalha(r, "vínculo de " + nome);
+          if (r.erro === "conflito") {
+            UI.avisoAtencao(nome + " mudou em outra tela depois que esta lista abriu, e nada foi feito aqui. Confira onde a ficha está; se ainda quiser, adicione de novo.", { duracao: 10000 });
+            carregar();
+            return;
+          }
+          UI.avisoDeFalha(global.RAMAApi.semResposta(r) ? Object.assign({}, r, { gravacaoIncerta: true, daCampanha: true, gesto: true }) : r, "vínculo de " + nome);
           return;
         }
 

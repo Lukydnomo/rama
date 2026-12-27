@@ -550,29 +550,40 @@
     m.eixos.push({ id: U.uuid(), nome: "Patamar", sigla: "PAT", inicial: 1, passo: 1, maximo: null, avanco: { manual: true, contadorId: "", limiarInicial: 0, limiarPasso: 0 }, etapas: [], repeticoes: [] });
     E().abrir({ modelo: m, ficha: ctx.ficha, novo: true, titulo: "Novo modelo de progressão", rotuloSalvar: "Criar modelo",
       ajuda: "Os nomes, os passos, os limites e os textos são seus — nada pressupõe níveis de 1 a 20, porcentagens ou treinamento.",
-      aoSalvar: function (modelo) {
-        if (!configura(ctx)) return false;
-        P().iniciar(ctx.ficha, modelo);
-        feito(ctx);
-        UI.avisoOk("Modelo criado. O personagem começa no estado inicial.");
-        return true;
+      naFicha: true,
+      aoSalvar: function (modelo, rascunho) {
+        return mudar(ctx, Object.assign({ aplicar: function (f) { P().iniciar(f, modelo); return { ok: true }; } }, rascunho), "Modelo criado. O personagem começa no estado inicial.");
       } });
   }
 
+  /* Toda troca de modelo passa por aqui: o que as fórmulas da ficha citam
+     continua sendo o mesmo eixo ou contador, e o que não puder continuar é
+     perguntado antes (js/paginas/ficha-referencias.js). Promete false
+     quando nada mudou, para a janela de quem chamou continuar aberta. */
+  function mudar(ctx, o, recado) {
+    if (!configura(ctx)) return Promise.resolve(false);
+    return global.RAMAReferencias.mudarModelo(ctx, o).then(function (r) {
+      if (!r) return false;
+      if (!r.ok) { (r.repetida || r.mudou ? UI.avisoAtencao : UI.avisoErro)(r.mensagem); if (r.repetida) ctx.redesenhar(); if (o.aoRecusar) o.aoRecusar(r); return !!r.repetida; }
+      feito(ctx);
+      UI.avisoOk(recado + (r.seguiram ? " " + (r.seguiram === 1 ? "Uma fórmula da ficha acompanhou" : r.seguiram + " fórmulas da ficha acompanharam") + " a mudança." : ""));
+      return true;
+    });
+  }
+
   function editarModelo(ctx) {
-    var atual = P().modeloDe(ctx.ficha);
-    E().abrir({ modelo: atual, ficha: ctx.ficha, titulo: "Editar modelo · " + atual.nome,
+    var atual = P().modeloDe(ctx.ficha), base = U.copiar(ctx.ficha);
+    E().abrir({ modelo: atual, ficha: ctx.ficha, naFicha: true, titulo: "Editar modelo · " + atual.nome,
       ajuda: "Mudar o modelo não reaplica nem retira o que já foi aplicado: as aquisições guardam o que deram. Etapas novas ou alteradas valem daqui para a frente.",
-      aoSalvar: function (modelo) {
-        if (!configura(ctx)) return false;
-        var b = ctx.ficha.progressao;
-        var antes = b.modelo;
-        modelo.id = antes.id;
-        if (antes.fonte) modelo.fonte = antes.fonte;
-        b.modelo = P().religarModelo(modelo, ctx.ficha).modelo;
-        feito(ctx);
-        UI.avisoOk("Modelo salvo nesta ficha.");
-        return true;
+      aoSalvar: function (modelo, rascunho) {
+        if (!P().modeloDe(ctx.ficha)) { UI.avisoErro("Esta ficha não tem mais um modelo de progressão. Nada foi mudado."); return false; }
+        return mudar(ctx, Object.assign({ base: base, aplicar: function (f) {
+          var b = f.progressao, antes = b.modelo;
+          modelo.id = antes.id;
+          if (antes.fonte) modelo.fonte = antes.fonte;
+          b.modelo = P().religarModelo(modelo, f).modelo;
+          return { ok: true };
+        } }, rascunho), "Modelo salvo nesta ficha.");
       } });
   }
 
@@ -587,15 +598,21 @@
   }
 
   function salvarNaBiblioteca(ctx) {
-    var m = P().religarModelo(P().modeloDe(ctx.ficha), ctx.ficha).modelo;
     var fonte = P().modeloDe(ctx.ficha).fonte;
-    function gravar(id) {
-      return global.RAMAApi.salvarHomebrew(registroDoModelo(m, id)).then(function (r) {
-        if (!r.ok) { UI.avisoDeFalha(r, "salvar o modelo"); return false; }
-        P().modeloDe(ctx.ficha).fonte = { homebrewId: r.dados.id, rev: U.inteiro(r.rev, 1), nome: m.nome };
+    /* `id`: o que se atualiza (sem ele, "Salvar como novo"). `gravacao`: só
+       pelo botão do aviso (`retomar`, da resposta). Vai o modelo como está na
+       ficha agora. */
+    function gravar(id, fechar, gravacao) {
+      var g = gravacao || global.RAMAApi.gravacaoDaFicha(ctx.personagemId + "|progressao|" + (id || "novo"));
+      var m = P().religarModelo(P().modeloDe(ctx.ficha), ctx.ficha).modelo;
+      return global.RAMAApi.salvarHomebrew(registroDoModelo(m, id), g).then(function (r) {
+        if (!r.ok) { UI.avisoDeFalha(r, "salvar o modelo", { daFicha: true, nome: m.nome, tentarDeNovo: function () { gravar(id, fechar, r.retomar); } }); return; }
+        /* Editado lá depois deste envio: o da ficha é o que foi, e "Procurar
+           atualização" mostra o de agora. */
+        P().modeloDe(ctx.ficha).fonte = { homebrewId: r.dados.id, rev: r.editada ? r.tentativa : U.inteiro(r.rev, 1), nome: m.nome };
         feito(ctx);
-        UI.avisoOk(id && r.dados.id === id ? "Modelo atualizado na biblioteca. As outras fichas veem a versão nova em Procurar atualização." : "Modelo salvo na sua biblioteca (Homebrew · Universal). Ele nasce privado.");
-        return true;
+        UI.avisoDeGuardado(r, m.nome, id && r.dados.id === id ? "Modelo atualizado na biblioteca. As outras fichas veem a versão nova em Procurar atualização." : "Modelo salvo na sua biblioteca (Homebrew · Universal). Ele nasce privado.");
+        fechar();
       });
     }
     UI.modal({
@@ -605,8 +622,8 @@
         el("p.t-mini", { texto: "Os alvos vão com o nome (Energia, FOR…): noutra ficha, a prévia mostra a qual campo cada um foi ligado antes de aplicar." }),
       ]),
       botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }]
-        .concat(fonte ? [{ rotulo: "Atualizar “" + (fonte.nome || "modelo") + "”", aoClicar: function (fechar) { return gravar(fonte.homebrewId).then(function (ok) { if (ok) fechar(); }); } }] : [])
-        .concat([{ rotulo: fonte ? "Salvar como novo" : "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) { return gravar(null).then(function (ok) { if (ok) fechar(); }); } }]),
+        .concat(fonte ? [{ rotulo: "Atualizar “" + (fonte.nome || "modelo") + "”", aoClicar: function (fechar) { return gravar(fonte.homebrewId, fechar); } }] : [])
+        .concat([{ rotulo: fonte ? "Salvar como novo" : "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) { return gravar(null, fechar); } }]),
     });
   }
 
@@ -622,18 +639,33 @@
     });
   }
 
+  /* Por que a biblioteca não abriu. Os textos de falta de resposta foram
+     escritos para gravações (“o envio se repete”); aqui só se lia. */
+  function motivoDaFalha(r) {
+    var Api = global.RAMAApi, f = Api.frase(r);
+    return Api.semResposta(r) || r.erro === "ocupado" ? f.titulo.toLowerCase() + "." : f.texto;
+  }
+
   function abrirBiblioteca(ctx) {
     var lista = el("div.pilha", {}, [el("p.t-mini", { texto: "Carregando a biblioteca…" })]);
     var janela = UI.modal({ titulo: "Usar modelo da biblioteca", classe: "prog-janela", conteudo: lista, fundoFecha: true, botoes: [{ rotulo: "Fechar", classe: "r-botao--fantasma" }] });
     global.RAMAApi.listarHomebrew({ escopo: "todos", tipos: ["progressao"], resumo: true }).then(function (r) {
-      if (!r.ok) { U.trocar(lista, [el("p.r-aviso", { texto: global.RAMAApi.frase ? global.RAMAApi.frase(r) : "A biblioteca não respondeu." })]); return; }
+      if (!r.ok) {
+        console.warn("[R.A.M.A.] lista dos modelos falhou:", r);
+        U.trocar(lista, [el("p.r-aviso", { role: "alert", texto: "Não deu para abrir a lista de modelos: " + motivoDaFalha(r) + " Nada mudou na ficha. Para tentar de novo, feche esta janela e abra outra vez." })]);
+        return;
+      }
       var regs = (r.dados || []).filter(function (x) { return x && x.tipo === "progressao"; });
       if (!regs.length) { U.trocar(lista, [UI.vazio({ titulo: "Nenhum modelo de progressão", texto: "Crie um aqui (Criar modelo) e salve na biblioteca, ou crie no Homebrew · Universal · Modelo de progressão." })]); return; }
       U.trocar(lista, regs.map(function (x) {
-        return el("button.r-botao.r-botao--bloco.prog-biblioteca", { type: "button", onclick: function () {
-          janela.fechar();
-          lerModeloDaBiblioteca(x.id).then(function (lido) {
-            if (!lido.ok) { if (lido.erro) UI.avisoDeFalha(lido, "ler o modelo"); else UI.avisoErro(lido.mensagem); return; }
+        /* A janela só fecha com o modelo lido: se a leitura falhar, a escolha
+           continua na frente da pessoa. */
+        return el("button.r-botao.r-botao--bloco.prog-biblioteca", { type: "button", onclick: function (ev) {
+          UI.recado("");
+          UI.ocupar(ev.currentTarget, function () { return lerModeloDaBiblioteca(x.id); }, { rotulo: "Abrindo…" }).then(function (lido) {
+            if (lido.ignorado || !janela.janela.isConnected) return;
+            if (!lido.ok) { UI.recado(lido.erro ? "“" + x.nome + "” não abriu: " + motivoDaFalha(lido) + " Nada mudou na ficha. Escolha de novo para tentar outra vez." : lido.mensagem); return; }
+            janela.fechar();
             var atual = P().modeloDe(ctx.ficha);
             if (atual && atual.fonte && atual.fonte.homebrewId === x.id) { mostrarAtualizacao(ctx, lido); return; }
             adotar(ctx, lido.modelo);
@@ -680,13 +712,11 @@
     UI.modal({ titulo: "Aplicar “" + modelo.nome + "”", largo: true, classe: "prog-janela", conteudo: corpo, botoes: [
       { rotulo: "Cancelar", classe: "r-botao--fantasma" },
       { rotulo: "Aplicar modelo", classe: "r-botao--principal", aoClicar: function (fechar) {
-        if (!configura(ctx)) { fechar(); return; }
+        if (!configura(ctx)) { fechar(); return null; }
         /* a prévia que está na tela, não uma nova: reenviar não aplica de novo */
-        var r = P().adotar(ctx.ficha, plano, opcoes());
-        if (!r.ok && r.repetida) { UI.avisoAtencao(r.mensagem); fechar(); ctx.redesenhar(); return; }
-        if (!r.ok && r.mudou) { UI.avisoAtencao(r.mensagem); pintar(); return; }
-        if (!r.ok) { UI.avisoErro(r.mensagem); return; }
-        fechar(); feito(ctx); UI.avisoOk("Modelo aplicado.");
+        var visto = plano;
+        return mudar(ctx, { exclusivo: true, sugerir: true, rotuloCancelar: "Voltar à prévia", aplicar: function (f) { return P().adotar(f, visto, opcoes()); },
+          aoRecusar: function (r) { if (r.mudou) pintar(); } }, "Modelo aplicado.").then(function (sim) { if (sim) fechar(); });
       } },
     ] });
   }
@@ -718,10 +748,11 @@
         erros.length ? el("div.r-aviso", { role: "alert" }, [el("strong", { texto: "O modelo novo tem problemas" }), el("ul", {}, erros.slice(0, 8).map(function (p) { return el("li", { texto: p.onde + ": " + p.mensagem }); }))]) : null,
       ]),
       botoes: [{ rotulo: "Manter a versão atual", classe: "r-botao--fantasma" }].concat(imp.ok && configura(ctx) ? [{ rotulo: "Aplicar atualização", classe: "r-botao--principal", aoClicar: function (fechar) {
-        var r = P().atualizarModelo(ctx.ficha, imp);
-        if (!r.ok) { UI.avisoErro(r.mensagem); return; }
-        P().modeloDe(ctx.ficha).fonte = { homebrewId: lido.registro.id, rev: lido.rev, nome: lido.registro.nome };
-        fechar(); feito(ctx); UI.avisoOk("Modelo atualizado.");
+        return mudar(ctx, { exclusivo: true, rotuloCancelar: "Manter a versão atual", aplicar: function (f) {
+          var r = P().atualizarModelo(f, imp);
+          if (r.ok) P().modeloDe(f).fonte = { homebrewId: lido.registro.id, rev: lido.rev, nome: lido.registro.nome };
+          return r;
+        } }, "Modelo atualizado.").then(function (sim) { if (sim) fechar(); });
       } }] : []),
     });
   }

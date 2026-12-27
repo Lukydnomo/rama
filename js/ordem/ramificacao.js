@@ -192,7 +192,7 @@
   /* NEX & Experiência: de que eixo a vaga depende. */
   function eixoDaVaga(v, tipo) {
     if (tipo !== "nivelExposicao") return tipo;
-    if (/^x\d/.test(v.id) || /^t\d/.test(v.id) || v.id === "afinidade") return "exposicao";
+    if (/^x\d/.test(v.id) || /^t\d/.test(v.id) || /^af\./.test(v.id) || v.id === "afinidade") return "exposicao";
     return "nivel";
   }
 
@@ -457,7 +457,7 @@
   function numero(x) { return x && typeof x === "object" ? (x.total !== undefined ? x.total : null) : (typeof x === "number" ? x : null); }
   function nomesDePoderes(est) {
     var m = {};
-    lista(est.adquiridos).forEach(function (a) { if (a.valido !== false && !a.efeitosDesativados && a.nome) m[a.nome] = m[a.nome] || a; });
+    lista(est.adquiridos).forEach(function (a) { if (a.valido !== false && !a.efeitosDesativados && a.nome) { var n = a.nome + (a.comAfinidade ? " (afinidade)" : ""); m[n] = m[n] || a; } });
     return m;
   }
   function nomesDeRituais(lado) {

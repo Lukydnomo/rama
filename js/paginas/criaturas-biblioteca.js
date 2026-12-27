@@ -400,12 +400,13 @@
       return botoes;
     }
 
-    async function copiarParaHomebrew(x, botao) {
-      var copia = OC().copiaParaHomebrew(x.id);
-      if (!copia) return;
-      var r = await UI.ocupar(botao, function () { return global.RAMAApi.salvarHomebrew(copia); }, { rotulo: "Copiando…" });
+    /* `retomar`: { copia, gravacao } do botão do aviso. */
+    async function copiarParaHomebrew(x, botao, retomar) {
+      var t = retomar || { copia: OC().copiaParaHomebrew(x.id), gravacao: {} };
+      if (!t.copia) return;
+      var r = await UI.ocupar(botao, function () { return global.RAMAApi.salvarHomebrew(t.copia, t.gravacao); }, { rotulo: "Copiando…" });
       if (!r || r.ignorado) return;
-      if (!r.ok) { UI.avisoDeFalha(r, "cópia para o Homebrew"); return; }
+      if (!r.ok) { UI.avisoDeFalha(r, "cópia para o Homebrew", { nome: x.nome, tentarDeNovo: function () { copiarParaHomebrew(x, botao, { copia: t.copia, gravacao: r.retomar }); } }); return; }
       UI.avisoOk(x.nome + " foi copiada para o seu Homebrew, como privada. O catálogo não muda.");
       estado.homebrew = null;
       if (o.aoCopiar) o.aoCopiar(r.dados && r.dados.id);

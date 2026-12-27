@@ -85,7 +85,7 @@ const at = (f, id) => f.atributos.find((a) => a.id === id);
 
 t.grupo("Módulo opcional e schema");
 {
-  t.iguais("schema 41", F.VERSAO_SCHEMA, 41);
+  t.iguais("schema 42", F.VERSAO_SCHEMA, 42);
   const nova = F.criarFicha({ nome: "Nova", tipoFicha: "universal" });
   t.ok("a ficha nova nasce com a progressão desligada", nova.modulos.progressao === false && !F.moduloAtivo(nova, "progressao"));
   t.ok("e sem bloco de progressão", nova.progressao === undefined);

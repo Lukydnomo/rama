@@ -1031,15 +1031,20 @@
         if (!(n > 0)) { UI.avisoAtencao("Informe um valor positivo."); return; }
         if (!global.RAMAApi || !global.RAMAApi.sincroniaOperar) { UI.avisoAtencao("O servidor ainda não tem esta operação (atualize o Apps Script)."); return; }
         var nome = (comFicha.filter(function (p) { return p.personagemId === alvo; })[0] || {}).nome || "";
-        global.RAMAApi.sincroniaOperar({ campanhaId: ctx.ficha.campanhaId, personagemId: ctx.personagemId, alvoId: alvo, tipo: tipo, valor: n,
-          recurso: recurso, natureza: natureza, opId: op }).then(function (r) {
+        /* O id é o da janela com este sincronizado: com outro, é outra operação. */
+        var id = op + "-" + alvo.replace(/[^A-Za-z0-9]/g, "").slice(-12);
+        return global.RAMAApi.sincroniaOperar({ campanhaId: ctx.ficha.campanhaId, personagemId: ctx.personagemId, alvoId: alvo, tipo: tipo, valor: n,
+          recurso: recurso, natureza: natureza, opId: id }).then(function (r) {
           if (!r || !r.ok) { UI.avisoDeFalha(r, "operação da sincronia"); return; }
-          A5().registrarOperacao(o, { opId: op, tipo: tipo, papel: "autor", outro: nome, valor: n, recurso: recurso, natureza: natureza });
+          /* Numa repetição vale o que a primeira gravou. */
+          var feito = Object.assign({ valor: n, recurso: recurso, natureza: natureza }, r.repetida ? r.dados : null);
+          A5().registrarOperacao(o, { opId: id, tipo: tipo, papel: "autor", outro: nome, valor: feito.valor, recurso: feito.recurso, natureza: feito.natureza });
           f();
           /* A gravação seguinte concilia com o que o servidor gravou nesta
              ficha (o dano assumido) — sem somar de novo. */
           salvar(ctx);
-          UI.avisoOk(tipo === "pe" ? n + " PE de " + nome + " usados." : "Você assumiu " + n + " de " + natureza + " no lugar de " + nome + ".");
+          if (r.outroConteudo) UI.avisoDeGesto(r);
+          UI.avisoOk(tipo === "pe" ? feito.valor + " PE de " + nome + " usados." : "Você assumiu " + feito.valor + " de " + feito.natureza + " no lugar de " + nome + ".");
         });
       } },
     ] });
@@ -1368,10 +1373,10 @@
       if (d[campo]) delete item.ordem[campo]; else item.ordem[campo] = true;
       salvar(ctx);
     };
-    if (d.selo) l.push({ rotulo: "Usar selo (" + d.selo.ritual + ")…", aoClicar: function () { usarSelo(ctx, item); } });
-    if (doCatalogo(item, "camera")) l.push({ rotulo: d.empunhada ? "Guardar a câmera" : "Empunhar a câmera (+2 Investigação e Percepção)", aoClicar: function () { alternar("empunhada"); } });
+    if (d.selo) l.push({ jogo: "Usar selo", rotulo: "Usar selo (" + d.selo.ritual + ")…", aoClicar: function () { usarSelo(ctx, item); } });
+    if (doCatalogo(item, "camera")) l.push({ jogo: d.empunhada ? "Guardar" : "Empunhar", rotulo: d.empunhada ? "Guardar a câmera" : "Empunhar a câmera (+2 Investigação e Percepção)", aoClicar: function () { alternar("empunhada"); } });
     if (doCatalogo(item, "faixas") || doCatalogo(item, "joias") || doCatalogo(item, "tenis")) {
-      l.push({ rotulo: d.vestida ? "Tirar " + item.nome : "Vestir " + item.nome, aoClicar: function () { alternar("vestida"); } });
+      l.push({ jogo: d.vestida ? "Tirar" : "Vestir", rotulo: d.vestida ? "Tirar " + item.nome : "Vestir " + item.nome, aoClicar: function () { alternar("vestida"); } });
     }
     if (doCatalogo(item, "joias")) {
       var pecas = d.pecas || { piercing: false, brinco: false };
@@ -1384,12 +1389,12 @@
         } });
       });
     }
-    if (doCatalogo(item, "larva")) l.push({ rotulo: "Ingerir (ação de movimento)", aoClicar: function () { ingerirLarva(ctx, item); } });
-    if (doCatalogo(item, "tenis") && d.vestida) l.push({ rotulo: "Movimento sobrenatural (2 " + sigla(o) + ")", aoClicar: function () { tenis(ctx); } });
+    if (doCatalogo(item, "larva")) l.push({ jogo: "Ingerir", rotulo: "Ingerir (ação de movimento)", aoClicar: function () { ingerirLarva(ctx, item); } });
+    if (doCatalogo(item, "tenis") && d.vestida) l.push({ jogo: "Movimento sobrenatural", rotulo: "Movimento sobrenatural (2 " + sigla(o) + ")", aoClicar: function () { tenis(ctx); } });
     if (doCatalogo(item, "skate")) {
       [["transporte", "Nos pés (+3 m, treinado em Acrobacia, Atletismo ou Pilotagem)"], ["escudo", "Como escudo (+5 na Defesa)"], ["arma", "Como arma improvisada"], ["", "Guardado"]].forEach(function (m) {
         if ((d.modoSkate || "") === m[0]) return;
-        l.push({ rotulo: "Skate: " + m[1], aoClicar: function () {
+        l.push({ jogo: { transporte: "Nos pés", escudo: "Como escudo", arma: "Como arma" }[m[0]] || "Guardar", rotulo: "Skate: " + m[1], aoClicar: function () {
           if (!item.ordem) item.ordem = {};
           if (m[0]) item.ordem.modoSkate = m[0]; else delete item.ordem.modoSkate;
           /* Só um modo por vez: o escudo em uso é a regra do escudo. */
@@ -1397,7 +1402,7 @@
           salvar(ctx);
         } });
       });
-      if (d.modoSkate === "arma") l.push({ rotulo: "Atacar com o skate (1d12 de impacto, x2)", aoClicar: function () { atacarComSkate(ctx, item); } });
+      if (d.modoSkate === "arma") l.push({ jogo: "Atacar", rotulo: "Atacar com o skate (1d12 de impacto, x2)", aoClicar: function () { atacarComSkate(ctx, item); } });
     }
     return l;
   }
@@ -1412,10 +1417,13 @@
     }
     if (doCatalogo(item, "joias")) {
       var p = d.pecas || {};
-      l.push(["Peças", (p.piercing ? "piercing" : "sem o piercing") + " e " + (p.brinco ? "brinco" : "sem o brinco") + (p.piercing && p.brinco ? (d.vestida ? " — valendo" : " — não vestidas") : " — não funciona sem as duas")]);
+      l.push(["Peças", (p.piercing ? "piercing" : "sem o piercing") + " e " + (p.brinco ? "brinco" : "sem o brinco") + (p.piercing && p.brinco ? (d.vestida ? " — valendo" : " — não vestidas") : " — não funciona sem as duas"), { tom: p.piercing && p.brinco && d.vestida ? "ativo" : "condicao", curto: p.piercing && p.brinco && d.vestida ? "Em uso" : "" }]);
     }
-    if (doCatalogo(item, "skate")) l.push(["Modo", d.modoSkate === "transporte" ? "nos pés" : d.modoSkate === "escudo" ? "escudo (+5 na Defesa)" : d.modoSkate === "arma" ? "arma improvisada" : "guardado"]);
-    if ((doCatalogo(item, "faixas") || doCatalogo(item, "tenis") || doCatalogo(item, "camera")) && !(d.vestida || d.empunhada)) l.push(["Em uso", "não — na mochila, o item não dá benefício"]);
+    if (doCatalogo(item, "skate")) l.push(["Modo", d.modoSkate === "transporte" ? "nos pés" : d.modoSkate === "escudo" ? "escudo (+5 na Defesa)" : d.modoSkate === "arma" ? "arma improvisada" : "guardado", d.modoSkate ? { tom: "ativo", curto: "Skate: " + (d.modoSkate === "transporte" ? "nos pés" : d.modoSkate === "escudo" ? "escudo" : "arma") } : null]);
+    if (doCatalogo(item, "faixas") || doCatalogo(item, "tenis") || doCatalogo(item, "camera")) {
+      l.push(d.vestida || d.empunhada ? ["Em uso", "O benefício vale enquanto estiver " + (d.vestida ? "vestido." : "na mão."), { tom: "ativo", curto: "Em uso" }]
+        : ["Fora de uso", "Na mochila, o item não dá benefício.", { tom: "condicao" }]);
+    }
     return l;
   }
 

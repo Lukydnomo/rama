@@ -2,8 +2,158 @@
 
 Sistema **à parte**, id `ordem2`. Não é DLC, suplemento nem migração de
 `ordem` (Ordem Paranormal, 1ª edição): nenhuma ficha, campanha, suplemento ou
-importador de Ordem I é lido, convertido ou alterado por ele, e o conversor do
-CRIS continua sendo só de Ordem I.
+importação de Ordem I é lida, convertida ou alterada por ele.
+
+## Playtest Gamma — as regras gerais de hoje
+
+O *Ordem Paranormal RPG 2 — Playtest Gamma v1.0* (pp. 44–111) e as fichas e o Arsenal do ZIP de extras são a
+referência das regras gerais, para as duas ambientações. **Precedência: Gamma, depois Beta, depois Alpha.** Uma
+regra anterior continua valendo quando é compatível e não foi substituída. Há um conjunto só de regras, sem seletor
+(`K().REGRAS`, versão 2). As seções seguintes contam como o sistema chegou aqui; onde contradisserem esta, vale esta.
+
+A aventura do playtest **não** está no R.A.M.A.: nem cenas, nem pistas, nem segredos, nem mapas. O Krampus entrou só
+como criatura (números da p. 33), sem as ações que dependem da aventura.
+
+### Onde mora
+
+| Arquivo | O quê |
+|---|---|
+| `js/ordem2/gamma.js` | O conteúdo: níveis, naturezas, vocações, ocupações, riqueza, equipamento, condições, as cinco fichas prontas |
+| `js/ordem2/regras.js` | Criação rápida, benefícios por patamar, compras, carga, vestidos, condições, revisão assistida de ficha antiga |
+| `js/ordem2/evolucao.js` | A tabela de níveis, treinamento e o que fica pendente |
+| `js/ordem2/motor.js`, `mesa.js`, `procedimentos.js` | Testes, combate, furtividade, perseguição, acesso, investigação |
+| `backend/Ordem2.gs` | O mesmo motor, **gerado** por `testes/gerar-ordem2-gs.js`. Não editar à mão |
+| `assets/ordem2/` | Retratos oficiais das cinco fichas (ver o `LEIA-ME.md` de lá) |
+
+### O que é do Gamma
+
+| Parte | Como ficou |
+|---|---|
+| Ambientação na criação | A janela não pergunta. A ficha segue a mesa da campanha, ou nasce contemporânea; dá para trocar na ficha |
+| Criação | **Criação rápida** (perfil, vocação e ocupação: dados, PV, PD e perícias impressos), **Ficha pronta** e **Ficha livre**. A criação guiada saiu da tela; fichas feitas por ela continuam iguais |
+| Níveis | Iniciante 1–2, Veterano 3–5, Elite 6–8, Lenda 9–10. Limite de atributo d10, d10, d12, d12; de perícia d6, d8, d10, d12. 2/5/8 poder geral, 3/6/9 treinamento (6 passos + os da Mente), 4/7/10 especialização |
+| Naturezas | Física +4 PV/+2 PD, Emocional +2/+4, Equilibrada +3/+3 por nível |
+| Vocações | Dez. PV, PD, dados e pontos de relação que elas dão são calculados pelo patamar ao ler, nunca somados na ficha: trocar a vocação ou normalizar de novo não acumula |
+| Habilidades | Ímpeto de 3 espaços (+d4 por 1, passo por 3); Análise com 2 marcadores por ação e limite 4; Prontidão também no teste de outra pessoa e no dado de um NPC, conferida no servidor |
+| Testes | DT comum 10; ataque, lesão e trauma 7. Até dois aumentos e +2 numérico por teste, até dois dados de bônus. Estendido com meta 20/35/50 |
+| Pontos temporários | Saem primeiro; acabam na missão nova. A reserva é a soma: o teste de lesão ou trauma vem quando ela chega a zero, ou com dano já em zero |
+| Riqueza e compras | Sete categorias; seis faixas de preço. Um espaço paga um item do preço dele ou de um menor |
+| Carga e vestidos | Livre até a face do Físico, lento até o dobro, impossível acima. Dois itens vestidos dão benefício; o terceiro fica na ficha sem dar |
+| Armas | Simples, tática e histórica; propriedades; sem proficiência há penalidade |
+| Combate | Geral → Distância → Corpo a corpo; sacar, rajada, agarrar, munição, condições |
+| Cenas do Mestre | Furtividade, perseguição, escalada, arrombamento, hack técnico e social, sobrecarga, pontos de interesse e relatório de campo, montados numa campanha vazia |
+
+### Exceções que ficaram, cada uma no seu escopo
+
+- **Heitor (Gamma)**: Ímpeto de 5 espaços e +d10 por 2. Só na ficha dele. **Raven**: 3 espaços.
+- **Perito no nível 1**: a perícia dele chega a d8, acima do limite d6 do patamar.
+- **Encontros antigos de missão** (Afogados, gruta): quatro fases e as tabelas impressas neles. Cenas e pacotes já em
+  andamento seguem a tabela com que começaram; o que o Mestre cria agora segue o Gamma.
+- **Contos da Vigília**: ocupações, itens e as fichas do Beta continuam no catálogo, marcados como versão anterior.
+
+### Interpretações e adaptações do R.A.M.A. (não são regra publicada)
+
+| Assunto | Decisão |
+|---|---|
+| Natureza | A criação usa o PV/PD impresso da ocupação; a natureza dela só conta nos níveis seguintes |
+| Poderes gerais e especializações | O Gamma (p. 110) diz que não estão prontos. O nível sobe e a escolha fica pendente ou recebe um texto próprio. Nada foi inventado |
+| Prontidão | Em combate, uma vez por rodada; fora dele, uma vez por teste |
+| Teste banal | Quem monta o teste marca que ele não é relevante: não enche Ímpeto nem dá PD |
+| Carga impossível | A ficha avisa; não recusa nem apaga item |
+| Itens antigos sem preço ou espaço | Continuam funcionando e não contam na carga |
+| Comprar e Receber | Comprar gasta espaço de compra; Receber só acrescenta |
+| Rodada antecipada | Opção do Mestre ao começar o combate |
+| Curandeiro | O bônus é de quem usa o efeito, uma vez por efeito: cicatrizante, estimulante, Curar e Motivar. Fora: cura dada pelo Mestre, recuperação própria (Mentor, Estoico, descobertas), rituais (experimentais) e recursos de missão |
+| Técnica Medicinal (Alpha, Ato II) | É dela o “+1 por dado”. O texto só fala de PV: soma no cicatrizante e em Curar, nunca em PD (estimulante, Motivar). Soma junto com o Curandeiro do Gamma |
+| Curandeiro do Beta | Outra coisa: um teste de Medicina que recupera RA. Não muda item nenhum |
+| Pagar com PV ou PD | Os temporários saem antes, em todo custo: habilidades, rituais, Arrombar, Elaborar. Quem decide é `RAMAOrdem2Motor.faltaPara`, na tela e no servidor. Pagar até zero não pede teste de lesão nem de trauma; dano até zero pede. Sem saldo para o custo inteiro, nada é gasto nem rolado |
+| Ação de relação interrompida | Repetir termina a mesma ação, com os mesmos dados, ou o botão “Terminar” na relação. Ver abaixo |
+| Ação extra | Vale só na rodada; não passa para outro combate |
+| Ambientação da ficha nova | Sem campanha, contemporânea; com campanha, a da mesa; ficha pronta, a do modelo. A janela não pergunta |
+| Golpe não letal nos últimos PV temporários | Conta como redução a zero por dano não letal: d6 no teste de lesão |
+| Nova missão | Tira os pontos temporários de todas as fichas; se uma não puder ser lida, nada muda |
+| Progressão por marcos e livre | Do R.A.M.A.; campanhas que já a usavam continuam nela. Campanha nova começa na tabela do Gamma, e o Mestre pode trocar |
+| Paranormal, rituais e exposição | Experimentais, como antes. O Gamma não os torna oficiais |
+| Nomes na furtividade e na perseguição | O jogador vê o nome de quem procura e de quem persegue (a tela avisa o Mestre), nunca os dados nem a meta secreta |
+
+As demais estão em `K().DECISOES` e `K().DIVERGENCIAS`.
+
+### Quando uma ação com relação para no meio
+
+Vale para Ajudar, Motivar, o dado e a ação extra. A mesa anota o começo antes da primeira ficha (`comecou:`, em `opsJson`), com o pedido, os dados, a cena e o combate. Não depende do cache.
+
+- **Nenhuma ficha gravada:** no mesmo lugar, a ação vale com os dados de antes; se a cena ou o combate mudou, é recusada e a relação continua inteira.
+- **Uma ficha gravada:** o que ela já recebeu fica, o que outra pessoa mudou nela também, e entra só o que faltava, no histórico e no registro inclusive.
+- **Ajudar, e quem receberia saiu da mesa, ou a cena ou o combate já passou:** a ajuda não vai para o lugar novo, e a relação volta, uma vez.
+- **O dado e a ação extra** ficam na própria ficha: se ela já os recebeu e a cena, a rodada ou o combate acabou, perdem a validade como sempre, e a relação não volta.
+- Outra página, com outro `opId`, reconhece a ação pelo pedido (quem, relação, benefício, alvo). O jogador só vê as paradas dos personagens dele.
+
+### Quando um item, uma cura ou um ritual para no meio
+
+Vale para o que gasta de uma ficha e age em outra: consumíveis do inventário (também os personalizados e os de carga), Bálsamo e Tônico, a cura por teste (Curandeiro, Socorrista) e os rituais. A mesma anotação guarda também o item como estava, os dados, os bônus e o efeito; terminar não depende de ainda haver uma unidade.
+
+- **Nenhuma ficha gravada:** na mesma cena, combate e rodada, vale com os dados de antes; se algo mudou, nada é gasto e a pendência acaba.
+- **Uma ou as duas gravadas:** entra só o que falta (efeito, unidade ou carga, ação, registro, histórico), sobre a ficha de agora. A ação do combate só é gasta na mesma rodada.
+- **A cura chega em qualquer cena.** Proteção, lesão e Tônico valem só na cena do uso: se já tinham chegado, não voltam; se não tinham, o item volta ao inventário, uma vez. Também volta se quem receberia morreu, saiu da campanha sem receber ou já usou outro igual na cena. Num ritual, o que era da cena se perde e o custo fica gasto.
+- **Mesmo uso ou uso novo:** usar de novo na mesma cena, combate e rodada, com o mesmo item e o mesmo alvo, termina o que parou. Depois disso é outro uso, e o antigo termina pelo botão **Terminar**, no alto de Inventário, Habilidades ou Paranormal. Ele só termina: nunca começa um uso.
+
+Teste: `testes/executar-ordem2-itens.js`.
+
+### A conta da cura
+
+Cicatrizante, estimulante, Curar e Motivar dizem, na mensagem e nos detalhes do histórico: os dados, cada bônus com a origem, o total, quem recebeu e quanto recuperou de fato. Sem ficha para receber, dizem o valor para aplicar à mão. Uma linha por ação; as antigas continuam como foram gravadas.
+
+### Ferramentas de cena que o Mestre monta
+
+Na Mesa de Ordem II, só para o Mestre. São ferramentas do R.A.M.A., não regra publicada: textos, DTs, danos e ameaças são de quem monta.
+
+| Ferramenta | Onde | Como funciona |
+|---|---|---|
+| **Pergunta e resposta** | Desafios → Novo desafio | Resposta escrita (várias aceitas; maiúscula, acento e espaço a mais não contam) ou escolha entre 2 a 12 opções, com ou sem ordem. Limite de erros da pergunta (somando todos), trava por rodadas a cada tantos erros, dano e texto ao errar. Reabrir zera os erros |
+| **Efeito em grupo** | Encontro → Efeitos em grupo | Teste de uma perícia contra a DT, ou direto. Quem falha sofre o dano e, se marcado, cai, perde a próxima ação ou recebe um dado de pavor; quem passa não sofre nada, sofre metade ou só o dano. Bônus para quem está abrigado. Só atinge quem foi marcado |
+| **Encontro em etapas e ondas** | Encontro → Encontros preparados | Até 8 etapas; cada uma passa quando o Mestre manda, depois de tantas rodadas ou quando as ondas são derrotadas. Ondas com ameaça do catálogo ou do Homebrew (copiada para o encontro) |
+
+- **O que cada um vê**: o jogador vê a pergunta, as opções, os erros e o nome da etapa. Resposta certa, dano combinado, lembretes, próximas etapas e as listas do Mestre não vão na resposta do servidor. O dano rolado num erro aparece no registro.
+- **Limites**: 12 efeitos, 6 encontros e 10.000 caracteres somados. O que não cabe é recusado, nunca cortado. O combate para em 30 participantes; ameaças de ondas já caídas dão lugar às novas.
+- Um encontro por vez, só com combate aberto. Acaba com o combate ou com a cena. As listas ficam na campanha entre cenas e missões.
+- Editar ou remover o que está guardado não muda o encontro em andamento.
+
+Formato: `proc.preparados` ([DATABASE](DATABASE.md)). Teste: `testes/executar-ordem2-ferramentas-mestre.js`.
+
+### Pistas que levam a documentos da campanha
+
+No editor de um ponto de interesse, cada pista pode apontar para um documento da aba Documentos. É opcional.
+
+- **A ligação não dá acesso.** Quem descobre a pista vê o texto dela. "Abrir documento" só aparece para quem já pode ver o documento; para os outros não há sinal de que ele existe.
+- **Compartilhar é um ato do Mestre.** Ao revelar a pista, ou depois, a tela diz o nome de cada conta que vai ganhar acesso e o Mestre confirma. O servidor só libera essas contas e recusa se a lista tiver mudado (`conflito`). Nunca tira o acesso de ninguém.
+- **A ligação é pelo id.** Renomear o documento mantém a ligação. Trocar ou retirar no ponto vale também para quem já tinha a pista.
+- **Documento excluído ou acesso retirado**: a pista fica, o botão some e o ponto continua editável. O Mestre lê "o documento ligado saiu da campanha".
+- O servidor recusa documento de outra campanha, ao ligar e ao compartilhar. Abrir usa `ler_imagem_documento`, com a permissão do momento.
+- Mudar um documento avisa a mesa pela atualização que já existia: nenhuma consulta nova.
+
+Formato: `documentoId` na pista e na descoberta. Testes: `testes/executar-ordem2-procedimentos.js` e `testes/ordem2-backend.js`.
+
+### Fichas e campanhas antigas
+
+- Abrir não recalcula nada: PV, PD, dados, habilidades, itens e histórico ficam. A tabela do Gamma só vale para a ficha
+  com `progressao: "gamma"`.
+- Nada é deduzido: uma ocupação antiga com nome de vocação não vira vocação.
+- A **revisão assistida** (aviso na ficha, Identidade e Evolução) deixa escolher vocação, natureza e a tabela do Gamma. Só
+  acrescenta o que foi escolhido.
+- Normalizar de novo não muda nada. O schema da ficha e o da planilha continuam os mesmos.
+
+### Campos novos do bloco `ordem2`
+
+`vocacao` (`id`, `nome`, `personalizada`, `escolhas`), `natureza`, `conceito`, `especializacao`, `progressao`,
+`proficiencias`, `riqueza` (`categoria`, `perdidos`), `recursos.pvTemp`/`pdTemp`, `estado.condicoes`, e nos itens
+`catalogo`, `preco`, `espacos` e as propriedades da arma. `modoCriacao` ganhou `rapida`. Num arquivo exportado, `vocacao`,
+`ocupacao` e as condições levam a entrada do catálogo em `ref`, porque o arquivo não leva `id`; arquivos exportados antes
+disso voltam só com o nome.
+
+### Testes
+
+`testes/executar-ordem2-gamma.js` cobre os critérios de regra; `executar-homebrew-ordem2.js`, a vocação Homebrew e a ida e
+volta do arquivo; `executar-criacao.js`, a criação com a resposta perdida; `executar-campanha-mesas.js`, a mesa.
 
 ## Fontes
 
@@ -13,8 +163,9 @@ CRIS continua sendo só de Ordem I.
 | Alpha Ato II | ZIP de extras do Alpha (ZIP 01) | fichas JPG de Amanda, Antônio, Heitor, Raven e Val (nível 6) e os históricos (idade) |
 | Beta | *Ordem 2 — Playtest Beta, Missões 1 e 2* | p. 2 (apresentação), pp. 6–25 (ficha, perícias, testes, investigação, desafios, combate, dano, lesões, traumas, pavor, armadura, relações); ficha de Rhiona na p. 7 |
 | Beta (fichas) | ZIPs de extras do Beta (Missão 1 = ZIP 03, Missão 2 elite = ZIP 04) | fichas e versos dos oito personagens (nível 3) |
+| Gamma | *Ordem Paranormal RPG 2 — Playtest Gamma v1.0* e o ZIP de extras | pp. 44–111 (regras gerais) e p. 33 (só os números do Krampus); fichas de Amanda, Antônio, Heitor, Raven e Val; Arsenal da Van; tokens |
 
-As páginas citadas são as impressas no rodapé (iguais às do PDF nos dois
+As páginas citadas são as impressas no rodapé (iguais às do PDF nos
 playtests). Nenhum texto do livro é copiado: o catálogo guarda números, nomes e
 resumos próprios, com a página.
 
@@ -41,8 +192,8 @@ espaço.
 ## Fato, inferência e proposta
 
 **Fatos expressos** (estão nas fontes, como estão): atributos e perícias de d4 a
-d12 (d20 só com efeito paranormal); teste = atributo + perícia contra DT 7;
-máximo de 4 dados rolados e 3 somados; crítico com dois iguais ≥ 6; falha
+d12 (d20 só com efeito paranormal); teste = atributo + perícia contra DT 7
+(no Gamma, 10 nos testes comuns); máximo de 4 dados rolados e 3 somados; crítico com dois iguais ≥ 6; falha
 crítica com todos 1 e a tabela d8; RA/RB pelo resultado; ajuda (d6/d8 +1 passo,
 d10/d12 +2, d4 não ajuda); as duas listas de perícias e os atributos-base; as
 ações de investigação de cada playtest; os desafios de acesso; o conflito
@@ -202,231 +353,54 @@ changelog). Servidor: crie o arquivo **Ordem2** com `backend/Ordem2.gs`, troque
 `Sistemas.gs`, `Dados.gs` e `Campanhas.gs`, rode **`setupRama()`** (cria
 `CAMPANHA_ORDEM2`) e crie uma versão nova da implantação.
 
-## Etapa 2 — os procedimentos das missões (v9.1)
+## Etapa 2 — os procedimentos de cena (v9.1)
 
-O mesmo sistema `ordem2` (id, regras de Ordem I e resultados já salvos
-intocados). A meta: conduzir pelo R.A.M.A. os procedimentos jogáveis do Alpha
-(Atos I e II) e das duas missões do Beta. **O Mestre decide narrativa e
-revelações; o site resolve contadores, testes e efeitos.**
+> Até 27/12/2026 esta etapa trazia também três missões prontas (uma do Alpha, duas do Beta), num arquivo à parte do Apps Script. Elas saíram: ficaram as regras e as ferramentas, que o Mestre usa com o conteúdo dele. O que aconteceu com as mesas antigas está em "Campanhas que usavam as missões prontas".
 
-### Fontes desta etapa
+O Mestre decide narrativa e revelações; o site resolve contadores, testes e efeitos.
+
+### Fontes das regras
 
 | Lote | Páginas | O que virou |
 |---|---|---|
-| Alpha — investigação e acesso | pp. 21–25 | quadro (pontos, perícias, limiares, Examinar, Interagir, Recapitular, Compartilhar), destrancar, arrombar, hack técnico e social, alcançar, sustentar |
-| Alpha — Ato I | pp. 28–64 | cena `ato1` do pacote: 29 pontos (pertences, porão, sala secreta), 19 desafios, itens, tabela da maldição, efeitos do Ídolo e do freezer, roteiro |
-| Alpha — ferramentas | pp. 65–70, 74–76 | `FERRAMENTAS` (cargas, modo de uso), laboratório, rádio, laser por ambiente, EMF, compêndio |
-| Alpha — Ato II e sobrecarga | pp. 72–77 | cena `ato2`: preset exato da sobrecarga do porão, ferramentas por ponto |
-| Alpha — cena, pontos e desfecho | pp. 78–102 | os 25 pontos do Ato II com o setor de ferramentas, a resposta do caso (só no pacote) |
-| Compendium (ZIP do Ato II) | pp. 3–12 | as cinco manifestações e os sinais por elemento × ferramenta (no pacote; consulta só de quem carrega e de quem ele permitir) |
-| Beta — investigação e acesso | pp. 13–17 | Investigar/Observar/Examinar, equilíbrio (2d10 + d4), alcançar e sustentar |
-| Beta — Missão 1 | pp. 28–49 | cenas `afogados` e `aughisk` (enxurrada = perseguição, ilhota, confronto com ondas) |
-| Beta — furtividade e travessias | pp. 50–59 | cena `mata`: esconderijo, bosque, rio (tronco = equilíbrio), encosta, runa de Brenna |
-| Beta — gruta | pp. 60–67 | cena `gruta`: enigmas, runas, baú, nicho, escadaria, monólito |
-| Beta — combate e ondas | pp. 68–71 | a mesma cena `gruta`: preparação, quatro fases, bloqueio da entrada, ondas das crias |
-| Beta — perseguição e desfecho | pp. 72–75 | cena `cabecas`: perseguição de 5 rodadas, cabeças, vala oculta, facilitar |
-| ZIPs 03 e 04 | — | mapas, handouts, tokens, músicas e fichas: só referência (nome, caminho, sha256) |
+| Alpha: investigação e acesso | pp. 21–25 | quadro (pontos, perícias, limiares, Examinar, Interagir, Recapitular, Compartilhar), destrancar, arrombar, hack técnico e social, alcançar, sustentar |
+| Alpha: ferramentas da Ordo Realitas | pp. 65–70, 74–76 | `FERRAMENTAS` (cargas, modo de uso), laboratório, rádio, laser, EMF, compêndio |
+| Alpha: sobrecarga | p. 77 | a tabela por rodada |
+| Beta: investigação e acesso | pp. 13–17 | Investigar/Observar/Examinar, equilíbrio (2d10 + d4), alcançar e sustentar |
+| Beta: criaturas | pp. 33, 43, 71 | Afogado, Aughisk, Cria da Floresta |
+| Gamma | pp. 50–87 | o que substituiu os anteriores (ver "Playtest Gamma") |
 
-### Onde mora (v9.1)
+### Onde mora
 
 | Arquivo | O quê |
 |---|---|
-| `js/ordem2/ameacas.js` | `RAMAOrdem2Ameacas`: fichas **nativas** (Afogado p. 33, Aughisk p. 43, Crias da Floresta p. 71; Ellén Trechend só com os efeitos da perseguição; inventário do Alpha sem ficha), `normalizar`, `linha`, `paraNpc` (uma ocorrência com PV e ações próprios). É também o bloco `ordem2` de uma criatura de Homebrew. |
-| `js/ordem2/procedimentos.js` | `RAMAOrdem2Proc`: as operações e ganchos dos procedimentos (quadro, desafios, ferramentas, tabelas por rodada, encontros, perseguição, esconderijo), a hidratação do pacote e a vista do jogador. Registrado na MESMA porta (`RAMAOrdem2Mesa.aplicar`). |
-| `js/ordem2/telas/o2-procedimentos.js` | as telas do Mestre (Cena, Quadro, Desafios, Encontro) e de quem joga (desafios, ferramentas, laboratório, compêndio, anexos, itens, perseguição, esconderijo) — na mesa e na ficha |
-| `backend/Ordem2.gs` | carrega o pacote local, hidrata a cena, passa `pacotes` ao motor, desidrata antes de gravar, libera documentos de anexo |
-| `backend/Ordem2Pacotes.local.gs` | **o pacote do Mestre — fora do git e do site** (ver abaixo) |
-| `testes/fixtures/ordem2-pacote-sintetico.js` | um pacote inventado, no mesmo formato, para os testes públicos |
-| `testes/executar-ordem2-missoes.js` | os testes desta etapa (pacote sintético; com o pacote local, também as conferências dele) |
+| `js/ordem2/ameacas.js` | `RAMAOrdem2Ameacas`: as quatro fichas nativas, `normalizar`, `linha`, `paraNpc` (uma ocorrência com PV e ações próprios). É também o bloco `ordem2` de uma criatura de Homebrew |
+| `js/ordem2/procedimentos.js` | `RAMAOrdem2Proc`: operações e ganchos (quadro, desafios, ferramentas, tabelas por rodada, efeitos, encontros, perseguição, esconderijo) e a vista do jogador. Mesma porta: `RAMAOrdem2Mesa.aplicar` |
+| `js/ordem2/telas/o2-procedimentos.js` | as telas do Mestre (Cena, Quadro, Desafios, Encontro) e de quem joga, na mesa e na ficha |
+| `backend/Ordem2.gs` | a cópia do motor, as rotas e as conferências dos documentos |
+| `testes/executar-ordem2-procedimentos.js` | os testes desta etapa |
 
-### O pacote do Mestre (conteúdo exclusivo fora dos arquivos públicos)
+### O que o motor faz
 
-O repositório é público e o GitHub Pages serve a raiz inteira — inclusive
-`backend/`. Por isso, **pontos de interesse, pistas, senhas, soluções,
-roteiros, a resposta do caso e o compêndio não estão em nenhum arquivo
-versionado**. Eles moram em `backend/Ordem2Pacotes.local.gs`, que o
-`.gitignore` já exclui (`backend/*.local.gs`) e que só existe nesta pasta e no
-projeto do Apps Script (arquivo **Ordem2Pacotes**). O servidor:
+- **Quadro**: ponto oculto ou anunciado; descrição básica para todos; pistas por perícia e DT; Examinar sem novidade custa 1 PD (Alpha p. 22; Beta p. 14); Recapitular e Compartilhar com DT 10 e trava na cena (Alpha pp. 22–23; Beta p. 15). A mesma pista não rende duas vezes.
+- **Destrancar**: senha secreta, resposta posição a posição (diz onde está a senha: 3-5-2 × 4-5-1 → baixo, exato, alto), tentativas por rodada pelo Crime, máximo da fechadura (Alpha p. 24; Beta p. 16). **Arrombar**: 1 PV por tentativa, soma a RA até a PA. **Senha de teclado**: três erros bloqueiam duas rodadas.
+- **Hack técnico** e **hack social** (Alpha p. 25). **Alcançar**, **Sustentar** e **Equilíbrio** (Alpha p. 25; Beta p. 17).
+- **Ferramentas**: UV 3 cargas, pó 5; termômetro ilimitado; laser; rádio (Tecnologia tira 0/2/3/todos os falsos); laboratório (Alpha pp. 74–76). O que cada uma mostra é escrito pelo Mestre no ponto. Compêndio: quem carrega e quem ele permite.
+- **Sobrecarga**: 0, 0, 1, 1, 1d4, 1d4, 1d6, 1d6, 2d4 da 9ª rodada em diante; cada um rola o seu, no fim da rodada (Alpha p. 77). Também por ambiente (Gamma p. 74).
+- **Perseguição e furtividade**: as regras gerais do Gamma, montadas pelo Mestre.
+- **Criaturas**: afogar (Beta p. 33), presença aterradora e tributo mortal (p. 43), com PV e ações próprios em cada ocorrência.
 
-- lista ao Mestre só os nomes (`ler_ordem2` → `pacotes`);
-- ao carregar uma cena, cria as instâncias (desafios com a senha sorteada ou a
-  impressa, tabelas, itens, ferramentas) e **hidrata** os pontos a cada leitura
-  e operação — o conteúdo do pacote nunca é copiado para a planilha; só ficam
-  lá o estado dinâmico e o que o Mestre editou;
-- devolve ao Mestre a cena hidratada (`estado` + `cena`: anexos, compêndio,
-  roteiro, efeitos) e ao jogador só a vista.
+### Decisões de implementação (não são regras)
 
-Sem o arquivo, a mesa funciona como na v9.0 (pontos próprios do Mestre). Os
-textos do pacote são paráfrases curtas; nada é cópia do livro.
+As de `DECISOES` no catálogo: efeitos em grupo rolam direto no servidor; Sustentar testa sozinho ao encerrar a rodada; encerrar a rodada leva o número dela (nada aplica duas vezes); hack social sem DT impressa usa 7 e o Mestre pode aceitar a resposta à mão; novas rolagens do laboratório em qualquer dado já rolado.
 
-**Handouts, mapas, tokens e músicas não vêm com o site.** O pacote guarda a
-referência (nome no texto, caminho no ZIP, sha256) e, quando o arquivo não
-veio, uma descrição para o Mestre narrar (e os padrões de bips do EMF). O
-Mestre liga cada anexo a um **documento da campanha** (aba Documentos, visível
-a ninguém) ou a um link próprio: quando alguém recebe a pista com aquele anexo,
-o servidor acrescenta a conta dessa pessoa ao `visiveisJson` do documento (nunca
-tira) — o handout privado só aparece para quem o achou. O documento guarda a
-imagem que a aba Documentos aceita (até ~65 KB); para handout com texto miúdo,
-o link evita perder legibilidade. Duplicatas: 8 arquivos dos ZIPs são idênticos
-(as duas músicas e os seis tokens de personagem que vêm na Missão 1 e na 2):
-o manifesto guarda cada conteúdo uma vez (`igualA`). O mapa da caverna vem em
-JPG e em PNG de 51 MB: a referência é o JPG.
+### Campanhas que usavam as missões prontas
 
-### Fato — o que o motor faz porque o texto diz
-
-- **Quadro**: ponto oculto/anunciado; a descrição básica para todos; pistas por
-  perícia e DT; Examinar sem novidade custa 1 PD (Alpha p. 22; Beta p. 14);
-  Recapitular e Compartilhar com DT 10 e trava na cena (Alpha pp. 22–23; Beta
-  p. 15); pistas "só para" um personagem; linhas por número de jogadores
-  (ícones 3/4/5 do Alpha); pré-requisitos (cadeado, hack, ter achado a foto e a
-  pulseira).
-- **Destrancar**: senha secreta; a resposta posição a posição; tentativas por
-  rodada pelo Crime (d4 1 … d12 5); máximo da fechadura → danificada (só força
-  ou chave) (Alpha p. 24; Beta p. 16). **Arrombar**: 1 PV por tentativa,
-  Atletismo contra a DT, soma a RA até a PA. **Senha de teclado**: três erros
-  bloqueiam duas rodadas (Alpha p. 50).
-- **Hack técnico**: teste de Tecnologia → problema da faixa do resultado, com o
-  tempo da faixa (painel: 10+/7–9/5–6/1–4; computador: 20/15/10 s). **Hack
-  social**: Intuição; uma chance extra a cada 3 acima da DT; N respostas certas
-  (celular: 4) (Alpha p. 25).
-- **Alcançar** seguro (duas ações; falha: dano = RB e recomeça) e arriscado (DT
-  +3; falha: dano = RA); **Sustentar** (1 PV; novo teste a cada rodada com −1
-  passo acumulado; quem passa sofre na falha) (Alpha p. 25; Beta p. 17);
-  **Equilíbrio** (2d10 sem somar; diferença ≤ 1; d4 de reserva = metade da
-  Acrobacia, gastos até o fim da travessia) (Beta p. 17).
-- **Escalar** a tocha (rápido DT 8 soma RA; cauteloso DT 6 soma RB; meta 10;
-  falha: cai com dano igual ao acumulado) (Beta p. 41); **travessias** do bosque,
-  rio e encosta, com escuridão e salto de fé (Beta pp. 57–59).
-- **Ferramentas**: UV 3 cargas, pó 5; termômetro ilimitado; laser por ambiente
-  com a lista de pontos; rádio: Tecnologia tira 0/2/3/todos os falsos (6−,
-  7–9, 10–12, 13+), a ordem fica para os jogadores; **laboratório**: 4–6 dados
-  em sequência começando em d4 e subindo um passo até a Aptidão (Exatas), não
-  decrescente, metade da Mente em novas rolagens — fora do teto de quatro dados
-  de um teste (Alpha pp. 74–76). Compêndio: quem carrega e quem ele permite.
-- **Sobrecarga** do porão: 0, 0, 1, 1, 1d4, 1d4, 1d6, 1d6, 2d4 da 9ª em diante,
-  cada um rola o seu, no fim de cada rodada (Alpha p. 77 — conferido na página
-  renderizada). **Maldição** do Ídolo: rodadas 4/7/10 com perda a menos que o
-  personagem fira outro marcado; +1 PV/+1 PD com o Ídolo quebrado (Alpha pp.
-  52–53).
-- **Encontros**: quatro fases nas missões (Beta pp. 32, 69); afogar (só escapar;
-  1d6 no fim da rodada; escapar com −1 passo; aliado sem a redução) (p. 33);
-  investida e enxurrada do aughisk, presença aterradora, tributo mortal (p. 43);
-  ondas do aughisk (rodadas 2, 4, 6…, metade dos personagens, chegam e atacam na
-  seguinte) (p. 44); ondas das crias (2, 5, 8…; param com a chama depois de duas;
-  Intuição DT 10 na 3ª e 4ª) e bloqueio da entrada (exatamente dois; até duas
-  crias por defensor; −2 passos a quem atira de fora) (pp. 69–70); perseguições
-  (fôlego, esforço extra, carregar outro, recuperar fôlego, sacrifício, vala,
-  cabeças, limiares, só o de menor PA morre) (pp. 35, 73–74); esconderijo (os
-  dados do teste viram esconderijo; a tabela d10 das criaturas; DT +3 por uso;
-  encontrado sofre 1d6 por rodada) (pp. 55–56).
-
-### Inferência — lido nas entrelinhas, com o nome
-
-- Rádio do Ato II: os conjuntos falsos vêm em vermelho no livro; no texto
-  extraído a cor some. O pacote deduz os falsos da solução impressa.
-- No Beta, as linhas "Pesquisar" da árvore (p. 38) usam **Inspecionar** — o
-  Beta não tem Pesquisar (a mesma decisão de Compartilhar da v9.0).
-- A tocha (p. 41) tem duas linhas "Percepção"; a segunda foi lida como
-  Inspecionar. A tocha é destruída quando acerta (o texto: "se usada dessa
-  forma").
-- O buraco das raízes (p. 63) traz em Percepção 8 a linha da carroça: o pacote
-  põe "há um entalhe rúnico" e marca para o Mestre confirmar.
-- Laser: o "ambiente" é a área do mapa (porão ou sala secreta).
-
-### Proposta — decisões de implementação (não são regras)
-
-As de `DECISOES` no catálogo: efeitos em grupo rolam direto no servidor;
-Sustentar testa sozinho ao encerrar a rodada; encerrar a rodada leva o número
-dela (nada aplica duas vezes); pontuação = RA, duas maiores no crítico do Beta;
-crítico do esconderijo dá um dado do maior tipo rolado; hack social sem DT
-impressa usa 7 e o Mestre pode aceitar resposta à mão; novas rolagens do
-laboratório em qualquer dado já rolado.
-
-### Divergências desta etapa — fonte, comportamento e teste
-
-| Divergência | Fontes | Comportamento | Teste |
-|---|---|---|---|
-| Sentido de alto/baixo da fechadura | Alpha p. 24; Beta p. 16 | a resposta diz onde está a senha (3-5-2 × 4-5-1 → baixo, exato, alto); **a v9.0 respondia ao contrário e foi corrigida** | `executar-ordem2-missoes`: senha 3-5-2 |
-| Remissões de página | Beta pp. 31, 39, 42, 70 | cita a página do arquivo (33, 37, 43, 71) e guarda a do texto | `executar-ordem2-missoes`: ameaças com a página do arquivo |
-| "NEX 35%+" no aughisk | Beta p. 43 | ignorado (termo de Ordem I) | `executar-ordem2-missoes`: Presença Aterradora sem NEX |
-| RD do aughisk não impressa | Beta pp. 38, 41, 43 | lacuna: o Mestre informa no encontro | `executar-ordem2-missoes`: aughisk sem RD inventada |
-| Efeito da tocha "na Fase 3" | Beta p. 41 | ondas pelo roteiro + interruptor manual | `executar-ordem2-missoes`: ondas do aughisk |
-| Ondas das crias (duração, intervalo, tamanho) | Beta p. 70 | 2, 5, 8…; 1 cria por personagem (crescente opcional); param com a chama depois de duas | `executar-ordem2-missoes`: ondas param |
-| Freezer "DT acumulada 12" | Alpha p. 58 | PA 12, DT 7 até o Mestre ajustar; destrancar 4d6 sem limite impresso | `executar-ordem2-missoes`: arrombar soma a RA |
-| Alcançar com Atletismo na plataforma | Beta pp. 17 × 64 | a exceção da cena vale (Atletismo 7/10) | pacote local: baú atrás da plataforma |
-| Números dos handouts do Ato II | Alpha pp. 88–100 × ZIP | ligados pelo conteúdo, com os dois nomes | pacote local: anexos |
-| Arquivos que não vieram | Alpha pp. 31–59, 76, 87, 100 | referência + descrição/padrão | pacote local: referências faltantes |
-| Caixas com texto trocado | Alpha pp. 91–100; Beta pp. 62–63 | o pacote usa o texto do ponto | — |
-| Tabela da sobrecarga em ícones | Alpha p. 77 | conferida na página renderizada | pacote local: preset exato |
-| Enigma das cinzas: o trajeto impresso contradiz o "caminho do sol" do próprio texto | Beta p. 64 | a mesa aceita o trajeto impresso e também o do sol (as duas respostas só no pacote; o Mestre vê ambas) | pacote local (`segredo.alternativas`) |
-| Sequência do laboratório nas roupas | Alpha p. 97 | não impressa: o site pede ao Mestre | pacote local: laboratório nas roupas |
-| Destrancar o baú sem número de tentativas | Beta p. 65 | sem limite até o Mestre ajustar; +1 com o Ofício | pacote local: baú com limite ajustado |
-
-### Fichas e procedimentos implementados
-
-- **Ameaças nativas**: Afogado, Aughisk, Cria da Floresta, Ellén Trechend
-  (efeitos), Ídolo de Pedra, Cadáveres erguidos, a manifestação do compêndio —
-  no Catálogo (Ordem II → Ameaças, com "Copiar para o Homebrew"), no Homebrew
-  (sistema Ordem Paranormal RPG II, formulário nativo) e na mesa (catálogo ou
-  Homebrew; cada ocorrência com PV e ações próprios; objetos atacáveis como o
-  crânio, PV 5/RD 5, com efeito ao destruir).
-- **Quadro**: cena do pacote, pontos por área e número, pistas com requisito,
-  exclusividade, jogadores, anexo, ordem; revelação manual a personagens ou ao
-  grupo; o que cada um e o grupo já sabem (a mesma pista não rende duas vezes);
-  Recapitular/Compartilhar/Interagir com a pista nova escolhida pelo Mestre
-  (só as que a pessoa ainda não tem); flags; itens de cena.
-- **Desafios**: destrancar, senha, arrombar, alcançar, sustentar, equilíbrio,
-  escalar, travessia, hack técnico e social, enigma, runas, ação de cena
-  (consertar/municiar/disparar a balista, erguer a carroça, pegar o crânio,
-  atacar com a tocha, nicho, monólito).
-- **Ferramentas**: as dez, com posse, empréstimo, cargas, leitura por ponto,
-  laser, rádio, laboratório e o compêndio com marcas e evidências comparáveis.
-- **Tabelas por rodada**: sobrecarga e maldição, com ativar, suspender e isentar.
-- **Encontros**: etapas, troca de 3 ↔ 4 fases sem perder ação, ondas com chegada,
-  tributo, bloqueio, afogar/escapar, efeitos em grupo, ações especiais,
-  perseguição (arrastado/devorado, empate pelo Mestre, facilitado),
-  esconderijo, runa de Brenna.
-
-### Referências que faltam nos arquivos
-
-Ato I: os handouts 01–14, os mapas 02 e 03, as músicas "O Porão" e "O Ídolo",
-e as fichas de Victor, Eloísa, Edgar e Kênia (só a de Alan existe, p. 15).
-Ato II: os áudios EMF 1 e 3 (os padrões 1-1-3 e 1-1-1 estão no texto). Beta:
-nada faltou para os procedimentos (os handouts, mapas, tokens e músicas vieram).
-
-### Validação desta etapa (simulada, não é a implantação)
-
-- `testes/executar-ordem2-missoes.js` — 140 verificações (115 com o pacote
-  sintético + 25 com o pacote local, puladas onde ele não existe): ponto Alpha
-  com ferramenta e sobrecarga; tranca com limite (sintética e o baú real);
-  equilíbrio; encontro com pista + runas + ondas; 3 ↔ 4 fases; payload do
-  jogador sem pista não revelada, senha, handout privado nem bastidores;
-  recarregar no meio do desafio; encerrar a rodada duas vezes sem duplicar dano,
-  tentativas ou ondas; afogar; perseguição; esconderijo.
-- `testes/ordem2-backend.js` — a sessão pelo servidor simulado com o pacote
-  sintético: lista de pacotes só para o Mestre, planilha sem o conteúdo do
-  pacote, documento de anexo liberado só para quem recebeu a pista, tranca,
-  arrombar recarregado, sobrecarga com o mesmo opId (repetida) e onda sem
-  duplicar.
-- No navegador (servidor local, contas sintéticas, pacote real): o Mestre
-  carregou o Ato II e a gruta pela tela, entregou ferramentas, viu os segredos
-  na aba Desafios; a jogadora usou termômetro e laboratório pela ficha,
-  resolveu o buraco das raízes, rolou a escadaria; o Catálogo mostrou as
-  ameaças e copiou o Aughisk para o Homebrew, que entrou na mesa com PV e ações
-  próprios. Celular 375 px sem rolagem lateral; nenhum erro no console.
-
-### Publicar a v9.1
-
-Servidor: troque **Ordem2.gs** e **Codigo.gs**; crie o arquivo
-**Ordem2Pacotes** com o conteúdo de `backend/Ordem2Pacotes.local.gs` (só existe
-nesta pasta — não está no GitHub); crie uma versão nova da implantação.
-**`setupRama()` não é necessário** (nenhuma aba nova: o estado da etapa 2 mora
-em `CAMPANHA_ORDEM2.dadosJson`). Site: `js/ordem2/` (inclui `ameacas.js`,
-`procedimentos.js`, `telas/o2-procedimentos.js`), `css/ordem2.css`,
-`css/modern20/ordem2.css`, `js/criaturas.js`, `js/fichas-nativas.js`,
-`js/paginas/homebrew.js`, `js/paginas/homebrew-criatura-sistemas.js`,
-`js/paginas/catalogo.js`, `js/versao.js` e as páginas `personagens/`, `ficha/`,
-`campanha/`, `catalogo/`, `homebrew/`.
+- Ao ler a mesa, o que era da missão sai: referência ao pacote, pontos, pistas, tabelas, encontro, perseguição e esconderijo dela.
+- Ficam: personagens, combate em andamento, registro, descobertas já feitas (só o texto, na ficha de quem achou), pontos e desafios criados pelo Mestre, efeitos e encontros preparados, configuração.
+- Um ponto da missão que o Mestre tinha editado fica como dele.
+- Nada é gravado só por abrir. A primeira operação grava já limpo, e normalizar de novo não muda nada.
+- Uma página antiga que peça uma operação retirada (`carregarCena`, `descarregarCena`, `flag`, `anexo`, `item`…) recebe recusa e nada muda.
 
 ## Etapa 3 — evolução e paranormal (v9.2)
 
@@ -527,7 +501,7 @@ fica no módulo experimental, configurável e com o selo — ou com o Mestre.
 ### Publicar a v9.2
 
 Servidor: troque **Ordem2.gs** e crie uma versão nova da implantação.
-**`setupRama()` não é necessário** e `Ordem2Pacotes` não mudou. Site:
+**`setupRama()` não é necessário.** Site:
 `js/ordem2/evolucao.js`, `js/ordem2/paranormal.js`, `js/ordem2/regras.js`,
 `js/ordem2/telas/o2-paranormal.js` (novo), `js/ordem2/telas/ficha-o2.js`,
 `js/ordem2/telas/campanha-o2.js`, `js/sistemas.js`, `css/ordem2.css`,
@@ -535,6 +509,8 @@ Servidor: troque **Ordem2.gs** e crie uma versão nova da implantação.
 `personagens/`, `catalogo/`.
 
 ## v9.3 — criação em etapas e progressão do 1 ao 10
+
+> A criação guiada foi trocada pela Criação rápida, e a progressão pela tabela do Gamma. O que segue é o registro da v9.3.
 
 ### Criação: só o que se decide agora (`js/ordem2/telas/o2-criar.js`)
 
@@ -545,7 +521,7 @@ escolhida (a guiada em destaque, com o selo Experimental). Etapas:
 |---|---|
 | Criação guiada | Identidade → Atributos → Perícias → Habilidades e recursos → Revisão |
 | Ficha pronta | Escolher ficha → Revisão |
-| Criação livre | Identidade → Dados e recursos → Revisão |
+| Ficha livre | Identidade → Dados e recursos → Revisão |
 
 - "Passo X de Y", a sequência das etapas no desktop (▶ atual, ✓ feita, "(a
   seguir)") e só a contagem no celular; Voltar/Continuar no rodapé;
@@ -637,12 +613,14 @@ avulsa: "por marcos" recomendado, subir, escolher, desfazer com prévia.
 
 Servidor: troque **Ordem2.gs** e **Codigo.gs** e crie uma versão nova da
 implantação (a proteção da gravação comum mora nos dois). `setupRama()` não é
-necessário; `Ordem2Pacotes` não mudou. Site: `js/ordem2/evolucao.js`,
+necessário. Site: `js/ordem2/evolucao.js`,
 `js/ordem2/telas/` (`o2-criar.js`, o novo `o2-evolucao.js`, `o2-paranormal.js`,
 `ficha-o2.js`, `campanha-o2.js`), `js/sistemas.js`, `css/ordem2.css`,
 `css/modern20/ordem2.css`, `js/versao.js` e as páginas `ficha/` e `campanha/`.
 
 ## v9.4 — regras unificadas
+
+> A precedência de hoje põe o Gamma na frente: ver “Playtest Gamma”, no começo.
 
 Ordem II continua um sistema à parte (id `ordem2`), agora com **um único
 conjunto de regras** (`K().REGRAS`: `ordem2-unificada`, versão 1, gravado na
@@ -723,11 +701,11 @@ Tecnologia, lesão e combate em três fases; investigação com privacidade;
 sobrecarga exploração → combate → exploração sem dobrar; mesa antiga no meio
 de uma fase (nada rolado, cobrado ou ferido). As suítes antigas tiveram os
 resultados esperados das regras que mudaram atualizados
-(`executar-ordem2.js`, `executar-ordem2-missoes.js`, etapa 4, backend); a
+(`executar-ordem2.js`, etapa 4, backend); a
 leitura de dados legados continua testada.
 
 Na interface (servidor local, contas sintéticas): assistente sem "Versão das
-regras", com a ambientação sugerida pela campanha e ocupações agrupadas;
+regras", com ocupações agrupadas;
 prévia de Val com a Prontidão atual e a original na procedência; ficha gravada
 no formato da v9.3 aberta, com o aviso uma vez e a migração gravada ao
 confirmar; mesa sem "Perfil de regras" nem conflito simplificado; Val (Alpha)
@@ -736,7 +714,7 @@ investigando numa campanha de Contos da Vigília pelo fluxo único.
 ### Publicar a v9.4
 
 Servidor: troque **Ordem2.gs** e **Codigo.gs** e crie uma versão nova da
-implantação. **`setupRama()` não é necessário** e `Ordem2Pacotes` não muda.
+implantação. **`setupRama()` não é necessário.**
 **Nenhum passo manual antes de abrir uma campanha existente**: a migração
 acontece ao ler e é gravada na próxima escrita normal (o Mestre vê o aviso
 uma vez). Site: `js/ordem2/` (catalogo, regras, motor, mesa, procedimentos,

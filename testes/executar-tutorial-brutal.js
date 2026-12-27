@@ -368,7 +368,7 @@ t.grupo("Nada sai do exercício");
   const proibidas = ["criarPersonagem", "salvarPersonagem", "brutalOperar", "lerBrutal", "criarCampanha", "criarHomebrew", "publicarRolagem"];
   t.ok("o roteiro não chama nenhuma leitura ou gravação da conta", !/RAMAApi/.test(fonte) && proibidas.every((x) => !fonte.includes(x + "(")));
   const criar = await ler("js/brutal/telas/brutal-criar.js");
-  t.ok("a criação em exercício entrega a ficha antes de chegar à gravação", /if \(ex\) \{ fechar\(\); ex\.aoCriar\(ficha\); return; \}\s*\n\s*var res = await global\.RAMAApi\.criarPersonagem/.test(criar));
+  t.ok("a criação em exercício entrega a ficha antes de chegar à gravação", /if \(ex\) \{ var ficha = montar\(\); fechar\(\); ex\.aoCriar\(ficha\); return; \}\s*\n\s*return envio\.enviar\(/.test(criar));
   t.ok("  sem campanha e sem a biblioteca da conta", /campanhaId: ex \? null/.test(criar) && /RAMABrutalHomebrew && !ex/.test(criar));
   const mesa = await ler("js/brutal/telas/campanha-brutal.js");
   t.ok("a Mesa com fonte local lê e opera só por ela", /local \? await local\.ler\(\) : await global\.RAMAApi\.lerBrutal/.test(mesa) && /local \? await local\.operar\(op\) : await global\.RAMAApi\.brutalOperar/.test(mesa) && /RAMABrutalHomebrew \|\| local\) return/.test(mesa));

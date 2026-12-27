@@ -266,7 +266,7 @@
     if (p.sacrificio) partes.push(detalhesDeSacrificio(p).join("\n"));
     var niveis = estagios(p);
     if (niveis.length) partes.push(niveis.join(" · "));
-    if (p.afinidade) partes.push("Afinidade: " + p.afinidade);
+    if (P.temAfinidade(p)) partes.push("Afinidade: " + P.textoDaAfinidade(p));
     var reqs = requisitos(p);
     if (reqs.length) partes.push("Pré-requisitos: " + reqs.join("; ") + ".");
     partes.push(P.referencia(p, classe));
@@ -370,7 +370,7 @@
           if (f.tipo && m.tipo !== f.tipo) return false;
           if (f.trilha && (f.trilha === "sem" ? !!m.trilha : m.trilha !== f.trilha)) return false;
           if (!chave) return true;
-          return normalizar(x.entrada.nome + " " + x.entrada.resumo + " " + (x.entrada.afinidade || "") + " " + (x.entrada.origemNome || "") +
+          return normalizar(x.entrada.nome + " " + x.entrada.resumo + " " + P.textoDaAfinidade(x.entrada) + " " + (x.entrada.origemNome || "") +
             " " + (x.entrada.intencao ? x.entrada.intencao.gatilho : "")).indexOf(chave) >= 0;
         }),
       });

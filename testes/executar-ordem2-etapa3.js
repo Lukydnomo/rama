@@ -12,7 +12,7 @@
    Beta), com o módulo desligado e ligado. Dados: FILA combinada.
    ===================================================================== */
 
-const ARQUIVOS = ["catalogo", "regras", "motor", "mesa", "ameacas", "procedimentos", "evolucao", "paranormal"].map((n) => "js/ordem2/" + n + ".js").concat(["testes/fixtures/ordem2-pacote-sintetico.js"]);
+const ARQUIVOS = ["catalogo", "gamma", "regras", "motor", "mesa", "ameacas", "procedimentos", "evolucao", "paranormal"].map((n) => "js/ordem2/" + n + ".js");
 globalThis.window = globalThis;
 for (const caminho of ARQUIVOS) {
   const codigo = await Deno.readTextFile(new URL("../" + caminho, import.meta.url));
@@ -28,7 +28,6 @@ const t = {
   iguais(n, a, b) { const x = JSON.stringify(a), y = JSON.stringify(b); t.ok(n, x === y, `obtido ${x}, esperado ${y}`); },
 };
 const K = globalThis.RAMAOrdem2Catalogo, R = globalThis.RAMAOrdem2, MO = globalThis.RAMAOrdem2Motor, ME = globalThis.RAMAOrdem2Mesa, P = globalThis.RAMAOrdem2Proc, EV = globalThis.RAMAOrdem2Evolucao, PA = globalThis.RAMAOrdem2Paranormal;
-const PAC = globalThis.PACOTE_SINTETICO_ORDEM2;
 function fila(...faces) { const q = faces.flat(); return (n) => { if (!q.length) throw new Error("fila vazia (d" + n + ")"); return q.shift(); }; }
 const nada = (n) => { throw new Error("rolou sem esperar (d" + n + ")"); };
 const MESTRE = { mestre: true, pode: [] };
@@ -36,18 +35,17 @@ const jog = (...ids) => ({ mestre: false, pode: ids });
 function novaMesa(perfil, presets) {
   const fichas = {};
   (presets || []).forEach((id) => { fichas[id] = { nome: K.preset(id).nome, bloco: R.dePreset(id) }; });
-  return { estado: ME.estadoVazio(perfil || "beta-vigilia"), fichas, pacotes: PAC };
+  return { estado: ME.estadoVazio(perfil || "beta-vigilia"), fichas };
 }
 /* Como o servidor: normaliza a mesa e as fichas, hidrata, aplica, desidrata. */
 function operar(m, op, papel, rolar) {
   const e = ME.normalizar(JSON.parse(JSON.stringify(m.estado)));
-  P.hidratar(e, m.pacotes);
   Object.keys(m.fichas).forEach((k) => { m.fichas[k].bloco = R.normalizar(m.fichas[k].bloco); });
-  const r = ME.aplicar(e, m.fichas, op, papel || MESTRE, rolar || nada, { pacotes: m.pacotes });
-  if (r.ok) m.estado = JSON.parse(JSON.stringify(P.desidratar(ME.normalizar(e))));
+  const r = ME.aplicar(e, m.fichas, op, papel || MESTRE, rolar || nada, {});
+  if (r.ok) m.estado = JSON.parse(JSON.stringify(ME.normalizar(e)));
   return r;
 }
-const lido = (m) => { const e = ME.normalizar(JSON.parse(JSON.stringify(m.estado))); P.hidratar(e, m.pacotes); return e; };
+const lido = (m) => { const e = ME.normalizar(JSON.parse(JSON.stringify(m.estado))); return e; };
 const bl = (m, pid) => m.fichas[pid].bloco;
 const textos = (r) => (r.eventos || []).map((x) => x.texto).join(" | ");
 
@@ -58,7 +56,7 @@ t.grupo("O que o texto diz (confirmado) e o que é proposta");
   t.ok("presets sem evolução inferida: nenhum registro, nível impresso", val.nivel === 6 && val.evolucao.registros.length === 0 && !val.evolucao.pendente);
   t.ok("patamar continua campo separado (não sai do nível)", val.patamar === "" && R.dePreset("rhiona").patamar === "");
   t.ok("NEX é só metadado vazio", val.evolucao.nex === "");
-  t.ok("modo padrão da campanha: livre", EV.configDaMesa(ME.estadoVazio("beta-vigilia")).modo === "livre");
+  t.ok("modo padrão da campanha: o do Gamma", EV.configDaMesa(ME.estadoVazio("beta-vigilia")).modo === "gamma");
   t.ok("o paranormal começa DESLIGADO", PA.configDaMesa(ME.estadoVazio("beta-vigilia")).ativo === false);
   t.iguais("rascunho de DT/custo: 7/1, 10/3, 13/5 (ajustáveis)", ["simples", "intermediario", "complexo"].map((k) => PA.configPadrao().dts[k] + "/" + PA.configPadrao().custos[k]), ["7/1", "10/3", "13/5"]);
   t.ok("o selo Experimental — regra do R.A.M.A. acompanha a prévia", PA.SELO === "Experimental — regra do R.A.M.A.");
@@ -67,6 +65,7 @@ t.grupo("O que o texto diz (confirmado) e o que é proposta");
 t.grupo("Evolução · modo livre e por marcos");
 const m = novaMesa("alpha-contemporaneo", ["val", "alan"]);
 {
+  operar(m, { tipo: "evolucaoConfigurar", config: { modo: "livre" } });
   const recusa = operar(m, { tipo: "subirNivel", personagem: "val" });
   t.ok("no modo livre, \"subir nível\" é recusado (o Mestre define)", !recusa.ok && /livre/.test(recusa.motivo));
   const dn = operar(m, { tipo: "definirNivel", personagem: "alan", nivel: 3 });
@@ -76,7 +75,7 @@ const m = novaMesa("alpha-contemporaneo", ["val", "alan"]);
   t.ok("só o Mestre confirma a subida", !jogNao.ok);
   const sobe = operar(m, { tipo: "subirNivel", personagem: "val" });
   t.ok("marcos: o Mestre confirma; a escolha fica pendente para o nível 7", sobe.ok && bl(m, "val").evolucao.pendente.nivelDepois === 7 && bl(m, "val").nivel === 6);
-  const pv = EV.previa(bl(m, "val"), { tipo: "atributo", chave: "mente" }, { teto: 12 });
+  const pv = EV.previa(bl(m, "val"), { tipo: "atributo", chave: "mente" }, { modo: "marcos", teto: 12 });
   t.ok("prévia antes/depois: Mente d10 → d12", pv.ok && pv.rotulo === "Mente: d10 → d12");
   const esc = operar(m, { tipo: "escolherMelhoria", quem: "val", escolha: { tipo: "atributo", chave: "mente" } }, jog("val"));
   t.ok("a jogadora escolhe; o nível sobe e Mente vira d12", esc.ok && bl(m, "val").nivel === 7 && R.dadoDoAtributo(bl(m, "val"), "mente") === 12);
@@ -243,30 +242,21 @@ t.grupo("Paranormal · desligar sem perder dados; efeitos ativos à mão");
   t.ok("o Mestre encerra o efeito ativo explicitamente (o passo sai da ficha)", enc.ok && !bl(g, "sira").efeitos.some((x) => x.tipo === "passoTodos") && bl(g, "sira").paranormal.ativos.length === 0);
 }
 
-t.grupo("A gruta da etapa 2 continua jogável sem conjuração livre");
-{
-  const gr = novaMesa("beta-vigilia", ["rhiona", "sira"]);
-  operar(gr, { tipo: "carregarCena", pacote: "sintetico", cena: "gruta" });
-  operar(gr, { tipo: "item", id: "runa-a", com: "rhiona" });
-  operar(gr, { tipo: "item", id: "runa-b", com: "rhiona" });
-  operar(gr, { tipo: "desafioAgir", id: "runas", acao: "encaixar", quem: "rhiona", nicho: 0, item: "runa-a" }, jog("rhiona"));
-  operar(gr, { tipo: "desafioAgir", id: "runas", acao: "encaixar", quem: "rhiona", nicho: 1, item: "runa-b" }, jog("rhiona"));
-  t.ok("com o paranormal desligado, as runas acendem a chama pelo desafio", PA.configDaMesa(lido(gr)).ativo === false && P.flagAtiva(lido(gr), "chamaAcesa", null));
-}
-
 /* Sessões curtas: Alpha (investigação + ferramenta) e Beta (pavor, relação, lesão, fases), sem e com o módulo. */
 for (const ligado of [false, true]) {
   t.grupo("Sessão Alpha — investigação e ferramenta (paranormal " + (ligado ? "LIGADO" : "desligado") + ")");
   const a = novaMesa("alpha-contemporaneo", ["heitor", "val"]);
   if (ligado) operar(a, { tipo: "paranormalConfigurar", config: { ativo: true } });
-  operar(a, { tipo: "carregarCena", pacote: "sintetico", cena: "sala" });
+  operar(a, { tipo: "ponto", ponto: { id: "estante", nome: "Estante", descricao: "Livros.", revelado: true, pistas: [{ pericias: ["percepcao"], dt: 4, texto: "Poeira mexida." }], ferramentas: { termometro: { texto: "Mais quente que o ambiente." } } } });
+  operar(a, { tipo: "tabela", acao: "sobrecarga", ambiente: "perturbador" });
+  const pd0 = bl(a, "val").recursos.pd.atual;
   const inv = operar(a, { tipo: "investigar", quem: "val", ponto: "estante", pericia: "percepcao", modo: "nada", segunda: "pesquisar" }, jog("val"));
-  t.ok("Val investiga com Varredura Ampla (duas perícias)", inv.ok && /Varredura Ampla/.test(textos(inv)), textos(inv));
+  t.ok("Val investiga com Varredura Ampla (duas perícias)", inv.ok && /Também com Inspecionar/.test(textos(inv)), textos(inv));
   operar(a, { tipo: "ferramentaPosse", ferramenta: "termometro", personagem: "heitor" });
   const ter = operar(a, { tipo: "usarFerramenta", quem: "heitor", ferramenta: "termometro", ponto: "estante" }, jog("heitor"));
   t.ok("Heitor usa o termômetro", ter.ok && /quente/i.test(ter.resultado.leitura.texto));
-  [1, 2, 3].forEach((r) => operar(a, { tipo: "encerrarRodada", rodada: r }));
-  t.igual("sobrecarga na 3ª rodada: −1 PD", bl(a, "val").recursos.pd.atual, 31);
+  [1, 2, 3].forEach((r) => operar(a, { tipo: "encerrarRodada", rodada: r }, MESTRE, () => 1));
+  t.ok("a sobrecarga do ambiente tira PD nas primeiras rodadas", bl(a, "val").recursos.pd.atual < pd0, bl(a, "val").recursos.pd.atual + "/" + pd0);
   if (ligado) {
     operar(a, { tipo: "ritualSalvar", ritual: { id: "eco", nome: "Eco de memória", classe: "experimental", alvo: "proprio", efeitos: { normal: [{ tipo: "mestre", texto: "Uma lembrança do lugar (o Mestre narra)." }] } } });
     operar(a, { tipo: "ritualEnsinar", ritual: "eco", para: ["val"] });

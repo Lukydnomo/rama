@@ -74,8 +74,12 @@
   /* criar({
        espera,        ms de agrupamento (padrão 280)
        enviar(item),  faz a chamada e devolve a resposta da API
-       aoConflito(item)  opcional. Devolve a revisão nova, ou null para
-                         desistir. Sem ela, conflito é tratado como erro.
+       aoConflito(item, resposta)  opcional. Vê o que mudou lá e devolve
+                         o item, para ir de novo com o que ela pôs nele (o
+                         clique mais novo, se houver, vai no lugar dele); a
+                         resposta que fica no lugar do conflito, como
+                         { ok: true, … } se já está como se pediu; ou null,
+                         para desistir. Sem ela, conflito é tratado como erro.
        aoEstado(chave, estado, item)  opcional. "pendente" | "salvando" |
                          "salvo" | "erro" | "conflito"
      }) */
@@ -128,15 +132,24 @@
       e.voando = true;
       avisar(chave, "salvando", item);
 
-      var r;
-      try {
-        r = await o.enviar(item);
-      } catch (erro) {
-        r = { ok: false, erro: "sem_conexao" };
-        console.error("[R.A.M.A. · fila] exceção ao enviar", erro);
+      var r = await pedir(o.enviar, item), refeito = null;
+
+      /* Alguém mais mexeu na mesma ficha. Não é caso de repetir com a
+         mesma revisão — isso daria conflito de novo, para sempre. É caso
+         de ver o que mudou, e até lá nada mais sai desta entidade. */
+      if (r && r.erro === "conflito" && o.aoConflito && e.tentativa < MAX_TENTATIVAS) {
+        e.tentativa++;
+        refeito = await pedir(o.aoConflito, item, r);
+        if (refeito && refeito.ok !== undefined) { r = refeito; refeito = null; }
       }
 
       e.voando = false;
+
+      if (refeito) {
+        if (!e.pendente) e.pendente = refeito;
+        correr(chave);
+        return;
+      }
 
       if (r && r.ok) {
         e.tentativa = 0;
@@ -146,25 +159,6 @@
         /* Chegou coisa nova durante o voo: sobe agora, já com a
            revisão que esta resposta trouxe. */
         if (e.pendente) correr(chave);
-        return;
-      }
-
-      if (r && r.erro === "conflito") {
-        /* Alguém mais mexeu na mesma ficha. Não é caso de repetir com a
-           mesma revisão — isso daria conflito de novo, para sempre. É
-           caso de pegar a revisão nova e mandar o valor que esta tela
-           quer, uma vez. */
-        if (o.aoConflito && e.tentativa < MAX_TENTATIVAS) {
-          e.tentativa++;
-          var refeito = await o.aoConflito(item, r);
-          if (refeito) {
-            e.pendente = refeito;
-            correr(chave);
-            return;
-          }
-        }
-        avisar(chave, "conflito", item, r);
-        if (o.aoFalhar) o.aoFalhar(chave, item, r);
         return;
       }
 
@@ -181,9 +175,24 @@
         return;
       }
 
+      /* Desistiu deste. O clique mais novo ainda não foi tentado, e vai — a
+         não ser num conflito: ele partiu do mesmo número, que já não está
+         lá, e cai junto, com um aviso só. */
+      var conflito = !!r && r.erro === "conflito";
       e.tentativa = 0;
-      avisar(chave, "erro", item, r);
+      if (conflito) e.pendente = null;
+      else if (e.pendente) { correr(chave); return; }
+      avisar(chave, conflito ? "conflito" : "erro", item, r);
       if (o.aoFalhar) o.aoFalhar(chave, item, r);
+    }
+
+    async function pedir(fn, item, resposta) {
+      try {
+        return await fn(item, resposta);
+      } catch (erro) {
+        console.error("[R.A.M.A. · fila] exceção ao enviar", erro);
+        return { ok: false, erro: "sem_conexao" };
+      }
     }
 
     /* Repetir só faz sentido para o que pode dar certo depois. Sessão
@@ -215,5 +224,179 @@
     };
   }
 
-  global.RAMAFila = { criar: criar };
+  /* ===================================================================
+     A MESA QUE SE GRAVA INTEIRA
+     -------------------------------------------------------------------
+     Hexatombe, Hacking, Perigos, Oblívio, Vampiro, Goblins e Tormenta20
+     gravam o estado todo, com a revisão em que ele se baseou e um id. Depois
+     disso, algumas ainda levam às fichas o que a mesa fez: a noite, o
+     descanso, o castigo. Cada parte pode ficar sem resposta.
+
+     Então a ação fica PRESA até ter desfecho. O mesmo pedido, com o mesmo id,
+     vai de novo pelo botão do aviso ou antes da próxima ação desta mesa, e o
+     servidor o reconhece: entra uma vez só. Se outra janela gravou antes, a
+     mesa não entra, e as fichas não recebem nada. Trocar de aba não a solta.
+
+     Quem fecha o aviso no × desistiu dela: não vai mais sozinha com a próxima
+     ação. A mesa é lida, e só se a ação tiver chegado o resto dela segue.
+
+     A janela que a mandou, com o que se via nela, também fica na memória:
+     confirmar de novo ali, igual, é a mesma gravação, e quando ela entra pelo
+     aviso a janela fecha. Assim um segundo toque não cria outra.
+
+     Sair da aba e voltar faz outra tela da mesma mesa. A ação que ficou a
+     caminho termina nela: é ali que a resposta aparece, e enquanto não vem
+     nenhuma outra sai.
+
+       mesa({
+         chave,                    a ferramenta e a campanha
+         raiz,                     o elemento da aba (os rascunhos dela)
+         rev(), novoId(),
+         salvar(rev, id, estado),  a chamada da API
+         receber(r),               põe na tela o estado da resposta, se não for
+                                   mais velho que o dela
+         reler(),                  a leitura da aba; devolve a resposta e chama
+                                   conferir() depois de aceitar
+         pintar(),
+         antes(p),                 (opcional) mostra o que a regra disse
+         depois(p),                (opcional) o que segue para as fichas; devolve
+                                   a resposta, ou nada. Pode correr mais de uma
+                                   vez para o mesmo `p.id`: ids estáveis
+         contexto, outra           os textos da falha e do conflito
+       })
+       .operar(montar, sucesso)    montar() → { estado, r }, ou nada se a
+                                   regra recusou (e ela já disse por quê).
+                                   → `r` depois de gravar, ou false
+       .conferir(), .ocupada()
+     =================================================================== */
+  var presas = {}, telas = {}, aCaminho = {};
+
+  function mesa(o) {
+    var U = global.RAMAUtil, UI = global.RAMAUI, Api = global.RAMAApi;
+    telas[o.chave] = { o: o, mandar: mandar };
+
+    /* A tela desta mesa que está aberta agora. */
+    function tela() { return telas[o.chave].o; }
+    function ocupada() { return !!aCaminho[o.chave]; }
+
+    async function operar(montar, sucesso) {
+      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
+      U.tentarGravar(o.raiz);
+      if (ocupada()) return false;
+      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
+         ação partiu. */
+      if (U.restaurandoRascunhos()) return false;
+      var envio = U.prepararEnvio(o.raiz), presa = presas[o.chave];
+      if (presa && daJanela(presa)) return mandar(presa, true);
+      if (presa && !(await resolver(presa))) return false;
+      var feito = montar();
+      if (!feito) return false;
+      /* Cópia: o que a tela mudar depois não entra no pedido repetido. */
+      return mandar({ rev: o.rev(), id: o.novoId(), estado: U.copiar(feito.estado), r: feito.r, envio: envio, sucesso: sucesso, conta: conta(), janela: janela() }, true);
+    }
+
+    /* O que ficou sem resposta, antes de outra ação. → esta pode seguir? */
+    async function resolver(p) {
+      if (p.gravada && !p.dispensada) return !!(await mandar(p, true)) && !presas[o.chave];
+      if (!p.gravada && !p.dispensada) {
+        if (await mandar(p, true)) UI.avisoAtencao("O que tinha ficado sem resposta está gravado. Confira a mesa: se ainda quiser esta outra ação, repita.", { duracao: 9000 });
+        return false;
+      }
+      if (!p.gravada) {
+        var l = await tela().reler();
+        if (!l || !l.ok) { UI.avisoDeFalha(l, o.contexto, { daCampanha: true }); return false; }
+        if (ocupada() || tela().rev() !== p.rev) { UI.avisoAtencao("A mesa mudou. Confira: se ainda quiser esta ação, repita.", { duracao: 9000 }); return false; }
+      }
+      soltar(p);
+      return true;
+    }
+
+    /* O que se escolhe fora dos campos (uma lista que se monta, um botão
+       marcado) também é da ação: é o que se lê no corpo da janela. */
+    function janela() {
+      var j = UI.janelaAberta(), corpo = j && j.fundo.querySelector(".r-modal__corpo");
+      return j && { de: j, campos: JSON.stringify(U.$$("input, select, textarea", j.fundo).map(function (c) { return /^(checkbox|radio)$/.test(c.type) ? c.checked : c.value; })
+        .concat(U.$$("[aria-pressed]", j.fundo).map(function (b) { return b.getAttribute("aria-pressed"); }), corpo ? corpo.textContent : "")) };
+    }
+    function daJanela(p) { var j = janela(); return !!j && !!p.janela && j.de === p.janela.de && j.campos === p.janela.campos; }
+
+    function soltar(p) { if (presas[o.chave] === p) delete presas[o.chave]; }
+    function prender(p, r) {
+      p.dispensada = false;
+      presas[o.chave] = p;
+      p.fechar = UI.avisoDeFalha(Object.assign({}, r, { gravacaoIncerta: true }), o.contexto, {
+        daCampanha: true, nome: p.gravada ? "Levar às fichas" : "",
+        tentarDeNovo: function () { return retomar(o.chave, p); },
+        aoDispensar: function () { p.dispensada = true; },
+      });
+    }
+
+    /* `daAcao`: quem espera a resposta é a própria ação, e não o aviso dela
+       nem uma leitura. */
+    async function mandar(p, daAcao) {
+      if (ocupada()) return false;
+      if (p.fechar) { p.fechar(); p.fechar = null; }
+      aCaminho[o.chave] = p;
+      try {
+        if (!p.gravada && !(await gravar(p))) return false;
+        soltar(p);
+        var f = o.depois ? await tela().depois(p) : null;
+        if (f && !f.ok) {
+          if (Api.semResposta(f) || f.erro === "ocupado") prender(p, f);
+          else UI.avisoDeFalha(f, "efeitos nas fichas", { daCampanha: true, nome: "Levar às fichas" });
+        }
+        if (p.sucesso) { p.sucesso(p.r); p.sucesso = null; }
+        U.manterRascunhos(tela().raiz, tela().pintar, { envio: p.envio });
+        if (!daAcao && daJanela(p)) p.janela.de.fechar();
+        return p.r || true;
+      } finally {
+        delete aCaminho[o.chave];
+      }
+    }
+
+    async function gravar(p) {
+      var g = p.conta === conta() ? await o.salvar(p.rev, p.id, p.estado) : { ok: false, erro: "conta_mudou" };
+      if (Api.semResposta(g) || (p.incerta && g.erro === "ocupado")) { p.incerta = true; prender(p, g); return false; }
+      if (g.ok) {
+        /* Confirmado: revisão, estado e envio valem desde já, enquanto o
+           resto ainda vai às fichas. */
+        p.gravada = true;
+        tela().receber(g);
+        U.confirmarEnvio(p.envio);
+        if (o.antes) tela().antes(p);
+        /* Tinha chegado, e outra tela gravou depois: é a mesa dela que se vê. */
+        if (g.repetida && Number(g.rev) > Number(p.rev) + 1) UI.avisoAtencao("O envio que tinha ficado sem resposta chegou, e a mesa mudou em outra tela depois dele. Confira como ela está.", { duracao: 10000 });
+        return true;
+      }
+      soltar(p);
+      if (g.erro === "conflito" && g.dados) {
+        tela().receber(g);
+        U.manterRascunhos(tela().raiz, tela().pintar);
+        if (!p.dispensada) UI.avisoAtencao((p.incerta ? "O que tinha ficado sem resposta não entrou. " : "") + o.outra, p.incerta ? { duracao: 10000 } : undefined);
+      } else UI.avisoDeFalha(g, o.contexto, { daCampanha: true });
+      return false;
+    }
+
+    return {
+      operar: operar,
+      ocupada: ocupada,
+      /* A revisão de lá já não é a da gravação presa: ou foi ela que entrou, ou
+         não entra mais. Perguntar não grava a mesa de novo. */
+      conferir: function () { var p = presas[o.chave]; if (p && !p.gravada && !ocupada() && tela().rev() !== p.rev) mandar(p); },
+    };
+  }
+
+  function conta() {
+    var A = global.RAMAAuth, a = A && A.agente && A.agente();
+    return A && A.contaMudou && A.contaMudou() ? "" : (a && a.id) || "";
+  }
+  /* O botão do aviso: só enquanto a gravação de que ele fala estiver presa. */
+  function retomar(chave, p) { return presas[chave] === p && !p.dispensada && !aCaminho[chave] ? telas[chave].mandar(p) : false; }
+  /* A conta saiu da campanha, ou ela foi excluída. */
+  function largarMesas() {
+    Object.keys(presas).forEach(function (k) { if (presas[k].fechar) presas[k].fechar(); });
+    presas = {};
+  }
+
+  global.RAMAFila = { criar: criar, mesa: mesa, largarMesas: largarMesas };
 })(window);

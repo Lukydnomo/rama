@@ -323,6 +323,59 @@
 
   function iguais(a, b) { return canonico(a) === canonico(b); }
 
+  /* O que um editor muda num registro que pode ter mudado enquanto ele
+     estava aberto. `base` é a cópia de quando abriu, `minha` o que saiu
+     do formulário, `viva` como o registro está agora: campo que a pessoa
+     não tocou fica como está agora. Devolve os campos de `minha` prontos
+     para o Object.assign. */
+  function objetoSimples(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+  function juntarEdicao(base, minha, viva) {
+    var sai = {};
+    Object.keys(minha).forEach(function (k) {
+      var b = base && base[k], m = minha[k], v = viva && viva[k];
+      if (iguais(b, v)) sai[k] = m;
+      else if (iguais(m, b)) sai[k] = v;
+      else if (objetoSimples(m) && objetoSimples(b) && objetoSimples(v)) {
+        var dentro = juntarEdicao(b, m, v);
+        Object.keys(v).forEach(function (c) { if (!(c in m) && !(c in b)) dentro[c] = v[c]; });
+        sai[k] = dentro;
+      } else sai[k] = m;
+    });
+    return sai;
+  }
+
+  /* Um formulário aberto enquanto outra tela pode mudar a mesma coisa. Os
+     valores são simples (texto, sim ou não) e moram aqui, e não nos campos:
+       base      sobre o que a pessoa escreveu
+       meu       o que está nos campos
+       conferir  { campo: true }, o que mudou aqui e lá, para ela escolher
+     Campo em que ela não mexeu acompanha; o que ela mexeu fica. */
+  function rascunhoDe(valores) {
+    function copia(v) { return Object.assign({}, v); }
+    function por(onde, k, v) { if (v === undefined) delete onde[k]; else onde[k] = v; }
+    var r = { base: copia(valores), meu: copia(valores), conferir: {} };
+
+    /* `agora`: como está lá. `daqui`: quem mudou foi esta mesma página, num
+       envio que ficou sem resposta. → os campos que mudaram lá. */
+    r.acompanhar = function (agora, daqui) {
+      return Object.keys(Object.assign({}, r.base, r.meu, agora)).filter(function (k) {
+        var mudou = r.base[k] !== agora[k];
+        if (mudou) {
+          if (r.meu[k] === r.base[k]) por(r.meu, k, agora[k]);
+          else if (r.meu[k] !== agora[k] && !daqui) r.conferir[k] = true;
+          por(r.base, k, agora[k]);
+        }
+        if (r.meu[k] === r.base[k]) delete r.conferir[k];
+        return mudou;
+      });
+    };
+    r.mudou = function () { return Object.keys(Object.assign({}, r.base, r.meu)).some(function (k) { return r.meu[k] !== r.base[k]; }); };
+    r.enviado = function () { return copia(r.meu); };
+    r.gravou = function (enviado) { r.base = copia(enviado); r.conferir = {}; };
+    r.descartar = function () { r.meu = copia(r.base); r.conferir = {}; };
+    return r;
+  }
+
   /* =================================================================
      LISTAS
      ================================================================= */
@@ -338,7 +391,7 @@
   }
 
   function indexar(lista, chave) {
-    var mapa = {};
+    var mapa = Object.create(null);
     (lista || []).forEach(function (r) {
       if (r && !vazio(r[chave || "id"])) mapa[String(r[chave || "id"])] = r;
     });
@@ -801,6 +854,15 @@
      gravam nessa janela. Se ela ainda está no campo de texto, o "change"
      fica para quando sair: a saída que normalmente grava continua
      gravando.
+
+     Quem recebe a ação (campoDeAlvo): um seletor de personagem mostra
+     alguém mesmo sem a pessoa tocar nele. Se a lista muda no redesenho,
+     continua em quem estava, pelo id; se essa ficha saiu, ele fica sem
+     ninguém e diz quem saiu, em vez de passar para a primeira da lista, e
+     alvoDe(campo) recusa a ação até a pessoa escolher. As caixas de uma
+     pessoa levam o id dela em data-rascunho: o nome muda e se repete. Numa
+     lista que nasce com todos marcados (data-todos), quem chega depois de a
+     pessoa ter mexido nela entra desmarcado.
      ================================================================= */
 
   var RASCUNHO = /^(text|search|number|email|url|tel|checkbox|)$/;
@@ -1054,8 +1116,10 @@
          zerar esperado, não conflito. */
       var aceitos = [base];
       if (foi) { base = foi.valor; mexido = valor !== foi.valor; aceitos = foi.persistido ? [foi.valor] : [foi.valor, foi.partida]; }
-      if (!focado && !mexido) return;
+      var alvo = !foi && c.hasAttribute("data-alvo");
+      if (!focado && !mexido && !alvo) return;
       guardados.push({
+        alvo: alvo ? (paraLista(c.options).filter(function (op) { return op.value === valor; })[0] || { textContent: "" }).textContent : null, saiu: c.getAttribute("data-saiu") || "",
         item: x, valor: valor, base: base, aceitos: aceitos, mexido: mexido, focado: focado,
         selecao: focado && deTexto(c) ? [c.selectionStart, c.selectionEnd, c.selectionDirection] : null,
       });
@@ -1068,6 +1132,11 @@
     var agora = camposDe(raiz);
     restaurando++;
     try {
+      if (guardados.some(function (g) { return g.mexido && g.item.no.hasAttribute("data-todos"); })) agora.lista.forEach(function (x) {
+        if (!x.no.hasAttribute("data-todos") || !x.no.checked || acharCampo(x, antes)) return;
+        x.no.checked = false;
+        x.no.dispatchEvent(new Event("change", { bubbles: true }));
+      });
       guardados.forEach(function (g) {
         var n = acharCampo(g.item, agora);
         if (!n || n.tagName !== g.item.no.tagName || (n.type || "") !== (g.item.no.type || "") || n.disabled || n.readOnly) return;
@@ -1075,7 +1144,8 @@
            comparação é com o servidor de agora. */
         var desenhado = valorDe(n);
         valorAoEntrar.set(n, desenhado);
-        if (g.mexido && desenhado !== g.valor) {
+        if (g.alvo !== null) { if (g.mexido) mexidos.add(n); manterAlvo(n, g); }
+        else if (g.mexido && desenhado !== g.valor) {
           if (g.aceitos.indexOf(desenhado) < 0) guardarRecuperacao(raiz, escopo, itemDe(n, agora), g.valor);
           else if (cabe(n, g.valor)) {
             porValor(n, g.valor);
@@ -1105,6 +1175,28 @@
       pintarRecuperacoes(raiz, escopo, agora);
     } finally { restaurando--; }
     return r;
+  }
+
+  /* O seletor novo continua em quem o de antes mostrava. */
+  function manterAlvo(n, g) {
+    if (valorDe(n) === g.valor) return;
+    if (!cabe(n, g.valor)) {
+      var saiu = g.valor ? g.alvo : g.saiu;
+      n.insertBefore(el("option", { value: "", texto: saiu ? "Escolha (" + saiu + " saiu)" : "Escolha" }), n.firstChild);
+      n.setAttribute("data-saiu", saiu);
+      g.valor = "";
+    }
+    porValor(n, g.valor);
+    n.dispatchEvent(new Event("input", { bubbles: true }));
+    n.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  /* → o próprio campo (UI.campo de seleção), marcado como quem recebe a ação. */
+  function campoDeAlvo(campo) { campo.entrada.setAttribute("data-alvo", ""); return campo; }
+  /* → o id escolhido, ou "" depois de pedir a escolha. */
+  function alvoDe(campo) {
+    var v = campo.entrada.value;
+    if (!v) { global.RAMAUI.avisoAtencao("Escolha de novo quem recebe: quem estava escolhido saiu."); campo.entrada.focus(); }
+    return v;
   }
 
   /* O servidor trocou o valor que a pessoa estava mudando: vale o dele, e
@@ -1216,7 +1308,9 @@
 
      Com revisão comparável (número), vale a mais nova ou igual: a
      atualização legítima de outra janela (14 depois de 13) entra; a 12
-     atrasada, não. Sem revisão, vale a ordem: a leitura pedida antes da
+     atrasada, não. Com a mesma, vale a pedida por último: a resposta também
+     traz as fichas, que mudam sem mudar a revisão da mesa. Sem revisão, vale
+     a ordem: a leitura pedida antes da
      última gravação confirmada, ou antes de outra já aceita, sai. A troca
      de contexto invalida o que estava a caminho.
 
@@ -1234,7 +1328,7 @@
       aceitar: function (vez, revisao) {
         if (!vez || vez.contexto !== contexto) return false;
         var r = num(revisao);
-        if (r !== null && rev !== null) { if (r < rev) return false; }
+        if (r !== null && rev !== null) { if (r < rev || (r === rev && vez.n < ultimaAceita)) return false; }
         else if (vez.n <= ultimaGravacao || vez.n < ultimaAceita) return false;
         ultimaAceita = Math.max(ultimaAceita, vez.n);
         if (r !== null) rev = rev === null ? r : Math.max(rev, r);
@@ -1270,6 +1364,20 @@
 
   function esperar(ms) {
     return new Promise(function (ok) { setTimeout(ok, ms); });
+  }
+
+  /* umPorVez() → emOrdem(fn): as buscas de uma lista, uma de cada vez e na
+     ordem em que foram pedidas. Sem nenhuma em andamento, `fn` começa na hora:
+     é o que deixa o pedido dela ir junto dos outros (RAMAApi.juntas). */
+  function umPorVez() {
+    var ultima = null;
+    return function (fn) {
+      var esta = ultima ? ultima.then(fn, fn) : new Promise(function (ok) { ok(fn()); });
+      function fim() { if (ultima === esta) ultima = null; }
+      ultima = esta;
+      esta.then(fim, fim);
+      return esta;
+    };
   }
 
   function debounce(fn, ms) {
@@ -1342,6 +1450,8 @@
     vazio: vazio,
     canonico: canonico,
     iguais: iguais,
+    juntarEdicao: juntarEdicao,
+    rascunhoDe: rascunhoDe,
     porId: porId,
     indiceDe: indiceDe,
     indexar: indexar,
@@ -1353,6 +1463,8 @@
     trocar: trocar,
     manterLugar: manterLugar,
     manterRascunhos: manterRascunhos,
+    campoDeAlvo: campoDeAlvo,
+    alvoDe: alvoDe,
     prepararEnvio: prepararEnvio,
     tentarGravar: tentarGravar,
     confirmarEnvio: confirmarEnvio,
@@ -1364,6 +1476,7 @@
     devolverFoco: devolverFoco,
     svg: svg,
     esperar: esperar,
+    umPorVez: umPorVez,
     debounce: debounce,
     raiz: raiz,
     url: url,

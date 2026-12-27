@@ -293,6 +293,17 @@
     return valor;
   }
 
+  /* Uma ficha de arquivo é independente: não diz de que campanha a outra
+     era. Vale ao exportar e ao importar, porque os arquivos de antes dizem,
+     e o servidor aceitaria o vínculo de quem participa da campanha. Criar
+     uma ficha escolhendo a campanha não passa por aqui. */
+  function semCampanha(dados) {
+    delete dados.campanhaId;
+    var h = dados.ordem && dados.ordem.hexatombe;
+    if (h && typeof h === "object") delete h.campanhaId;
+    return dados;
+  }
+
   /* =================================================================
      O VÍNCULO DE RITUAL ATRAVESSANDO A IMPORTAÇÃO
      -----------------------------------------------------------------
@@ -687,6 +698,7 @@
     var limpo = limparProibidos(pacote.dados, 0);
 
     if (pacote.tipo === "personagem") {
+      semCampanha(limpo);
       /* O vínculo entre uma concessão de progressão e um ritual da ficha
          é por id, e a importação apaga TODOS os ids — ninguém importa a
          identidade de outra ficha. Sem a travessia abaixo, um ocultista
@@ -844,18 +856,27 @@
      (testes e registro de quem jogou sem campanha) nem o vínculo de
      relação com uma ficha (o id é de outra campanha/conta); na volta,
      habilidades, itens, relações, perícias, efeitos, lesões e traumas
-     nascem com ids novos. Nada é convertido de/para Ordem I. */
+     nascem com ids novos. A vocação, a ocupação e as condições dizem no
+     `id` a entrada do catálogo, e o arquivo não leva `id`: vão em `ref`.
+     Nada é convertido de/para Ordem I. */
+  function entradasDoCatalogoO2(b, de, para) {
+    [b.vocacao, b.ocupacao].concat(b.estado && Array.isArray(b.estado.condicoes) ? b.estado.condicoes : []).forEach(function (x) {
+      if (x && typeof x === "object" && typeof x[de] === "string") { x[para] = x[de]; delete x[de]; }
+    });
+  }
   function comOrdem2Portavel(ficha) {
     if (!ficha || !ficha.ordem2 || typeof ficha.ordem2 !== "object") return ficha;
     var copia = JSON.parse(JSON.stringify(ficha));
     copia.ordem2.operacoes = [];
     copia.ordem2.local = null;
     (Array.isArray(copia.ordem2.relacoes) ? copia.ordem2.relacoes : []).forEach(function (r) { if (r && typeof r === "object") r.alvoPersonagemId = ""; });
+    entradasDoCatalogoO2(copia.ordem2, "id", "ref");
     return copia;
   }
   function devolverOrdem2(dados) {
     if (!dados || !dados.ordem2 || typeof dados.ordem2 !== "object") return;
     var b = dados.ordem2;
+    entradasDoCatalogoO2(b, "ref", "id");
     var novo = function (x) { if (x && typeof x === "object") x.id = U.uuid(); };
     ["habilidades", "itens", "relacoes", "efeitos"].forEach(function (k) { (Array.isArray(b[k]) ? b[k] : []).forEach(novo); });
     if (b.base && Array.isArray(b.base.pericias)) b.base.pericias.forEach(novo);
@@ -939,12 +960,13 @@
        IMPORTAÇÃO", acima. */
     var preparado = tipo === "personagem" ? comOrdem2Portavel(comTormenta20Portavel(comArquivo9Portavel(comArquivo7Portavel(comArquivo6Portavel(comBarganhaPortavel(comTemaDeDadosPortavel(comReferenciasPortaveis(comProgressaoPortavel(comAliadosPortaveis(comPosicoesDeRitual(comMesaPortavel(dados))))))))))))
       : (tipo === "homebrew-criatura" ? criaturaPortavel(U.copiar(dados)) : modeloDeProgressaoPortavel(dados));
+    var limpo = limparProibidos(preparado, 0);
     return {
       rama: true,
       tipo: tipo,
       versaoFormato: (global.RAMA_CONFIG && global.RAMA_CONFIG.VERSAO_FORMATO) || 1,
       geradoEm: U.agoraISO(),
-      dados: limparProibidos(preparado, 0),
+      dados: tipo === "personagem" ? semCampanha(limpo) : limpo,
     };
   }
 
@@ -1055,6 +1077,14 @@
     ["status", function (f) { return f.status; }],
     ["item", function (f) { return f.inventario && f.inventario.itens; }],
     ["ritual", function (f) { return f.rituais && f.rituais.itens; }],
+    /* Os blocos nativos: o anel que dá um efeito (Goblins), a Convicção de um
+       Pilar (Vampiro), a compra de uma proeza e a proeza de uma compra (Hora
+       de Aventura). */
+    ["gobItem", function (f) { return f.goblins && f.goblins.itens; }],
+    ["gobCaracteristica", function (f) { return f.goblins && f.goblins.caracteristicas; }],
+    ["vamConviccao", function (f) { return f.vampiro && f.vampiro.convicoes; }],
+    ["hdaProeza", function (f) { return f.hda && f.hda.proezas; }],
+    ["hdaCompra", function (f) { return f.hda && f.hda.xp && f.hda.xp.compras; }],
     /* Os testes da universal (schema 39): o que uma regra, um padrão ou uma
        perícia cita. As listas que moram dentro de outras vêm achatadas. */
     ["custom", function (f) { return f.camposCustomizados; }],

@@ -31,7 +31,7 @@
   /* Como cada sistema aparece no nome do arquivo. */
   var NOME_DO_SISTEMA = {
     ordem: "Ordem-I", ordem2: "Ordem-II", oblivio: "Oblivio", vampiro: "Vampiro-V5",
-    goblins: "Malditos-Goblins", brutal: "BRUTAL", tormenta20: "Tormenta20", universal: "Universal",
+    goblins: "Malditos-Goblins", brutal: "BRUTAL", tormenta20: "Tormenta20", hda: "Hora-de-Aventura", universal: "Universal",
   };
 
   /* =================================================================
@@ -636,6 +636,10 @@
   async function exportar(ficha, formato, contexto) {
     var ctx = Object.assign({}, contexto || {});
     if (ctx.fotoSrc && !ctx.foto) ctx.foto = await carregarFoto(ctx.fotoSrc);
+    /* O modelo pode trazer as próprias artes e fontes antes de desenhar
+       (Hora de Aventura); sem elas, ele desenha o equivalente em vetor. */
+    var modelo = modeloDe((ficha && ficha.tipoFicha) || "universal");
+    if (modelo && modelo.preparar) { try { await modelo.preparar(ctx); } catch (e) { /* segue sem as artes */ } }
     var doc = gerar(ficha, ctx);
     var info = { nome: ficha.nome, sistema: ficha.tipoFicha || "universal", data: new Date(), contaId: ctx.contaId, fichaId: ctx.fichaId };
     var nomes = [];

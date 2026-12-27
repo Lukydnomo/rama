@@ -1,0 +1,263 @@
+/* =====================================================================
+   R.A.M.A. — ficha Universal · modo Edição
+   ---------------------------------------------------------------------
+   Os resumos dos componentes e a janela que edita um de cada vez
+   (js/paginas/ficha-edicao.js, ficha-geral.js e ficha-pericias.js).
+   As medidas são em em e em var(--escala): texto ampliado e densidade
+   compacta passam por aqui sem regra própria para cada tela.
+   O que é só do Modern20 está em css/modern20/edicao-universal.css.
+   ===================================================================== */
+
+/* ---------- peças ---------- */
+
+.eu-editar { gap: var(--e1); }
+.eu-editar svg { flex: none; }
+.eu-numero { width: calc(64px * var(--escala)); min-width: 0; text-align: center; }
+
+.eu-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--e2);
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  color: var(--cor-texto-3);
+  min-width: 0;
+}
+.eu-marca { min-width: 0; overflow-wrap: break-word; }
+.eu-marca--erro { color: var(--cor-erro); font-weight: 700; }
+
+/* ---------- atributos ---------- */
+
+.eu-atributos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--e3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(148px * var(--escala))), 1fr));
+}
+.eu-atributo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  min-width: 0;
+  padding: var(--e2) var(--e3) var(--e3);
+  background: var(--fundo-superficie);
+  border: var(--borda) solid var(--cor-traco-fraca);
+}
+.eu-atributo__topo { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e1); }
+.eu-atributo__topo > .eu-menu { margin: calc(-1 * var(--e1)) calc(-1 * var(--e2)) 0 0; }
+.eu-atributo__nome { display: flex; flex-direction: column; min-width: 0; padding-top: var(--e1); }
+.eu-atributo__nome > strong { letter-spacing: var(--espaco-letra-titulo); }
+.eu-atributo__nome > span { font-size: var(--texto-mini); color: var(--cor-texto-3); overflow-wrap: break-word; }
+.eu-atributo > .r-passo { width: 100%; }
+.eu-atributo > .r-passo .r-passo__valor { flex: 1 1 0; width: auto; min-width: 0; font-weight: 700; font-size: var(--texto-medio); }
+.eu-atributo__rola { margin: 0; font-size: var(--texto-mini); color: var(--cor-texto-3); overflow-wrap: break-word; }
+.eu-atributo__rola > strong { color: var(--cor-texto-2); }
+.eu-atributo > .eu-editar { margin-top: auto; }
+
+/* ---------- status ---------- */
+
+.eu-status { gap: var(--e2); }
+.eu-status .status__topo > .eu-menu { margin: calc(-1 * var(--e1)) calc(-1 * var(--e2)) calc(-1 * var(--e1)) 0; }
+.eu-status__valores { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+.eu-status__valores > .r-passo { flex: 1 1 calc(120px * var(--escala)); min-width: 0; }
+.eu-status__valores .r-passo__valor { flex: 1 1 0; width: auto; min-width: 0; }
+.eu-status__maximo { display: flex; align-items: center; gap: var(--e1); font-size: var(--texto-mini); color: var(--cor-texto-3); }
+
+/* ---------- defesa ---------- */
+
+.eu-defesa { gap: var(--e1); }
+.eu-defesa__topo { display: flex; align-items: center; justify-content: space-between; gap: var(--e1); width: 100%; }
+.eu-defesa__topo > .t-rotulo { min-width: 0; overflow-wrap: break-word; text-align: left; }
+.eu-defesa__topo > .eu-menu { margin: calc(-1 * var(--e1)) calc(-1 * var(--e1)) calc(-1 * var(--e1)) 0; }
+.eu-defesa > .eu-numero { width: 100%; font-weight: 700; font-size: var(--texto-medio); }
+.defesa:has(> .eu-defesa) { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(132px * var(--escala))), 1fr)); }
+.eu-escondidas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e2); }
+
+/* ---------- campos personalizados ---------- */
+
+.eu-campos { list-style: none; margin: 0; padding: 0; display: grid; gap: 0 var(--e5); grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(420px * var(--escala))), 1fr)); }
+.eu-campo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--e1) var(--e3);
+  padding: var(--e2) 0;
+  border-bottom: var(--borda) solid var(--cor-traco-fraca);
+}
+.eu-campo__texto { display: flex; flex-direction: column; min-width: 0; }
+.eu-campo__nome { overflow-wrap: break-word; }
+.eu-campo__tipo { display: flex; flex-wrap: wrap; gap: 0 var(--e2); font-size: var(--texto-mini); color: var(--cor-texto-3); min-width: 0; }
+.eu-campo__tipo > span { min-width: 0; overflow-wrap: break-word; }
+.eu-campo__trecho { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
+.eu-campo__rapido { grid-column: 2; }
+.eu-campo__rapido > .r-passo { width: calc(150px * var(--escala)); }
+.eu-campo__rapido .r-passo__valor { flex: 1 1 0; width: auto; min-width: 0; }
+.eu-campo__acoes { grid-column: 3; display: flex; align-items: center; gap: var(--e1); }
+
+/* ---------- perícias ---------- */
+
+.eu-barra { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--e2) var(--e4); }
+.eu-barra > .r-entrada { flex: 1 1 calc(180px * var(--escala)); max-width: calc(320px * var(--escala)); }
+.eu-barra > .pilha { flex: 1 1 calc(260px * var(--escala)); }
+
+.eu-pericias { columns: calc(330px * var(--escala)); column-gap: var(--e4); }
+.eu-pericias--arrastar { columns: auto; max-width: calc(620px * var(--escala)); }
+.eu-pericia-grupo { break-inside: avoid; border-bottom: var(--borda) solid var(--cor-traco-fraca); }
+.eu-pericia-grupo[hidden] { display: none; }
+.eu-pericia { display: flex; align-items: center; gap: var(--e1); min-width: 0; }
+.eu-pericia--sub { margin-left: var(--e3); padding-left: var(--e2); border-left: 2px solid var(--cor-traco-fraca); }
+.eu-pericia__abrir {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--alvo-toque);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--e2);
+  padding: var(--e1) var(--e2);
+  text-align: left;
+  color: var(--cor-texto);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.eu-pericia__abrir:hover { background: var(--fundo-superficie-2); }
+.eu-pericia__nome { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e2); min-width: 0; }
+.eu-pericia__nome > strong { font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+.eu-pericia__abrir > .eu-marcas { grid-column: 1; }
+.eu-pericia__editar { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: var(--e1); font-size: var(--texto-mini); color: var(--cor-texto-3); }
+.eu-pericia__abrir:not(:has(> .eu-marcas)) > .eu-pericia__editar { grid-row: 1; }
+.eu-pericia__abrir:hover > .eu-pericia__editar { color: var(--cor-texto); }
+.eu-pericia > .eu-numero { height: calc(32px * var(--escala)); min-height: 0; }
+.eu-pericia > .eu-numero, .eu-pericia__herdado { flex: none; width: calc(48px * var(--escala)); text-align: center; padding-inline: var(--e1); }
+.eu-pericia__herdado { color: var(--cor-texto-3); font-variant-numeric: tabular-nums; }
+
+/* ---------- a janela ---------- */
+
+/* O teclado do celular cobre a tela: a janela fica no que sobrou. */
+.eu-fundo { padding-bottom: calc(var(--e4) + var(--eu-teclado, 0px)); }
+.eu-fundo > .eu-janela { max-height: calc(100vh - var(--e8) - var(--eu-teclado, 0px)); max-height: calc(100dvh - var(--e8) - var(--eu-teclado, 0px)); }
+.eu-janela .r-modal__corpo { min-height: 0; overscroll-behavior: contain; }
+.eu-editor { gap: var(--e4); }
+.eu-linha { display: grid; gap: var(--e3); align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--escala))), 1fr)); }
+
+.eu-grupo { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
+.eu-grupo--recolhe { gap: 0; }
+.eu-grupo .r-botao--mini { align-self: flex-start; }
+.eu-grupo + .eu-grupo { padding-top: var(--e3); border-top: var(--borda) solid var(--cor-traco-fraca); }
+.eu-grupo__titulo { margin: 0; font-family: var(--fonte-mini); font-size: var(--texto-mini); font-weight: 700; letter-spacing: var(--espaco-letra-titulo); text-transform: uppercase; color: var(--cor-texto-2); }
+.eu-grupo--recolhe > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e1) var(--e3); min-height: calc(var(--alvo-toque) - 8px); cursor: pointer; list-style: none; }
+.eu-grupo--recolhe > summary::-webkit-details-marker { display: none; }
+.eu-grupo--recolhe > summary > .eu-grupo__titulo::before { content: "+"; display: inline-block; width: 1.4em; color: var(--cor-texto-3); }
+.eu-grupo--recolhe[open] > summary > .eu-grupo__titulo::before { content: "−"; }
+.eu-grupo__resumo { font-size: var(--texto-mini); color: var(--cor-texto-3); min-width: 0; overflow-wrap: break-word; }
+.eu-grupo__resumo--ligado { color: var(--cor-texto); font-weight: 700; }
+.eu-grupo__corpo { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; padding-top: var(--e2); }
+.eu-viva { display: flex; flex-direction: column; gap: var(--e1); }
+.eu-viva:empty { display: none; }
+.eu-viva p, .eu-grupo p, .eu-tipo p { margin: 0; }
+.eu-agora { overflow-wrap: break-word; }
+
+.eu-aceitos { display: grid; gap: var(--e1) var(--e3); grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(130px * var(--escala))), 1fr)); }
+.eu-dado { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e2); }
+.eu-dado > .r-campo { flex: 1 1 calc(110px * var(--escala)); max-width: calc(200px * var(--escala)); }
+.eu-dado > .eu-sinal { width: auto; }
+.eu-tirar { width: 28px; height: 28px; }
+
+.eu-heranca { display: flex; flex-direction: column; gap: var(--e2); padding: 0 0 var(--e3) var(--e3); border-left: 2px solid var(--cor-traco-fraca); }
+.eu-heranca--propria { border-left-color: var(--cor-traco-forte); }
+.eu-heranca__origem { font-size: var(--texto-mini); color: var(--cor-texto-3); }
+
+.eu-subs { list-style: none; margin: 0; padding: 0; }
+.eu-sub { display: flex; align-items: center; justify-content: space-between; gap: var(--e2); padding: var(--e1) 0; border-bottom: var(--borda) solid var(--cor-traco-fraca); }
+.eu-sub__nome { display: flex; flex-direction: column; min-width: 0; }
+
+.eu-tipos { max-height: none; }
+.eu-tipo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e2); padding-top: var(--e3); border-top: var(--borda) solid var(--cor-traco-fraca); }
+.eu-tipo > p { flex: 1 1 calc(200px * var(--escala)); }
+
+.eu-remover { padding-top: var(--e4); border-top: var(--borda) dashed var(--cor-traco-media); }
+/* A decisão sobre um nome ou uma fórmula: a conta de cada opção junto dela. */
+.eu-conta { display: flex; flex-wrap: wrap; gap: 0 var(--e2); min-width: 0; }
+.eu-conta__rotulo { flex: 0 0 auto; color: var(--cor-texto-2); }
+.eu-conta__rotulo::after { content: ":"; }
+.eu-conta > span:last-child, .eu-opcao > span { min-width: 0; }
+.eu-conta code, .eu-opcao code { overflow-wrap: break-word; white-space: pre-wrap; }
+.eu-opcoes { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.eu-opcoes > legend { padding: 0; margin-bottom: var(--e2); }
+.eu-opcao { align-items: flex-start; max-width: 100%; }
+.eu-opcao > span { display: flex; flex-direction: column; }
+.eu-opcao__conta { font-size: var(--texto-mini); color: var(--cor-texto-2); }
+.eu-opcoes > select { margin-left: var(--e5); width: auto; max-width: calc(100% - var(--e5)); align-self: flex-start; }
+.eu-opcao:has(+ select) { min-height: 0; }
+
+.eu-recado { margin: 0; padding: var(--e2) var(--e4); color: var(--cor-erro); border-top: var(--borda) solid var(--cor-erro); }
+
+@media (max-width: 640px) {
+  .eu-fundo { padding-bottom: var(--eu-teclado, 0px); }
+  .eu-fundo > .eu-janela { max-height: calc(92vh - var(--eu-teclado, 0px)); max-height: calc(100dvh - var(--e6) - var(--eu-teclado, 0px)); }
+  /* Cancelar e aplicar lado a lado: a janela ganha uma linha e o polegar
+     alcança os dois. */
+  .eu-janela .r-modal__rodape { flex-direction: row; }
+  .eu-janela .r-modal__rodape .r-botao { flex: 1 1 0; min-width: 0; min-height: var(--alvo-toque); }
+  .eu-campo { grid-template-columns: minmax(0, 1fr) auto; }
+  .eu-campo__acoes { grid-column: 2; grid-row: 1; }
+  .eu-campo__rapido { grid-column: 1 / -1; }
+  .eu-pericias { columns: auto; }
+}
+
+/* Tela estreita com o texto ampliado: a medida em "em" acompanha o
+   tamanho do texto. "Editar" desce para baixo do nome, que fica inteiro,
+   e o rótulo da identidade vai para cima do valor. */
+.eu-pericias { container-type: inline-size; }
+@container (max-width: 22em) {
+  .eu-pericia__abrir { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+}
+.ficha[data-sistema="universal"][data-modo="edicao"] .ficha-identidade__texto { container: eu-identidade / inline-size; }
+@container eu-identidade (max-width: 12em) {
+  .r-dados { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .r-dados dt:not(:first-child) { margin-top: var(--e1); }
+}
+
+/* Toque: os alvos crescem sem crescer o desenho. */
+@media (pointer: coarse) {
+  .eu-editar, .eu-numero { min-height: var(--alvo-toque); }
+  .eu-pericia { padding-block: 2px; }
+  .eu-pericia > .eu-numero { height: var(--alvo-toque); }
+  .eu-tirar { width: 36px; height: 36px; }
+}
+
+:root[data-densidade="compacta"] .eu-atributos { gap: var(--e2); }
+:root[data-densidade="compacta"] .eu-atributo { gap: var(--e1); padding: var(--e1) var(--e2) var(--e2); }
+:root[data-densidade="compacta"] .eu-campo { padding: var(--e1) 0; }
+:root[data-densidade="compacta"] .eu-pericia__abrir { padding-block: 0; }
+
+/* ---------- cabeçalho dos painéis ----------
+   No celular (e com o texto ampliado) os botões da seção cobriam o título
+   dela. Aqui eles descem para uma linha própria. */
+@media (max-width: 640px) {
+  .ficha[data-sistema="universal"][data-modo="edicao"] .r-painel__acoes:has(> :nth-child(3)) {
+    position: static;
+    transform: none;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    padding: 0;
+    margin-bottom: var(--e3);
+    background: none;
+  }
+  .ficha[data-sistema="universal"][data-modo="edicao"] .r-painel__acoes:has(> :nth-child(3)) > .r-botao { flex: 0 1 auto; }
+}
+
+/* ---------- a barra de ordem e a identidade ---------- */
+
+.ficha[data-sistema="universal"] .ordenacao { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+.ficha[data-sistema="universal"] .ordenacao__selecao { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.ficha[data-sistema="universal"][data-modo="edicao"] .ordenacao-arrastar > * { min-width: 0; max-width: 100%; }
+
+/* Entre o celular e o desktop o retrato ocupava a largura toda, e a
+   primeira tela da edição era só ele. */
+@media (min-width: 561px) and (max-width: 900px) {
+  .ficha[data-sistema="universal"][data-modo="edicao"] .ficha-identidade { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: start; }
+}

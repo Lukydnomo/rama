@@ -1,24 +1,22 @@
 /* =====================================================================
-   R.A.M.A. — Ordem Paranormal RPG II · criar uma ficha (v9.3)
+   R.A.M.A. — Ordem Paranormal RPG II · criar uma ficha
    ---------------------------------------------------------------------
    Um assistente que mostra só o que se decide agora.
 
      "Como você quer criar?"   três opções visíveis (nenhuma escolhida
-                               por padrão; a guiada em destaque para quem
-                               está começando)
-     Criação guiada            Identidade → Atributos → Perícias →
-       (experimental)          Habilidades e recursos → Revisão
+                               por padrão; a rápida em destaque)
+     Criação rápida            Identidade → Perfil → Vocação → Ocupação →
+       (Gamma pp. 88–105)      Escolhas → Equipamento → Revisão
      Ficha pronta              Escolher ficha → Revisão
-     Criação livre             Identidade → Dados e recursos → Revisão
+     Ficha livre               Identidade → Dados e recursos → Revisão
 
    Cada modo tem o PRÓPRIO rascunho enquanto o assistente está aberto:
    trocar de modo não apaga nada. "Passo X de Y", Voltar e Continuar no
    rodapé; Criar/Copiar só na revisão, que tem "Editar" por seção (e
-   volta para a revisão). Sair com alterações pergunta. O envio bloqueia
-   o clique duplo, guarda o rascunho se falhar e repete com o MESMO id de
-   operação (criarPersonagem devolve a ficha que a primeira tentativa
-   criou). As regras são as de js/ordem2/regras.js: dePreset(),
-   conferirGuiada(), deGuiada() e normalizar().
+   volta para a revisão). Sair com alterações pergunta. O envio é o de
+   todas as criações (RAMAUI.criacaoDeFicha): bloqueia o clique duplo,
+   guarda o rascunho se falhar e retoma a mesma tentativa. As regras são as de js/ordem2/regras.js: dePreset(),
+   conferirRapida(), deRapida() e normalizar().
    ===================================================================== */
 
 (function (global) {
@@ -35,23 +33,20 @@
   /* v9.4: uma regra só. A ambientação muda sugestões (ocupações,
      especializações); o playtest de origem é FONTE (filtro dos presets). */
   var AMB = { contemporaneo: "Contemporâneo", vigilia: "Contos da Vigília" };
-  var FONTE = { "alpha-contemporaneo": "Playtest Alpha", "beta-vigilia": "Playtest Beta" };
+  var FONTE = { "gamma-contemporaneo": "Playtest Gamma", "alpha-contemporaneo": "Playtest Alpha", "beta-vigilia": "Playtest Beta" };
   var ETAPAS = {
-    guiada: [["identidade", "Identidade"], ["atributos", "Atributos"], ["pericias", "Perícias"], ["habilidades", "Habilidades e recursos"], ["revisao", "Revisão"]],
+    rapida: [["identidade", "Identidade"], ["perfil", "Perfil"], ["vocacao", "Vocação"], ["ocupacao", "Ocupação"], ["escolhas", "Escolhas"], ["equipamento", "Equipamento"], ["revisao", "Revisão"]],
     pronta: [["escolher", "Escolher ficha"], ["revisao", "Revisão"]],
     livre: [["identidade", "Identidade"], ["dados", "Dados e recursos"], ["revisao", "Revisão"]],
   };
   var MODOS = {
-    guiada: { titulo: "Criação guiada", texto: "Monte um personagem do zero, uma escolha por vez.", selo: "Experimental", destaque: "Bom para começar" },
+    rapida: { titulo: "Criação rápida", texto: "Perfil, vocação e ocupação: três escolhas e a ficha sai pronta no nível 1, como no Playtest Gamma.", destaque: "Recomendada" },
     pronta: { titulo: "Ficha pronta", texto: "Escolha um personagem do playtest e comece com a ficha preenchida." },
-    livre: { titulo: "Criação livre", texto: "Use os valores combinados com a sua mesa." },
+    livre: { titulo: "Ficha livre", texto: "Preencha os valores à mão: personagem personalizado, de outro playtest ou de nível mais alto. O playtest ainda não traz uma criação avançada." },
   };
 
   function opcoesDeDado(lista) { return (lista || DADOS).map(function (f) { return { valor: String(f), rotulo: "d" + f }; }); }
   function linhaPar(rotulo, valor) { return el("div", {}, [el("dt", { texto: rotulo }), el("dd", { texto: valor })]); }
-  function passo(f, n) { var i = DADOS.indexOf(f) + n; return DADOS[Math.max(0, Math.min(DADOS.length - 1, i))]; }
-  function passosEntre(de, ate) { return DADOS.indexOf(ate) - DADOS.indexOf(de); }
-  function termo() { return "Ocupação"; }
   /* Um botão que pode receber o foco de volta depois de redesenhar. */
   function bt(texto, fn, o, foco) { var b = T().botao(texto, fn, o); if (foco) b.dataset.foco = foco; return b; }
 
@@ -61,8 +56,9 @@
     var impressos = p.atributosImpressos || {};
     return el("div.pilha.o2-previa", {}, [
       el("div.o2-previa__topo", {}, [
+        p.imagem ? el("img.o2-previa__retrato", { src: U.url("assets/ordem2/" + p.imagem + ".webp"), alt: "Arte de " + p.nome, width: 96, height: 96, loading: "lazy" }) : null,
         el("h3.o2-previa__nome", { texto: p.nomeCompleto || p.nome }),
-        el("p.t-mini", { texto: K().PERFIS[p.perfil].nome + " · " + p.ocupacao + " · nível " + p.nivel + " · " + AMB[b.ambientacao] + " · fonte: " + FONTE[p.perfilRegras] }),
+        el("p.t-mini", { texto: K().PERFIS[p.perfil].nome + (p.vocacao ? " · " + K().vocacao(p.vocacao.id).nome : "") + (p.ocupacao ? " · " + p.ocupacao : "") + " · nível " + p.nivel + " · " + AMB[b.ambientacao] + " · fonte: " + FONTE[p.perfilRegras] }),
       ]),
       el("dl.o2-pares.o2-pares--linha", {}, [
         linhaPar("Físico", "d" + p.atributos.fisico), linhaPar("Mente", "d" + p.atributos.mente), linhaPar("Emoção", "d" + p.atributos.emocao),
@@ -77,7 +73,7 @@
           return el("li", {}, [el("span", { texto: R().nomeDaPericia(b, x) + " d" + x.dado }), notas.length ? el("span.o2-aviso-mini", { texto: " ⚠ " + notas.join("; ") }) : null]);
         }))]),
       el("details.o2-previa__bloco", {}, [el("summary", { texto: "Habilidades (" + b.habilidades.length + ")" }),
-        el("ul.pilha.pilha--curta", {}, b.habilidades.map(function (h) { var m = R().motorDe(h); return el("li", {}, [el("strong", { texto: h.nome }), el("span.t-mini", { texto: (m && (m.pd || m.faces) ? " (" + [m.pd ? m.pd + " PD" : "", m.faces ? "d" + m.faces : ""].filter(Boolean).join(", ") + ")" : "") }), el("p.t-mini", { texto: h.texto })]); }))]),
+        el("ul.pilha.pilha--curta", {}, b.habilidades.map(function (h) { var m = R().motorDe(h, b); return el("li", {}, [el("strong", { texto: h.nome }), el("span.t-mini", { texto: (m && (m.pd || m.faces) ? " (" + [m.pd ? m.pd + " PD" : "", m.faces ? "d" + m.faces : ""].filter(Boolean).join(", ") + ")" : "") }), el("p.t-mini", { texto: h.texto })]); }))]),
       b.itens.length ? el("details.o2-previa__bloco", {}, [el("summary", { texto: "Equipamento (" + b.itens.length + ")" }), el("ul", {}, b.itens.map(function (i) { return el("li", { texto: i.nome + (i.tipo === "arma" ? " — " + (i.alcance === "distancia" ? "à distância" : "corpo a corpo") + ", dano RA" + (i.dano >= 0 ? "+" : "") + i.dano : "") + (i.armadura ? " — " + i.armadura + " ponto(s) de armadura" : "") + (i.especial ? " · " + i.especial : "") + (i.quantidade !== null ? " ×" + i.quantidade : "") }); }))]) : null,
       b.relacoes.length ? el("details.o2-previa__bloco", {}, [el("summary", { texto: "Relações (" + b.relacoes.length + ")" }), el("ul", {}, b.relacoes.map(function (r) { return el("li", { texto: r.nome + ": " + r.rotulo + (r.grau ? " (grau " + r.grau + " — " + K().GRAUS_RELACAO[r.grau].nome + ")" : " (sem grau: o rótulo da ficha não define grau)") + " — " + r.descricao }); }))]) : null,
       el("details.o2-previa__bloco", {}, [el("summary", { texto: "Procedência" }), el("div.pilha.pilha--curta", {}, [
@@ -91,13 +87,13 @@
     var o = opcoes || {};
     var campanhas = (o.campanhas || []).filter(function (c) { return !c.sistema || c.sistema === "ordem2"; });
     var st = {
-      modo: null, alterado: false, ocupado: false, descartar: false, envio: null, focarTitulo: false, revisar: false,
-      etapa: { guiada: 0, pronta: 0, livre: 0 }, alcancada: { guiada: 0, pronta: 0, livre: 0 },
-      ambDaCampanha: {},
+      modo: null, alterado: false, ocupado: false, descartar: false, focarTitulo: false, revisar: false,
+      sorteio: "", etapa: { rapida: 0, pronta: 0, livre: 0 }, alcancada: { rapida: 0, pronta: 0, livre: 0 },
+      amb: {},
       r: {
-        guiada: { nome: "", campanhaId: "", ambientacao: "contemporaneo", ambManual: false, perfil: "", ocupacaoId: "", ocupacaoNome: "", propria: false, atributos: { fisico: 6, mente: 6, emocao: 6 }, pericias: {}, habilidadeOcupacao: "", pv: 16, pd: 12, sobraOk: false, busca: "", soMelhoradas: false, grupoAberto: "" },
+        rapida: { nome: "", conceito: "", idade: "", campanhaId: "", ambientacao: "contemporaneo", perfil: "", vocacaoId: "", ocupacaoId: "", escolhas: { atributo: "", pericia: "", proficiencia: "" }, poder: { nome: "", texto: "" }, relacoes: [], itens: [], busca: "", grupoAberto: "arma" },
         pronta: { nome: "", nomeDoPreset: "", campanhaId: "", preset: "", filtro: "" },
-        livre: { nome: "", campanhaId: "", ambientacao: "contemporaneo", ambManual: false, perfil: "", ocupacao: "", nivel: 1, atributos: { fisico: 6, mente: 6, emocao: 6 }, pv: 16, pd: 12 },
+        livre: { nome: "", campanhaId: "", ambientacao: "contemporaneo", perfil: "", vocacaoId: "", vocacaoPropria: "", natureza: "", gamma: true, ocupacao: "", nivel: 1, atributos: { fisico: 6, mente: 6, emocao: 6 }, pv: 16, pd: 12 },
       },
     };
     var raiz = el("div.o2-assist");
@@ -106,45 +102,69 @@
     function D() { return st.r[st.modo]; }
     function etapas() { return ETAPAS[st.modo]; }
     function chaveEtapa() { return etapas()[st.etapa[st.modo]][0]; }
-    function mudou() { st.alterado = true; st.envio = null; }
+    function mudou() { st.alterado = true; }
     function ir(i) {
+      st.sorteio = "";
       st.etapa[st.modo] = i;
       st.alcancada[st.modo] = Math.max(st.alcancada[st.modo], i);
       st.focarTitulo = true;
       desenhar(true);
     }
 
-    /* A ambientação da campanha (lida da mesa; null = sem mesa). Só uma
-       SUGESTÃO: as regras são as mesmas em qualquer ambientação. */
-    function ambDaCampanha(cid) {
-      if (!cid) return null;
-      if (st.ambDaCampanha[cid] === undefined) {
-        st.ambDaCampanha[cid] = "carregando";
-        Promise.resolve(global.RAMAApi && global.RAMAApi.lerOrdem2 ? global.RAMAApi.lerOrdem2(cid, { segundoPlano: true }) : { ok: false }).then(function (r) {
-          var e = r && r.ok && r.dados ? (r.dados.estado || r.dados.vista) : null;
-          st.ambDaCampanha[cid] = e ? K().ambientacaoValida(e.ambientacao || e.perfil) : null;
-          /* Sem escolha manual, a ficha acompanha a ambientação da campanha. */
-          var d = st.modo && st.modo !== "pronta" ? D() : null;
-          if (d && d.campanhaId === cid && !d.ambManual && st.ambDaCampanha[cid]) d.ambientacao = st.ambDaCampanha[cid];
-          desenhar();
-        }, function () { st.ambDaCampanha[cid] = null; desenhar(); });
-      }
-      return st.ambDaCampanha[cid];
+    /* A ficha nasce na ambientação da mesa da campanha (sem campanha,
+       contemporânea). A janela não pergunta: as regras são as mesmas, e na
+       ficha dá para trocar. `st.amb[campanha]`: { estado: "lendo" | "lida" |
+       "falhou", valor }; cada resposta fica na campanha dela, e cada rascunho
+       usa a da campanha que está escolhida nele. Não saber não é ser
+       contemporânea: sem a resposta, a ficha não sai. */
+    function consultarAmbientacao(cid) {
+      var q = st.amb[cid];
+      if (q && q.estado !== "falhou") return q.promessa;
+      q = st.amb[cid] = { estado: "lendo", valor: "" };
+      q.promessa = Promise.resolve().then(function () { return global.RAMAApi.lerOrdem2(cid, { segundoPlano: true }); }).then(function (r) {
+        var e = r && r.ok && r.dados ? (r.dados.estado || r.dados.vista) : null;
+        q.estado = e ? "lida" : "falhou";
+        if (e) q.valor = K().ambientacaoValida(e.ambientacao || e.perfil);
+      }).catch(function () { q.estado = "falhou"; }).then(usarAmbientacao);
+      return q.promessa;
+    }
+    function usarAmbientacao() {
+      ["rapida", "livre"].forEach(function (k) {
+        var d = st.r[k], q = d.campanhaId ? st.amb[d.campanhaId] : null;
+        d.ambientacao = q && q.valor || "contemporaneo";
+      });
+      var ocupacao = raiz.querySelector('[data-o2-ocupacao] .r-ajuda');
+      if (ocupacao) ocupacao.textContent = ajudaDaOcupacao();
+      avisarAmbientacao();
+    }
+    /* Só a falha é dita: a consulta corre sozinha. */
+    var avisoAmb = el("div.pilha.pilha--curta.o2-assist__amb", { role: "status" });
+    function avisarAmbientacao() {
+      var d = st.modo && st.modo !== "pronta" ? D() : null, q = d && d.campanhaId ? st.amb[d.campanhaId] : null;
+      U.trocar(avisoAmb, q && q.estado === "falhou" ? [
+        el("p.o2-motivo", { texto: "Não deu para ver a ambientação desta campanha agora. O que você preencheu continua aqui." }),
+        T().botao("Tentar de novo", function () { consultarAmbientacao(d.campanhaId); avisarAmbientacao(); }, { classe: "r-botao--fantasma" }),
+      ] : []);
+    }
+    /* Antes de montar a ficha. false: ainda não se sabe, ou a escolha mudou
+       enquanto se esperava. */
+    async function ambientacaoPronta() {
+      var modo = st.modo, d = D(), cid = d.campanhaId;
+      if (modo === "pronta" || !cid) return true;
+      await consultarAmbientacao(cid);
+      if (st.modo !== modo || D().campanhaId !== cid) { UI().avisoAtencao("A escolha mudou enquanto a campanha era consultada. Confira e toque em Criar ficha de novo."); return false; }
+      if (st.amb[cid].estado === "lida") return true;
+      UI().avisoAtencao("Não deu para ver a ambientação da campanha, e a ficha não foi enviada. Toque em Criar ficha para tentar de novo.");
+      return false;
     }
     function nomeCampanha(cid) { var c = campanhas.filter(function (x) { return x.id === cid; })[0]; return c ? c.nome : ""; }
     function campoCampanha(d) {
-      var a = d.campanhaId ? ambDaCampanha(d.campanhaId) : null;
-      return el("div.pilha.pilha--curta", {}, [
-        UI().campo({ rotulo: "Campanha (opcional)", tipo: "selecao", valor: d.campanhaId, opcoes: [{ valor: "", rotulo: "Sem campanha (jogo local na ficha)" }].concat(campanhas.map(function (c) { return { valor: c.id, rotulo: c.nome }; })), aoMudar: function (v) { d.campanhaId = v; mudou(); desenhar(); } }),
-        a && a !== "carregando" ? el("p.t-mini", { texto: "A campanha " + nomeCampanha(d.campanhaId) + " está em " + AMB[a] + " (da configuração da mesa)." }) : null,
-      ]);
-    }
-    /* Ambientação: muda sugestões, nunca a regra. */
-    function seletorDeAmbientacao(d) {
-      var a = d.campanhaId ? ambDaCampanha(d.campanhaId) : null;
-      return el("fieldset.o2-assist__opcoes", {}, [el("legend", { texto: "Ambientação" })].concat(K().ORDEM_AMBIENTACOES.map(function (k) {
-        return el("label.o2-assist__radio", {}, [el("input", { type: "radio", name: "o2-amb-" + st.modo, checked: d.ambientacao === k, onchange: function () { d.ambientacao = k; d.ambManual = true; mudou(); desenhar(); } }), el("span", {}, [el("strong", { texto: AMB[k] }), a === k ? el("span.t-mini", { texto: " — a da campanha" }) : null])]);
-      })).concat([el("p.t-mini", { texto: "Muda a ambientação e as sugestões; as regras são as mesmas." })]));
+      var campo = UI().campo({ rotulo: "Campanha (opcional)", tipo: "selecao", valor: d.campanhaId, opcoes: [{ valor: "", rotulo: "Sem campanha (jogo local na ficha)" }].concat(campanhas.map(function (c) { return { valor: c.id, rotulo: c.nome }; })), aoMudar: function (v) {
+        d.campanhaId = v;
+        if (v && d !== st.r.pronta) consultarAmbientacao(v);
+        usarAmbientacao(); mudou(); desenhar();
+      } });
+      return d === st.r.pronta ? campo : el("div.pilha.pilha--curta", {}, [campo, avisoAmb]);
     }
     function campoNome(d, aviso) {
       return UI().campo({ rotulo: "Nome do personagem", valor: d.nome, limite: 120, aoDigitar: true, ajuda: aviso || "", aoMudar: function (v) { d.nome = v; mudou(); atualizarResumo(); } });
@@ -153,7 +173,7 @@
     function seletorDePerfil(d) {
       return el("fieldset.o2-assist__opcoes", {}, [el("legend", { texto: "Perfil do personagem" })].concat(K().ORDEM_PERFIS.map(function (k) {
         var h = K().HABILIDADE_DE_PERFIL[k];
-        return el("label.o2-assist__radio.o2-assist__radio--cartao", {}, [el("input", { type: "radio", name: "o2-perfil-" + st.modo, checked: d.perfil === k, onchange: function () { d.perfil = k; mudou(); desenhar(); } }), el("span", {}, [el("strong", { texto: K().PERFIS[k].nome }), el("span.t-mini", { texto: " — " + K().PERFIS[k].texto }), h ? el("span.t-mini.o2-assist__concede", { texto: " Concede: " + K().HABILIDADES[h].nome + "." }) : null])]);
+        return el("label.o2-assist__radio.o2-assist__radio--cartao", {}, [el("input", { type: "radio", name: "o2-perfil-" + st.modo, checked: d.perfil === k, onchange: function () { d.perfil = k; mudou(); desenhar(); } }), el("span", {}, [el("strong", { texto: K().PERFIS[k].nome }), el("span.t-mini", { texto: " — " + K().PERFIS[k].texto }), h ? el("span.t-mini.o2-assist__concede", { texto: " Concede: " + K().HABILIDADES[h].nome + ". " + K().HABILIDADES[h].texto }) : null])]);
       })));
     }
 
@@ -161,10 +181,10 @@
     function telaDeModo() {
       return el("div.pilha", {}, [
         el("h3.o2-assist__titulo", { tabindex: "-1", texto: "Como você quer criar?" }),
-        el("div.o2-assist__modos", {}, ["guiada", "pronta", "livre"].map(function (k) {
+        el("div.o2-assist__modos", {}, ["rapida", "pronta", "livre"].map(function (k) {
           var x = MODOS[k];
-          var tem = k === "guiada" ? st.alcancada.guiada > 0 || st.r.guiada.perfil : k === "pronta" ? st.r.pronta.preset : st.r.livre.perfil || st.r.livre.nome;
-          return el("button.o2-assist__modo" + (k === "guiada" ? ".o2-assist__modo--destaque" : ""), { type: "button", onclick: function () { st.modo = k; st.focarTitulo = true; desenhar(true); } }, [
+          var tem = k === "rapida" ? st.alcancada.rapida > 0 || st.r.rapida.nome : k === "pronta" ? st.r.pronta.preset : st.r.livre.perfil || st.r.livre.nome;
+          return el("button.o2-assist__modo" + (k === "rapida" ? ".o2-assist__modo--destaque" : ""), { type: "button", onclick: function () { st.modo = k; st.focarTitulo = true; desenhar(true); } }, [
             el("span.o2-assist__modo-titulo", { texto: x.titulo }),
             x.selo ? el("span.r-etiqueta", { texto: x.selo }) : null,
             x.destaque ? el("span.r-etiqueta.o2-assist__destaque", { texto: x.destaque }) : null,
@@ -176,147 +196,159 @@
       ]);
     }
 
-    /* ---------------- GUIADA ---------------- */
-    function montarGuiada() {
-      var G = st.r.guiada;
-      var pericias = K().listaDePericias().map(function (p) {
-        var chave = p.chave + (p.chave === "aptidao" ? ":" : "");
-        var v = G.pericias[chave] || { dado: 4, esp: "" };
-        return { chave: p.chave, especializacao: v.esp || "", dado: v.dado };
-      });
-      return { ambientacao: G.ambientacao, perfil: G.perfil, ocupacaoId: G.ocupacaoId, ocupacaoNome: G.ocupacaoNome, atributos: G.atributos, pericias: pericias, habilidadeOcupacao: G.habilidadeOcupacao, pv: G.pv, pd: G.pd };
+    /* ---------------- RÁPIDA (Gamma pp. 88–99) ----------------
+       A tela guarda só as ESCOLHAS; a ficha é montada do zero por
+       R().deRapida() a cada desenho. Voltar e trocar uma delas não soma
+       nada nem deixa resto da anterior. */
+    function montarRapida(extra) {
+      var G = st.r.rapida;
+      return Object.assign({ ambientacao: G.ambientacao, conceito: G.conceito, idade: G.idade, perfil: G.perfil, vocacaoId: G.vocacaoId, ocupacaoId: G.ocupacaoId, escolhas: G.escolhas, poder: G.poder, relacoes: G.relacoes.filter(function (r) { return String(r.nome || "").trim(); }), itens: G.itens }, extra || {});
     }
-    /* Ocupação: um catálogo; as sugeridas para a ambientação primeiro, as
-       outras pesquisáveis, e a personalizada. */
-    function campoOcupacao(d, aoEscolher) {
-      var sug = K().ocupacoes(d.ambientacao).filter(function (o) { return o.ambientacoes.indexOf(d.ambientacao) >= 0; });
-      var outras = K().ocupacoes(d.ambientacao).filter(function (o) { return o.ambientacoes.indexOf(d.ambientacao) < 0; });
-      return UI().campo({ rotulo: "Ocupação", tipo: "selecao", valor: d.ocupacaoId || (d.propria ? "__propria" : ""), ajuda: "Sugeridas para " + AMB[d.ambientacao] + " primeiro; as outras também valem.",
-        opcoes: [{ valor: "", rotulo: "Escolha…" }].concat(sug.map(function (x) { return { valor: x.id, rotulo: x.nome }; })).concat(outras.length ? [{ valor: "__sep", rotulo: "— de outras ambientações —" }] : []).concat(outras.map(function (x) { return { valor: x.id, rotulo: x.nome + " (" + x.ambientacoes.map(function (a) { return AMB[a]; }).join(", ") + ")" }; })).concat([{ valor: "__propria", rotulo: "Personalizada…" }]),
-        aoMudar: function (v) { if (v === "__sep") { desenhar(); return; } aoEscolher(v); mudou(); desenhar(); } });
+    /* A ficha com o que já foi escolhido; null enquanto faltar algo. */
+    function blocoRapida(semItens) { var r = R().deRapida(montarRapida(semItens ? { itens: [] } : null)); return r.ok ? r.bloco : null; }
+    function pedeAgora() { var G = st.r.rapida; return G.vocacaoId ? R().escolhaDaVocacao(G.vocacaoId) : ""; }
+    function sortear(n, lista, aplicar) {
+      return el("div.o2-assist__sorteio", {}, [
+        T().botao("Sortear (d" + n + ")", function () { var v = T().rolador(n), x = lista[v - 1]; if (!x) return; aplicar(x.id); st.sorteio = "d" + n + " = " + v + ": " + x.nome + "."; mudou(); desenhar(); }),
+        el("span.t-mini", { role: "status", "aria-live": "polite", texto: st.sorteio || "" }),
+      ]);
     }
-    function gIdentidade() {
-      var G = st.r.guiada;
+    function cartoes(nome, legenda, lista, atual, aplicar, corpo) {
+      return el("fieldset.o2-assist__opcoes.o2-assist__opcoes--grade", {}, [el("legend", { texto: legenda })].concat(lista.map(function (x) {
+        return el("label.o2-assist__radio.o2-assist__radio--cartao", {}, [
+          el("input", { type: "radio", name: "o2-" + nome, value: x.id, checked: atual === x.id, onchange: function () { st.sorteio = ""; aplicar(x.id); mudou(); desenhar(); } }),
+          el("span.o2-assist__cartao", {}, corpo(x)),
+        ]);
+      })));
+    }
+    function rIdentidade() {
+      var G = st.r.rapida;
       return el("div.pilha", {}, [
         campoNome(G),
+        UI().campo({ rotulo: "Conceito (uma frase)", valor: G.conceito, limite: 300, aoDigitar: true, ajuda: "Quem é e como o paranormal entrou na vida dessa pessoa.", aoMudar: function (v) { G.conceito = v; mudou(); } }),
+        el("div.o2-assist__sugestoes", { role: "group", "aria-label": "Ideias de conceito" }, K().CONCEITOS.map(function (c) { return T().botao(c, function () { G.conceito = c; mudou(); desenhar(); }, { classe: "r-botao--fantasma" }); })),
+        UI().campo({ rotulo: "Idade (opcional)", valor: G.idade, limite: 20, aoDigitar: true, aoMudar: function (v) { G.idade = v; mudou(); } }),
         campoCampanha(G),
-        seletorDeAmbientacao(G),
-        seletorDePerfil(G),
-        campoOcupacao(G, function (v) {
-          if (v === "__propria") { G.ocupacaoId = ""; G.propria = true; G.habilidadeOcupacao = ""; }
-          else { G.propria = false; G.ocupacaoId = v; var x = K().ocupacao(v); G.ocupacaoNome = x ? x.nome : ""; G.habilidadeOcupacao = x && x.habilidade ? x.habilidade : ""; }
-        }),
-        G.propria ? UI().campo({ rotulo: "Nome da ocupação", valor: G.ocupacaoNome, limite: 80, aoDigitar: true, aoMudar: function (v) { G.ocupacaoNome = v; mudou(); atualizarResumo(); } }) : null,
       ]);
     }
-    function gAtributos() {
-      var G = st.r.guiada, c = R().conferirGuiada(montarGuiada());
-      var resta = R().GUIADA.passosAtributo - c.passosAtributo;
+    function rVocacao() {
+      var G = st.r.rapida, oficiais = K().VOCACOES.filter(function (v) { return !v.homebrew; });
       return el("div.pilha", {}, [
-        el("p", { texto: "Um passo muda o tamanho do dado: d6 → d8. Todos começam em d6; o teto é d10." }),
-        el("p.o2-contador.o2-assist__contador", { role: "status", "aria-live": "polite", texto: resta + " de " + R().GUIADA.passosAtributo + " passos disponíveis" }),
-        el("div.o2-assist__atributos", {}, K().ORDEM_ATRIBUTOS.map(function (k) {
-          var f = G.atributos[k], nome = K().ATRIBUTOS[k].nome;
-          var podeMais = f < R().GUIADA.tetoAtributo && resta > 0, podeMenos = f > 6;
-          return el("div.o2-assist__atributo", { role: "group", "aria-label": nome + " d" + f }, [
-            el("span.o2-assist__atributo-nome", { texto: nome }),
-            T().dado(f, { rotulo: nome + " d" + f }),
-            bt("−", function () { G.atributos[k] = passo(f, -1); mudou(); desenhar(false, "atr-menos-" + k); }, { rotulo: "Diminuir " + nome, motivo: podeMenos ? "" : "Não fica abaixo de d6." }, "atr-menos-" + k),
-            bt("+", function () { G.atributos[k] = passo(f, 1); mudou(); desenhar(false, "atr-mais-" + k); }, { rotulo: "Aumentar " + nome, motivo: podeMais ? "" : f >= R().GUIADA.tetoAtributo ? "No teto (d10)." : "Sem passos disponíveis." }, "atr-mais-" + k),
-            el("span.t-mini", { texto: podeMais ? "próximo: d" + passo(f, 1) : f >= R().GUIADA.tetoAtributo ? "no teto (d10)" : "sem passos disponíveis" }),
-          ]);
-        })),
+        el("p", { texto: "A vocação é o que você faz de melhor. Ela não depende do perfil nem da ocupação." }),
+        sortear(10, oficiais, function (id) { G.vocacaoId = id; }),
+        cartoes("vocacao", "Vocação", K().VOCACOES, G.vocacaoId, function (id) { G.vocacaoId = id; }, function (v) {
+          var h = K().HABILIDADES[v.habilidade];
+          return [el("strong", { texto: v.nome }), v.homebrew ? el("span.r-etiqueta", { texto: "Homebrew" }) : null, el("span.t-mini", { texto: v.resumo || "" }), el("span.t-mini.o2-assist__concede", { texto: h ? h.texto : v.texto })];
+        }),
       ]);
     }
-    function gPericias() {
-      var G = st.r.guiada;
-      var c = R().conferirGuiada(montarGuiada());
-      var resta = R().GUIADA.passosPericia - c.passosPericia;
-      var lista = el("div.pilha.o2-assist__grupos");
-      var contador = el("p.o2-contador.o2-assist__contador.o2-assist__contador--preso", { role: "status", "aria-live": "polite", texto: resta + " de " + R().GUIADA.passosPericia + " passos disponíveis · d4 em todas; teto d8" });
-      function pintarLista() {
-        var busca = String(G.busca || "").trim().toLowerCase();
-        var celular = global.matchMedia && global.matchMedia("(max-width: 760px)").matches;
-        var grupos = K().ORDEM_ATRIBUTOS.map(function (a) {
-          var itens = K().listaDePericias().filter(function (p) { return p.atributo === a; }).filter(function (p) {
-            var chave = p.chave + (p.chave === "aptidao" ? ":" : ""), v = G.pericias[chave] || { dado: 4 };
-            return (!busca || K().nomeDaPericia(null, p.chave).toLowerCase().indexOf(busca) >= 0) && (!G.soMelhoradas || v.dado > 4);
-          });
+    function nomeDaChave(k) { var p = String(k).split(":"); return K().nomeDaPericia(null, p[0]) + (p[1] ? " (" + p[1] + ")" : ""); }
+    function rOcupacao() {
+      var G = st.r.rapida;
+      return el("div.pilha", {}, [
+        el("p", { texto: "A ocupação define atributos, PV, PD, natureza e perícias. As perícias que a Mente alta daria já estão na lista." }),
+        sortear(12, K().OCUPACOES_GAMMA, function (id) { G.ocupacaoId = id; }),
+        cartoes("ocupacao", "Ocupação", K().ocupacoesGamma(), G.ocupacaoId, function (id) { G.ocupacaoId = id; }, function (x) {
+          return [el("strong", { texto: x.nome }), x.homebrew ? el("span.r-etiqueta", { texto: "Homebrew" }) : null, el("span.t-mini", { texto: x.texto }),
+            el("span.o2-assist__dados", {}, K().ORDEM_ATRIBUTOS.map(function (k) { return el("span.o2-assist__mini-dado", {}, [el("span.t-mini", { texto: K().ATRIBUTOS[k].curto }), T().dado(x.atributos[k], { rotulo: K().ATRIBUTOS[k].nome + " d" + x.atributos[k] })]); })),
+            el("span.t-mini", { texto: x.pv + " PV · " + x.pd + " PD · natureza " + K().NATUREZAS[x.natureza].nome.toLowerCase() }),
+            el("span.t-mini.o2-assist__concede", { texto: "Em d6: " + x.pericias.map(nomeDaChave).concat(x.aptidoes.map(function (a) { return "Aptidão (" + a + ")"; })).join(", ") + "." })];
+        }),
+      ]);
+    }
+    /* O que a vocação pede por dentro, e as relações do começo. */
+    function rEscolhas() {
+      var G = st.r.rapida, pede = pedeAgora(), v = K().vocacao(G.vocacaoId), oc = K().ocupacao(G.ocupacaoId), partes = [];
+      if (!v || !oc || !oc.atributos) return el("p.o2-motivo", { texto: "Escolha a vocação e a ocupação primeiro." });
+      if (pede === "atributo") partes.push(cartoes("focado", v.nome + ": atributo", K().ORDEM_ATRIBUTOS.map(function (k) { return { id: k }; }), G.escolhas.atributo, function (id) { G.escolhas.atributo = id; }, function (x) { return [el("strong", { texto: K().ATRIBUTOS[x.id].nome + " (d" + oc.atributos[x.id] + ")" })]; }));
+      if (pede === "proficiencia") partes.push(cartoes("marcial", v.nome + ": proficiência", [{ id: "historica" }, { id: "tatica" }], G.escolhas.proficiencia, function (id) { G.escolhas.proficiencia = id; }, function (x) { return [el("strong", { texto: "Armas " + (x.id === "tatica" ? "táticas" : "históricas") })]; }));
+      if (pede === "pericia") {
+        var opc = K().listaDePericias().filter(function (p) { return p.chave !== "aptidao"; }).map(function (p) { return { valor: p.chave, rotulo: K().nomeDaPericia(null, p.chave) + (oc.pericias.indexOf(p.chave) >= 0 ? " (d6 → d8)" : " (d4 → d8)") }; });
+        K().TODAS_ESPECIALIZACOES.forEach(function (e) { opc.push({ valor: "aptidao:" + e, rotulo: "Aptidão (" + e + ")" + (oc.aptidoes.indexOf(e) >= 0 ? " (d6 → d8)" : " (d4 → d8)") }); });
+        partes.push(UI().campo({ rotulo: v.nome + ": perícia que vai a d8", tipo: "selecao", valor: G.escolhas.pericia || "", opcoes: [{ valor: "", rotulo: "Escolha…" }].concat(opc), aoMudar: function (x) { G.escolhas.pericia = x; mudou(); desenhar(); } }));
+      }
+      if (v.habilidade === "voc_talentoso") partes.push(el("div.o2-aviso", {}, [
+        el("p", { texto: "O Playtest Gamma dá um poder geral ao Talentoso, mas ainda não publica a lista. Escreva um combinado com o Mestre ou deixe pendente." }),
+        UI().campo({ rotulo: "Nome do poder (personalizado)", valor: G.poder.nome, limite: 80, aoDigitar: true, aoMudar: function (x) { G.poder.nome = x; mudou(); atualizarResumo(); } }),
+        UI().campo({ rotulo: "O que ele faz", tipo: "area", valor: G.poder.texto, limite: 1200, aoDigitar: true, aoMudar: function (x) { G.poder.texto = x; mudou(); } }),
+      ]));
+      if (!partes.length) partes.push(el("p.t-mini", { texto: v.nome + " não pede outra escolha." }));
+      var pt = pontosAgora();
+      partes.push(el("h4.t-secao", { texto: "Relações" }));
+      partes.push(el("p.t-mini", { texto: "Metade do dado de Emoção em pontos" + (pt.extra ? ", mais " + pt.extra + " da vocação" : "") + ". Uma Afinidade gasta 1, um Vínculo 2 e uma Devoção 3. Dá para guardar e criar durante o jogo." }));
+      partes.push(el("p.o2-contador.o2-assist__contador" + (pt.gastos > pt.total ? ".o2-contador--erro" : ""), { role: "status", "aria-live": "polite", texto: pt.gastos + " de " + pt.total + " pontos usados" }));
+      G.relacoes.forEach(function (r, i) {
+        partes.push(el("div.o2-criar__campos.o2-assist__relacao", {}, [
+          UI().campo({ rotulo: "Com quem ou com o quê", valor: r.nome, limite: 80, aoDigitar: true, ajuda: "Pessoa, organização, lugar ou ideia.", aoMudar: function (x) { r.nome = x; mudou(); } }),
+          UI().campo({ rotulo: "Grau", tipo: "selecao", valor: String(r.grau), opcoes: [1, 2, 3].map(function (n) { return { valor: String(n), rotulo: K().GRAUS_RELACAO[n].nome + " (" + n + ")" }; }), aoMudar: function (x) { r.grau = Number(x); mudou(); desenhar(); } }),
+          T().botao("Tirar", function () { G.relacoes.splice(i, 1); mudou(); desenhar(); }, { rotulo: "Tirar a relação " + (r.nome || i + 1) }),
+        ]));
+      });
+      partes.push(T().botao("Adicionar relação", function () { G.relacoes.push({ nome: "", descricao: "", grau: 1 }); mudou(); desenhar(); }, { motivo: pt.gastos >= pt.total ? "Sem pontos livres." : "" }));
+      return el("div.pilha", {}, partes);
+    }
+    function pontosAgora() {
+      var G = st.r.rapida, oc = K().ocupacao(G.ocupacaoId), v = K().vocacao(G.vocacaoId);
+      var base = oc && oc.atributos ? Math.floor(oc.atributos.emocao / 2) : 0, h = v && K().HABILIDADES[v.habilidade];
+      var extra = h && h.motor && h.motor.tipo === "relacoesExtra" ? h.motor.porPatamar[0].valor : 0;
+      return { total: base + extra, extra: extra, gastos: G.relacoes.reduce(function (n, r) { return n + r.grau; }, 0) };
+    }
+    function rEquipamento() {
+      var G = st.r.rapida, b = blocoRapida(false), semItens = blocoRapida(true);
+      if (!semItens) return el("p.o2-motivo", { texto: "Escolha perfil, vocação e ocupação primeiro: a carga depende do Físico." });
+      var atual = b || semItens, esp = R().espacosDeCompra(atual), c = R().carga(atual), sabe = R().proficiencias(atual);
+      var busca = String(G.busca || "").trim().toLowerCase();
+      var contador = el("p.o2-contador.o2-assist__contador.o2-assist__contador--preso", { role: "status", "aria-live": "polite", texto: "Riqueza " + K().RIQUEZAS[atual.riqueza.categoria].nome + " · compras " + esp.filter(function (e) { return e.total; }).map(function (e) { return "preço " + e.romano + ": " + e.livres + " de " + e.total; }).join(", ") + " · carga " + T().numero(c.usados) + "/" + c.limite + (c.estado === "lento" ? " (lento)" : c.estado === "impossivel" ? " (acima do máximo)" : "") });
+      return el("div.pilha", {}, [
+        el("p", { texto: "Cada item ocupa um espaço de compra do preço dele (ou de um preço maior). Espaço de compra não é espaço de carga: a carga vem do Físico." }),
+        contador,
+        G.itens.length ? el("ul.o2-assist__comprados", {}, G.itens.map(function (id, i) { var x = K().equipamento(id); return el("li", {}, [el("span", { texto: x.nome + " (" + K().PRECOS[x.preco].romano + ", " + T().numero(x.espacos) + " esp.)" }), T().botao("Tirar", function () { G.itens.splice(i, 1); mudou(); desenhar(); }, { rotulo: "Tirar " + x.nome })]); })) : el("p.t-mini", { texto: "Nada comprado ainda. Dá para comprar depois, na ficha." }),
+        UI().campo({ rotulo: "Buscar no arsenal", valor: G.busca, limite: 40, aoDigitar: true, aoMudar: function (v) { G.busca = v; pintar(); } }),
+        lista = el("div.pilha.o2-assist__grupos"),
+        (pintar(), null),
+      ]);
+      function pintar() {
+        busca = String(G.busca || "").trim().toLowerCase();
+        U.trocar(lista, Object.keys(K().GRUPOS_ARSENAL).map(function (g) {
+          var itens = K().ARSENAL.filter(function (x) { return x.grupo === g && x.preco > 0 && (!busca || (x.nome + " " + (x.texto || "")).toLowerCase().indexOf(busca) >= 0); });
           if (!itens.length) return null;
-          var aberto = busca || G.soMelhoradas || !celular || G.grupoAberto === a || (!G.grupoAberto && a === "fisico");
-          return el("details.o2-assist__grupo", { open: !!aberto, ontoggle: function (ev) { if (ev.currentTarget.open && celular) { G.grupoAberto = a; U.$$(".o2-assist__grupo", lista).forEach(function (d) { if (d !== ev.currentTarget) d.open = false; }); } } }, [
-            el("summary", { texto: K().ATRIBUTOS[a].nome + " (" + itens.length + ")" }),
-            el("ul.o2-assist__pericias", {}, itens.map(function (p) {
-              var chave = p.chave + (p.chave === "aptidao" ? ":" : "");
-              var v = G.pericias[chave] || { dado: 4, esp: "" };
-              var nome = K().nomeDaPericia(null, p.chave);
-              var podeMais = v.dado < R().GUIADA.tetoPericia && resta > 0;
-              var id = "per-" + p.chave;
-              return el("li.o2-assist__pericia" + (v.dado > 4 ? ".o2-assist__pericia--melhorada" : ""), {}, [
-                el("span.o2-assist__pericia-nome", { texto: (v.dado > 4 ? "● " : "○ ") + nome }),
-                T().dado(v.dado, { rotulo: nome + " d" + v.dado }),
-                bt("−", function () { G.pericias[chave] = { dado: passo(v.dado, -1), esp: v.esp }; mudou(); repintar(id + "-menos"); }, { rotulo: "Diminuir " + nome, motivo: v.dado > 4 ? "" : "Já está em d4." }, id + "-menos"),
-                bt("+", function () { G.pericias[chave] = { dado: passo(v.dado, 1), esp: v.esp }; mudou(); repintar(id + "-mais"); }, { rotulo: "Aumentar " + nome, motivo: podeMais ? "" : v.dado >= R().GUIADA.tetoPericia ? "No teto (d8)." : "Sem passos disponíveis." }, id + "-mais"),
-                el("span.t-mini.o2-assist__proximo", { texto: podeMais ? "→ d" + passo(v.dado, 1) : v.dado >= R().GUIADA.tetoPericia ? "no teto (d8)" : "sem passos" }),
-                p.chave === "aptidao" ? UI().campo({ rotulo: "Especialização", tipo: "selecao", valor: v.esp, opcoes: [{ valor: "", rotulo: "—" }].concat(K().especializacoes(G.ambientacao).map(function (e) { return { valor: e, rotulo: e }; })), aoMudar: function (x) { G.pericias[chave] = { dado: (G.pericias[chave] || v).dado, esp: x }; mudou(); atualizarResumo(); } }) : null,
+          return el("details.o2-assist__grupo", { open: !!busca || G.grupoAberto === g, ontoggle: function (ev) { if (ev.currentTarget.open) G.grupoAberto = g; } }, [
+            el("summary", { texto: K().GRUPOS_ARSENAL[g] + " (" + itens.length + ")" }),
+            el("ul.o2-assist__loja", {}, itens.map(function (x) {
+              var cabe = R().espacoPara(atual, x.preco), semTreino = x.tipo === "arma" && x.treino !== "simples" && sabe.indexOf(x.treino) < 0;
+              return el("li.o2-assist__produto", {}, [
+                el("span", {}, [el("strong", { texto: x.nome }), el("span.t-mini", { texto: " preço " + K().PRECOS[x.preco].romano + " · " + T().numero(x.espacos) + " esp. · " + K().resumoDoItem(x) }), semTreino ? el("span.t-mini.o2-aviso-mini", { texto: " Sem proficiência: −2 passos." }) : null]),
+                bt("Comprar", function () { G.itens.push(x.id); mudou(); desenhar(false, "compra-" + x.id); }, { rotulo: "Comprar " + x.nome, motivo: cabe ? "" : "Sem espaço de compra " + K().PRECOS[x.preco].romano + "." }, "compra-" + x.id),
               ]);
             })),
           ]);
-        }).filter(Boolean);
-        U.trocar(lista, grupos.length ? grupos : [el("p.t-mini", { texto: G.soMelhoradas ? "Nenhuma perícia melhorada ainda." : "Nenhuma perícia com esse nome." })]);
+        }).filter(Boolean));
       }
-      /* Mexer num dado repinta só a lista e o contador: a busca mantém o foco. */
-      function repintar(foco) {
-        c = R().conferirGuiada(montarGuiada());
-        resta = R().GUIADA.passosPericia - c.passosPericia;
-        contador.textContent = resta + " de " + R().GUIADA.passosPericia + " passos disponíveis · d4 em todas; teto d8";
-        pintarLista(); atualizarResumo();
-        if (foco) { var b = lista.querySelector('[data-foco="' + foco + '"]'); if (b && !b.disabled) b.focus(); else if (b) { var irmao = b.parentNode.querySelector("button:not([disabled])"); if (irmao) irmao.focus(); } }
-      }
-      pintarLista();
-      return el("div.pilha", {}, [
-        el("p", { texto: "Um passo muda o dado: d4 → d6 → d8. Agrupadas pelo atributo-base (a lista é a mesma em qualquer ambientação)." }),
-        contador,
-        el("div.o2-criar__campos", {}, [
-          UI().campo({ rotulo: "Buscar perícia", valor: G.busca, limite: 40, aoDigitar: true, aoMudar: function (v) { G.busca = v; pintarLista(); } }),
-          el("label.r-marca", {}, [el("input", { type: "checkbox", checked: G.soMelhoradas, onchange: function (ev) { G.soMelhoradas = ev.currentTarget.checked; pintarLista(); } }), el("span", { texto: "Ver só as melhoradas" })]),
-        ]),
-        lista,
-      ]);
+      var lista;
     }
-    function gHabilidades() {
-      var G = st.r.guiada;
-      var oc = K().ocupacao(G.ocupacaoId);
-      var dePerfil = G.perfil ? K().HABILIDADE_DE_PERFIL[G.perfil] : "";
-      var t = "ocupação";
-      return el("div.pilha", {}, [
-        dePerfil ? el("div.o2-assist__habilidade.o2-assist__habilidade--perfil", {}, [el("span.o2-tag-titulo", { texto: K().HABILIDADES[dePerfil].nome }), el("span.t-mini", { texto: " Concedida pelo perfil " + K().PERFIS[G.perfil].nome + "." }), el("p.t-mini", { texto: K().HABILIDADES[dePerfil].texto })])
-          : el("p.o2-motivo", { texto: "Escolha o perfil na Identidade para ver a habilidade dele." }),
-        oc && oc.habilidade ? el("div.o2-assist__habilidade", {}, [el("strong", { texto: "De " + t + " (documentada): " + K().HABILIDADES[oc.habilidade].nome + ". " }), el("p.t-mini", { texto: K().HABILIDADES[oc.habilidade].texto })])
-          : oc ? UI().campo({ rotulo: "Habilidade de " + t, tipo: "selecao", valor: G.habilidadeOcupacao, ajuda: "O playtest não diz qual é: escolha uma das vistas nas fichas desta ocupação ou defina depois, na ficha.", opcoes: [{ valor: "", rotulo: "Definir depois" }].concat(oc.vistas.filter(function (h) { return h !== dePerfil; }).map(function (h) { return { valor: h, rotulo: K().HABILIDADES[h].nome }; })), aoMudar: function (v) { G.habilidadeOcupacao = v; mudou(); desenhar(); } })
-          : el("p.t-mini", { texto: G.propria ? "Ocupação personalizada: a habilidade dela entra depois, na ficha." : "Escolha a " + t + " na Identidade." }),
-        G.habilidadeOcupacao && oc && !oc.habilidade ? el("p.t-mini", { texto: K().HABILIDADES[G.habilidadeOcupacao].texto }) : null,
-        el("h4.t-secao", { texto: "Recursos" }),
-        el("p.t-mini", { texto: "PV (pontos de vida) medem o corpo: dano físico tira PV. PD (pontos de determinação) medem a mente: dano emocional e o custo de algumas habilidades tiram PD. 16 PV / 12 PD é uma referência experimental de mesa — ajuste se quiser." }),
-        el("div.o2-criar__campos", {}, [
-          UI().campo({ rotulo: "PV", tipo: "numero", valor: String(G.pv), aoDigitar: true, aoMudar: function (v) { G.pv = U.inteiro(v, 16); mudou(); atualizarResumo(); } }),
-          UI().campo({ rotulo: "PD", tipo: "numero", valor: String(G.pd), aoDigitar: true, aoMudar: function (v) { G.pd = U.inteiro(v, 12); mudou(); atualizarResumo(); } }),
-        ]),
-      ]);
-    }
-    function errosGuiada() {
-      var G = st.r.guiada, c = R().conferirGuiada(montarGuiada()), l = [];
+    function errosRapida() {
+      var G = st.r.rapida, l = [];
       if (!String(G.nome).trim()) l.push(["identidade", "Dê um nome ao personagem."]);
-      c.erros.forEach(function (e) { l.push([/Atributo|Físico|Mente|Emoção/.test(e) ? "atributos" : /Perícia/.test(e) ? "pericias" : "identidade", e]); });
+      if (!G.perfil) l.push(["perfil", "Escolha o perfil."]);
+      if (!G.vocacaoId) l.push(["vocacao", "Escolha a vocação."]);
+      if (!G.ocupacaoId) l.push(["ocupacao", "Escolha a ocupação."]);
+      if (l.length > (String(G.nome).trim() ? 0 : 1)) return l;
+      R().conferirRapida(montarRapida()).erros.forEach(function (e) { l.push(["escolhas", e]); });
+      var pt = pontosAgora();
+      if (pt.gastos > pt.total) l.push(["escolhas", "As relações usam " + pt.gastos + " pontos, e a Emoção de agora dá " + pt.total + "."]);
+      if (l.length > (String(G.nome).trim() ? 0 : 1)) return l;
+      var r = R().deRapida(montarRapida());
+      if (!r.ok) r.erros.forEach(function (e) { l.push(["equipamento", e]); });
+      else if (R().carga(r.bloco).estado === "impossivel") l.push(["equipamento", "A carga passa do dobro do Físico: tire algum item."]);
       return l;
     }
 
     /* ---------------- PRONTA ---------------- */
     function pEscolher() {
       var P = st.r.pronta, p = K().preset(P.preset);
-      var grupos = [["alpha-contemporaneo", FONTE["alpha-contemporaneo"] + " (contemporâneo)"], ["beta-vigilia", FONTE["beta-vigilia"] + " (Contos da Vigília)"]].filter(function (g) { return !P.filtro || P.filtro === g[0]; });
+      var grupos = [["gamma-contemporaneo", FONTE["gamma-contemporaneo"] + " (contemporâneo)"], ["alpha-contemporaneo", FONTE["alpha-contemporaneo"] + " (contemporâneo, versão anterior)"], ["beta-vigilia", FONTE["beta-vigilia"] + " (Contos da Vigília)"]].filter(function (g) { return !P.filtro || P.filtro === g[0]; });
       return el("div.pilha", {}, [
-        el("fieldset.o2-assist__opcoes.o2-assist__opcoes--linha", {}, [el("legend", { texto: "Fonte" })].concat([["", "Todas"], ["alpha-contemporaneo", "Alpha"], ["beta-vigilia", "Beta"]].map(function (f) {
+        el("fieldset.o2-assist__opcoes.o2-assist__opcoes--linha", {}, [el("legend", { texto: "Fonte" })].concat([["", "Todas"], ["gamma-contemporaneo", "Gamma"], ["alpha-contemporaneo", "Alpha"], ["beta-vigilia", "Beta"]].map(function (f) {
           return el("label.o2-assist__radio", {}, [el("input", { type: "radio", name: "o2-filtro", checked: P.filtro === f[0], onchange: function () { P.filtro = f[0]; desenhar(); } }), el("span", { texto: f[1] })]);
         }))),
         el("div.o2-presets", {}, grupos.map(function (g) {
@@ -325,8 +357,9 @@
             el("div.o2-presets__lista", { role: "radiogroup", "aria-label": g[1] }, K().PRESETS.filter(function (x) { return x.perfilRegras === g[0]; }).map(function (x) {
               var sel = P.preset === x.id;
               return el("button.o2-preset" + (sel ? ".o2-preset--escolhido" : ""), { type: "button", role: "radio", "aria-checked": String(sel), onclick: function () { escolherPreset(x); } }, [
+                x.imagem ? el("img.o2-preset__retrato", { src: U.url("assets/ordem2/" + x.imagem + ".webp"), alt: "", width: 56, height: 56, loading: "lazy" }) : null,
                 el("span.o2-preset__nome", { texto: x.nome }),
-                el("span.o2-preset__sub", { texto: K().PERFIS[x.perfil].nome + " · nível " + x.nivel }),
+                el("span.o2-preset__sub", { texto: K().PERFIS[x.perfil].nome + (x.vocacao ? " · " + K().vocacao(x.vocacao.id).nome : "") + " · nível " + x.nivel }),
                 el("span.o2-preset__rec", { texto: "PV " + x.pv + " · PD " + x.pd }),
                 sel ? el("span.o2-preset__marca", { texto: "✓ escolhida" }) : null,
               ]);
@@ -351,15 +384,18 @@
     }
 
     /* ---------------- LIVRE ---------------- */
+    function ajudaDaOcupacao() { return "Do catálogo (" + K().ocupacoes(st.r.livre.ambientacao).map(function (x) { return x.nome; }).join(", ") + ") ou outra."; }
     function lIdentidade() {
       var L = st.r.livre;
-      var ocs = K().ocupacoes(L.ambientacao).map(function (x) { return x.nome; });
       return el("div.pilha", {}, [
         campoNome(L),
         campoCampanha(L),
-        seletorDeAmbientacao(L),
         seletorDePerfil(L),
-        UI().campo({ rotulo: "Ocupação", valor: L.ocupacao, limite: 80, ajuda: "Do catálogo (" + ocs.join(", ") + ") ou outra.", aoDigitar: true, aoMudar: function (v) { L.ocupacao = v; mudou(); atualizarResumo(); } }),
+        UI().campo({ rotulo: "Vocação", tipo: "selecao", valor: L.vocacaoPropria !== "" ? "__propria" : L.vocacaoId, ajuda: "Opcional. As escolhas internas (atributo, perícia, proficiência) ficam na ficha.", opcoes: [{ valor: "", rotulo: "Definir depois" }].concat(K().VOCACOES.map(function (v) { return { valor: v.id, rotulo: v.nome }; })).concat([{ valor: "__propria", rotulo: "Personalizada…" }]), aoMudar: function (v) { L.vocacaoId = v === "__propria" ? "" : v; L.vocacaoPropria = v === "__propria" ? "Vocação própria" : ""; mudou(); desenhar(); } }),
+        L.vocacaoPropria !== "" ? UI().campo({ rotulo: "Nome da vocação", valor: L.vocacaoPropria, limite: 80, aoDigitar: true, aoMudar: function (v) { L.vocacaoPropria = v || " "; mudou(); } }) : null,
+        el("div", { "data-o2-ocupacao": "1" }, [UI().campo({ rotulo: "Ocupação", valor: L.ocupacao, limite: 80, ajuda: ajudaDaOcupacao(), aoDigitar: true, aoMudar: function (v) { L.ocupacao = v; mudou(); atualizarResumo(); } })]),
+        UI().campo({ rotulo: "Natureza", tipo: "selecao", valor: L.natureza, ajuda: "Diz quantos PV e PD cada nível seguinte dá.", opcoes: [{ valor: "", rotulo: "Definir depois" }].concat(K().ORDEM_NATUREZAS.map(function (k) { return { valor: k, rotulo: K().NATUREZAS[k].nome + " — " + K().NATUREZAS[k].texto }; })), aoMudar: function (v) { L.natureza = v; mudou(); atualizarResumo(); } }),
+        el("label.r-marca", {}, [el("input", { type: "checkbox", checked: L.gamma, onchange: function (ev) { L.gamma = ev.currentTarget.checked; mudou(); } }), el("span", { texto: "Usar a tabela de níveis do Gamma (patamar pelo nível)" })]),
         UI().campo({ rotulo: "Nível inicial (1–10)", tipo: "selecao", valor: String(L.nivel), ajuda: "Informar um nível maior não concede melhorias dos níveis anteriores: a ficha começa com os valores que você der.", opcoes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return { valor: String(n), rotulo: String(n) }; }), aoMudar: function (v) { L.nivel = Number(v); mudou(); atualizarResumo(); } }),
       ]);
     }
@@ -400,32 +436,31 @@
     }
     function revisao() {
       var d = D(), partes = [], erros = [], pr;
-      if (st.modo === "guiada") {
-        var G = d, c = R().conferirGuiada(montarGuiada());
-        erros = errosGuiada();
-        var melhoradas = montarGuiada().pericias.filter(function (p) { return p.dado > 4; }).map(function (p) { return K().nomeDaPericia(null, p.chave) + (p.especializacao ? " (" + p.especializacao + ")" : "") + " d" + p.dado; });
-        var dePerfil = G.perfil ? K().HABILIDADE_DE_PERFIL[G.perfil] : "";
-        partes.push(secao("Identidade", "identidade", [["Nome", G.nome || "—"], ["Ambientação", AMB[G.ambientacao]], ["Campanha", G.campanhaId ? nomeCampanha(G.campanhaId) : "Sem campanha"], ["Perfil", G.perfil ? K().PERFIS[G.perfil].nome : "—"], ["Ocupação", G.ocupacaoNome || "—"], ["Nível inicial", "1"]]));
-        partes.push(secao("Atributos", "atributos", K().ORDEM_ATRIBUTOS.map(function (k) { return [K().ATRIBUTOS[k].nome, "d" + G.atributos[k]]; })));
-        partes.push(secao("Perícias", "pericias", [["Melhoradas", melhoradas.join(", ") || "nenhuma (todas em d4)"], ["Passos usados", c.passosPericia + " de " + R().GUIADA.passosPericia]]));
-        partes.push(secao("Habilidades e recursos", "habilidades", [["Habilidades", [dePerfil ? K().HABILIDADES[dePerfil].nome : "", G.habilidadeOcupacao ? K().HABILIDADES[G.habilidadeOcupacao].nome : "a de ocupação: definir depois"].filter(Boolean).join(", ")], ["PV / PD", G.pv + " / " + G.pd + (G.pv !== 16 || G.pd !== 12 ? " (editados)" : " (referência experimental)")]]));
-        var sobraA = R().GUIADA.passosAtributo - c.passosAtributo, sobraP = R().GUIADA.passosPericia - c.passosPericia;
-        if ((sobraA > 0 || sobraP > 0) && !erros.length) partes.push(el("div.o2-aviso", { role: "status" }, [
-          el("p", { texto: "Passos sem uso: " + [sobraA ? sobraA + " de atributo" : "", sobraP ? sobraP + " de perícia" : ""].filter(Boolean).join(" e ") + "." }),
-          el("label.r-marca", {}, [el("input", { type: "checkbox", checked: G.sobraOk, onchange: function (ev) { G.sobraOk = ev.currentTarget.checked; desenhar(); } }), el("span", { texto: "Deixar sem uso e criar assim" })]),
-        ]));
+      if (st.modo === "rapida") {
+        var G = d, b = blocoRapida(false), v = K().vocacao(G.vocacaoId), oc = K().ocupacao(G.ocupacaoId);
+        erros = errosRapida();
+        partes.push(secao("Identidade", "identidade", [["Nome", G.nome || "—"], G.conceito ? ["Conceito", G.conceito] : null, ["Campanha", G.campanhaId ? nomeCampanha(G.campanhaId) : "Sem campanha"], ["Nível inicial", "1 (iniciante)"]]));
+        partes.push(secao("Perfil", "perfil", [["Perfil", G.perfil ? K().PERFIS[G.perfil].nome : "—"]].concat(b ? habilidadesDe(b, "perfil") : [])));
+        partes.push(secao("Vocação", "vocacao", [["Vocação", v ? v.nome : "—"]].concat(b ? habilidadesDe(b, "vocacao") : [])));
+        partes.push(secao("Ocupação", "ocupacao", oc && oc.atributos ? [["Ocupação", oc.nome], ["Dados", K().ORDEM_ATRIBUTOS.map(function (k) { return K().ATRIBUTOS[k].nome + " d" + oc.atributos[k]; }).join(" · ")], ["PV / PD", b ? R().pvMax(b) + " / " + R().pdMax(b) + (R().pvMax(b) !== oc.pv || R().pdMax(b) !== oc.pd ? " (" + oc.pv + " / " + oc.pd + " da ocupação, mais a vocação)" : "") : oc.pv + " / " + oc.pd], ["Natureza", K().NATUREZAS[oc.natureza].nome + ": " + K().NATUREZAS[oc.natureza].texto], b ? ["Perícias", b.base.pericias.filter(function (p) { return R().dadoDaPericia(b, p) > 4; }).map(function (p) { return R().nomeDaPericia(b, p) + " d" + R().dadoDaPericia(b, p); }).join(", ")] : null] : [["Ocupação", "—"]]));
+        if (b) {
+          var pr2 = R().proficiencias(b), rel = R().pontosDeRelacao(b), cg = R().carga(b);
+          partes.push(secao("Escolhas", "escolhas", [["Proficiências", ["simples"].concat(pr2.filter(function (x) { return x !== "simples"; })).map(function (x) { return K().TREINOS[x].nome; }).join(", ")], ["Relações", b.relacoes.length ? b.relacoes.map(function (r) { return r.nome + " (" + K().GRAUS_RELACAO[r.grau].nome + ")"; }).join(", ") : "nenhuma ainda"], ["Pontos de relação", rel.gastos + " usados, " + rel.livres + " livres"], v.habilidade === "voc_talentoso" ? ["Poder geral", G.poder.nome ? G.poder.nome + " (personalizado)" : "pendente: o playtest ainda não traz a lista"] : null]));
+          partes.push(secao("Equipamento", "equipamento", [["Riqueza", K().RIQUEZAS[b.riqueza.categoria].nome], ["Itens", b.itens.map(function (x) { return x.nome + (x.empunhado ? " (na mão)" : x.vestido ? " (vestido)" : ""); }).join(", ") || "nenhum"], ["Carga", T().numero(cg.usados) + " de " + cg.limite + (cg.estado === "lento" ? " — lento até largar algo" : "")]]));
+        }
       } else if (st.modo === "pronta") {
         var p = K().preset(d.preset); erros = errosPronta();
-        partes.push(secao("Ficha", "escolher", [["Personagem", p ? (p.nomeCompleto || p.nome) : "—"], ["Nome da cópia", d.nome || "—"], ["Fonte", p ? FONTE[p.perfilRegras] : "—"], ["Campanha", d.campanhaId ? nomeCampanha(d.campanhaId) : "Sem campanha"], p ? ["Perfil", K().PERFIS[p.perfil].nome + " · " + p.ocupacao + " · nível " + p.nivel] : null, p ? ["Dados", "Físico d" + p.atributos.fisico + " · Mente d" + p.atributos.mente + " · Emoção d" + p.atributos.emocao] : null, p ? ["PV / PD", p.pv + " / " + p.pd + " (os do playtest)"] : null, p ? ["Habilidades (efeito atual)", p.habilidades.map(function (h) { return (K().HABILIDADES[K().refDeHabilidade(h.id)] || {}).nome || h.id; }).join(", ")] : null]));
+        partes.push(secao("Ficha", "escolher", [["Personagem", p ? (p.nomeCompleto || p.nome) : "—"], ["Nome da cópia", d.nome || "—"], ["Fonte", p ? FONTE[p.perfilRegras] : "—"], ["Campanha", d.campanhaId ? nomeCampanha(d.campanhaId) : "Sem campanha"], p ? ["Perfil", K().PERFIS[p.perfil].nome + (p.vocacao ? " · " + K().vocacao(p.vocacao.id).nome : "") + (p.ocupacao ? " · " + p.ocupacao : "") + " · nível " + p.nivel] : null, p ? ["Dados", "Físico d" + p.atributos.fisico + " · Mente d" + p.atributos.mente + " · Emoção d" + p.atributos.emocao] : null, p ? ["PV / PD", p.pv + " / " + p.pd + " (os do playtest)"] : null, p ? ["Habilidades (efeito atual)", p.habilidades.map(function (h) { return (K().HABILIDADES[K().refDeHabilidade(h.id)] || {}).nome || h.id; }).join(", ")] : null]));
       } else {
         erros = errosLivre();
-        partes.push(secao("Identidade", "identidade", [["Nome", d.nome || "—"], ["Ambientação", AMB[d.ambientacao]], ["Campanha", d.campanhaId ? nomeCampanha(d.campanhaId) : "Sem campanha"], ["Perfil", d.perfil ? K().PERFIS[d.perfil].nome : "—"], ["Ocupação", d.ocupacao || "a preencher na ficha"], ["Nível inicial", String(d.nivel)]]));
+        partes.push(secao("Identidade", "identidade", [["Nome", d.nome || "—"], ["Campanha", d.campanhaId ? nomeCampanha(d.campanhaId) : "Sem campanha"], ["Perfil", d.perfil ? K().PERFIS[d.perfil].nome : "—"], ["Vocação", d.vocacaoPropria.trim() || (d.vocacaoId ? K().vocacao(d.vocacaoId).nome : "a definir na ficha")], ["Natureza", d.natureza ? K().NATUREZAS[d.natureza].nome : "a definir na ficha"], ["Ocupação", d.ocupacao || "a preencher na ficha"], ["Nível inicial", String(d.nivel)]]));
         partes.push(secao("Dados e recursos", "dados", K().ORDEM_ATRIBUTOS.map(function (k) { return [K().ATRIBUTOS[k].nome, "d" + d.atributos[k]]; }).concat([["PV / PD", d.pv + " / " + d.pd], ["Perícias", "d4 em todas (ajuste na ficha)"]])));
       }
       return el("div.pilha", {}, [
         erros.length ? el("div.o2-erros-revisao", { role: "alert" }, [el("p", {}, [el("strong", { texto: "Falta resolver antes de criar:" })]), el("ul", {}, erros.map(function (e) { var i = etapas().map(function (x) { return x[0]; }).indexOf(e[0]); return el("li", {}, [el("span", { texto: e[1] + " " }), T().botao("Corrigir", function () { st.revisar = true; ir(i); })]); }))]) : null,
       ].concat(partes).concat([linha("Resumo, história e aparência são opcionais: dá para preencher depois, na ficha.")]));
     }
+    function habilidadesDe(b, origem) { return b.habilidades.filter(function (h) { return h.origem === origem; }).map(function (h) { return [h.nome, h.texto]; }); }
     function linha(t) { return el("p.t-mini", { texto: t }); }
 
     /* ---------------- O RESUMO LATERAL ---------------- */
@@ -437,8 +472,10 @@
         var p = K().preset(d.preset);
         l = [["Nome", d.nome || "—"], ["Ficha", p ? p.nome : "—"], ["Fonte", p ? FONTE[p.perfilRegras] : "—"], p ? ["PV / PD", p.pv + " / " + p.pd] : null];
       } else {
-        l = [["Nome", d.nome || "—"], ["Ambientação", AMB[d.ambientacao]], ["Perfil", d.perfil ? K().PERFIS[d.perfil].nome : "—"], ["Ocupação", (st.modo === "guiada" ? d.ocupacaoNome : d.ocupacao) || "—"], ["Dados", K().ORDEM_ATRIBUTOS.map(function (k) { return K().ATRIBUTOS[k].curto + " d" + d.atributos[k]; }).join(" · ")], ["PV / PD", d.pv + " / " + d.pd]];
-        if (st.modo === "guiada") { var c = R().conferirGuiada(montarGuiada()); l.push(["Passos livres", "atributos " + (R().GUIADA.passosAtributo - c.passosAtributo) + " · perícias " + (R().GUIADA.passosPericia - c.passosPericia)]); }
+        if (st.modo === "rapida") {
+          var b = blocoRapida(false), oc = K().ocupacao(d.ocupacaoId), v = K().vocacao(d.vocacaoId), at = oc && oc.atributos;
+          l = [["Nome", d.nome || "—"], ["Perfil", d.perfil ? K().PERFIS[d.perfil].nome : "—"], ["Vocação", v ? v.nome : "—"], ["Ocupação", oc ? oc.nome : "—"], at ? ["Dados", K().ORDEM_ATRIBUTOS.map(function (k) { return K().ATRIBUTOS[k].curto + " d" + at[k]; }).join(" · ")] : null, b ? ["PV / PD", R().pvMax(b) + " / " + R().pdMax(b)] : null, b && b.itens.length ? ["Itens", String(b.itens.length)] : null];
+        } else l = [["Nome", d.nome || "—"], ["Perfil", d.perfil ? K().PERFIS[d.perfil].nome : "—"], ["Ocupação", d.ocupacao || "—"], ["Dados", K().ORDEM_ATRIBUTOS.map(function (k) { return K().ATRIBUTOS[k].curto + " d" + d.atributos[k]; }).join(" · ")], ["PV / PD", d.pv + " / " + d.pd]];
       }
       U.trocar(resumoAlvo, [el("dl.o2-pares", {}, l.filter(Boolean).map(function (x) { return linhaPar(x[0], x[1]); }))]);
     }
@@ -447,7 +484,7 @@
     function conteudoDaEtapa() {
       var k = chaveEtapa();
       if (k === "revisao") return revisao();
-      if (st.modo === "guiada") return { identidade: gIdentidade, atributos: gAtributos, pericias: gPericias, habilidades: gHabilidades }[k]();
+      if (st.modo === "rapida") return { identidade: rIdentidade, perfil: function () { return seletorDePerfil(st.r.rapida); }, vocacao: rVocacao, ocupacao: rOcupacao, escolhas: rEscolhas, equipamento: rEquipamento }[k]();
       if (st.modo === "pronta") return pEscolher();
       return { identidade: lIdentidade, dados: lDados }[k]();
     }
@@ -477,7 +514,7 @@
         ]),
         rodape(i, ultimo),
       ]);
-      atualizarResumo();
+      atualizarResumo(); avisarAmbientacao();
       if (rolador) rolador.scrollTop = navegou ? 0 : y;
       if (foco) { var b = raiz.querySelector('[data-foco="' + foco + '"]'); if (b && !b.disabled) b.focus(); else if (b) { var irmao = b.parentNode.querySelector("button:not([disabled])"); if (irmao) irmao.focus(); } }
       focarTitulo();
@@ -496,39 +533,42 @@
     function montarFicha() {
       var d = D(), bloco;
       if (st.modo === "pronta") bloco = R().dePreset(d.preset);
-      else if (st.modo === "livre") bloco = R().normalizar({ versaoRegras: K().REGRAS.versao, ambientacao: d.ambientacao, modoCriacao: "livre", perfil: d.perfil, ocupacao: { nome: d.ocupacao, personalizada: true }, nivel: d.nivel, base: { atributos: d.atributos }, recursos: { pv: { max: d.pv, atual: d.pv }, pd: { max: d.pd, atual: d.pd } } });
-      else { var g = R().deGuiada(montarGuiada()); if (!g.ok) return { ok: false, erro: g.erros[0] }; bloco = g.bloco; }
+      else if (st.modo === "livre") bloco = R().normalizar({ versaoRegras: K().REGRAS.versao, ambientacao: d.ambientacao, modoCriacao: "livre", progressao: d.gamma ? "gamma" : "", natureza: d.natureza, riqueza: { categoria: K().RIQUEZA_INICIAL }, perfil: d.perfil, ocupacao: { nome: d.ocupacao, personalizada: true }, nivel: d.nivel, base: { atributos: d.atributos }, recursos: { pv: { max: d.pv, atual: d.pv }, pd: { max: d.pd, atual: d.pd } } });
+      if (st.modo === "livre") {
+        /* Só as habilidades do catálogo de perfil e vocação entram sozinhas. */
+        R().definirPerfil(bloco, d.perfil);
+        if (d.vocacaoId || d.vocacaoPropria.trim()) R().definirVocacao(bloco, d.vocacaoId, { nome: d.vocacaoPropria.trim() });
+        bloco.recursos.pv.atual = R().pvMax(bloco); bloco.recursos.pd.atual = R().pdMax(bloco);
+      }
+      if (st.modo === "rapida") { var g = R().deRapida(montarRapida()); if (!g.ok) return { ok: false, erro: g.erros[0] }; bloco = g.bloco; }
       return { ok: true, ficha: global.RAMAFicha.criarFicha({ nome: String(d.nome).trim(), tipoFicha: "ordem2", campanhaId: d.campanhaId || null, ordem2: bloco }) };
     }
+    var envio = UI().criacaoDeFicha({ janela: function () { return m; }, contexto: "criação da ficha de Ordem II" });
+    /* O que vai para a ficha; a busca e os filtros da tela, não. */
+    function preenchido() {
+      var d = Object.assign({}, D());
+      ["busca", "grupoAberto", "filtro"].forEach(function (k) { delete d[k]; });
+      return [st.modo, d];
+    }
+    function errosDoModo() { return st.modo === "rapida" ? errosRapida() : st.modo === "pronta" ? errosPronta() : errosLivre(); }
     async function concluir() {
       if (st.ocupado) return;
-      var erros = st.modo === "guiada" ? errosGuiada() : st.modo === "pronta" ? errosPronta() : errosLivre();
+      var erros = errosDoModo();
       if (erros.length) { UI().avisoAtencao(erros[0][1]); return; }
-      if (st.modo === "guiada") {
-        var c = R().conferirGuiada(montarGuiada());
-        if ((c.passosAtributo < R().GUIADA.passosAtributo || c.passosPericia < R().GUIADA.passosPericia) && !st.r.guiada.sobraOk) { UI().avisoAtencao("Há passos sem uso: confirme na revisão para criar assim."); return; }
-      }
-      /* O mesmo envio (nada mudou desde a última tentativa) repete a mesma
-         ficha com o MESMO id de operação: uma resposta perdida não vira
-         duas fichas. */
-      var assinatura = JSON.stringify([st.modo, D()]);
-      if (!st.envio || st.envio.assinatura !== assinatura) {
-        var f = montarFicha();
-        if (!f.ok) { UI().avisoAtencao(f.erro); return; }
-        st.envio = { assinatura: assinatura, ficha: f.ficha, opId: global.RAMAApi.novaOperacao() };
-      }
       st.ocupado = true; desenhar();
-      var res;
-      try { res = await global.RAMAApi.criarPersonagem(st.envio.ficha, st.envio.opId); }
-      catch (erro) { res = { ok: false, erro: "sem_conexao" }; }
-      if (!res.ok) {
-        st.ocupado = false; desenhar();
-        UI().avisoDeFalha(res, "criação da ficha de Ordem II (o rascunho continua aqui; tentar de novo não cria duas)");
-        return;
-      }
-      st.descartar = true;
-      m.fechar();
-      location.href = U.url("ficha/?id=" + encodeURIComponent(res.dados.id));
+      var saiu = await envio.enviar({
+        botao: st.modo === "pronta" ? "Copiar ficha" : "Criar ficha",
+        rascunho: preenchido,
+        montar: async function () {
+          if (!(await ambientacaoPronta())) return null;
+          /* O formulário continua editável enquanto se espera: vale o de agora. */
+          var falta = errosDoModo();
+          if (falta.length) { UI().avisoAtencao(falta[0][1]); return null; }
+          var f = montarFicha(); if (!f.ok) UI().avisoAtencao(f.erro); return f.ok ? f.ficha : null;
+        },
+      });
+      if (saiu) return;
+      st.ocupado = false; desenhar();
     }
 
     m = UI().modal({
@@ -545,8 +585,8 @@
     });
     st.focarTitulo = true;
     desenhar(true);
-    /* v9.21: Perfis e Ocupações Homebrew da conta (uma viagem). */
-    if (global.RAMAOrdem2Homebrew) global.RAMAOrdem2Homebrew.carregarBiblioteca().then(function (r) { if (r && (r.perfis.length || r.ocupacoes.length)) desenhar(); });
+    /* v9.21: Perfis, Vocações e Ocupações Homebrew da conta (uma viagem). */
+    if (global.RAMAOrdem2Homebrew) global.RAMAOrdem2Homebrew.carregarBiblioteca().then(function (r) { if (r && (r.perfis.length || r.ocupacoes.length || (r.vocacoes || []).length)) desenhar(); });
     return m;
   }
 

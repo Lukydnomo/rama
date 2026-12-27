@@ -59,7 +59,7 @@
     var info = { nome: ctx ? ctx.ficha.nome : "", campanhaId: "", foto: "" };
     var campanhas = op.campanhas || [];
     var etapa = 0, desenhada = 0;
-    var criando = false;
+    var envio = UI().criacaoDeFicha({ janela: function () { return m; }, contexto: "criação da personagem" });
     var corpo = el("div.vamp-criar");
     var trilha = el("ol.vamp-criar__trilha", { "aria-label": "Etapas da criação" });
     /* No celular, no lugar das 12 etapas (cinco linhas a 375 px): "Etapa N
@@ -564,28 +564,28 @@
       if (botaoSeguir) botaoSeguir.textContent = etapa === ETAPAS.length - 1 ? (ctx ? "Salvar na ficha" : "Criar personagem") : "Seguir";
     }
 
-    async function criar(fechar) {
-      if (criando) return;
+    function criar(fechar) {
+      if (envio.ocupado()) return;
       if (!info.nome.trim()) { etapa = 0; desenhar(); UI().avisoAtencao("Dê um nome à personagem."); return; }
       var v = validar();
-      if (v.completa) R().concluirCriacao(o);
       if (ctx) {
+        if (v.completa) R().concluirCriacao(o);
         T().operar(ctx, function (b) { Object.keys(o).forEach(function (k) { if (k !== "operacoes") b[k] = o[k]; }); return { ok: true, eventos: [] }; }, { silencioso: true });
         if (v.completa) UI().avisoOk("Criação concluída.");
         fechar();
         return;
       }
-      criando = true;
-      var ficha = global.RAMAFicha.criarFicha({ nome: info.nome.trim(), tipoFicha: "vampiro", campanhaId: info.campanhaId || null, vampiro: o });
-      var r = await global.RAMAApi.criarPersonagem(ficha, global.RAMAApi.novaOperacao());
-      criando = false;
-      if (!r.ok) { UI().avisoDeFalha(r, "criação da personagem"); return; }
-      if (info.foto && r.dados && r.dados.id) {
-        var f = await global.RAMAApi.salvarFoto(r.dados.id, info.foto);
-        if (!f.ok) UI().avisoAtencao("A personagem foi criada, mas o retrato não subiu. Tente de novo na ficha.");
-      }
-      fechar();
-      location.href = U.url("ficha/?id=" + encodeURIComponent(r.dados.id));
+      return envio.enviar({
+        botao: "Criar personagem",
+        rascunho: function () { return [o, info.nome, info.campanhaId]; },
+        /* Conclui uma cópia: o rascunho continua editável se o envio falhar. */
+        montar: function () {
+          var pronta = R().copiar(o);
+          if (v.completa) R().concluirCriacao(pronta);
+          return global.RAMAFicha.criarFicha({ nome: info.nome.trim(), tipoFicha: "vampiro", campanhaId: info.campanhaId || null, vampiro: pronta });
+        },
+        foto: function () { return info.foto; },
+      });
     }
 
     var botaoVoltar = null, botaoSeguir = null;
@@ -594,7 +594,7 @@
       largo: true,
       classe: "vamp-criar-janela",
       conteudo: [el("div.vamp-criar__topo", {}, [global.RAMACapaSistema ? global.RAMACapaSistema.elemento("vampiro", { tamanho: "p" }) : null, trilha, navCompacta]), corpo],
-      podeFechar: function () { return !criando; },
+      podeFechar: function () { return !envio.ocupado(); },
       botoes: [
         { rotulo: "Voltar", classe: "r-botao--fantasma", aoClicar: function () { if (etapa > 0) { etapa--; desenhar(); } } },
         { rotulo: "Seguir", classe: "r-botao--principal", aoClicar: function (fechar) {

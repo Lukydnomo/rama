@@ -38,14 +38,24 @@
    endereço, e trocar a exibição não mexe neles.
 
    · Abas: a faixa de pastas e a lista da seleção, como sempre.
-   · Ícones: uma grade de pastas compactas, como as de aplicativos no
-     celular. Tocar num ícone escolhe a pasta e a abre num painel por
-     cima (UI.modal), com os personagens da seleção que passam pela
-     busca e pelo sistema. Quem não está em pasta continua na página, em
-     lista, um embaixo do outro — como os aplicativos soltos da tela do
-     celular —, sob o título "Sem pasta", que também recebe arraste para
-     retirar da pasta. Com "Agrupar por sistema", os grupos da seleção
-     viram ícones (só prévia), e abrem só os daquele sistema.
+   · Ícones, em Meus personagens: a tela inicial. Pastas e personagens
+     soltos numa grade só, na ordem manual da conta; a pasta abre numa
+     janela por cima. É outra tela, em js/personagens-icones.js (`S`),
+     com o gesto em js/gesto-icones.js e a conta da ordem em
+     js/ordem-manual.js. Aqui ficam os dados e as ações do registro.
+     Compartilhados comigo continua em lista, sem ordem manual.
+
+   NO CELULAR, nas duas (atalhos e ordem da página)
+   ---------------------------------------------------------------------
+   Nas Abas, de cima para baixo: a busca (vale para o que vem depois), a
+   estante "Por sistema", as pastas — com a escolha Abas | Ícones no
+   título delas — e o conteúdo. Com um sistema aberto ou com busca, as
+   pastas viram uma fila de rolagem lateral, para a lista ficar perto;
+   um arraste as abre todas enquanto dura.
+
+   Os atalhos por sistema são os mesmos das Pastas laterais: filtros
+   prontos, não pastas. Não recebem arraste e não dependem de "Agrupar
+   por sistema", que só arruma a lista das Abas.
 
    As duas usam a MESMA conta (personagens-organizacao.js): a pasta
    aberta, os filtros, as contagens e os grupos saem de O.montar, e a
@@ -57,6 +67,10 @@
    gesto dura (aoIniciar/aoTerminar de arrastar.js) e os ícones das
    pastas pessoais recebem o personagem. Grupos de sistema não são
    destino: o sistema de uma ficha não muda por arraste.
+
+   VOLTAR AO LUGAR: ao sair da página, a pasta ou o sistema aberto, a
+   busca e a posição ficam em sessionStorage (só desta aba e desta
+   conta), e voltam quando a pessoa volta da ficha (lugarParaVoltar).
 
    PASTAS LATERAIS (v8.3, só no desktop)
    ---------------------------------------------------------------------
@@ -84,52 +98,145 @@
   var el = U.el;
   var O = global.RAMAOrganizacaoPersonagens;
 
+  /* O modo Ícones no celular (a tela inicial: js/personagens-icones.js). */
+  var S = null;
+
   var registros = [];
   var pastas = [];
   /* suportada: o servidor manda a organização (v2.26).
      disponivel: as abas existem na planilha (setupRama rodou). */
   var organizacao = { suportada: false, disponivel: false };
-  /* porSistema (v9.12.0): o atalho de sistema aberto na lateral — com
-     ele, a seleção é Todos filtrada por esse sistema. Só existe com
-     Pastas laterais e Agrupar por sistema ligados. */
-  var estado = { pasta: O.TODOS, busca: "", sistema: "", agrupar: false, porSistema: "" };
+  /* porSistema (v9.12.0): o atalho de sistema aberto — com ele, a
+     seleção é Todos filtrada por esse sistema. Existe com Pastas laterais
+     (computador) e no celular; numa tela sem atalhos fica em `guardado`
+     (O.conferirAtalho). */
+  var estado = { pasta: O.TODOS, busca: "", sistema: "", agrupar: false, porSistema: "", guardado: "" };
   /* v2.44: qual lista está aberta — "meus" ou "recebidos". */
   var contexto = "meus";
   var ocupados = {};
   var painel = null;
-  var arrasteLigado = false;
-  /* A pasta aberta no modo Ícones: { tipo: "pasta"|"sistema", chave,
-     modal, corpo, acoes, resumo, foco } ou null. */
-  var expansao = null;
-  var avisouPreferenciaLocal = false;
-  var MAX_PREVIA = 4;
-  /* A exibição do último desenho, e se a lista já chegou: a sessão pode
-     confirmar a preferência antes da listagem, e redesenhar sem dados
-     mostraria "nenhum personagem" por engano. */
-  var exibicaoDesenhada = null;
-  var celularDesenhado = null;
+  /* As listas de resultado(): a linha diz a pasta quando a seleção é de
+     todas elas. */
+  var pastaNaLinha = false;
+  /* Se a lista já chegou: redesenhar sem dados mostraria "nenhum
+     personagem" por engano. */
   var carregado = false;
-  /* Sem preferencias.js (página que não o carrega), a escolha vale só
-     nesta tela. */
-  var exibicaoLocal = "abas";
-  /* Pastas laterais (v8.3): a escolha do desktop, só neste navegador. */
-  var CHAVE_DESKTOP = "rama.personagens.exibicaoDesktop";
-  var exibicaoDesktopLocal = lerExibicaoDesktop();
-  /* O que a troca de pasta na lateral leva de um desenho ao outro: a
-     rolagem da lista de pastas, onde o indicador estava e se a troca
-     deve animar. */
-  var rolagemLateral = 0;
-  var indicadorLateral = null;
-  var animarTrocaDePasta = false;
-  var rolagemDuranteArraste = null;
+
+  /* A interface das pastas é a de js/pastas-tela.js; aqui ficam o que é um
+     personagem e o que se diz dele. */
+  var P = global.RAMAPastasTela.criar({
+    O: O, estado: estado, ocupados: ocupados,
+    painel: function () { return painel; },
+    registros: function () { return registros; },
+    pastas: function () { return pastas; },
+    definirPastas: function (lista) { pastas = lista; },
+    organizacao: function () { return organizacao; },
+    pastaDe: function (p) { return p.pastaId; },
+    porNaPasta: function (p, id) { p.pastaId = id; },
+    chaveDesktop: "rama.personagens.exibicaoDesktop",
+    preferencia: "exibicaoPastas",
+    atributo: "personagem", seletorLista: "#lista-personagens",
+    emUso: function () { return carregado && !!painel && contexto !== "recebidos"; },
+    desenhar: desenhar, carregar: carregar, reconferir: reconferir,
+    cabecalhos: function () { return [cabecalho(), abasDeContexto()]; },
+    aviso: avisoDeOrganizacao,
+    busca: function () { return el("div.filtros.filtros--personagens.busca-celular", { role: "search" }, [campoDeBusca()]); },
+    /* No celular o sistema aberto toma o lugar dos filtros. */
+    filtros: function (m) { return celular() && estado.porSistema ? null : filtros(m); },
+    abertoNoCelular: function (m) { return estado.porSistema ? sistemaAberto(m) : null; },
+    lista: function (filhos) {
+      return el("div.lista-personagens", { id: "lista-personagens", role: "tabpanel", "aria-labelledby": "contexto-meus", "aria-live": "polite" }, filhos);
+    },
+    resultado: resultado, nenhum: nenhumRegistro, miniatura: miniatura,
+    sistemas: function () { return O.atalhos(registros, estado.busca); },
+    filtrandoSistemas: buscando,
+    sistemaAberto: function () { return estado.porSistema; },
+    escolherSistema: function (id) { if (id) abrirAtalhoDeSistema(id); else fecharAtalhoDeSistema(); },
+    nomeDoSistemaAberto: nomeDoSistemaAberto, contagemDoAtalho: contagemDoAtalho,
+    aoEscolherPasta: sairDoSistema,
+    /* Trocar para Abas no computador é sair do atalho, com o filtro dele.
+       (Estreitar ou girar a tela não é: aí ele fica guardado.) */
+    aoTrocarDesktop: function (modo) { if (modo === "abas") sairDoSistema(); },
+    trocarPastaLateral: function (id) {
+      if (id !== O.TODOS || estado.porSistema || !P.atalhosLigados() || !estado.sistema) return false;
+      /* Todos com os atalhos à vista também limpa o filtro de sistema. */
+      estado.sistema = "";
+      if (id !== estado.pasta) return false;
+      desenhar();
+      return true;
+    },
+    emFila: function () { return !!estado.porSistema || buscando(); },
+    procurando: buscando,
+    api: {
+      /* Na fila da organização: a resposta de um gesto que saiu antes não
+         apaga da tela o que veio depois. */
+      criar: function (nome, operacaoId) { return S.emSerie(function () { return global.RAMAApi.criarPasta(nome, operacaoId); }); },
+      renomear: function (id, nome) { return S.emSerie(function () { return global.RAMAApi.renomearPasta(id, nome); }); },
+      excluir: function (id) { return S.emSerie(function () { return global.RAMAApi.excluirPasta(id); }); },
+      mover: function (id, pastaId) { return S.emSerie(function () { return global.RAMAApi.moverPersonagem(id, pastaId, S.novaOperacao()); }); },
+    },
+    superficie: {
+      ativa: function () { return S.ativa(); },
+      sair: function () { S.sair(); },
+      tela: function (m, partes) { return S.tela(m, partes); },
+      depoisDeDesenhar: function () { S.depoisDeDesenhar(); },
+      assumirMovimento: function (id, pastaId) { return S.assumirMovimento(id, pastaId); },
+    },
+    textos: {
+      item: "personagem", Item: "Personagem", oItem: "O personagem", esteItem: "este personagem",
+      movido: "movido", retirado: "retirado", secao: "Personagens",
+      todos: "Todos os personagens", todosCurto: "Todos",
+      quantos: function (n) { return n + " personagem(ns)"; },
+      filtrados: function (n, total) { return n + " de " + total + " personagem(ns) passam pela busca e pelo filtro"; },
+      limparParaVer: ". Limpe a busca e o sistema para ver todos.",
+      comoMover: "Arraste o personagem pela alça (⠿) até a pasta, ou use “Mover para pasta…” no menu ⋯ dele.",
+      dicaLateral: "Arraste pela alça (⠿) até uma pasta; “Sem pasta” retira. Ou use “Mover para pasta…” no menu.",
+      encontrados: "Encontrados",
+      achados: function (n, total) { return n + " de " + total + " personagem(ns), de todas as pastas"; },
+      todosEmPastas: "Todos os personagens estão em pastas.",
+      naoEncontrado: "Personagem não encontrado.", jaMovendo: "Este personagem já está sendo movido.",
+      aindaSemPastas: "Você ainda não tem pastas. Crie uma e o personagem vai direto para ela.",
+      novaPasta: "Uma pasta guarda personagens de qualquer sistema. Excluir a pasta não exclui os personagens.",
+      excluirCom: function (n) { return "Os " + n + " personagem(ns) desta pasta vão para “Sem pasta”. Nenhum personagem é excluído."; },
+      excluirVazia: "A pasta está vazia. Nenhum personagem é afetado.",
+      excluirDetalhe: "Para excluir um personagem, use “Excluir” no menu dele.",
+      liberados: function (n) { return n + " personagem(ns) agora em “Sem pasta”."; },
+    },
+  });
+  var celular = P.celular, modoIcones = P.modoIcones, modoLateral = P.modoLateral;
+  var abrirPasta = P.abrirPasta;
+
+  S = global.RAMAPersonagensIcones.criar({
+    P: P, O: O, estado: estado, ocupados: ocupados,
+    painel: function () { return painel; },
+    contexto: function () { return contexto; },
+    registros: function () { return registros; },
+    pastas: function () { return pastas; },
+    definirPastas: function (lista) { pastas = lista; },
+    organizacao: function () { return organizacao; },
+    desenhar: desenhar, carregar: carregar, reler: reconferir,
+    gravarEndereco: gravarEstadoNaUrl, limparFiltros: limparFiltros,
+    cabecalhos: function () { return [cabecalho(), abasDeContexto()]; },
+    busca: function () { return el("div.filtros.filtros--personagens.busca-celular", { role: "search" }, [campoDeBusca()]); },
+    aviso: avisoDeOrganizacao, sistemaAberto: sistemaAberto,
+    lista: function (filhos) { return el("div.lista-personagens", { id: "lista-personagens", role: "tabpanel", "aria-labelledby": "contexto-meus" }, filhos); },
+    nenhum: nenhumRegistro, semResultado: function (m) { return resultado(m); },
+    miniatura: miniatura,
+    endereco: function (p) { return U.url("ficha/?id=" + encodeURIComponent(p.id)); },
+    rotuloDeAbrir: rotuloDeAbrir, aoAbrir: aoAbrirFicha, acoes: acoesDoRegistro,
+    novoPersonagem: abrirEscolhaDeTipo,
+  });
 
   global.RAMAApp.iniciar("personagens", async function () {
     painel = U.$("#painel-personagens");
     lerEstadoDaUrl();
-    ouvirPreferencias();
-    ouvirTela();
+    var lugar = lerLugar();
+    P.ouvirPreferencias();
+    P.ouvirTela();
     if (contexto === "recebidos") await carregarRecebidos();
     else await carregar();
+    voltarAoLugar(lugar);
+    global.addEventListener("pagehide", guardarLugar);
 
     /* A Home manda para cá com ?novo=1 quando o arquivo está vazio. */
     if (U.parametro("novo")) abrirEscolhaDeTipo();
@@ -145,28 +252,69 @@
     contexto = U.parametro("lista") === "recebidos" ? "recebidos" : "meus";
   }
 
-  function gravarEstadoNaUrl() {
+  /* `pasta` (opcional): a que o endereço diz, quando não é a do estado (a
+     tela inicial grava o degrau de baixo antes de abrir a janela). */
+  function gravarEstadoNaUrl(pasta) {
     if (!global.history || !global.history.replaceState) return;
     try {
       var p = new URLSearchParams(location.search);
-      if (estado.pasta && estado.pasta !== O.TODOS) p.set("pasta", estado.pasta); else p.delete("pasta");
+      var aberta = pasta || estado.pasta;
+      if (aberta && aberta !== O.TODOS) p.set("pasta", aberta); else p.delete("pasta");
       if (estado.sistema) p.set("sistema", estado.sistema); else p.delete("sistema");
       if (estado.agrupar) p.set("agrupar", "1"); else p.delete("agrupar");
       if (estado.porSistema) p.set("porSistema", estado.porSistema); else p.delete("porSistema");
       if (contexto === "recebidos") p.set("lista", "recebidos"); else p.delete("lista");
       var q = p.toString();
-      global.history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+      global.history.replaceState(global.history.state, "", location.pathname + (q ? "?" + q : "") + location.hash);
     } catch (e) { /* sem histórico: só não lembra */ }
   }
 
-  /* v9.19.0: o esqueleto do Modern20 acompanha a exibição escolhida —
-     lateral no computador, ícones no celular, abas com a faixa de pastas.
-     (No Legacy, RAMAUI.carregando ignora a forma.) */
-  function esqueletoDaLista() {
-    var modo = exibicaoEfetiva();
-    if (modo === "icones") return { forma: "icones", tamanho: "medio" };
-    if (modo === "lateral") return { forma: "lista", lateral: 8, filtros: true, etiquetas: 1, tamanho: "medio" };
-    return { forma: "lista", faixa: 6, filtros: true, etiquetas: 1, tamanho: "medio" };
+  /* ---------- voltar ao lugar ---------- */
+
+  var CHAVE_LUGAR = "rama.personagens.lugar";
+
+  function contaAtual() {
+    var a = global.RAMAAuth && global.RAMAAuth.agente ? global.RAMAAuth.agente() : null;
+    return a ? String(a.id || a.usuario || "") : "";
+  }
+
+  function guardarLugar() {
+    if (contexto === "meus" && !carregado) return;
+    try {
+      global.sessionStorage.setItem(CHAVE_LUGAR, JSON.stringify(Object.assign({
+        conta: contaAtual(), em: Date.now(), endereco: location.search, contexto: contexto,
+        estado: { pasta: estado.pasta, busca: estado.busca, sistema: estado.sistema, agrupar: estado.agrupar, porSistema: estado.porSistema, guardado: estado.guardado },
+        recebidos: { busca: recebidos.busca, sistema: recebidos.sistema, papel: recebidos.papel },
+        janela: S.guardarLugar(),
+      }, P.guardarLugar())));
+    } catch (e) { /* sem armazenamento: a página abre do começo */ }
+  }
+
+  /* Lê (e gasta) o lugar guardado, já pondo a seleção no estado: o
+     primeiro desenho sai certo. A posição vem depois, com a lista. */
+  function lerLugar() {
+    var g = null, daFicha = false, navegacao = "";
+    try {
+      g = JSON.parse(global.sessionStorage.getItem(CHAVE_LUGAR) || "null");
+      global.sessionStorage.removeItem(CHAVE_LUGAR);
+      navegacao = (global.performance.getEntriesByType("navigation")[0] || {}).type || "";
+      var de = document.referrer ? new URL(document.referrer) : null;
+      daFicha = !!de && de.origin === location.origin && /\/ficha\/(index\.html)?$/.test(de.pathname);
+    } catch (e) { return null; }
+    g = O.lugarParaVoltar(g, { conta: contaAtual(), em: Date.now(), navegacao: navegacao, daFicha: daFicha, endereco: location.search });
+    if (!g) return null;
+    ["pasta", "busca", "sistema", "porSistema", "guardado"].forEach(function (k) { if (typeof g.estado[k] === "string") estado[k] = g.estado[k]; });
+    estado.agrupar = !!g.estado.agrupar;
+    contexto = g.contexto === "recebidos" ? "recebidos" : "meus";
+    ["busca", "sistema", "papel"].forEach(function (k) { if (g.recebidos && typeof g.recebidos[k] === "string") recebidos[k] = g.recebidos[k]; });
+    P.prepararLugar(g);
+    S.prepararLugar(g.janela);
+    return g;
+  }
+
+  function voltarAoLugar(g) {
+    if (!g || !painel.querySelector("#lista-personagens")) return;
+    P.voltarAoLugar(g);
   }
 
   /* A ficha aberta daqui já sabe o sistema: o esqueleto dela (ficha.js)
@@ -178,8 +326,9 @@
   }
 
   async function carregar() {
-    U.trocar(painel, [cabecalho(), abasDeContexto(), UI.carregando("Consultando arquivo", esqueletoDaLista())]);
+    U.trocar(painel, [cabecalho(), abasDeContexto(), UI.carregando("Consultando arquivo", P.esqueletoDaLista())]);
 
+    var marca = S.marca();
     var r = await global.RAMAApi.listarPersonagens();
     if (contexto !== "meus") return;
     if (!r.ok) {
@@ -187,13 +336,9 @@
       return;
     }
 
-    registros = r.dados || [];
-    carregado = true;
-    var org = r.organizacao;
-    organizacao = { suportada: !!org, disponivel: !!(org && org.disponivel) };
-    pastas = (org && Array.isArray(org.pastas)) ? org.pastas.slice() : [];
-    ordenarPastas();
-    ligarArraste();
+    receber(r);
+    S.conciliar(marca);
+    P.ligarArraste();
     desenhar();
     /* v9.17: a primeira apresentação da lista (só agora, depois da
        consulta): poucos cartões em escada curta; filtrar, buscar e trocar
@@ -201,24 +346,24 @@
     if (global.RAMAMovimento) global.RAMAMovimento.apresentar(painel.querySelector("#lista-personagens"));
   }
 
-  function ordenarPastas() {
-    pastas.sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), "pt-BR", { sensitivity: "base" }); });
+  function receber(r) {
+    registros = r.dados || [];
+    carregado = true;
+    var org = r.organizacao;
+    organizacao = { suportada: !!org, disponivel: !!(org && org.disponivel), ordem: (org && org.ordem) || null, pendente: !!(org && org.pendente), incerta: !!(org && org.incerta), aviso: (org && org.aviso) || null };
+    pastas = (org && Array.isArray(org.pastas)) ? org.pastas.slice() : [];
+    P.ordenarPastas();
   }
 
-  function pastaPorId(id) {
-    for (var i = 0; i < pastas.length; i++) if (pastas[i].id === id) return pastas[i];
-    return null;
-  }
-
-  function registroPorId(id) {
-    for (var i = 0; i < registros.length; i++) if (registros[i].id === id) return registros[i];
-    return null;
-  }
-
-  function nomeDoLugar(pastaId) {
-    if (!pastaId) return "Sem pasta";
-    var p = pastaPorId(pastaId);
-    return p ? p.nome : "pasta";
+  /* Relê sem trocar a tela: depois de uma resposta perdida, é a lista que
+     diz se o movimento chegou. */
+  async function reconferir(opcoes) {
+    var marca = S.marca();
+    var r = await global.RAMAApi.listarPersonagens(opcoes);
+    if (!r.ok || contexto !== "meus") return false;
+    receber(r);
+    S.conciliar(marca);
+    return true;
   }
 
   function cabecalho() {
@@ -228,7 +373,7 @@
         ? "Compartilhados // " + (recebidos.estado === "pronto" ? recebidos.lista.length + " ficha(s)" : "…")
         : "Arquivo // " + registros.length + " registro(s)"],
       acoes: [
-        contexto === "meus" && organizacao.disponivel && !celular() ? controleDeExibicaoDesktop() : null,
+        contexto === "meus" && organizacao.disponivel && !celular() ? P.controleDeExibicaoDesktop() : null,
         el("button.r-botao.r-botao--principal", {
           type: "button", texto: "+ Adicionar personagem", onclick: abrirEscolhaDeTipo,
         }),
@@ -242,45 +387,28 @@
 
   function desenhar() {
     if (contexto === "recebidos") { desenharRecebidos(); return; }
-    /* O foco volta ao mesmo controle depois de redesenhar: digitar na
-       busca, trocar o sistema ou abrir uma pasta não perde o lugar. */
-    var ativo = document.activeElement;
-    var foco = ativo && painel.contains(ativo) && ativo.dataset ? ativo.dataset.foco : "";
-    var cursor = null;
-    try { cursor = foco && ativo.selectionStart !== undefined ? ativo.selectionStart : null; } catch (e) { cursor = null; }
-
+    /* No meio de um arraste na tela inicial, espera o fim dele. */
+    if (S.segurar()) return;
+    if (S.ativa()) emUmFiltroSo();
     conferirAtalhoDeSistema();
-    var m = O.montar(registros, organizacao.disponivel ? pastas : [], estado);
+    /* Nas Pastas laterais a navegação por sistema fica na lateral: a
+       lista não se agrupa e a opção não aparece (o valor fica guardado
+       para as Abas). */
+    var m = O.montar(registros, organizacao.disponivel ? pastas : [], agrupando() ? estado : Object.assign({}, estado, { agrupar: false }));
     if (m.pasta !== estado.pasta) { estado.pasta = m.pasta; }
     gravarEstadoNaUrl();
 
-    var icones = modoIcones();
-    exibicaoDesenhada = exibicaoEfetiva();
-    celularDesenhado = celular();
-    if (modoLateral()) { desenharLateral(m, foco, cursor); return; }
-    rolagemLateral = 0;
-    indicadorLateral = null;
-    U.trocar(painel, [
-      cabecalho(),
-      abasDeContexto(),
-      !icones && (registros.length || pastas.length) ? barraDePastas(m) : null,
-      icones ? gradeDePastas(m) : null,
-      avisoDeOrganizacao(),
-      !icones && m.pasta !== O.TODOS && m.pasta !== O.SEM_PASTA ? pastaAberta(m) : null,
-      registros.length || (organizacao.suportada && pastas.length) ? filtros(m) : null,
-      el("div.lista-personagens", { id: "lista-personagens", role: "tabpanel", "aria-labelledby": "contexto-meus", "aria-live": "polite" }, [icones ? resultadoEmIcones(m) : resultado(m)]),
-    ]);
-
-    restaurarFoco(foco, cursor);
-    atualizarExpansao();
+    P.desenhar(m);
   }
 
-  function restaurarFoco(foco, cursor) {
-    if (!foco) return;
-    var novo = painel.querySelector('[data-foco="' + foco + '"]');
-    if (!novo) return;
-    novo.focus({ preventScroll: true });
-    if (cursor !== null) { try { novo.setSelectionRange(cursor, cursor); } catch (e) { /* não é texto */ } }
+  /* A tela inicial tem um filtro de sistema (a estante) e nenhuma aba: o
+     que veio das Abas ou do computador vira o equivalente daqui. */
+  function emUmFiltroSo() {
+    if (estado.sistema && !estado.porSistema) {
+      if (P.atalhosLigados()) { estado.porSistema = estado.sistema; estado.pasta = O.TODOS; }
+      else estado.sistema = "";
+    }
+    if (estado.pasta === O.SEM_PASTA || (estado.pasta !== O.TODOS && (buscando() || estado.porSistema))) estado.pasta = O.TODOS;
   }
 
   function avisoDeOrganizacao() {
@@ -298,95 +426,25 @@
     return null;
   }
 
-  /* As pastas: Todos, Sem pasta e as da conta. Sem pasta e as pastas são
-     também destinos de arraste (data-arrastar-pasta). */
-  function barraDePastas(m) {
-    if (!organizacao.disponivel) return null;
-    var c = m.contagens;
-
-    function botao(id, nome, n, alvo) {
-      var ocupada = !!ocupados["pasta:" + id];
-      return el("button.pasta", {
-        type: "button",
-        "aria-pressed": String(m.pasta === id),
-        "aria-label": nome + ", " + n + " personagem(ns)" + (ocupada ? ", ocupada" : ""),
-        dataset: Object.assign({ foco: "pasta-" + id, pasta: id }, alvo ? { arrastarPasta: id } : {}),
-        class: ocupada ? "pasta--ocupada" : "",
-        onclick: function () { abrirPasta(id); },
-      }, [
-        el("span.pasta__nome", { texto: nome }),
-        el("span.pasta__n", { texto: String(n) }),
-      ]);
-    }
-
-    return el("nav.pastas", { "aria-label": "Pastas" }, [
-      el("div.pastas__lista", {}, [
-        botao(O.TODOS, "Todos os personagens", c.todos, false),
-        botao(O.SEM_PASTA, "Sem pasta", c.semPasta, true),
-      ].concat(pastas.map(function (p) {
-        return botao(p.id, p.nome, c.porPasta[p.id] || 0, true);
-      })).concat([
-        el("button.pasta.pasta--nova", {
-          type: "button", texto: "+ Nova pasta", dataset: { foco: "nova-pasta" },
-          onclick: function () { novaPasta(); },
-        }),
-      ])),
-      registros.length && pastas.length ? ajudaDeMover() : null,
-    ]);
-  }
-
-  /* Como mover fica à mão sem ocupar uma linha fixa entre as pastas e a
-     busca: um <details> abre com clique, toque ou teclado. */
-  function ajudaDeMover() {
-    return el("details.r-ajuda-recolhida.pastas__ajuda", {}, [
-      el("summary.t-mini", { texto: "Como mover para uma pasta" }),
-      el("p.t-mini", { texto: "Arraste o personagem pela alça (⠿) até a pasta, ou use “Mover para pasta…” no menu ⋯ dele." }),
-    ]);
-  }
-
-  function abrirPasta(id) {
-    estado.pasta = id;
-    desenhar();
-  }
-
-  /* O cabeçalho da pasta aberta: nome, quantos e as ações dela. */
-  function pastaAberta(m) {
-    var p = pastaPorId(m.pasta);
-    if (!p) return null;
-    var ocupada = !!ocupados["pasta:" + p.id];
-    return el("div.pasta-aberta", {}, [
-      el("div.pasta-aberta__titulo", {}, [
-        el("span.r-rotulo", { texto: "Pasta" }),
-        el("h2.t-secao", { texto: p.nome }),
-        el("span.t-mini", { texto: (m.contagens.porPasta[p.id] || 0) + " personagem(ns)" }),
-      ]),
-      el("div.faixa", {}, [
-        el("button.r-botao.r-botao--mini", {
-          type: "button", texto: "Renomear", disabled: ocupada, dataset: { foco: "renomear-pasta" },
-          onclick: function () { renomearPasta(p); },
-        }),
-        el("button.r-botao.r-botao--mini.r-botao--perigo", {
-          type: "button", texto: ocupada ? "Excluindo…" : "Excluir pasta", disabled: ocupada, dataset: { foco: "excluir-pasta" },
-          onclick: function () { excluirPasta(p); },
-        }),
-      ]),
+  function campoDeBusca() {
+    return el("div.r-busca", {}, [
+      el("span.r-busca__marca", {}, [UI.simbolo("busca")]),
+      el("input.r-entrada", {
+        type: "search",
+        value: estado.busca,
+        placeholder: "Buscar por nome, campanha, classe ou origem",
+        "aria-label": "Buscar personagem",
+        dataset: { foco: "busca" },
+        oninput: function (ev) { estado.busca = ev.target.value; desenhar(); },
+      }),
     ]);
   }
 
   function filtros(m) {
     var temSistema = organizacao.suportada && registros.length;
     return el("div.filtros.filtros--personagens", {}, [
-      !registros.length ? null : el("div.r-busca", {}, [
-        el("span.r-busca__marca", {}, [UI.simbolo("busca")]),
-        el("input.r-entrada", {
-          type: "search",
-          value: estado.busca,
-          placeholder: "Buscar por nome, campanha, classe ou origem",
-          "aria-label": "Buscar personagem",
-          dataset: { foco: "busca" },
-          oninput: function (ev) { estado.busca = ev.target.value; desenhar(); },
-        }),
-      ]),
+      /* No celular a busca já está no alto da página. */
+      !registros.length || celular() ? null : campoDeBusca(),
       temSistema ? el("label.filtro-sistema", {}, [
         el("span.r-rotulo", { texto: "Sistema" }),
         el("select.r-selecao", {
@@ -404,14 +462,13 @@
           })
         )),
       ]) : null,
-      temSistema ? el("label.r-marca", {}, [
+      temSistema && podeAgrupar() ? el("label.r-marca", {}, [
         el("input", {
           type: "checkbox", checked: estado.agrupar, dataset: { foco: "agrupar" },
           onchange: function (ev) { estado.agrupar = ev.target.checked; desenhar(); },
         }),
         el("span", { texto: "Agrupar por sistema" }),
       ]) : null,
-      organizacao.suportada && celular() ? controleDeExibicao() : null,
     ]);
   }
 
@@ -436,6 +493,7 @@
      abas, abre a pasta Todos; no painel dos ícones, troca o painel. */
   function resultado(m, verTodos) {
     var irParaTodos = verTodos || function () { abrirPasta(O.TODOS); };
+    pastaNaLinha = m.pasta === O.TODOS;
     if (m.vazio === "nenhum") return nenhumRegistro();
     if (m.vazio === "pasta") {
       return UI.vazio({
@@ -488,22 +546,37 @@
     });
   }
 
+  function rotuloDeAbrir(p) {
+    return criacaoHdaAberta(p) ? "Continuar a criação de " + (p.nome || "personagem") : "Abrir ficha de " + (p.nome || "personagem");
+  }
+
+  function aoAbrirFicha(p, ev) {
+    dicaDeSistema(p);
+    if (!criacaoHdaAberta(p) || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || ev.button) return;
+    ev.preventDefault();
+    retomarCriacaoHda(p);
+  }
+
+  /* O que se faz com um personagem, fora mover: o cartão e o ícone. */
+  function acoesDoRegistro(p) {
+    var abrir = function () { dicaDeSistema(p); location.href = U.url("ficha/?id=" + encodeURIComponent(p.id)); };
+    return {
+      /* Hora de Aventura com a criação aberta: retoma a criação na janela,
+         aqui mesmo (Ctrl/clique do meio ainda abrem a ficha). */
+      abrir: criacaoHdaAberta(p)
+        ? [{ rotulo: "Continuar a criação", aoClicar: function () { retomarCriacaoHda(p); } }, { rotulo: "Abrir a ficha", aoClicar: abrir }]
+        : [{ rotulo: "Abrir", aoClicar: abrir }],
+      outras: [{ rotulo: "Duplicar", aoClicar: function () { duplicar(p); } }],
+      perigo: [{ rotulo: "Excluir", perigo: true, aoClicar: function () { excluir(p); } }],
+    };
+  }
+
   function linha(p) {
-    var abrir = function () { location.href = U.url("ficha/?id=" + encodeURIComponent(p.id)); };
     var organizavel = organizacao.disponivel;
     var movendo = !!ocupados["p:" + p.id];
     var sistema = O.sistemaDe(p);
-
-    var itensDoMenu = [{ rotulo: "Abrir", aoClicar: abrir }];
-    if (organizavel) {
-      itensDoMenu.push({ rotulo: "Mover para pasta…", aoClicar: function () { escolherPasta(p); } });
-      if (p.pastaId) itensDoMenu.push({ rotulo: "Retirar da pasta", aoClicar: function () { mover(p.id, null); } });
-    }
-    itensDoMenu.push(
-      { rotulo: "Duplicar", aoClicar: function () { duplicar(p); } },
-      "separador",
-      { rotulo: "Excluir", perigo: true, aoClicar: function () { excluir(p); } }
-    );
+    var acoes = acoesDoRegistro(p);
+    var itensDoMenu = acoes.abrir.concat(organizavel ? P.itensDeMenu(p) : [], acoes.outras, ["separador"], acoes.perigo);
 
     return el("div.r-cartao.registro", {
       class: [organizavel ? "registro--organizavel" : "", movendo ? "registro--movendo" : ""].join(" ").trim(),
@@ -515,21 +588,11 @@
          cima dele, com z-index maior, para não abrir a ficha. */
       el("a.registro__link", {
         href: U.url("ficha/?id=" + encodeURIComponent(p.id)),
-        "aria-label": "Abrir ficha de " + (p.nome || "personagem"),
-        onclick: function () { dicaDeSistema(p); },
+        "aria-label": rotuloDeAbrir(p),
+        onclick: function (ev) { aoAbrirFicha(p, ev); },
       }),
 
-      organizavel ? el("button.arrastar-alca", {
-        type: "button",
-        "aria-label": "Mover " + (p.nome || "personagem") + " para uma pasta. Arraste até uma pasta, ou pressione para escolher da lista.",
-        title: movendo ? "Movendo…" : "Arraste até uma pasta · toque ou Enter para escolher da lista",
-        "aria-disabled": movendo ? "true" : null,
-        dataset: { arrastarAlca: p.id, foco: "alca-" + p.id },
-        onclick: function () {
-          if (global.RAMAArrastar && global.RAMAArrastar.arrastando()) return;
-          escolherPasta(p);
-        },
-      }, [UI.simbolo("alca", 14)]) : null,
+      organizavel ? P.alca(p) : null,
 
       avatar(p),
 
@@ -585,255 +648,24 @@
   function contextoDoRegistro(p, organizavel, movendo) {
     var itens = [];
     if (p.campanha) itens.push(el("span.registro__campanha", { texto: "Campanha: " + p.campanha }));
-    if (organizavel && p.pastaId && estado.pasta === O.TODOS) itens.push(el("span.registro__pasta", { texto: "Pasta: " + nomeDoLugar(p.pastaId) }));
+    if (organizavel && p.pastaId && pastaNaLinha) itens.push(el("span.registro__pasta", { texto: "Pasta: " + P.nomeDoLugar(p.pastaId) }));
     if (movendo) itens.push(el("span.registro__estado", { role: "status", texto: "Movendo…" }));
     return itens.length ? el("span.registro__marcas", {}, itens) : null;
   }
 
   /* =================================================================
-     EXIBIÇÃO — ABAS OU ÍCONES (v2.35)
+     SISTEMAS E MINIATURA — o que é dos personagens na tela das pastas
      ================================================================= */
 
-  function exibicao() {
-    var P = global.RAMAPreferencias;
-    return P ? P.valor("exibicaoPastas") : exibicaoLocal;
-  }
+  function buscando() { return !!String(estado.busca || "").trim(); }
 
-  /* Ícones só fazem sentido com organização: sem ela não há pastas nem
-     grupos para mostrar como ícone. */
-  function modoIcones() { return organizacao.suportada && exibicaoEfetiva() === "icones"; }
+  /* Agrupar é das Abas: nos Ícones a estante já separa por sistema (como
+     a lateral, no computador), e a opção não aparece. O valor fica
+     guardado para as Abas. */
+  function agrupando() { return estado.agrupar && podeAgrupar() && !estado.porSistema; }
+  function podeAgrupar() { return !modoLateral() && !modoIcones(); }
 
-  /* Ícones é coisa de celular (v8.2.1): a escolha só aparece na tela
-     estreita, e no desktop vale a escolha do desktop (Abas ou Pastas
-     laterais, v8.3) mesmo com "Ícones" salvo na conta (a preferência
-     fica guardada para quando abrir no celular). */
-  var ESTREITO = "(max-width: 760px)";
-  function celular() { return !!(global.matchMedia && global.matchMedia(ESTREITO).matches); }
-  function exibicaoEfetiva() { return celular() ? exibicao() : exibicaoDesktopLocal; }
-
-  /* Pastas laterais precisam de pastas: sem organização disponível, a
-     lista simples das abas continua valendo. */
-  function modoLateral() { return organizacao.disponivel && exibicaoEfetiva() === "lateral"; }
-
-  function lerExibicaoDesktop() {
-    try { return global.localStorage && global.localStorage.getItem(CHAVE_DESKTOP) === "lateral" ? "lateral" : "abas"; }
-    catch (e) { return "abas"; }
-  }
-
-  function trocarExibicaoDesktop(valor) {
-    exibicaoDesktopLocal = valor === "lateral" ? "lateral" : "abas";
-    try { if (global.localStorage) global.localStorage.setItem(CHAVE_DESKTOP, exibicaoDesktopLocal); }
-    catch (e) { /* sem armazenamento: vale até recarregar */ }
-    if (exibicaoEfetiva() !== exibicaoDesenhada) rearranjarExibicao(desenhar);
-  }
-
-  /* v9.18.9: trocar a exibição (Abas, Pastas laterais, Ícones) é a mesma
-     página em outro arranjo — as pastas, os cartões e os filtros deslizam
-     do lugar antigo para o novo, e a pílula do seletor corre. No Legacy e
-     com movimento reduzido, troca na hora. */
-  var ARRANJO = "[data-pasta], [data-grupo-sistema], [data-personagem], [data-foco='nova-pasta'], .r-busca, .filtro-sistema, .filtros--personagens > label.r-marca, .exibicao";
-  function chaveDoArranjo(x) {
-    var d = x.dataset || {};
-    if (d.pasta) return "pasta:" + d.pasta;
-    if (d.grupoSistema) return "sistema:" + d.grupoSistema;
-    if (d.personagem) return "p:" + d.personagem;
-    if (d.foco === "nova-pasta") return "nova-pasta";
-    if (x.classList.contains("r-busca")) return "busca";
-    if (x.classList.contains("filtro-sistema")) return "filtro-sistema";
-    if (x.classList.contains("r-marca")) return "agrupar";
-    if (x.classList.contains("exibicao")) return "exibicao";
-    return null;
-  }
-  function rearranjarExibicao(mudar) {
-    var M = global.RAMAMovimento;
-    if (!M || !M.rearranjar || !painel) { mudar(); return; }
-    M.rearranjar(painel, mudar, { seletor: ARRANJO, chave: chaveDoArranjo, pilula: ".exibicao__opcao[aria-pressed='true']" });
-  }
-
-  function ouvirTela() {
-    if (!global.matchMedia) return;
-    var mq = global.matchMedia(ESTREITO);
-    var aoTrocar = function () {
-      if (exibicaoEfetiva() !== "icones") fecharExpansao(true);
-      /* O seletor do cabeçalho também depende do lado do limite. */
-      if (carregado && painel && contexto !== "recebidos" &&
-          (exibicaoEfetiva() !== exibicaoDesenhada || celular() !== celularDesenhado)) desenhar();
-    };
-    if (mq.addEventListener) mq.addEventListener("change", aoTrocar);
-    else if (mq.addListener) mq.addListener(aoTrocar);
-    /* Outra aba trocou a escolha do desktop. */
-    global.addEventListener("storage", function (ev) {
-      if (ev.key !== CHAVE_DESKTOP) return;
-      exibicaoDesktopLocal = lerExibicaoDesktop();
-      if (carregado && painel && contexto !== "recebidos" && exibicaoEfetiva() !== exibicaoDesenhada) desenhar();
-    });
-    global.addEventListener("resize", medirTopo);
-    /* A fonte pixel muda a altura do cabeçalho quando chega. */
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { medirTopo(); posicionarIndicadorLateral(false); });
-  }
-
-  function ouvirPreferencias() {
-    var P = global.RAMAPreferencias;
-    if (!P) return;
-    P.aoMudar(function (info) {
-      if (info.chave !== "exibicaoPastas") return;
-      if (info.estado === "local" && !avisouPreferenciaLocal) {
-        avisouPreferenciaLocal = true;
-        UI.avisoAtencao("A exibição ficou guardada só neste aparelho: o servidor ainda não grava essa preferência. Atualize o Apps Script (Codigo.gs) para ela valer na conta.");
-      } else if (info.estado === "erro") {
-        UI.avisoErro("Não foi possível salvar a exibição na conta. Ela vale nesta tela até recarregar.");
-      }
-      /* Só redesenha quando a exibição mudou de fato (outra aba, a
-         sessão confirmando outro valor): o resto é estado do salvamento. */
-      if (info.valor !== "icones") fecharExpansao(true);
-      if (carregado && painel && exibicaoEfetiva() !== exibicaoDesenhada) desenhar();
-    });
-  }
-
-  /* O seletor segmentado, o mesmo no celular (Abas | Ícones) e no
-     desktop (Abas | Pastas laterais). */
-  function seletorDeExibicao(o) {
-    function opcao(op) {
-      return el("button.exibicao__opcao", {
-        type: "button",
-        "aria-pressed": String(o.atual === op.valor),
-        dataset: { foco: "exibicao-" + op.valor },
-        onclick: function () { if (o.ler() !== op.valor) o.trocar(op.valor); },
-      }, [UI.simbolo(op.simbolo, 14), el("span", { texto: op.rotulo })]);
-    }
-    return el("div.exibicao", { role: "group", "aria-labelledby": o.id, class: o.classe || "" }, [
-      el("span.r-rotulo", { id: o.id, texto: "Exibição" }),
-      el("div.exibicao__opcoes", {}, o.opcoes.map(opcao)),
-    ]);
-  }
-
-  function controleDeExibicao() {
-    return seletorDeExibicao({
-      id: "rotulo-exibicao", atual: exibicao(), ler: exibicao, trocar: trocarExibicao,
-      opcoes: [{ valor: "abas", rotulo: "Abas", simbolo: "abas" }, { valor: "icones", rotulo: "Ícones", simbolo: "grade" }],
-    });
-  }
-
-  function controleDeExibicaoDesktop() {
-    return seletorDeExibicao({
-      id: "rotulo-exibicao-desktop", classe: "exibicao--desktop",
-      atual: exibicaoDesktopLocal, ler: function () { return exibicaoDesktopLocal; }, trocar: trocarExibicaoDesktop,
-      opcoes: [{ valor: "abas", rotulo: "Abas", simbolo: "abas" }, { valor: "lateral", rotulo: "Pastas laterais", simbolo: "lateral" }],
-    });
-  }
-
-  /* A troca é imediata: pasta, busca, sistema e agrupamento ficam. */
-  function trocarExibicao(valor) {
-    /* Tudo dentro do rearranjo: salvar a preferência pode redesenhar na
-       hora (o aviso de mudança da preferência). */
-    rearranjarExibicao(function () {
-      if (valor !== "icones") fecharExpansao(true);
-      if (global.RAMAPreferencias) global.RAMAPreferencias.salvar("exibicaoPastas", valor);
-      else exibicaoLocal = valor;
-      if (exibicaoEfetiva() !== exibicaoDesenhada) desenhar();
-    });
-  }
-
-  function nomeDaSelecao(pastaId) {
-    if (pastaId === O.TODOS && estado.porSistema) return O.sistemaDe({ sistema: estado.porSistema === "?" ? null : estado.porSistema }).nome;
-    if (pastaId === O.TODOS) return "Todos os personagens";
-    if (pastaId === O.SEM_PASTA) return "Sem pasta";
-    var p = pastaPorId(pastaId);
-    return p ? p.nome : "pasta";
-  }
-
-  /* Os personagens de uma pasta como a lista os mostraria: a mesma
-     seleção e o mesmo filtro. */
-  function listaDaPasta(pastaId) {
-    return O.filtrar(O.daSelecao(registros, pastaId), { busca: estado.busca, sistema: estado.sistema });
-  }
-
-  function textoDeContagem(n, total, filtrando) {
-    return filtrando ? n + " de " + total : String(total);
-  }
-
-  function rotuloDeContagem(n, total, filtrando) {
-    return filtrando
-      ? n + " de " + total + " personagem(ns) passam pela busca e pelo filtro"
-      : total + " personagem(ns)";
-  }
-
-  /* A grade das pastas pessoais: Todos, Sem pasta, as da conta e Nova
-     pasta. Sem pasta e as pastas da conta são destinos de arraste. */
-  function gradeDePastas(m) {
-    if (!organizacao.disponivel) return null;
-    var c = m.contagens;
-    var f = m.filtradas;
-    function pessoal(id, nome, total, filtrado, alvo, marca) {
-      return iconeDePasta({
-        tipo: "pasta", chave: id, nome: nome, foco: "pasta-" + id,
-        lista: listaDaPasta(id), total: total, filtrado: f ? filtrado : null,
-        selecionada: m.pasta === id, alvo: alvo ? id : null,
-        ocupada: !!ocupados["pasta:" + id], marca: marca,
-        aoAbrir: function (botao) { abrirPastaEmIcone(id, botao); },
-      });
-    }
-    /* "Sem pasta" não vira ícone: quem está fora de pasta fica na lista
-       da página, abaixo da grade. */
-    var icones = [
-      pessoal(O.TODOS, "Todos os personagens", c.todos, f && f.todos, false, "grade"),
-    ].concat(pastas.map(function (p) {
-      return pessoal(p.id, p.nome, c.porPasta[p.id] || 0, f && f.porPasta[p.id], true, "pasta");
-    })).concat([
-      el("button.pasta-icone.pasta-icone--nova", {
-        type: "button", dataset: { foco: "nova-pasta" }, "aria-label": "Nova pasta", title: "Nova pasta",
-        onclick: function () { novaPasta(); },
-      }, [
-        el("span.pasta-icone__caixa", { "aria-hidden": "true" }, [UI.simbolo("mais", 28)]),
-        el("span.pasta-icone__nome", { "aria-hidden": "true", texto: "Nova pasta" }),
-        el("span.pasta-icone__n", { "aria-hidden": "true", texto: " " }),
-      ]),
-    ]);
-    return el("section.pastas-icones", { "aria-label": "Pastas" }, [
-      el("ul.grade-pastas", {}, icones.map(function (i) { return el("li", {}, [i]); })),
-      el("p.t-mini.pastas__dica", {
-        texto: "Toque numa pasta para abrir; quem não está em pasta fica na lista abaixo." + (registros.length
-          ? " Para mover: arraste o personagem pela alça (⠿) até o ícone de uma pasta — ou até “Sem pasta” para retirar —, ou use “Mover para pasta…” no menu dele."
-          : "") + (m.filtrando ? " Com busca ou sistema, a contagem mostra quantos passam de quantos a pasta tem." : ""),
-      }),
-    ]);
-  }
-
-  /* O ícone compartilhado por pastas pessoais e grupos de sistema. */
-  function iconeDePasta(o) {
-    var amostra = O.previa(o.lista, MAX_PREVIA);
-    var minis = amostra.itens.map(miniatura);
-    if (amostra.resto && minis.length === MAX_PREVIA) {
-      minis[MAX_PREVIA - 1] = el("span.pasta-icone__mais", { texto: "+" + (amostra.resto + 1) });
-    }
-    var filtrando = o.filtrado !== null && o.filtrado !== undefined;
-    var n = filtrando ? o.filtrado : o.total;
-    var rotulo = (o.tipo === "sistema" ? "Sistema " : "Pasta ") + o.nome + ", " + rotuloDeContagem(n, o.total, filtrando) +
-      (o.selecionada ? ", pasta escolhida" : "") + (o.ocupada ? ", sendo alterada" : "") + ". Abrir.";
-    var botao = el("button.pasta-icone", {
-      type: "button",
-      title: o.nome,
-      "aria-label": rotulo,
-      "aria-haspopup": "dialog",
-      "aria-current": o.selecionada ? "true" : null,
-      class: [o.tipo === "sistema" ? "pasta-icone--sistema" : "", o.ocupada ? "pasta-icone--ocupada" : "",
-        o.desconhecido ? "pasta-icone--desconhecido" : ""].join(" ").trim(),
-      dataset: Object.assign({ foco: o.foco }, o.tipo === "pasta" ? { pasta: o.chave } : { grupoSistema: o.chave },
-        o.alvo ? { arrastarPasta: o.alvo } : {}),
-    }, [
-      el("span.pasta-icone__caixa", { "aria-hidden": "true" }, minis.length
-        ? [el("span.pasta-icone__minis", { class: "pasta-icone__minis--" + minis.length }, minis)]
-        : [o.marcaTexto ? el("span.pasta-icone__marca-texto", { texto: o.marcaTexto }) : UI.simbolo(o.marca || "pasta", 28)]),
-      el("span.pasta-icone__nome", { "aria-hidden": "true", texto: o.nome }),
-      el("span.pasta-icone__n", { "aria-hidden": "true", texto: textoDeContagem(n, o.total, filtrando) }),
-    ]);
-    botao.addEventListener("click", function () {
-      /* O clique que o navegador manda no fim de um arraste não abre. */
-      if (global.RAMAArrastar && global.RAMAArrastar.arrastando()) return;
-      o.aoAbrir(botao);
-    });
-    return botao;
-  }
+  function nomeDoSistemaAberto() { return O.sistemaDe({ sistema: estado.porSistema === "?" ? null : estado.porSistema }).nome; }
 
   /* A miniatura: a foto que a listagem já indica (versão) ou as
      iniciais. Nada de ler a ficha para isso. */
@@ -845,797 +677,49 @@
     return caixa;
   }
 
-  /* Abaixo da grade: com o agrupamento, os grupos de sistema da seleção
-     como ícones; e sempre a lista dos que estão fora de pasta. */
-  function resultadoEmIcones(m) {
-    if (m.vazio === "nenhum") return nenhumRegistro();
-    return el("div.icones-resultado", {}, [
-      estado.agrupar ? gruposEmIcones(m) : null,
-      soltos(),
-    ]);
-  }
-
-  function gruposEmIcones(m) {
-    var nomeSel = nomeDaSelecao(m.pasta);
-    var cabecalhoGrupos = el("h2.grupo-sistema__titulo", {}, [
-      el("span", { texto: "Por sistema" }),
-      el("span.t-mini", { texto: (organizacao.disponivel ? "em “" + nomeSel + "”" : "") + (m.filtrando ? (organizacao.disponivel ? ", " : "") + "com a busca e o filtro" : "") }),
-    ]);
-    if (m.vazio) {
-      return el("section.sistemas-icones", { "aria-label": "Sistemas" }, [cabecalhoGrupos,
-        el("p.t-mini.pastas__selecao", { texto: m.vazio === "filtros"
-          ? "Nenhum personagem de “" + nomeSel + "” passa pela busca e pelo filtro."
-          : "“" + nomeSel + "” não tem personagens." })]);
-    }
-    var grupos = O.agrupar(m.visiveis);
-    return el("section.sistemas-icones", { "aria-label": "Sistemas em " + nomeSel }, [
-      cabecalhoGrupos,
-      el("ul.grade-pastas", {}, grupos.map(function (g) {
-        return el("li", {}, [iconeDePasta({
-          tipo: "sistema", chave: g.sistema.id, nome: g.sistema.nome, foco: "sistema-" + g.sistema.id,
-          lista: g.itens, total: g.itens.length, filtrado: null, selecionada: false, alvo: null,
-          desconhecido: !g.sistema.conhecido, marcaTexto: g.sistema.curto,
-          aoAbrir: function (botao) { abrirExpansao({ tipo: "sistema", chave: g.sistema.id }, botao); },
-        })]);
-      })),
-      el("p.t-mini.pastas__dica", { texto: "Os grupos só arrumam a seleção: ninguém muda de pasta nem de sistema por eles." }),
-    ]);
-  }
-
-  /* Os que estão fora de pasta, na página e em lista: a mesma seleção
-     "Sem pasta" das abas, com a busca, o sistema e o agrupamento. O título
-     recebe arraste (retirar da pasta). */
-  function soltos() {
-    var pastasDisp = organizacao.disponivel ? pastas : [];
-    var ms = O.montar(registros, pastasDisp, Object.assign({}, estado, { pasta: O.SEM_PASTA }));
-    var corpo;
-    if (ms.vazio === "sem-pasta") {
-      corpo = el("p.t-mini.pastas__selecao", { texto: "Todos os personagens estão em pastas." });
-    } else {
-      corpo = resultado(ms, function () { abrirPastaEmIcone(O.TODOS, null); });
-    }
-    if (!organizacao.disponivel) return el("section.soltos", { "aria-label": "Personagens" }, [corpo]);
-    return el("section.soltos", { "aria-labelledby": "soltos-titulo" }, [
-      el("h2.soltos__titulo", {
-        id: "soltos-titulo",
-        dataset: { pasta: O.SEM_PASTA, arrastarPasta: O.SEM_PASTA },
-      }, [
-        el("span", { texto: "Sem pasta" }),
-        el("span.t-mini", { texto: rotuloDeContagem(ms.visiveis.length, ms.base.length, ms.filtrando) }),
-        el("span.t-mini.soltos__soltar", { "aria-hidden": "true", texto: "Solte aqui para retirar da pasta" }),
-      ]),
-      corpo,
-    ]);
-  }
-
-  function abrirPastaEmIcone(id, botao) {
-    estado.pasta = id;
-    desenhar();
-    var origem = botao && botao.isConnected ? botao : painel.querySelector('[data-foco="pasta-' + id + '"]');
-    abrirExpansao({ tipo: "pasta", chave: id }, origem);
-  }
-
-  /* O painel por cima: o modal compartilhado (foco preso, Esc, fundo),
-     com fechamento direto pelo fundo e saída curta. Uma pasta aberta de
-     cada vez. */
-  function abrirExpansao(alvo, origem) {
-    fecharExpansao(true);
-    var resumo = el("p.t-mini.pasta-expansao__resumo", { role: "status" });
-    var acoes = el("div.faixa.pasta-expansao__acoes");
-    var corpo = el("div.pasta-expansao__corpo");
-    var focoOrigem = origem && origem.dataset ? origem.dataset.foco : "";
-    var registro = { tipo: alvo.tipo, chave: alvo.chave, resumo: resumo, acoes: acoes, corpo: corpo, foco: focoOrigem, silencioso: false };
-    var m = UI.modal({
-      titulo: " ",
-      classe: "r-modal--pasta",
-      largo: true,
-      conteudo: [resumo, acoes, corpo],
-      botoes: [{ rotulo: "Fechar", classe: "r-botao--fantasma" }],
-      fundoFecha: true,
-      saida: 160,
-      aoFechar: function () {
-        if (expansao === registro) expansao = null;
-        if (registro.silencioso) return;
-        var volta = registro.foco ? painel.querySelector('[data-foco="' + registro.foco + '"]') : null;
-        if (!volta) volta = painel.querySelector('.pasta-icone[aria-current="true"]') || painel.querySelector(".pasta-icone");
-        if (volta) volta.focus();
-      },
-    });
-    registro.modal = m;
-    expansao = registro;
-    /* O último ponto de foco dentro do painel: uma janela empilhada (Mover
-       para pasta, confirmar exclusão) devolve o foco para um elemento que
-       o redesenho pode ter trocado. */
-    m.janela.addEventListener("focusin", function (ev) {
-      var t = ev.target;
-      var ancora = t.closest ? t.closest("[data-foco]") : null;
-      if (!ancora && t.closest && t.closest(".registro")) ancora = t.closest(".registro").querySelector('[data-foco^="menu-"]');
-      if (ancora && ancora.dataset.foco) registro.ultimoFoco = ancora.dataset.foco;
-    });
-    /* A pasta cresce a partir do ícone que a abriu. */
-    if (origem && origem.getBoundingClientRect) {
-      var r = origem.getBoundingClientRect(), j = m.janela.getBoundingClientRect();
-      m.janela.style.transformOrigin = Math.round(r.left + r.width / 2 - j.left) + "px " + Math.round(r.top + r.height / 2 - j.top) + "px";
-    }
-    preencherExpansao();
-    var fechar = m.janela.querySelector('.r-modal__topo button[aria-label="Fechar"]');
-    if (fechar) fechar.focus();
-  }
-
-  function fecharExpansao(silencioso) {
-    if (!expansao) return;
-    var e = expansao;
-    e.silencioso = !!silencioso;
-    expansao = null;
-    e.modal.fechar();
-  }
-
-  /* O conteúdo do painel, sempre a partir do estado atual: mover,
-     duplicar, excluir e renomear redesenham a página e o painel junto. */
-  function preencherExpansao() {
-    var e = expansao;
-    if (!e) return;
-    var pastasDisp = organizacao.disponivel ? pastas : [];
-    var titulo = "", resumo = "", acoes = [], conteudo;
-    if (e.tipo === "pasta") {
-      var mm = O.montar(registros, pastasDisp, Object.assign({}, estado, { pasta: e.chave }));
-      if (mm.pasta !== e.chave) {
-        /* A pasta deixou de existir: o painel fecha e a seleção volta a
-           uma que existe (O.montar já trocou). */
-        e.foco = "pasta-" + estado.pasta;
-        fecharExpansao(false);
-        return;
-      }
-      titulo = nomeDaSelecao(e.chave);
-      resumo = (e.chave === O.TODOS || e.chave === O.SEM_PASTA ? "" : "Pasta · ") + rotuloDeContagem(mm.visiveis.length, mm.base.length, mm.filtrando) +
-        (mm.filtrando ? ". Limpe a busca e o sistema para ver todos." : ".");
-      var p = pastaPorId(e.chave);
-      if (p) {
-        var ocupada = !!ocupados["pasta:" + p.id];
-        acoes = [
-          el("button.r-botao.r-botao--mini", {
-            type: "button", texto: "Renomear", disabled: ocupada, dataset: { foco: "renomear-pasta" },
-            onclick: function () { renomearPasta(p); },
-          }),
-          el("button.r-botao.r-botao--mini.r-botao--perigo", {
-            type: "button", texto: ocupada ? "Excluindo…" : "Excluir pasta", disabled: ocupada, dataset: { foco: "excluir-pasta" },
-            onclick: function () { excluirPasta(p); },
-          }),
-        ];
-      }
-      conteudo = resultado(mm, function () { e.chave = O.TODOS; e.foco = "pasta-" + O.TODOS; estado.pasta = O.TODOS; desenhar(); });
-    } else {
-      var ms = O.montar(registros, pastasDisp, estado);
-      var grupo = O.agrupar(ms.visiveis).filter(function (g) { return g.sistema.id === e.chave; })[0];
-      var sistema = grupo ? grupo.sistema : (e.chave === "?" ? O.sistemaDe({ sistema: null }) : global.RAMASistemas.de(e.chave));
-      var nomeSel = nomeDaSelecao(ms.pasta);
-      titulo = sistema.nome;
-      resumo = "Sistema · " + (grupo ? grupo.itens.length : 0) + " personagem(ns)" + (organizacao.disponivel ? " em “" + nomeSel + "”" : "") +
-        (ms.filtrando ? ", com a busca e o filtro" : "") + (sistema.antigo ? ". Fichas anteriores à identificação de sistema contam como Universal." : ".") +
-        (sistema.pendente ? " O servidor ainda não identificou o sistema destas fichas." : "");
-      conteudo = grupo
-        ? el("div.registros.registros--personagens", { dataset: { arrastarLista: "grupo-" + sistema.id } }, grupo.itens.map(linha))
-        : UI.vazio({ titulo: "Ninguém deste sistema aqui", texto: "Nenhum personagem de " + sistema.nome + " na seleção atual com a busca e o filtro." });
-    }
-    var janela = e.modal.janela;
-    var ativo = document.activeElement;
-    var dentro = ativo && janela.contains(ativo);
-    var foco = dentro && ativo.dataset ? ativo.dataset.foco : "";
-    var h = janela.querySelector(".r-modal__topo h2");
-    if (h) h.textContent = titulo;
-    janela.setAttribute("aria-describedby", "pasta-expansao-resumo");
-    e.resumo.id = "pasta-expansao-resumo";
-    e.resumo.textContent = resumo;
-    U.trocar(e.acoes, acoes);
-    e.acoes.hidden = !acoes.length;
-    U.trocar(e.corpo, [conteudo]);
-    /* O foco volta ao mesmo ponto do painel; se ele sumiu (o personagem
-       saiu desta pasta), vai para "Fechar". */
-    var perdido = !ativo || ativo === document.body || (dentro && !ativo.isConnected);
-    if (perdido) {
-      var chave = foco || e.ultimoFoco;
-      var novo = chave ? janela.querySelector('[data-foco="' + chave + '"]') : null;
-      (novo || janela.querySelector('.r-modal__topo button[aria-label="Fechar"]')).focus();
-    }
-  }
-
-  function atualizarExpansao() {
-    if (!expansao) return;
-    if (!modoIcones()) { fecharExpansao(true); return; }
-    preencherExpansao();
-  }
-
-  /* =================================================================
-     PASTAS LATERAIS (v8.3) — só no desktop
-     ================================================================= */
-
-  function desenharLateral(m, foco, cursor) {
-    var animar = animarTrocaDePasta;
-    animarTrocaDePasta = false;
-    var rolagemAntes = painel.querySelector(".pastas-laterais__rolagem");
-    if (rolagemAntes) rolagemLateral = rolagemAntes.scrollTop;
-    var conteudoAntes = painel.querySelector(".pp-conteudo");
-    var topoAntes = conteudoAntes ? conteudoAntes.getBoundingClientRect().top : null;
-    var listaAntes = painel.querySelector("#lista-personagens");
-    var alturaAntes = listaAntes ? listaAntes.offsetHeight : 0;
-    if (!rolagemAntes) indicadorLateral = null;
-    /* v9.17: interrompível — se o indicador ainda está deslizando, a troca
-       nova parte de onde ele ESTÁ na tela, não do último destino. */
-    var indAntes = painel.querySelector(".pastas-laterais__indicador");
-    if (animar && indAntes && indicadorLateral && indAntes.parentNode) {
-      var bAntes = indAntes.parentNode.getBoundingClientRect(), rAntes = indAntes.getBoundingClientRect();
-      if (rAntes.height) indicadorLateral = { y: Math.round(rAntes.top - bAntes.top - indAntes.parentNode.clientTop), h: Math.round(rAntes.height) };
-    }
-
-    U.trocar(painel, [
-      cabecalho(),
-      abasDeContexto(),
-      avisoDeOrganizacao(),
-      el("div.pp-lateral", {}, [lateralDePastas(m), conteudoLateral(m)]),
-    ]);
-    medirTopo();
-
-    var rolagem = painel.querySelector(".pastas-laterais__rolagem");
-    if (rolagem) rolagem.scrollTop = rolagemLateral;
-    posicionarIndicadorLateral(animar);
-    restaurarFoco(foco, cursor);
-
-    if (!animar) return;
-    var lista = painel.querySelector("#lista-personagens");
-    var conteudo = painel.querySelector(".pp-conteudo");
-    /* Fundo de uma lista longa: a pasta nova começa à vista, logo abaixo
-       do cabeçalho do site. Mais acima, a página fica onde estava. */
-    var limite = alturaDoTopo() + 8;
-    if (conteudo && topoAntes !== null && topoAntes < limite) {
-      global.scrollBy(0, conteudo.getBoundingClientRect().top - limite);
-    } else if (lista && alturaAntes) {
-      /* A altura de antes segura a página durante a entrada. */
-      lista.style.minHeight = alturaAntes + "px";
-      setTimeout(function () { if (lista.isConnected) lista.style.minHeight = ""; }, 220);
-    }
-    if (lista) {
-      /* v9.17: no Modern20 a entrada é a da família de movimento
-         (js/movimento.js), cancelável por outra troca; no Legacy, a de
-         sempre. */
-      var Mv = global.RAMAMovimento;
-      if (Mv && Mv.ativo()) Mv.entrar(lista);
-      else {
-        lista.classList.add("pp-entrando");
-        setTimeout(function () { if (lista.isConnected) lista.classList.remove("pp-entrando"); }, 220);
-      }
-    }
-  }
-
-  /* O cabeçalho do site é fixo: a lateral para logo abaixo dele. */
-  function alturaDoTopo() {
-    var topo = document.querySelector(".app-topo");
-    return topo ? topo.offsetHeight : 0;
-  }
-  /* E o que vem depois das colunas (a margem e o rodapé): no fim da
-     página, a lateral inteira ainda cabe abaixo do cabeçalho, sem
-     entrar por baixo dele. */
-  function medirTopo() {
-    if (!painel) return;
-    painel.style.setProperty("--pp-topo", alturaDoTopo() + "px");
-    var grade = painel.querySelector(".pp-lateral");
-    if (!grade) return;
-    var fim = grade.getBoundingClientRect().bottom + (global.scrollY || 0);
-    var depois = Math.max(0, document.documentElement.scrollHeight - fim);
-    painel.style.setProperty("--pp-depois", Math.ceil(depois) + "px");
-  }
-
-  function lateralDePastas(m) {
-    var c = m.contagens;
-    var f = m.filtradas;
-    function linhaDePasta(id, nome, total, filtrado, alvo, simbolo) {
-      var filtrando = !!f;
-      var n = filtrando ? (filtrado || 0) : total;
-      var ocupada = !!ocupados["pasta:" + id];
-      var aberta = m.pasta === id && !estado.porSistema;
-      var botao = el("button.pasta-lateral", {
-        type: "button",
-        title: nome,
-        "aria-current": aberta ? "true" : null,
-        "aria-label": nome + ", " + rotuloDeContagem(n, total, filtrando) + (aberta ? ", pasta aberta" : "") + (ocupada ? ", sendo alterada" : ""),
-        class: ocupada ? "pasta-lateral--ocupada" : "",
-        dataset: Object.assign({ foco: "pasta-" + id, pasta: id }, alvo ? { arrastarPasta: id, arrastarPastaInteira: "1" } : {}),
-      }, [
-        el("span.pasta-lateral__icone", { "aria-hidden": "true" }, [UI.simbolo(simbolo, 14)]),
-        el("span.pasta-lateral__nome", { "aria-hidden": "true", texto: nome }),
-        el("span.pasta-lateral__n", { "aria-hidden": "true", texto: textoDeContagem(n, total, filtrando) }),
-      ]);
-      botao.addEventListener("click", function () {
-        /* O clique que o navegador manda no fim de um arraste não troca. */
-        if (global.RAMAArrastar && global.RAMAArrastar.arrastando()) return;
-        trocarPastaLateral(id);
-      });
-      return el("li", {}, [botao]);
-    }
-
-    /* Todos e Sem pasta ficam presos no alto: Sem pasta recebe o arraste
-       (retirar da pasta) mesmo com a lista longa rolada. */
-    var fixas = [
-      /* Todos é destino só para RECUSAR com o motivo (é só consulta). */
-      linhaDePasta(O.TODOS, "Todos", c.todos, f && f.todos, true, "grade"),
-      linhaDePasta(O.SEM_PASTA, "Sem pasta", c.semPasta, f && f.semPasta, true, "semPasta"),
-    ];
-    var daConta = pastas.map(function (p) {
-      return linhaDePasta(p.id, p.nome, c.porPasta[p.id] || 0, f && f.porPasta[p.id], true, "pasta");
-    }).concat([
-      el("li", {}, [el("button.pasta-lateral.pasta-lateral--nova", {
-        type: "button", dataset: { foco: "nova-pasta" },
-        onclick: function () { novaPasta(); },
-      }, [
-        el("span.pasta-lateral__icone", { "aria-hidden": "true" }, [UI.simbolo("mais", 14)]),
-        el("span.pasta-lateral__nome", { texto: "Nova pasta" }),
-      ])]),
-    ]);
-
-    return el("nav.pastas-laterais", { "aria-labelledby": "pastas-laterais-titulo" }, [
-      el("h2.pastas-laterais__titulo", { id: "pastas-laterais-titulo", texto: "Pastas" }),
-      el("div.pastas-laterais__corpo", { onkeydown: tecladoDaLateral }, [
-        el("span.pastas-laterais__indicador", { "aria-hidden": "true" }),
-        el("ul.pastas-laterais__lista.pastas-laterais__fixas", {}, fixas),
-        el("div.pastas-laterais__rolagem", { onscroll: function () { posicionarIndicadorLateral(false, true); } }, [
-          el("ul.pastas-laterais__lista", {}, daConta),
-          atalhosDeSistema(),
-        ]),
-      ]),
-      registros.length
-        ? el("p.t-mini.pastas-laterais__dica", { texto: "Arraste pela alça (⠿) até uma pasta; “Sem pasta” retira. Ou use “Mover para pasta…” no menu." })
-        : null,
-    ]);
-  }
-
-  /* Atalhos por sistema (v9.12.0): com Pastas laterais e Agrupar por
-     sistema, um atalho para cada sistema que tem personagens — todas as
-     fichas dele, de qualquer pasta. Não é pasta: ninguém muda de lugar
-     e nada se solta neles (não têm data-arrastar-pasta). */
-  function atalhosLigados() { return modoLateral() && estado.agrupar && organizacao.disponivel; }
-
-  /* Fora da lateral com agrupamento, o atalho deixa de existir: sai
-     dele e do filtro que ele pôs. Dentro, ele manda na seleção. */
+  /* O atalho aberto manda na seleção; sem atalhos nesta tela, fica
+     guardado (a regra inteira está em O.conferirAtalho). */
   function conferirAtalhoDeSistema() {
-    if (!estado.porSistema) return;
-    if (!atalhosLigados()) { estado.porSistema = ""; estado.sistema = ""; return; }
-    estado.pasta = O.TODOS;
-    estado.sistema = estado.porSistema;
+    Object.assign(estado, O.conferirAtalho(estado, registros, P.atalhosLigados()));
   }
 
-  function atalhosDeSistema() {
-    if (!atalhosLigados()) return null;
-    var busca = String(estado.busca || "").trim();
-    var achados = busca ? O.filtrar(registros, { busca: busca }) : null;
-    var lista = O.sistemasPresentes(registros).filter(function (s) { return s.n > 0; });
-    if (!lista.length) return null;
-    return el("div.pastas-laterais__secao", {}, [
-      el("h3.pastas-laterais__subtitulo", { id: "pastas-sistema-titulo", texto: "Por sistema" }),
-      el("ul.pastas-laterais__lista", { "aria-labelledby": "pastas-sistema-titulo" }, lista.map(function (s) {
-        var id = s.sistema.id;
-        var n = achados ? O.filtrar(achados, { sistema: id }).length : s.n;
-        var aberta = estado.porSistema === id;
-        var botao = el("button.pasta-lateral.pasta-lateral--sistema", {
-          type: "button",
-          title: s.sistema.nome,
-          "aria-current": aberta ? "true" : null,
-          "aria-label": "Sistema " + s.sistema.nome + ", " + rotuloDeContagem(n, s.n, !!achados) + (aberta ? ", aberto" : ""),
-          dataset: { foco: "sistema-" + id, atalhoSistema: id },
-        }, [
-          el("span.pasta-lateral__icone", { "aria-hidden": "true" }, [UI.simbolo("dado", 14)]),
-          el("span.pasta-lateral__nome", { "aria-hidden": "true", texto: s.sistema.nome }),
-          el("span.pasta-lateral__n", { "aria-hidden": "true", texto: textoDeContagem(n, s.n, !!achados) }),
-        ]);
-        botao.addEventListener("click", function () {
-          if (global.RAMAArrastar && global.RAMAArrastar.arrastando()) return;
-          abrirAtalhoDeSistema(id);
-        });
-        return el("li", {}, [botao]);
-      })),
+  /* Escolher uma pasta sai do sistema, e o filtro que ele pôs sai junto. */
+  function sairDoSistema() {
+    if (estado.porSistema) estado.sistema = "";
+    estado.porSistema = "";
+    estado.guardado = "";
+  }
+
+  /* O cabeçalho do sistema aberto no celular. Sair dele é tocar de novo
+     na capa, ou escolher uma pasta. */
+  function sistemaAberto(m) {
+    return el("div.pasta-aberta.sistema-aberto", {}, [
+      el("div.pasta-aberta__titulo", {}, [
+        el("span.r-rotulo", { texto: "Sistema" }),
+        el("h2.t-secao", { texto: nomeDoSistemaAberto() }),
+        el("span.t-mini", { role: "status", texto: contagemDoAtalho(m) }),
+      ]),
     ]);
   }
 
   function abrirAtalhoDeSistema(id) {
     if (estado.porSistema === id) return;
     estado.porSistema = id;
+    estado.guardado = "";
     estado.pasta = O.TODOS;
     estado.sistema = id;
-    animarTrocaDePasta = true;
     desenhar();
   }
 
-  /* Setas, Home e End andam entre as pastas; Enter/Espaço abrem. */
-  function tecladoDaLateral(ev) {
-    var teclas = { ArrowDown: 1, ArrowUp: -1, Home: "inicio", End: "fim" };
-    if (!(ev.key in teclas)) return;
-    var botoes = Array.prototype.slice.call(ev.currentTarget.querySelectorAll(".pasta-lateral"));
-    var i = botoes.indexOf(document.activeElement);
-    if (i < 0) return;
-    ev.preventDefault();
-    var t = teclas[ev.key];
-    var j = t === "inicio" ? 0 : t === "fim" ? botoes.length - 1 : Math.max(0, Math.min(botoes.length - 1, i + t));
-    botoes[j].focus();
-  }
-
-  /* O indicador mora no corpo da lateral (não rola) e é medido pela
-     tela: acompanha a linha aberta, presa ou na lista que rola, e é
-     cortado pela borda da rolagem. Na troca de pasta, sai de onde
-     estava e desliza; nos outros desenhos e ao rolar, vai direto.
-     `soRolagem`: chamado pela rolagem — não mexe na rolagem de volta. */
-  function posicionarIndicadorLateral(animar, soRolagem) {
-    var ind = painel && painel.querySelector(".pastas-laterais__indicador");
-    if (!ind) return;
-    var corpo = ind.parentNode;
-    var ativa = corpo.querySelector('.pasta-lateral[aria-current="true"]');
-    if (!ativa) { ind.style.opacity = "0"; indicadorLateral = null; return; }
-    var caixa = corpo.querySelector(".pastas-laterais__rolagem");
-    var naRolagem = caixa && caixa.contains(ativa);
-    /* A pasta aberta fica à vista dentro da lista que rola. */
-    if (naRolagem && !soRolagem && caixa.clientHeight) {
-      var oy = ativa.offsetTop, oh = ativa.offsetHeight;
-      if (oy < caixa.scrollTop) caixa.scrollTop = oy;
-      else if (oy + oh > caixa.scrollTop + caixa.clientHeight) caixa.scrollTop = oy + oh - caixa.clientHeight;
-    }
-    var base = corpo.getBoundingClientRect();
-    var r = ativa.getBoundingClientRect();
-    var cima = r.top, baixo = r.bottom;
-    if (naRolagem) {
-      var b = caixa.getBoundingClientRect();
-      cima = Math.max(cima, b.top);
-      baixo = Math.min(baixo, b.bottom);
-    }
-    var y = Math.round(cima - base.top - corpo.clientTop), h = Math.max(0, Math.round(baixo - cima));
-    ind.style.opacity = h > 0 ? "1" : "0";
-    if (animar && indicadorLateral) {
-      ind.style.transition = "none";
-      ind.style.transform = "translateY(" + indicadorLateral.y + "px)";
-      ind.style.height = indicadorLateral.h + "px";
-      void ind.offsetHeight;
-      ind.style.transition = "";
-    } else {
-      ind.style.transition = "none";
-    }
-    ind.style.transform = "translateY(" + y + "px)";
-    ind.style.height = h + "px";
-    if (!animar) { void ind.offsetHeight; ind.style.transition = ""; }
-    indicadorLateral = { y: y, h: h };
-  }
-
-  function trocarPastaLateral(id) {
-    var noAtalho = !!estado.porSistema;
-    if (id === estado.pasta && !noAtalho) {
-      /* Todos com os atalhos à vista também limpa o filtro de sistema. */
-      if (id === O.TODOS && atalhosLigados() && estado.sistema) { estado.sistema = ""; desenhar(); }
-      return;
-    }
-    /* Saindo de um atalho, o filtro que ele pôs sai junto; em Todos,
-       com os atalhos à vista, o filtro de sistema sempre limpa. */
-    if (noAtalho || (id === O.TODOS && atalhosLigados())) estado.sistema = "";
-    estado.porSistema = "";
-    estado.pasta = id;
-    animarTrocaDePasta = true;
+  /* No celular, tocar de novo na capa aberta volta à visão geral. */
+  function fecharAtalhoDeSistema() {
+    sairDoSistema();
     desenhar();
-  }
-
-  /* À direita: a pasta aberta, os filtros e a lista de sempre. */
-  function conteudoLateral(m) {
-    var p = pastaPorId(m.pasta);
-    var ocupada = p && !!ocupados["pasta:" + p.id];
-    var acoes = null;
-    if (p && ocupada) {
-      acoes = el("span.registro__estado", { role: "status", texto: "Alterando a pasta…" });
-    } else if (p) {
-      acoes = UI.menu([
-        { rotulo: "Renomear", icone: "lapis", aoClicar: function () { renomearPasta(p); } },
-        "separador",
-        { rotulo: "Excluir pasta", icone: "lixeira", perigo: true, aoClicar: function () { excluirPasta(p); } },
-      ], { rotulo: "Opções da pasta " + p.nome, icone: "tresPontos" });
-      var gatilho = acoes.querySelector("button");
-      if (gatilho) gatilho.dataset.foco = "menu-pasta";
-    }
-    return el("section.pp-conteudo", { "aria-labelledby": "pp-pasta-titulo" }, [
-      el("div.pp-conteudo__cab", {}, [
-        el("div.pp-conteudo__titulo", {}, [
-          p ? el("span.r-rotulo", { texto: "Pasta" }) : estado.porSistema ? el("span.r-rotulo", { texto: "Sistema" }) : null,
-          el("h2.t-secao", { id: "pp-pasta-titulo", texto: nomeDaSelecao(m.pasta) }),
-          el("span.t-mini", { texto: estado.porSistema
-            ? contagemDoAtalho(m)
-            : rotuloDeContagem(m.visiveis.length, m.base.length, m.filtrando) }),
-        ]),
-        acoes,
-      ]),
-      registros.length || pastas.length ? filtros(m) : null,
-      el("div.lista-personagens", { id: "lista-personagens", role: "tabpanel", "aria-labelledby": "contexto-meus", "aria-live": "polite" }, [resultado(m)]),
-    ]);
   }
 
   function contagemDoAtalho(m) {
     var total = O.filtrar(m.base, { sistema: estado.porSistema }).length;
-    var buscando = !!String(estado.busca || "").trim();
-    return (buscando ? m.visiveis.length + " de " + total + " personagem(ns) passam pela busca" : total + " personagem(ns)") + " · de todas as pastas";
-  }
-
-  /* Durante um arraste, a lista de pastas longa rola sozinha quando o
-     ponteiro chega perto da borda dela (a página já rola em arrastar.js). */
-  function iniciarRolagemDaLateral() {
-    pararRolagemDaLateral();
-    var caixa = painel && painel.querySelector(".pastas-laterais__rolagem");
-    if (!caixa || caixa.scrollHeight <= caixa.clientHeight) return;
-    var r = { x: null, y: null, quadro: 0 };
-    r.mover = function (ev) { r.x = ev.clientX; r.y = ev.clientY; };
-    document.addEventListener("pointermove", r.mover, true);
-    function passo() {
-      if (rolagemDuranteArraste !== r) return;
-      if (r.y !== null && caixa.isConnected) {
-        var b = caixa.getBoundingClientRect(), borda = 32, dy = 0;
-        if (r.x >= b.left && r.x <= b.right) {
-          if (r.y < b.top + borda && r.y > b.top - borda) dy = -Math.ceil(10 * Math.min(1, (b.top + borda - r.y) / borda));
-          else if (r.y > b.bottom - borda && r.y < b.bottom + borda) dy = Math.ceil(10 * Math.min(1, (r.y - b.bottom + borda) / borda));
-        }
-        if (dy) caixa.scrollTop += dy;
-      }
-      r.quadro = global.requestAnimationFrame(passo);
-    }
-    rolagemDuranteArraste = r;
-    r.quadro = global.requestAnimationFrame(passo);
-  }
-
-  function pararRolagemDaLateral() {
-    var r = rolagemDuranteArraste;
-    if (!r) return;
-    rolagemDuranteArraste = null;
-    document.removeEventListener("pointermove", r.mover, true);
-    if (r.quadro) global.cancelAnimationFrame(r.quadro);
-  }
-
-  /* =================================================================
-     MOVER — arrastar, a lista e o "Retirar da pasta"
-     ================================================================= */
-
-  function ligarArraste() {
-    if (arrasteLigado || !global.RAMAArrastar || !painel) return;
-    arrasteLigado = true;
-    /* No documento, e não só na página: no modo Ícones o personagem sai
-       do painel aberto (anexado ao body) para um ícone da página. */
-    global.RAMAArrastar.ligar(document.body, {
-      aoIniciar: function () {
-        if (expansao && expansao.modal.janela.parentNode) expansao.modal.janela.parentNode.classList.add("pasta-expansao--arrastando");
-        iniciarRolagemDaLateral();
-      },
-      aoTerminar: function () {
-        if (expansao && expansao.modal.janela.parentNode) expansao.modal.janela.parentNode.classList.remove("pasta-expansao--arrastando");
-        pararRolagemDaLateral();
-      },
-      podeSoltar: function (item, destino) {
-        var p = registroPorId(item.id);
-        if (!p) return { ok: false, motivo: "Personagem não encontrado." };
-        if (!destino.dentro) return { ok: false, motivo: "Solte sobre uma pasta." };
-        if (destino.lista === O.TODOS) return { ok: false, motivo: "“Todos” é só para consulta: solte numa pasta ou em “Sem pasta”." };
-        if (ocupados["p:" + p.id]) return { ok: false, motivo: "Este personagem já está sendo movido." };
-        var alvo = destino.lista === O.SEM_PASTA ? null : destino.lista;
-        if (alvo && !pastaPorId(alvo)) return { ok: false, motivo: "Esta pasta não está disponível." };
-        if (alvo && ocupados["pasta:" + alvo]) return { ok: false, motivo: "Esta pasta está sendo alterada." };
-        if ((p.pastaId || null) === alvo) return { ok: false, motivo: "Já está em “" + nomeDoLugar(alvo) + "”." };
-        return { ok: true };
-      },
-      aoSoltar: function (item, destino) {
-        mover(item.id, destino.lista === O.SEM_PASTA ? null : destino.lista);
-      },
-    });
-  }
-
-  /* Move UM personagem. A tela só muda quando o servidor confirma. */
-  async function mover(personagemId, pastaId) {
-    var p = registroPorId(personagemId);
-    if (!p || ocupados["p:" + p.id]) return;
-    var destino = pastaId || null;
-    if ((p.pastaId || null) === destino) {
-      UI.aviso((p.nome || "O personagem") + " já está em “" + nomeDoLugar(destino) + "”.");
-      return;
-    }
-    if (destino && !pastaPorId(destino)) { UI.avisoAtencao("Esta pasta não está mais disponível."); return; }
-
-    ocupados["p:" + p.id] = true;
-    desenhar();
-    var r = await global.RAMAApi.moverPersonagem(p.id, destino);
-    delete ocupados["p:" + p.id];
-
-    if (!r.ok) {
-      falhou(r, (p.nome || "O personagem") + " não foi movido", function () { mover(personagemId, pastaId); });
-      if (r.erro === "pasta_nao_encontrada" || r.erro === "nao_encontrado") { await carregar(); return; }
-      desenhar();
-      return;
-    }
-
-    var atual = registroPorId(personagemId);
-    if (atual) atual.pastaId = (r.dados && r.dados.pastaId) || null;
-    desenhar();
-    destacar(destino || O.SEM_PASTA, personagemId);
-    UI.avisoOk((p.nome || "Personagem") + (destino ? " movido para “" + nomeDoLugar(destino) + "”." : " retirado da pasta: agora em “Sem pasta”."));
-  }
-
-  /* Uma operação de organização que não deu certo. Nada foi aplicado na
-     tela; a falha de rede diz isso em vez de prometer reenvio — mover e
-     excluir pasta não se repetem sozinhos, a pessoa decide. */
-  function falhou(r, oQue, tentar) {
-    var erro = r && r.erro;
-    var passageira = !erro || erro === "sem_conexao" || erro === "prazo" ||
-      erro === "servidor_falhou" || erro === "ocupado" || erro === "sem_resposta";
-    if (!passageira) { UI.avisoDeFalha(r, oQue); return; }
-    var f = global.RAMAApi.frase(r);
-    UI.avisoErro(oQue + " — " + f.titulo + ". Nada mudou.", tentar
-      ? { acao: { rotulo: "Tentar de novo", aoClicar: tentar }, duracao: 12000 }
-      : null);
-  }
-
-  /* A confirmação visual: a pasta que recebeu pisca, e o cartão também,
-     se continuar à vista. */
-  function destacar(pastaId, personagemId) {
-    var alvos = [
-      painel.querySelector('[data-pasta="' + pastaId + '"]'),
-      painel.querySelector('[data-personagem="' + personagemId + '"]'),
-    ].filter(Boolean);
-    alvos.forEach(function (a) { a.classList.add("organizacao-recebeu"); });
-    setTimeout(function () { alvos.forEach(function (a) { a.classList.remove("organizacao-recebeu"); }); }, 1400);
-  }
-
-  /* A escolha por lista: o caminho do teclado e do celular. */
-  function escolherPasta(p) {
-    if (!organizacao.disponivel) return;
-    if (ocupados["p:" + p.id]) { UI.aviso("Este personagem já está sendo movido."); return; }
-    var atual = p.pastaId || null;
-
-    var m;
-    function opcao(id, nome) {
-      var aqui = (atual || null) === (id || null);
-      return el("button.pasta-opcao", {
-        type: "button",
-        disabled: aqui,
-        "aria-current": aqui ? "true" : null,
-        onclick: function () { m.fechar(); mover(p.id, id); },
-      }, [
-        el("span", { texto: nome }),
-        aqui ? el("span.t-mini", { texto: "atual" }) : null,
-      ]);
-    }
-
-    m = UI.modal({
-      titulo: "Mover para pasta",
-      conteudo: [
-        el("p", { texto: "Para onde vai " + (p.nome || "este personagem") + "?" }),
-        el("div.pasta-opcoes", { role: "group", "aria-label": "Pastas" },
-          [opcao(null, "Sem pasta")].concat(pastas.map(function (x) { return opcao(x.id, x.nome); }))),
-        pastas.length ? null : el("p.t-mini", { texto: "Você ainda não tem pastas. Crie uma e o personagem vai direto para ela." }),
-      ],
-      botoes: [
-        { rotulo: "Cancelar", classe: "r-botao--fantasma" },
-        { rotulo: "+ Nova pasta", aoClicar: function (fechar) {
-          fechar();
-          novaPasta(function (nova) { mover(p.id, nova.id); });
-        } },
-      ],
-    });
-    var primeira = m && m.janela ? m.janela.querySelector(".pasta-opcao:not([disabled])") : null;
-    if (primeira) primeira.focus();
-  }
-
-  /* =================================================================
-     PASTAS — criar, renomear, excluir
-     ================================================================= */
-
-  function dialogoDeNome(o) {
-    var campo = UI.campo({ rotulo: "Nome da pasta", limite: 60, valor: o.valor || "", dica: "Até 60 caracteres" });
-    UI.modal({
-      titulo: o.titulo,
-      conteudo: [campo, o.texto ? el("p.t-mini", { texto: o.texto }) : null],
-      botoes: [
-        { rotulo: "Cancelar", classe: "r-botao--fantasma" },
-        {
-          rotulo: o.rotulo,
-          classe: "r-botao--principal",
-          rotuloOcupado: o.rotuloOcupado,
-          aoClicar: async function (fechar) {
-            var nome = campo.entrada.value.replace(/\s+/g, " ").trim();
-            if (!nome) { campo.marcarErro("Dê um nome à pasta."); campo.entrada.focus(); return; }
-            var r = await o.enviar(nome);
-            if (!r.ok) {
-              if (r.erro === "pasta_repetida" || r.erro === "dados_invalidos") {
-                campo.marcarErro(global.RAMAApi.frase(r).texto);
-                campo.entrada.focus();
-              } else {
-                UI.avisoDeFalha(r, o.contexto);
-              }
-              return;
-            }
-            fechar();
-            o.depois(r.dados);
-          },
-        },
-      ],
-    });
-    campo.entrada.focus();
-    campo.entrada.addEventListener("keydown", function (ev) {
-      if (ev.key !== "Enter") return;
-      ev.preventDefault();
-      var b = campo.entrada.closest(".r-modal").querySelector(".r-modal__rodape .r-botao--principal");
-      if (b) b.click();
-    });
-  }
-
-  function novaPasta(depois) {
-    if (!organizacao.disponivel) return;
-    dialogoDeNome({
-      titulo: "Nova pasta",
-      rotulo: "Criar pasta",
-      rotuloOcupado: "Criando…",
-      contexto: "criação de pasta",
-      texto: "Uma pasta guarda personagens de qualquer sistema. Excluir a pasta não exclui os personagens.",
-      enviar: function (nome) { return global.RAMAApi.criarPasta(nome); },
-      depois: function (pasta) {
-        if (!pastaPorId(pasta.id)) pastas.push(pasta);
-        ordenarPastas();
-        desenhar();
-        destacar(pasta.id, "");
-        UI.avisoOk("Pasta “" + pasta.nome + "” criada.");
-        if (depois) depois(pasta);
-      },
-    });
-  }
-
-  function renomearPasta(p) {
-    if (ocupados["pasta:" + p.id]) return;
-    dialogoDeNome({
-      titulo: "Renomear pasta",
-      rotulo: "Renomear",
-      rotuloOcupado: "Renomeando…",
-      contexto: "renomear pasta",
-      valor: p.nome,
-      enviar: async function (nome) {
-        ocupados["pasta:" + p.id] = true;
-        try { return await global.RAMAApi.renomearPasta(p.id, nome); }
-        finally { delete ocupados["pasta:" + p.id]; }
-      },
-      depois: function (pasta) {
-        var atual = pastaPorId(pasta.id);
-        if (atual) atual.nome = pasta.nome;
-        ordenarPastas();
-        desenhar();
-        UI.avisoOk("Pasta renomeada para “" + pasta.nome + "”.");
-      },
-    });
-  }
-
-  async function excluirPasta(p) {
-    if (ocupados["pasta:" + p.id]) return;
-    var n = registros.filter(function (x) { return x.pastaId === p.id; }).length;
-    var certeza = await UI.confirmar({
-      titulo: "Excluir a pasta “" + p.nome + "”?",
-      texto: n
-        ? "Os " + n + " personagem(ns) desta pasta vão para “Sem pasta”. Nenhum personagem é excluído."
-        : "A pasta está vazia. Nenhum personagem é afetado.",
-      detalhe: "Para excluir um personagem, use “Excluir” no menu dele.",
-      rotuloConfirmar: "Excluir pasta",
-      perigo: true,
-    });
-    if (!certeza) return;
-
-    ocupados["pasta:" + p.id] = true;
-    desenhar();
-    var r = await global.RAMAApi.excluirPasta(p.id);
-    delete ocupados["pasta:" + p.id];
-
-    if (!r.ok) {
-      falhou(r, "A pasta “" + p.nome + "” não foi excluída", null);
-      if (r.erro === "nao_encontrado") { await carregar(); return; }
-      desenhar();
-      return;
-    }
-
-    pastas = pastas.filter(function (x) { return x.id !== p.id; });
-    registros.forEach(function (x) { if (x.pastaId === p.id) x.pastaId = null; });
-    if (estado.pasta === p.id) estado.pasta = O.SEM_PASTA;
-    desenhar();
-    var liberados = (r.dados && r.dados.liberados) || 0;
-    UI.avisoOk("Pasta “" + p.nome + "” excluída." + (liberados ? " " + liberados + " personagem(ns) agora em “Sem pasta”." : ""));
+    return (buscando() ? m.visiveis.length + " de " + total + " personagem(ns) passam pela busca" : total + " personagem(ns)") + " · de todas as pastas";
   }
 
   /* =================================================================
@@ -1727,6 +811,7 @@
     goblins: "Goblins e dados que explodem.",
     brutal: "Slasher com pilhas de dados.",
     tormenta20: "Fantasia medieval em Arton.",
+    hda: "Heróis de Ooo, proezas e magníficos.",
     universal: "Modelo flexível, para qualquer sistema.",
   };
 
@@ -1740,6 +825,7 @@
     brutal: function () { return abrirCriacaoBrutal(); },
     tormenta20: function () { return abrirCriacaoTormenta20(); },
     ordem2: function () { return abrirCriacaoOrdem2(); },
+    hda: function () { return abrirCriacaoHda(); },
     universal: function () { return abrirCriacao(); },
   };
 
@@ -1825,6 +911,35 @@
     global.RAMABrutalCriar.abrir({ campanhas: campanhas });
   }
 
+  /* A criação de Hora de Aventura: esta página traz só o carregador, e
+     o resto do sistema vem quando a pessoa pede (js/hda/carregar.js). */
+  /* Hora de Aventura (v10.x): a criação guiada numa janela, aqui mesmo.
+     Abrir não grava nada; "Salvar sem concluir" grava uma personagem
+     incompleta, que o cartão retoma na mesma janela. */
+  async function carregarHda() {
+    if (!global.RAMAHdACarregar) {
+      UI.avisoErro("A criação de Hora de Aventura não está disponível nesta página.");
+      return false;
+    }
+    try { await global.RAMAHdACarregar.garantir(); }
+    catch (e) { UI.avisoErro("Os arquivos de Hora de Aventura não carregaram. Recarregue a página e tente de novo."); return false; }
+    return true;
+  }
+  async function abrirCriacaoHda() {
+    if (!(await carregarHda())) return;
+    var campanhas = [];
+    var r = await global.RAMAApi.listarCampanhas();
+    if (r.ok) campanhas = r.dados || [];
+    global.RAMAHdACriar.abrir({ campanhas: campanhas, aoSalvar: function () { carregar(); } });
+  }
+  function criacaoHdaAberta(p) {
+    return !!p && String(p.sistema || "") === "hda" && String(p.classe || "").indexOf("criação em andamento") >= 0;
+  }
+  async function retomarCriacaoHda(p) {
+    if (!(await carregarHda())) return;
+    global.RAMAHdACriar.abrir({ personagemId: p.id, aoSalvar: function () { carregar(); } });
+  }
+
   /* =================================================================
      CRIAÇÃO UNIVERSAL
      -----------------------------------------------------------------
@@ -1868,9 +983,9 @@
       },
     });
 
-    var criando = false;
+    var envio = UI.criacaoDeFicha({ janela: function () { return m; }, contexto: "criação de personagem" });
 
-    UI.modal({
+    var m = UI.modal({
       titulo: "Novo personagem",
       conteudo: [
         el("div.faixa", {}, [previa, botaoFoto]),
@@ -1884,9 +999,7 @@
         {
           rotulo: "Criar registro",
           classe: "r-botao--principal",
-          aoClicar: async function (fechar) {
-            if (criando) return;
-
+          aoClicar: function () {
             var valor = nome.entrada.value.trim();
             if (!valor) {
               nome.marcarErro("Informe um nome para o personagem.");
@@ -1894,29 +1007,15 @@
               return;
             }
 
-            criando = true;
-            var ficha = global.RAMAFicha.criarFicha({
-              nome: valor,
-              tipoFicha: "universal",
-              classe: classe.entrada.value.trim(),
-              origem: origem.entrada.value.trim(),
-              campanhaId: campanha.entrada.value || null,
-            });
-
-            var r = await global.RAMAApi.criarPersonagem(ficha);
-            criando = false;
-
-            if (!r.ok) { UI.avisoDeFalha(r, "criação de personagem"); return; }
-
-            /* A foto vai numa gravação própria: ela não faz parte do
-               JSON da ficha e a ficha não deve esperar por ela. */
-            if (fotoPreparada && r.dados && r.dados.id) {
-              var f = await global.RAMAApi.salvarFoto(r.dados.id, fotoPreparada);
-              if (!f.ok) UI.avisoAtencao("O personagem foi criado, mas a foto não subiu. Você pode tentar de novo na ficha.");
+            function preenchido() {
+              return { nome: nome.entrada.value.trim(), classe: classe.entrada.value.trim(), origem: origem.entrada.value.trim(), campanhaId: campanha.entrada.value || null };
             }
-
-            fechar();
-            location.href = U.url("ficha/?id=" + encodeURIComponent(r.dados.id));
+            return envio.enviar({
+              botao: "Criar registro",
+              rascunho: preenchido,
+              montar: function () { return global.RAMAFicha.criarFicha(Object.assign({ tipoFicha: "universal" }, preenchido())); },
+              foto: function () { return fotoPreparada; },
+            });
           },
         },
       ],
@@ -1966,7 +1065,7 @@
     sistema: "",
     papel: "",
     copiando: {},          // personagemId → true
-    operacoes: {},         // personagemId → id da operação de cópia em curso
+    operacoes: {},         // personagemId → a gravação da cópia em curso (ver copiarPersonagem)
   };
   var meusDesatualizados = false;
 
@@ -1995,7 +1094,8 @@
   function trocarContexto(chave) {
     if (chave === contexto) return;
     contexto = chave;
-    fecharExpansao(true);
+    P.fecharExpansao(true);
+    S.sair();
     gravarEstadoNaUrl();
     if (chave === "recebidos") {
       if (recebidos.estado === "nada" || recebidos.estado === "erro" || Date.now() - recebidos.carregadoEm > RENOVAR_MS) carregarRecebidos();
@@ -2053,6 +1153,7 @@
     var cursor = null;
     try { cursor = foco && ativo.selectionStart !== undefined ? ativo.selectionStart : null; } catch (e) { cursor = null; }
 
+    painel.classList.remove("painel-celular");
     U.trocar(painel, [
       cabecalho(),
       abasDeContexto(),
@@ -2193,31 +1294,31 @@
   }
 
   /* Uma cópia por intenção: a nova tentativa depois de uma falha de rede
-     manda o MESMO id, e o servidor devolve a cópia que já fez. */
-  async function copiarRecebida(p) {
+     retoma a MESMA, e o servidor devolve a que já fez. Concluída ou recusada,
+     o botão começa outra; o aviso de antes (`aviso`, o `retomar` da resposta)
+     já não faz nada. */
+  async function copiarRecebida(p, aviso) {
     if (recebidos.copiando[p.id]) return;
     recebidos.copiando[p.id] = true;
-    if (!recebidos.operacoes[p.id]) recebidos.operacoes[p.id] = global.RAMAApi.novaOperacao();
+    var envio = recebidos.operacoes[p.id];
+    if (!envio || envio.encerrada) envio = recebidos.operacoes[p.id] = {};
     desenhar();
     var r;
     try {
-      r = await global.RAMAApi.copiarPersonagem(p.id, recebidos.operacoes[p.id]);
+      r = await global.RAMAApi.copiarPersonagem(p.id, aviso || envio);
     } finally {
       delete recebidos.copiando[p.id];
     }
-    if (!r || !r.ok) {
-      var deRede = !r || r.erro === "sem_conexao" || r.erro === "prazo" || r.erro === "servidor_falhou";
-      if (!deRede) delete recebidos.operacoes[p.id];
+    if (!r.ok) {
       desenhar();
-      if (r && r.erro === "nao_encontrado") {
+      if (r.erro === "nao_encontrado") {
         UI.avisoAtencao("Esta ficha não está mais compartilhada com você — ou foi excluída. Atualizando a lista.");
         carregarRecebidos({ silencioso: true });
         return;
       }
-      UI.avisoDeFalha(r || {}, "cópia", { tentarDeNovo: function () { copiarRecebida(p); } });
+      UI.avisoDeFalha(r, "cópia da ficha", { nome: p.nome, origemRetoma: true, tentarDeNovo: function () { copiarRecebida(p, r.retomar); } });
       return;
     }
-    delete recebidos.operacoes[p.id];
     meusDesatualizados = true;
     desenhar();
     (r.avisos || []).forEach(function (t) { UI.avisoAtencao(t); });
@@ -2227,17 +1328,25 @@
     });
   }
 
-  async function duplicar(p) {
+  /* Como em copiarRecebida: sem resposta, duplicar de novo a mesma ficha
+     retoma a cópia de antes. */
+  var duplicacoes = {};
+  async function duplicar(p, deAviso) {
     if (ocupados["dup:" + p.id]) return;
     ocupados["dup:" + p.id] = true;
+    var envio = duplicacoes[p.id];
+    if (!envio || envio.encerrada) envio = duplicacoes[p.id] = {};
     var aviso = UI.aviso("Duplicando " + (p.nome || "personagem") + "…", { duracao: 30000 });
-    var r = await global.RAMAApi.duplicarPersonagem(p.id);
+    var r = await global.RAMAApi.duplicarPersonagem(p.id, deAviso || envio);
     aviso();
     delete ocupados["dup:" + p.id];
 
-    if (!r.ok) { UI.avisoDeFalha(r, "duplicação"); return; }
+    if (!r.ok) {
+      UI.avisoDeFalha(r, "duplicação", { nome: p.nome, origemRetoma: "Duplicar", tentarDeNovo: function () { duplicar(p, r.retomar); } });
+      return;
+    }
 
-    UI.avisoOk("Cópia criada" + (p.pastaId ? " na pasta “" + nomeDoLugar(p.pastaId) + "”." : "."));
+    UI.avisoOk((r.repetida ? "A cópia já tinha sido criada, e nenhuma outra entrou" : "Cópia criada") + (p.pastaId ? " na pasta “" + P.nomeDoLugar(p.pastaId) + "”." : "."));
     await carregar();
   }
 

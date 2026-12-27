@@ -1444,19 +1444,19 @@
     var l = [];
     var d = dadosDoItem(item);
     if (ehLancador(item)) {
-      l.push({ rotulo: "Disparar (" + d.lancador.carregadas.length + " de " + d.lancador.capacidade + " carregadas)…", aoClicar: function () { dispararLancador(ctx, item); } });
-      l.push({ rotulo: "Recarregar 1 granada 40 mm (movimento)…", aoClicar: function () { carregar(ctx, item); } });
+      l.push({ jogo: "Disparar", rotulo: "Disparar (" + d.lancador.carregadas.length + " de " + d.lancador.capacidade + " carregadas)…", aoClicar: function () { dispararLancador(ctx, item); } });
+      l.push({ jogo: "Recarregar", rotulo: "Recarregar 1 granada 40 mm (movimento)…", aoClicar: function () { carregar(ctx, item); } });
       if (d.lancador.carregadas.length) l.push({ rotulo: "Tirar a última granada", aoClicar: function () { descarregar(ctx, item); } });
     }
     var explosivo = ehGranada(item) || /\.(geral|amaldicoado)\.(dinamite|explosivo-plastico|galao-vermelho|mina-antipessoal)/.test(String(item.origemCatalogoId || "")) || !!d.autoral;
     if (explosivo) {
       if (d.modeloGranada === "40mm") l.push({ rotulo: "Granada 40 mm: só pelo lança-granadas", aoClicar: function () { UI.aviso("Granadas 40 mm não funcionam arremessadas — carregue num lança-granadas (AS4 p. 71)."); } });
-      else l.push({ rotulo: "Usar explosivo (arremessar / detonar)…", aoClicar: function () { usarExplosivo(ctx, item, { via: "maos" }); } });
+      else l.push({ jogo: "Usar", rotulo: "Usar explosivo (arremessar / detonar)…", aoClicar: function () { usarExplosivo(ctx, item, { via: "maos" }); } });
     }
     var focos = A4().dados(o).foco.itens;
     if (focos.indexOf(item.id) >= 0) {
-      if (d.empunhada) l.push({ rotulo: "Guardar (Foco Gravitacional: 0 espaços)", aoClicar: function () { delete item.ordem.empunhada; salvar(ctx); } });
-      else l.push({ rotulo: "Empunhar (Foco Gravitacional: 1d100)", aoClicar: function () {
+      if (d.empunhada) l.push({ jogo: "Guardar", rotulo: "Guardar (Foco Gravitacional: 0 espaços)", aoClicar: function () { delete item.ordem.empunhada; salvar(ctx); } });
+      else l.push({ jogo: "Empunhar", rotulo: "Empunhar (Foco Gravitacional: 1d100)", aoClicar: function () {
         var v = rolar("1d100");
         if (A4().focoVoou(v)) {
           salvar(ctx);
@@ -1481,17 +1481,18 @@
     var o = ordemDe(ctx);
     var d = dadosDoItem(item);
     var l = [];
-    if (d.modeloGranada === "40mm") l.push(["Modelo", "40 mm: só funciona disparada por um lança-granadas (AS4 p. 71)."]);
+    if (d.modeloGranada === "40mm") l.push(["Modelo", "40 mm: só funciona disparada por um lança-granadas (AS4 p. 71).", { tom: "restricao" }]);
     if (d.autoral) l.push(["Autoral", "Feito por " + (d.autoral.autor || "um granadeiro") + (d.autoral.missao ? " (missão " + d.autoral.missao + ")" : "") +
-      (d.autoral.apressado ? " — às pressas: 25% de explodir na mão ao usar." : ".")]);
+      (d.autoral.apressado ? " — às pressas: 25% de explodir na mão ao usar." : "."), d.autoral.apressado ? { tom: "restricao", curto: "25% de explodir na mão" } : null]);
     if (d.foraDoLimite) l.push(["Limite de itens", "Não conta (Meus Bebês); ocupa espaço normalmente."]);
-    if (d.lancador) l.push(["Carregadas", d.lancador.carregadas.length + " de " + d.lancador.capacidade +
+    if (d.lancador) l.push(["Carga", d.lancador.carregadas.length + " de " + d.lancador.capacidade, { leitura: { valor: d.lancador.carregadas.length + " de " + d.lancador.capacidade, nota: "granadas" } }]);
+    if (d.lancador && d.lancador.carregadas.length) l.push(["Carregadas", d.lancador.carregadas.length + " de " + d.lancador.capacidade +
       (d.lancador.carregadas.length ? ": " + d.lancador.carregadas.map(function (g) { return g.nome; }).join(", ") : "") + "."]);
     if (d.quaseNovo) l.push(["Quase Novo", "+" + d.quaseNovo.pvExtra + " PV adicionais (manutenção no interlúdio " + d.quaseNovo.interludio + ")."]);
     (d.modificacoes || []).forEach(function (m) {
       if (m.temporaria === "interludio") l.push(["Temporária", m.nome + ": até o início do próximo interlúdio (Quase Novo)."]);
     });
-    if (A4().dados(o).foco.itens.indexOf(item.id) >= 0) l.push(["Foco Gravitacional", d.empunhada ? "Empunhado: ocupa espaço." : "Guardado: ocupa 0 espaços (uma unidade)."]);
+    if (A4().dados(o).foco.itens.indexOf(item.id) >= 0) l.push(["Foco Gravitacional", d.empunhada ? "Empunhado: ocupa espaço." : "Guardado: ocupa 0 espaços (uma unidade).", { tom: d.empunhada ? "ativo" : "condicao" }]);
     return l;
   }
 

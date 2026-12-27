@@ -56,7 +56,10 @@
      não é o "Tipo" do dano; o botão sem campos ("Nova noite") não manda
      os do vizinho. */
   function formulario(nome, filhos) { return el("div.formulario-contido", { dataset: { formulario: nome } }, filhos); }
-  function marca(rotulo, marcado, aoMudar) { return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: !!marcado, onchange: function (ev) { aoMudar(ev.currentTarget.checked); } }), el("span", { texto: rotulo })]); }
+  /* Quem recebe a ação: a lista muda com a tela aberta (U.campoDeAlvo). */
+  function alvoDaAcao(rotulo, opcoes, valor) { return U.campoDeAlvo(selecao(rotulo, opcoes, valor)); }
+  /* `id`: de quem é a caixa, para ela não depender do nome. */
+  function marca(rotulo, marcado, aoMudar, id) { return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: !!marcado, dataset: id ? { rascunho: "de:" + id } : {}, onchange: function (ev) { aoMudar(ev.currentTarget.checked); } }), el("span", { texto: rotulo })]); }
 
   var FRASES = {
     checagem: function (e) { return "Checagem " + (e.sucesso ? "sem custo" : "— a Fome sobe"); },
@@ -73,34 +76,61 @@
 
   function aba(ctx) {
     var alvo = el("div.pilha.vamp-cronica", {}, [UI.carregando("Abrindo a crônica", { forma: "mesa", recursos: 3 })]);
-    var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, ocupado: false, personagens: [] };
+    var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, personagens: null, meus: meusIds() };
 
     /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
        a revisão nem o papel. */
-    var leituras = U.ordemDeLeituras();
+    var leituras = U.ordemDeLeituras(), pedidas = 0, antesDaLista = 0;
     async function carregar(segundoPlano) {
-      var vez = leituras.pedir();
+      var vez = leituras.pedir(), n = ++pedidas;
       var r = await global.RAMAApi.lerVampiro(ctx.campanhaId, { segundoPlano: !!segundoPlano });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.rev)) return;
-      receber(r);
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.rev)) return r;
+      receber(r, n);
       if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      mesa.conferir();
+      return r;
     }
-    function receber(r) {
+    function receber(r, n) {
       mem.rev = U.inteiro(r.rev, 0);
       mem.mestre = !!(r.dados && r.dados.mestre);
       mem.estado = mem.mestre ? CR().normalizar(r.dados.estado) : null;
       mem.vista = mem.mestre ? null : r.dados.vista;
-      if (r.dados && Array.isArray(r.dados.personagens)) mem.personagens = r.dados.personagens;
+      /* A leitura que já estava no ar quando a lista da campanha chegou pode
+         trazer quem já saiu. */
+      if (r.dados && Array.isArray(r.dados.personagens) && n > antesDaLista) mem.personagens = r.dados.personagens;
     }
 
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return mesa.ocupada() ? global.RAMASincronia.OCUPADA : carregar(true); }
     if (ctx.aoAtualizar) {
-      ctx.aoAtualizar("cronica", function () { if (!mem.ocupado) carregar(true); });
-      ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) U.manterRascunhos(alvo, pintar); });
+      ctx.aoAtualizar("cronica", reler);
+      /* A lista da campanha chegou: ela já diz quem entrou, quem saiu e o nome
+         de agora, sem outra leitura da crônica. */
+      ctx.aoAtualizar("personagens", function () {
+        antesDaLista = pedidas;
+        mem.personagens = daCampanha();
+        if (mesa.ocupada()) return global.RAMASincronia.OCUPADA;
+        /* O que um jogador vê da crônica depende de quais fichas são dele, e
+           quem decide é o servidor. */
+        var eram = mem.meus;
+        mem.meus = meusIds();
+        if (!mem.mestre && eram !== mem.meus) return carregar(true);
+        U.manterRascunhos(alvo, pintar);
+      });
     }
 
-    /* Os PCs de Vampiro: os que o servidor listou (pela projeção). */
-    function pcs() { return mem.personagens.length ? mem.personagens : ctx.personagens.filter(function (p) { return p.tipoFicha === "vampiro"; }).map(function (p) { return { id: p.id, nome: p.nome }; }); }
+    /* Os PCs de Vampiro: o que chegou por último, a lista da campanha ou a
+       leitura da crônica. Vazia é resposta: ninguém está vinculado. */
+    function pcs() { return mem.personagens || daCampanha(); }
+    /* Quem já estava fica no lugar, e quem chega entra no fim. Uma ficha que
+       ninguém conseguiu ler agora vem sem sistema: a que já estava continua. */
+    function daCampanha() {
+      var eram = (mem && mem.personagens || []).map(function (p) { return p.id; });
+      return ctx.personagens.filter(function (p) { return p.tipoFicha === "vampiro" || (!p.tipoFicha && eram.indexOf(p.id) >= 0); }).map(function (p) { return { id: p.id, nome: p.nome, vez: (eram.indexOf(p.id) + 1) || Infinity }; }).sort(function (a, b) { return a.vez === b.vez ? 0 : a.vez - b.vez; });
+    }
+    function meusIds() { return ctx.personagens.filter(function (p) { return p.souDono; }).map(function (p) { return p.id; }).join(); }
+    function ehPc(id) { return pcs().some(function (p) { return p.id === id; }); }
     function nomeDe(id) {
       var pc = pcs().filter(function (p) { return p.id === id; })[0];
       if (pc) return pc.nome;
@@ -113,52 +143,50 @@
       return pcs().map(function (p) { return { valor: p.id, rotulo: p.nome + " (PC)" }; }).concat(e ? e.personagens.map(function (p) { return { valor: p.id, rotulo: p.nome + (p.visivel === false ? " (oculto)" : "") }; }) : []);
     }
 
+    /* A gravação do estado inteiro, os momentos que ela leva às fichas, e o
+       que cada parte faz sem resposta (js/fila.js). */
+    var mesa = global.RAMAFila.mesa({
+      chave: "cronica:" + ctx.campanhaId, raiz: alvo, contexto: "gravação da crônica",
+      outra: "Outra janela mudou a crônica antes. A tela foi atualizada: confira e refaça.",
+      rev: function () { return mem.rev; }, novoId: opId,
+      salvar: function (rev, id, estado) { return global.RAMAApi.salvarVampiro(ctx.campanhaId, rev, id, estado); },
+      /* Só uma revisão mais nova já aceita fica no lugar do estado desta resposta. */
+      receber: function (g) { if (leituras.gravou(g.rev)) receber(g, 0); },
+      reler: function () { return carregar(true); }, pintar: pintar,
+      depois: function (p) { var m = p.r.momentos; return m && m.length ? levar(p.id + "-m", { tipo: "momentos", momentos: m }, true) : null; },
+    });
+
     /* Uma operação na crônica: cópia → regra → gravação → momentos. */
-    async function operar(fn) {
-      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
-      U.tentarGravar(alvo);
-      if (mem.ocupado) return false;
-      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
-         ação partiu. */
-      if (U.restaurandoRascunhos()) return false;
-      var envio = U.prepararEnvio(alvo);
-      var copia = CR().normalizar(U.copiar(mem.estado));
-      var r = fn(copia) || { ok: true };
-      if (r.ok === false) { UI.avisoAtencao(r.motivo || "Não deu para aplicar."); return false; }
-      mem.ocupado = true;
-      var id = opId();
-      try {
-        var g = await global.RAMAApi.salvarVampiro(ctx.campanhaId, mem.rev, id, copia);
-        if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) { if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar); UI.avisoAtencao("Outra janela mudou a crônica antes. A tela foi atualizada: confira e refaça."); return false; }
-          UI.avisoDeFalha(g, "gravação da crônica");
-          return false;
-        }
-        /* Confirmado: revisão, estado e envio valem desde já — uma leitura
-           antiga que chegue enquanto os efeitos vão às fichas não volta a
-           tela nem a revisão da próxima gravação. E a confirmação atrasada
-           não volta uma leitura mais nova já aceita (a 10 antes da 9): o
-           envio está confirmado e os efeitos seguem, mas o estado e a
-           revisão continuam os da 10. */
-        if (leituras.gravou(g.rev)) receber(g);
-        U.confirmarEnvio(envio);
-        if (r.momentos && r.momentos.length) await operarFichas(id + "-m", { tipo: "momentos", momentos: r.momentos });
-        U.manterRascunhos(alvo, pintar, { envio: envio });
-        return true;
-      } finally { mem.ocupado = false; }
+    function operar(fn) {
+      return mesa.operar(function () {
+        var copia = CR().normalizar(U.copiar(mem.estado));
+        var r = fn(copia) || { ok: true };
+        if (r.ok === false) { UI.avisoAtencao(r.motivo || "Não deu para aplicar."); return null; }
+        return { estado: copia, r: r };
+      });
     }
 
-    /* Nas fichas (momentos, XP, Máculas, dano, Diablerie): o servidor
-       aplica, uma vez por id. */
-    async function operarFichas(id, operacao) {
-      var r = await global.RAMAApi.vampiroOperar(ctx.campanhaId, id, operacao);
-      if (!r.ok) { UI.avisoDeFalha(r, "aplicar nas fichas", { tentarDeNovo: function () { operarFichas(id, operacao); } }); return r; }
+    /* XP, Máculas, dano, Diablerie: só nas fichas. */
+    async function operarFichas(operacao) {
+      var r = await levar(opId(), operacao);
+      if (!r.ok) { UI.avisoDeFalha(r, "aplicar nas fichas"); return; }
+      UI.avisoDeRepetida(r);
+      /* XP e Checagem pulam a ficha que saiu da campanha com o pedido a
+         caminho. As outras ações o servidor recusa inteiras. */
+      var eram = operacao.tipo === "xp" ? operacao.personagens.length : operacao.tipo === "momentos" ? 1 : 0, foram = (r.dados && r.dados.gravadas) || 0;
+      if (!r.repetida && foram < eram) UI.avisoAtencao(eram === 1 ? "Não foi aplicado: a ficha não está mais nesta campanha." : (eram - foram) + " das " + eram + " fichas não receberam: não estão mais nesta campanha.", { duracao: 9000 });
+    }
+
+    /* Nas fichas: o servidor aplica, uma vez por id. */
+    async function levar(id, operacao, daMesa) {
+      var r = await global.RAMAApi.vampiroOperar(ctx.campanhaId, id, operacao, daMesa);
+      if (!r.ok) return r;
       var evs = (r.dados && r.dados.eventos) || [];
       var porPc = {};
       evs.forEach(function (e) { var f = FRASES[e.tipo]; var t = f ? f(e) : ""; if (!t) return; (porPc[e.personagem] = porPc[e.personagem] || []).push(t); });
       var frases = Object.keys(porPc).map(function (k) { return nomeDe(k) + ": " + porPc[k].slice(0, 3).join(", "); });
       if (frases.length) UI.aviso(frases.slice(0, 4).join(" · ") + (frases.length > 4 ? " …" : ""), { duracao: 10000 });
-      if (r.dados && r.dados.gravadas && ctx.sincronizarAgora) ctx.sincronizarAgora();
+      if (ctx.sincronizarAgora && (r.repetida || (r.dados && r.dados.gravadas))) ctx.sincronizarAgora();
       return r;
     }
 
@@ -281,7 +309,7 @@
         titulo: "Encerrar a sessão",
         conteudo: [
           linha("Quem trabalhou a Ambição recupera 1 Agravado de FdV. Quem tem Máculas rola o Remorso agora."),
-          el("div.pilha.pilha--curta", {}, pcs().map(function (p) { return marca(p.nome + ": trabalhou a Ambição", false, function (v) { amb[p.id] = v; }); })),
+          el("div.pilha.pilha--curta", {}, pcs().map(function (p) { return marca(p.nome + ": trabalhou a Ambição", false, function (v) { amb[p.id] = v; }, p.id); })),
           xp, marca("Fim da história (+1 XP)", false, function (v) { fim = v; }),
         ],
         botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Encerrar", classe: "r-botao--principal", aoClicar: function (f) {
@@ -297,34 +325,36 @@
       var xpPara = {};
       var xpValor = UI.campo({ rotulo: "XP", tipo: "numero", valor: 1 });
       var xpMotivo = campo("Motivo", "", { limite: 200 });
-      var macPc = selecao("Personagem", opcoesPc, lista[0].id), macN = UI.campo({ rotulo: "Máculas", tipo: "numero", valor: 1 }), macMotivo = campo("Motivo (Princípio violado…)", "", { limite: 200 });
-      var danoPc = selecao("Personagem", opcoesPc, lista[0].id);
+      var macPc = alvoDaAcao("Personagem", opcoesPc, lista[0].id), macN = UI.campo({ rotulo: "Máculas", tipo: "numero", valor: 1 }), macMotivo = campo("Motivo (Princípio violado…)", "", { limite: 200 });
+      var danoPc = alvoDaAcao("Personagem", opcoesPc, lista[0].id);
       var danoTrilha = selecao("Trilha", [{ valor: "vitalidade", rotulo: "Vitalidade" }, { valor: "forcaDeVontade", rotulo: "Força de Vontade" }], "vitalidade");
       var danoTipo = selecao("Tipo", [{ valor: "superficial", rotulo: "Superficial" }, { valor: "agravado", rotulo: "Agravado" }], "superficial");
       var danoN = UI.campo({ rotulo: "Quanto", tipo: "numero", valor: 1 });
       var danoFonte = selecao("Fonte", [{ valor: "fisico", rotulo: "Física" }, { valor: "social", rotulo: "Social" }, { valor: "fogo", rotulo: "Fogo" }, { valor: "sol", rotulo: "Sol" }], "fisico");
-      var checPc = selecao("Pedir Checagem de", opcoesPc, lista[0].id), checMotivo = campo("Motivo", "", { limite: 80 });
-      var diaQuem = selecao("Diabolista", opcoesPc, lista[0].id), diaVit = selecao("Vítima (PC)", opcoesPc, lista[lista.length - 1].id);
+      var checPc = alvoDaAcao("Pedir Checagem de", opcoesPc, lista[0].id), checMotivo = campo("Motivo", "", { limite: 80 });
+      var diaQuem = alvoDaAcao("Diabolista", opcoesPc, lista[0].id), diaVit = alvoDaAcao("Vítima (PC)", opcoesPc, lista[lista.length - 1].id);
       return el("div.pilha", {}, [
         el("h4.t-rotulo", { texto: "Conceder XP" }),
-        formulario("conceder-xp", [el("div.vamp-criar__checks", {}, lista.map(function (p) { return marca(p.nome, false, function (v) { xpPara[p.id] = v; }); })),
+        formulario("conceder-xp", [el("div.vamp-criar__checks", {}, lista.map(function (p) { return marca(p.nome, false, function (v) { xpPara[p.id] = v; }, p.id); })),
         el("div.editar-grade", {}, [xpValor, xpMotivo, mini("Conceder", function () {
           var ids = Object.keys(xpPara).filter(function (k) { return xpPara[k]; });
           if (!ids.length) { UI.avisoAtencao("Marque quem recebe."); return; }
-          operarFichas(opId(), { tipo: "xp", personagens: ids, valor: U.inteiro(xpValor.entrada.value, 0), motivo: xpMotivo.entrada.value || "Narrador" });
+          operarFichas({ tipo: "xp", personagens: ids, valor: U.inteiro(xpValor.entrada.value, 0), motivo: xpMotivo.entrada.value || "Narrador" });
         })])]),
         el("h4.t-rotulo", { texto: "Máculas" }),
-        el("div.editar-grade", { dataset: { formulario: "maculas" } }, [macPc, macN, macMotivo, mini("Aplicar", function () { operarFichas(opId(), { tipo: "maculas", persona: macPc.entrada.value, valor: U.inteiro(macN.entrada.value, 1), motivo: macMotivo.entrada.value }); })]),
+        el("div.editar-grade", { dataset: { formulario: "maculas" } }, [macPc, macN, macMotivo, mini("Aplicar", function () { var quem = U.alvoDe(macPc); if (quem) operarFichas({ tipo: "maculas", persona: quem, valor: U.inteiro(macN.entrada.value, 1), motivo: macMotivo.entrada.value }); })]),
         el("h4.t-rotulo", { texto: "Dano" }),
-        el("div.editar-grade", { dataset: { formulario: "dano" } }, [danoPc, danoTrilha, danoTipo, danoN, danoFonte, mini("Aplicar", function () { operarFichas(opId(), { tipo: "dano", persona: danoPc.entrada.value, trilha: danoTrilha.entrada.value, tipoDeDano: danoTipo.entrada.value, valor: U.inteiro(danoN.entrada.value, 1), fonte: danoFonte.entrada.value }); })]),
+        el("div.editar-grade", { dataset: { formulario: "dano" } }, [danoPc, danoTrilha, danoTipo, danoN, danoFonte, mini("Aplicar", function () { var quem = U.alvoDe(danoPc); if (quem) operarFichas({ tipo: "dano", persona: quem, trilha: danoTrilha.entrada.value, tipoDeDano: danoTipo.entrada.value, valor: U.inteiro(danoN.entrada.value, 1), fonte: danoFonte.entrada.value }); })]),
         el("h4.t-rotulo", { texto: "Checagem de Sangue" }),
-        el("div.editar-grade", { dataset: { formulario: "checagem" } }, [checPc, checMotivo, mini("Rolar no servidor", function () { operarFichas(opId(), { tipo: "momentos", momentos: [{ tipo: "checagem", personagemId: checPc.entrada.value, motivo: checMotivo.entrada.value || "Narrador" }] }); })]),
+        el("div.editar-grade", { dataset: { formulario: "checagem" } }, [checPc, checMotivo, mini("Rolar no servidor", function () { var quem = U.alvoDe(checPc); if (quem) operarFichas({ tipo: "momentos", momentos: [{ tipo: "checagem", personagemId: quem, motivo: checMotivo.entrada.value || "Narrador" }] }); })]),
         el("h4.t-rotulo", { texto: "Diablerie consumada" }),
         linha("As etapas por turno (Força + Determinação, Dif. 3) são roladas na ficha do diabolista. Aqui se registra o fim: a vítima sofre a Morte Final; o diabolista recebe o processo do livro."),
         el("div.editar-grade", { dataset: { formulario: "diablerie" } }, [diaQuem, diaVit, mini("Consumar", function () {
-          if (diaQuem.entrada.value === diaVit.entrada.value) return;
-          UI.confirmar({ titulo: "Diablerie", texto: nomeDe(diaQuem.entrada.value) + " consome " + nomeDe(diaVit.entrada.value) + ". A vítima sofre a Morte Final (a ficha fica).", rotuloConfirmar: "Consumar", perigo: true }).then(function (sim) {
-            if (sim) operarFichas(opId(), { tipo: "diablerie", quem: diaQuem.entrada.value, vitima: diaVit.entrada.value });
+          var quem = U.alvoDe(diaQuem), vitima = quem && U.alvoDe(diaVit);
+          if (!vitima || quem === vitima) return;
+          UI.confirmar({ titulo: "Diablerie", texto: nomeDe(quem) + " consome " + nomeDe(vitima) + ". A vítima sofre a Morte Final (a ficha fica).", rotuloConfirmar: "Consumar", perigo: true }).then(function (sim) {
+            if (sim && !(ehPc(quem) && ehPc(vitima))) UI.avisoAtencao("Nada foi feito: uma das duas fichas saiu da campanha.");
+            else if (sim) operarFichas({ tipo: "diablerie", quem: quem, vitima: vitima });
           });
         })]),
       ]);
@@ -345,7 +375,7 @@
       var tipo = selecao("Tipo de coterie", [{ valor: "", rotulo: "Sem tipo" }].concat(Object.keys(C().COTERIES).map(function (k) { return { valor: k, rotulo: C().COTERIES[k].nome }; })), co.tipo);
       tipo.entrada.addEventListener("change", function () { operar(function (x) { return CR().definirCoterie(x, { tipo: tipo.entrada.value }); }); });
       var membros = el("div.vamp-criar__checks", {}, pcs().map(function (p) {
-        return marca(p.nome, co.membros.indexOf(p.id) >= 0, function (v) { operar(function (x) { var m = x.coterie.membros.filter(function (y) { return y !== p.id; }); if (v) m.push(p.id); return CR().definirCoterie(x, { membros: m }); }); });
+        return marca(p.nome, co.membros.indexOf(p.id) >= 0, function (v) { operar(function (x) { var m = x.coterie.membros.filter(function (y) { return y !== p.id; }); if (v) m.push(p.id); return CR().definirCoterie(x, { membros: m }); }); }, p.id);
       }));
       var dominio = el("div.editar-grade", {}, ["chasse", "lien", "portillon"].map(function (k) {
         return el("div.r-campo", {}, [el("span.t-rotulo", { texto: C().DOMINIO[k].nome }), UI.passo({ valor: co.dominio[k], minimo: 0, maximo: 5, rotulo: C().DOMINIO[k].nome, aoMudar: function (v) { operar(function (x) { x.coterie.dominio[k] = v; return { ok: true }; }); } })]);
@@ -400,7 +430,7 @@
     function novaRelacao(e) {
       var ops = pessoas();
       if (ops.length < 2) return linha("Adicione PCs ou PNs para ligá-los.");
-      var de = selecao("De", ops, ops[0].valor), para = selecao("Para", ops, ops[1].valor);
+      var de = alvoDaAcao("De", ops, ops[0].valor), para = alvoDaAcao("Para", ops, ops[1].valor);
       var tipo = campo("Tipo (Senhor, Pilar, Aliado, Inimigo…)", "", { limite: 60 });
       var desc = campo("Descrição", "", { limite: 600 });
       var dupla = false, visivel = false;
@@ -408,7 +438,7 @@
         el("div.editar-grade", {}, [de, para, tipo, desc]),
         marca("Nos dois sentidos", false, function (v) { dupla = v; }),
         marca("Visível aos jogadores (só se as duas pontas também forem)", false, function (v) { visivel = v; }),
-        mini("Ligar", function () { if (de.entrada.value === para.entrada.value || !tipo.entrada.value.trim()) return; operar(function (x) { CR().adicionarRelacao(x, { de: de.entrada.value, para: para.entrada.value, tipo: tipo.entrada.value, descricao: desc.entrada.value, direcao: dupla ? "dupla" : "mao", visivel: visivel }); return { ok: true }; }); }),
+        mini("Ligar", function () { if (!U.alvoDe(de) || !U.alvoDe(para) || de.entrada.value === para.entrada.value || !tipo.entrada.value.trim()) return; operar(function (x) { CR().adicionarRelacao(x, { de: de.entrada.value, para: para.entrada.value, tipo: tipo.entrada.value, descricao: desc.entrada.value, direcao: dupla ? "dupla" : "mao", visivel: visivel }); return { ok: true }; }); }),
       ]);
     }
 
@@ -425,7 +455,7 @@
         })) : linha("Nenhum conflito ativo. Ordem: quem age declara; violência física e social seguem p. 123–131."),
         novo("+ Novo conflito", [
           el("div.editar-grade", {}, [nome, tipo]),
-          el("div.vamp-criar__checks", {}, pessoas().map(function (p) { return marca(p.rotulo, false, function (v) { escolhidos[p.valor] = v; }); })),
+          el("div.vamp-criar__checks", {}, pessoas().map(function (p) { return marca(p.rotulo, false, function (v) { escolhidos[p.valor] = v; }, p.valor); })),
           mini("Novo conflito", function () {
             var parts = Object.keys(escolhidos).filter(function (k) { return escolhidos[k]; }).map(function (k) { return { ref: k, nome: nomeDe(k) }; });
             operar(function (x) { CR().novoConflito(x, { nome: nome.entrada.value || "Conflito", tipo: tipo.entrada.value, participantes: parts }); return { ok: true }; });
@@ -461,7 +491,7 @@
     function painelMemoriam(e) {
       var lista = pcs();
       if (!lista.length) return linha("Sem fichas na campanha.");
-      var pc = selecao("Personagem", lista.map(function (p) { return { valor: p.id, rotulo: p.nome }; }), lista[0].id);
+      var pc = alvoDaAcao("Personagem", lista.map(function (p) { return { valor: p.id, rotulo: p.nome }; }), lista[0].id);
       var quando = campo("Quando (memória)", "", { limite: 200 }), objetivo = campo("Objetivo", "", { limite: 400 });
       var pontos = selecao("Pontos do objetivo", [1, 2, 3].map(function (n) { return { valor: String(n), rotulo: String(n) }; }), "1");
       var noLocal = false, artefato = false;
@@ -475,7 +505,7 @@
         el("div.editar-grade", {}, [pc, quando, objetivo, pontos]),
         marca("No local da memória (+2)", false, function (v) { noLocal = v; }),
         marca("Com um artefato da época (+3)", false, function (v) { artefato = v; }),
-        mini("Entrar em Memoriam", function () { operar(function (x) { return CR().iniciarMemoriam(x, { personagemId: pc.entrada.value, quando: quando.entrada.value, objetivo: objetivo.entrada.value, pontos: U.inteiro(pontos.entrada.value, 1), noLocal: noLocal, artefato: artefato }); }); }),
+        mini("Entrar em Memoriam", function () { if (U.alvoDe(pc)) operar(function (x) { return CR().iniciarMemoriam(x, { personagemId: pc.entrada.value, quando: quando.entrada.value, objetivo: objetivo.entrada.value, pontos: U.inteiro(pontos.entrada.value, 1), noLocal: noLocal, artefato: artefato }); }); }),
         ]),
       ]);
     }
@@ -483,7 +513,7 @@
     function painelFavores(e) {
       var ops = pessoas();
       if (ops.length < 2) return linha("Adicione PCs ou PNs.");
-      var de = selecao("Quem deve", ops, ops[0].valor), para = selecao("A quem", ops, ops[1].valor);
+      var de = alvoDaAcao("Quem deve", ops, ops[0].valor), para = alvoDaAcao("A quem", ops, ops[1].valor);
       var nivel = selecao("Favor", Object.keys(C().FAVORES).map(function (k) { return { valor: k, rotulo: C().FAVORES[k].nome + " — " + C().FAVORES[k].texto }; }), "trivial");
       var desc = campo("Descrição", "", { limite: 400 });
       var visivel = false;
@@ -495,7 +525,7 @@
         novo("+ Registrar favor", [
         el("div.editar-grade", {}, [de, para, nivel, desc]),
         marca("Visível a todos (as partes sempre veem)", false, function (v) { visivel = v; }),
-        mini("Registrar favor", function () { operar(function (x) { x.favores.push({ id: "fv-" + U.uuid(), de: de.entrada.value, para: para.entrada.value, nivel: nivel.entrada.value, descricao: desc.entrada.value, pago: false, visivel: visivel }); return { ok: true }; }); }),
+        mini("Registrar favor", function () { if (U.alvoDe(de) && U.alvoDe(para)) operar(function (x) { x.favores.push({ id: "fv-" + U.uuid(), de: de.entrada.value, para: para.entrada.value, nivel: nivel.entrada.value, descricao: desc.entrada.value, pago: false, visivel: visivel }); return { ok: true }; }); }),
         ]),
       ]);
     }

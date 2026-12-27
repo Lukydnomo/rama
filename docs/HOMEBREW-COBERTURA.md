@@ -20,6 +20,7 @@ criatura de cada sistema), não na ficha de personagem.
 | Item | Acessório | editor de campos | Nativo | Entra no inventário com as regras do sistema. |
 | Item | Consumível | editor de campos | Nativo | Entra no inventário com as regras do sistema. |
 | Item | Item paranormal | editor de campos | Nativo | Entra no inventário com as regras do sistema. |
+| Item | Item amaldiçoado | editor de campos | Nativo | Entra no inventário com as regras do sistema. |
 | Item | Mochila / recipiente | editor de campos | Nativo | Entra no inventário com as regras do sistema. |
 | Item | Outro (narrativo) | editor de campos | Nativo | Entra no inventário como item narrativo (nome e descrição): as regras ficam com a mesa. |
 | Habilidade | Habilidade / poder | editor de campos | Nativo | Entra nas habilidades da ficha. |
@@ -126,6 +127,19 @@ criatura de cada sistema), não na ficha de personagem.
 | Tipo estrutural | Ameaça | editor próprio (por etapas) | Nativo | Modelo de mesa: aparece na mesa da Diretora, ao configurar o Assassino; a mesa guarda a cópia. |
 | Tipo estrutural | Apavoro | editor próprio (por etapas) | Nativo | Modelo de mesa: aparece na mesa da Diretora, ao configurar o Assassino; a mesa guarda a cópia. |
 
+## Hora de Aventura
+
+| Tipo | Subtipo | Editor | Na ficha | O que entra e o que é manual |
+|---|---|---|---|---|
+| Item | Objeto | editor de campos | Nativo | Entra nos objetos da ficha com o bônus e os efeitos declarados (a cópia fica na ficha). |
+| Item | Arma | editor de campos | Nativo | Entra nos objetos da ficha com o bônus e os efeitos declarados (a cópia fica na ficha). |
+| Item | Armadura | editor de campos | Nativo | Entra nos objetos da ficha com o bônus e os efeitos declarados (a cópia fica na ficha). |
+| Item | Objeto narrativo | editor de campos | Nativo | Entra nos objetos da ficha como objeto narrativo (a mesa decide o uso). |
+| Habilidade | Proeza | editor de campos | Nativo | Escolhida como proeza (na criação e nas compras com XP), com o efeito declarado. A cópia fica na ficha; uma versão nova na biblioteca aparece para atualizar. |
+| Tipo estrutural | Defeito | editor de campos | Nativo | Escolhido na criação (etapa Defeito, em “Da sua biblioteca”), com gatilho, consequência e como enfrentar. A cópia fica na ficha. |
+| Tipo estrutural | Estado | editor de campos | Nativo | Aplicado pela Mesa de Ooo e pela ficha (+ Estado, marcado “Homebrew” na lista), com o prejuízo declarado. A cópia vai junto do estado. |
+| Tipo estrutural | Ação | editor de campos | Nativo | Aparece na lista de ações do teste, na ficha e na mesa (com reação, dificuldades e magníficos). A cópia fica na resolução. |
+
 ## Universal
 
 | Tipo | Subtipo | Editor | Na ficha | O que entra e o que é manual |
@@ -142,11 +156,12 @@ criatura de cada sistema), não na ficha de personagem.
 | Habilidade | Poder | editor de campos | Nativo | Entra nas habilidades da ficha. |
 | Habilidade | Técnica | editor de campos | Nativo | Entra nas habilidades da ficha. |
 | Habilidade | Magia | editor de campos | Nativo | Entra nas habilidades da ficha. |
+| Tipo estrutural | Modelo de progressão | editor próprio (por etapas) | Nativo | Usado na aba Progressão da ficha Universal (Usar modelo da biblioteca), com prévia, a escolha do patamar e os alvos ligados pelo nome. A cópia fica na ficha; uma versão nova chega por Procurar atualização, sem reaplicar nada. |
 
 ## Ações do Modelo Universal
 
 As ações (custo, teste, efeito em recurso, usos) rodam em toda ficha
-(`js/homebrew-recursos.js`). Com recursos nativos: Ordem Paranormal, Ordem Paranormal RPG II, Tormenta20, Vampiro: A Máscara, Malditos Goblins.
+(`js/homebrew-recursos.js`). Com recursos nativos: Ordem Paranormal, Ordem Paranormal RPG II, Tormenta20, Vampiro: A Máscara, Malditos Goblins, Hora de Aventura.
 
 - **Oblívio**: Em Oblívio, o Estresse é por região do corpo: custo e efeito em recurso ficam com a mesa (o teste e os usos funcionam).
 - **BRUTAL**: Em BRUTAL, os Pontos de Tensão moram na mesa da Diretora: custo e efeito em recurso ficam com ela (o teste e os usos funcionam).

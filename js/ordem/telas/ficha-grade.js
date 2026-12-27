@@ -371,6 +371,10 @@
     return el("div.inv-barra", { role: "toolbar", "aria-label": "Forma de " + ref.item.nome }, [
       el("span.inv-barra__item", { texto: ref.item.nome + " · " + I().rotuloEspacos(esp.total) + " espaço(s)" }),
       miniForma(sel.forma, sel.meia, sel.grab),
+      global.RAMAFichaItemOrdem ? el("button.r-botao.r-botao--mini", {
+        type: "button", texto: "Consultar", "aria-label": "Consultar " + ref.item.nome,
+        onclick: function () { consultarItem(ctx, ref.item); },
+      }) : null,
       presets.length ? el("div.inv-barra__formas", {}, presets.map(function (p) {
         return el("button.r-botao.r-botao--mini", { type: "button", title: p.nome, "aria-label": "Forma: " + p.nome, onclick: function () { usarForma(p.forma, est); redesenhar(); } }, [miniForma(p.forma, null, null)]);
       })) : null,
@@ -391,6 +395,14 @@
       el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Cancelar", onclick: function () { sel = null; redesenhar(); } }),
       el("p.t-mini.inv-barra__dica", { texto: "Toque (ou clique) na célula onde a parte destacada deve cair. No computador, dá para arrastar." }),
     ]);
+  }
+
+  /* A ficha do item numa janela, com o menu e a imagem da lista. */
+  function consultarItem(ctx, item) {
+    var SI = global.RAMASecaoInventario;
+    global.RAMAFichaItemOrdem.consultar(ctx, item, function (c, it) {
+      return SI ? { opcoes: SI.opcoesDoItem(c, it, null), icone: SI.iconeDoItem(c, it) } : {};
+    });
   }
 
   function miniForma(forma, meia, grab) {

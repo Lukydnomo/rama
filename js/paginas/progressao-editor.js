@@ -22,6 +22,8 @@
   var UI = global.RAMAUI;
   var el = U.el;
   function P() { return global.RAMAProgressao; }
+  function T() { return global.RAMATestes; }
+  function D() { return global.RAMADados; }
 
   /* ---------------- peças de formulário ---------------- */
 
@@ -85,9 +87,14 @@
   /* =================================================================
      O EDITOR
      opcoes = { modelo, ficha (para os alvos), titulo, rotuloSalvar,
-                aoSalvar(modelo) → Promise<bool> | bool, ajuda, topo }
+                aoSalvar(modelo, rascunho) → Promise<bool> | bool,
+                naFicha, ajuda, topo }
      `topo`: um nó fixo acima das seções (o Homebrew põe ali a imagem),
      fora da repintura.
+     `naFicha`: o modelo é o de uma ficha, e as fórmulas DELA também o
+     citam. Quem salva recebe em `rascunho` os nomes em que cada fórmula do
+     modelo está escrita (deModelo) e a conferência dos problemas
+     (conferir), e pergunta tudo de uma vez (RAMAReferencias.mudarModelo).
      ================================================================= */
 
   function abrir(opcoes) {
@@ -100,7 +107,37 @@
     var sujo = false;
     var abrirSecao = "";
 
-    function mudou(repintar) { sujo = true; if (repintar) pintar(); else { pintarValidacao(); refrescarNomes(); } }
+    function mudou(repintar) { sujo = true; if (repintar) { seguirNomes(); pintar(); } else { pintarValidacao(); refrescarNomes(); } }
+
+    /* AS FÓRMULAS DO PRÓPRIO MODELO ("@NIV * 2") seguem o eixo ou contador
+       que citam, não o texto da sigla: trocar a sigla, o nome ou a ordem as
+       reescreve. `escritas` guarda, de cada uma, o texto e os nomes em que
+       ele está — o que a pessoa digita vale com os nomes da hora. A que
+       perdeu o componente (excluído, ou com a sigla dada a outro) fica como
+       está, sabendo de quem era, para a pergunta de salvar. */
+    var escritas = Object.create(null), ultimos = null;
+    function vista(mod) { return Object.assign({}, ficha, { progressao: { modelo: mod, estado: P().estadoVazio(mod) } }); }
+    function normal() { return P().normalizarModelo(JSON.parse(JSON.stringify(m))); }
+    function nomesDaEscrita(lugar, texto) { var e = escritas[lugar]; return e && (texto === undefined || e.texto === texto) ? e.nomes : ultimos; }
+    function cadaFormula(mod, agora, fn) {
+      T().formulas(vista(mod)).filter(T().daProgressao).forEach(function (x) {
+        var t = x.onde[x.chave], de = nomesDaEscrita(x.lugar, t), r = T().traduzir(t, de, agora, D().MAX_FORMULA), solta = r.perdidas.length || r.longa;
+        fn(x, solta ? t : r.texto, solta ? de : agora);
+      });
+    }
+    function seguirNomes() {
+      var agora = T().nomesDe(vista(normal())), novas = Object.create(null), mudaram = false;
+      ultimos = ultimos || agora;
+      cadaFormula(m, agora, function (x, texto, nomes) {
+        if (x.onde[x.chave] !== texto) { x.onde[x.chave] = texto; mudaram = true; }
+        novas[x.lugar] = { texto: texto, nomes: nomes, id: x.onde.id };
+      });
+      escritas = novas; ultimos = agora;
+      if (mudaram) U.$$("[data-foco]", corpo).forEach(function (n) {
+        var k = /^(?:g|op)-v-(.+)$/.exec(n.dataset.foco);
+        if (k) Object.keys(novas).forEach(function (l) { if (novas[l].id === k[1] && n.value !== novas[l].texto) n.value = novas[l].texto; });
+      });
+    }
 
     /* Renomear um contador, um eixo ou uma melhoria não repinta o editor
        (o foco e o clique seguinte ficam onde estão): os seletores que o
@@ -111,7 +148,12 @@
       x = U.porId(m.melhorias, id);
       return x ? x.nome : null;
     }
+    /* O resumo do ganho cita a fórmula: acompanha a digitação e a sigla. */
+    var resumos = [];
+    function resumoVivo(etiqueta, texto) { var no = el(etiqueta, { texto: texto() }); resumos.push({ no: no, texto: texto }); return no; }
     function refrescarNomes() {
+      resumos = resumos.filter(function (r) { return corpo.contains(r.no); });
+      resumos.forEach(function (r) { var t = r.texto(); if (r.no.textContent !== t) r.no.textContent = t; });
       U.$$("option[data-ent]", corpo).forEach(function (op) {
         var n = nomeDaEntidade(op.dataset.ent);
         if (n !== null && op.textContent !== n) op.textContent = n;
@@ -134,7 +176,11 @@
     }
 
     function pintarValidacao() {
-      var probs = P().validarModelo(P().normalizarModelo(JSON.parse(JSON.stringify(m))), ficha);
+      /* Com as fórmulas como vão ficar: a sigla ainda no meio da digitação
+         não acusa cada uma que a cita. */
+      var pronto = normal();
+      cadaFormula(pronto, T().nomesDe(vista(pronto)), function (x, texto) { x.onde[x.chave] = texto; });
+      var probs = P().validarModelo(pronto, vista(pronto));
       var erros = probs.filter(function (p) { return p.nivel === "erro"; });
       U.trocar(validacao, probs.length ? [
         el("p.t-rotulo", { texto: erros.length ? erros.length + " problema(s) impedem evoluir onde aparecem" : "Avisos" }),
@@ -196,8 +242,8 @@
     function cartaoContador(c, i) {
       return el("div.prog-cartao", {}, [
         el("div.prog-grade", {}, [
-          texto("Nome", c.nome, function (v) { c.nome = v; mudou(); }, { foco: "ct-n-" + c.id, limite: 60 }),
-          texto("Sigla (@)", c.sigla, function (v, x, fim) { c.sigla = v.toUpperCase(); if (fim) x.value = c.sigla; mudou(); }, { foco: "ct-s-" + c.id, limite: 8 }),
+          texto("Nome", c.nome, function (v, x, fim) { c.nome = v; if (fim) seguirNomes(); mudou(); }, { foco: "ct-n-" + c.id, limite: 60 }),
+          texto("Sigla (@)", c.sigla, function (v, x, fim) { c.sigla = v.toUpperCase(); if (fim) { x.value = c.sigla; seguirNomes(); } mudou(); }, { foco: "ct-s-" + c.id, limite: 8 }),
           numero("Valor inicial", c.inicial, function (v) { c.inicial = v; mudou(); }, { foco: "ct-i-" + c.id }),
           selecao("Como conta", [{ valor: "acumulado", rotulo: "Acumulado (só cresce)" }, { valor: "saldo", rotulo: "Saldo (gasto ao avançar ou comprar)" }], c.modo, function (v) { c.modo = v; mudou(true); }, { foco: "ct-m-" + c.id }),
           texto("Unidade", c.unidade, function (v) { c.unidade = v; mudou(); }, { foco: "ct-u-" + c.id, limite: 12, dica: "XP, pts…" }),
@@ -212,8 +258,8 @@
       return el("details.prog-cartao.prog-eixo", { open: m.eixos.length <= 2 ? true : null, dataset: { secao: "eixo-" + e.id } }, [
         el("summary", {}, [el("strong", { texto: e.nome }), el("span.t-mini", { texto: " @" + e.sigla + " · " + e.etapas.length + " etapa(s)" })]),
         el("div.prog-grade", {}, [
-          texto("Nome", e.nome, function (v) { e.nome = v; mudou(); }, { foco: "e-n-" + e.id, limite: 60 }),
-          texto("Sigla (@)", e.sigla, function (v, x, fim) { e.sigla = v.toUpperCase(); if (fim) x.value = e.sigla; mudou(); }, { foco: "e-s-" + e.id, limite: 8 }),
+          texto("Nome", e.nome, function (v, x, fim) { e.nome = v; if (fim) seguirNomes(); mudou(); }, { foco: "e-n-" + e.id, limite: 60 }),
+          texto("Sigla (@)", e.sigla, function (v, x, fim) { e.sigla = v.toUpperCase(); if (fim) { x.value = e.sigla; seguirNomes(); } mudou(); }, { foco: "e-s-" + e.id, limite: 8 }),
           numero("Valor inicial", e.inicial, function (v) { e.inicial = v; mudou(); }, { foco: "e-i-" + e.id }),
           numero("Passo", e.passo, function (v) { e.passo = v > 0 ? v : e.passo; mudou(); }, { foco: "e-p-" + e.id, ajuda: "De quanto em quanto o eixo anda." }),
           numero("Máximo", e.maximo, function (v) { e.maximo = v; mudou(); }, { foco: "e-x-" + e.id, nulo: true, dica: "sem limite" }),
@@ -363,7 +409,7 @@
       var corpoG = [
         el("div.prog-ganho__topo", {}, [etiqueta(naturezaVisivel(g)),
           selecao("Tipo de ganho", tipos, g.tipo, function (v) { var n = novoGanho(v); n.id = g.id; if (g.nome) n.nome = g.nome; if (g.descricao) n.descricao = g.descricao; lista[i] = n; mudou(true); }, { solta: true, foco: "g-t-" + g.id }),
-          el("span.t-mini.prog-ganho__resumo", { texto: P().descreverGanho(ficha, P().normalizarGanho(JSON.parse(JSON.stringify(g)), nivel), m) })]),
+          resumoVivo("span.t-mini.prog-ganho__resumo", function () { return P().descreverGanho(ficha, P().normalizarGanho(JSON.parse(JSON.stringify(g)), nivel), m); })]),
         el("div.prog-grade", {}, [texto("Nome", g.nome, function (v) { g.nome = v; mudou(); }, { foco: "g-n-" + g.id, limite: 120, dica: "opcional" })]),
         area("Descrição", g.descricao, function (v) { g.descricao = v; mudou(); }, { foco: "g-d-" + g.id, linhas: 2, dica: g.tipo === "texto" ? "Ex.: “Converse com o mestre para escolher sua nova magia.”" : "opcional" }),
       ];
@@ -407,7 +453,7 @@
       if (a.tipo && g.operacao !== "conceder" && g.operacao !== "recuperar") {
         if (l && l.tipo === "marcador") partes.push(selecao("Valor", [{ valor: "true", rotulo: "Ligar" }, { valor: "false", rotulo: "Desligar" }], g.valor === "false" ? "false" : "true", function (v) { g.valor = v; mudou(); }, { foco: "g-v-" + g.id }));
         else if (l && l.tipo === "opcao") partes.push(selecao("Valor", [{ valor: "", rotulo: "Escolha…" }].concat((l.campo.opcoes || []).map(function (x) { return { valor: x.id, rotulo: x.nome }; })), g.valor, function (v) { g.valor = v; mudou(); }, { foco: "g-v-" + g.id }));
-        else partes.push(texto(l && l.tipo === "texto" ? "Texto novo" : "Valor", g.valor, function (v) { g.valor = v; mudou(); }, { foco: "g-v-" + g.id, limite: 200,
+        else partes.push(texto(l && l.tipo === "texto" ? "Texto novo" : "Valor", g.valor, function (v) { g.valor = v; mudou(); }, { foco: "g-v-" + g.id, limite: l && l.tipo === "texto" ? 200 : 1000,
           dica: l && l.tipo === "texto" ? "" : "5, @NIV * 2 ou 1d6", ajuda: l && l.tipo === "texto" ? null : "Número, fórmula com @SIGLA ou dado — o dado é rolado uma vez, na confirmação." }));
       }
       if (g.operacao === "conceder") {
@@ -449,7 +495,7 @@
           el("div.prog-grade", {}, [
             seletorDeAlvo(op.alvo, function (novo) { op.alvo = novo; mudou(true); }, "op-a-" + op.id, true),
             texto("Nome", op.nome, function (v) { op.nome = v; mudou(); }, { foco: "op-n-" + op.id, limite: 80, dica: "opcional" }),
-            texto("Valor por ponto", op.valor, function (v) { op.valor = v; mudou(); }, { foco: "op-v-" + op.id, limite: 40 }),
+            texto("Valor por ponto", op.valor, function (v) { op.valor = v; mudou(); }, { foco: "op-v-" + op.id, limite: 1000 }),
             numero("Custo por ponto", op.custo, function (v) { op.custo = Math.max(1, Math.floor(v)); mudou(); }, { foco: "op-c-" + op.id }),
             numero("Máximo de pontos", op.maximo, function (v) { op.maximo = v === null || v < 1 ? undefined : Math.floor(v); mudou(); }, { foco: "op-x-" + op.id, nulo: true, dica: "sem limite" }),
           ]),
@@ -486,7 +532,7 @@
       c.cmp = P().comparacoesDe(ficha, c)[0][0];
       return c;
     }
-    function modeloVivo() { return P().normalizarModelo(JSON.parse(JSON.stringify(m))); }
+    var modeloVivo = normal;
 
     function editorRequisito(dono, chave) {
       if (!dono.requisitos) return el("div.prog-requisito", {}, [el("span.t-rotulo", { texto: "Requisitos" }), el("span.t-mini", { texto: " nenhum " }),
@@ -557,21 +603,41 @@
       botoes: [
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
         { rotulo: o.rotuloSalvar || "Salvar modelo", classe: "r-botao--principal", aoClicar: function (fechar) {
-          var pronto = P().normalizarModelo(JSON.parse(JSON.stringify(m)));
+          seguirNomes();
+          var pronto = normal();
           if (!U.iguais(P().normalizarModelo(JSON.parse(JSON.stringify(original))), pronto) || o.novo) pronto.rev = (original.rev || 1) + (o.novo ? 0 : 1);
-          var erros = P().erros(P().validarModelo(pronto, ficha));
-          function gravar() {
-            var r = o.aoSalvar ? o.aoSalvar(pronto) : true;
+          function gravar(rascunho) {
+            var r = o.aoSalvar ? o.aoSalvar(pronto, rascunho) : true;
             if (r && typeof r.then === "function") return r.then(function (ok) { if (ok !== false) fechar(); });
             if (r !== false) fechar();
             return null;
           }
-          if (!erros.length) return gravar();
-          return UI.confirmar({ titulo: "Salvar com problemas?", texto: erros.length + " problema(s) no modelo — por exemplo: " + erros[0].onde + ": " + erros[0].mensagem,
-            detalhe: "Dá para salvar e corrigir depois. Enquanto isso, a etapa ou a compra com problema fica impedida, sem efeito parcial.", rotuloConfirmar: "Salvar assim" }).then(function (sim) { return sim ? gravar() : null; });
+          function conferir(f) {
+            var erros = P().erros(P().validarModelo(f.progressao.modelo, f));
+            return erros.length ? UI.confirmar({ titulo: "Salvar com problemas?", texto: erros.length + " problema(s) no modelo — por exemplo: " + erros[0].onde + ": " + erros[0].mensagem,
+              detalhe: "Dá para salvar e corrigir depois. Enquanto isso, a etapa ou a compra com problema fica impedida, sem efeito parcial.", rotuloConfirmar: "Salvar assim" }) : Promise.resolve(true);
+          }
+          function deModelo(lugar) { return nomesDaEscrita(lugar); }
+          if (o.naFicha) return gravar({ deModelo: deModelo, conferir: conferir });
+          return resolverSoltas(pronto, deModelo).then(function (sim) { return sim ? conferir(vista(pronto)) : false; }).then(function (sim) { return sim ? gravar() : null; });
         } },
       ],
     });
+    /* Sem ficha (Homebrew): só as fórmulas do modelo podem ter ficado sem
+       o eixo ou contador que citavam. */
+    function resolverSoltas(pronto, deModelo) {
+      var R = global.RAMAReferencias, f = vista(pronto), soltas = R ? T().pendenciasDoModelo(vista(original), f, deModelo).filter(T().daProgressao) : [];
+      if (!soltas.length) return Promise.resolve(true);
+      return R.perguntarFormulas({ formulas: soltas, ficha: f, rotuloCancelar: "Voltar ao modelo", rotuloConfirmar: "Salvar assim",
+        titulo: "O que estas fórmulas passam a valer?", texto: "Elas citam um eixo ou contador que saiu do modelo ou perdeu esse nome. Escolha o que cada uma passa a valer.",
+        saiu: function (dono) { return T().componente(f, dono.id) ? "Ele perdeu esse nome." : "Ele sai do modelo."; } }).then(function (r) {
+        if (!r) return false;
+        T().formulas(f).forEach(function (x) { if (r.textos[x.lugar] !== undefined) x.onde[x.chave] = r.textos[x.lugar]; });
+        return true;
+      });
+    }
+
+    seguirNomes();
     pintar();
     void sujo;
     return janela;

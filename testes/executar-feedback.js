@@ -122,6 +122,12 @@ t.ok("o id da ficha na consulta nunca entra", !FB.origemDaPagina(raiz + "ficha/?
 t.igual("abas de pastas da página Personagens não entram (texto da pessoa)",
   FB.origemDaPagina(raiz + "personagens/", docCom("Pastas", "Minha pasta secreta"), raiz), "Personagens");
 t.igual("servidor local, sem prefixo", FB.origemDaPagina("http://localhost:8124/campanhas/", null, "http://localhost:8124/"), "Campanhas");
+t.igual("Sobre pelo diretório", FB.origemDaPagina(raiz + "sobre/", null, raiz), "Sobre");
+t.igual("Sobre pelo index.html", FB.origemDaPagina(raiz + "sobre/index.html", null, raiz), "Sobre");
+t.igual("Sobre sem a barra final", FB.origemDaPagina(raiz + "sobre", null, raiz), "Sobre");
+t.igual("Sobre com consulta e âncora: nada delas entra", FB.origemDaPagina(raiz + "sobre/?de=fulana@exemplo.com&id=abc123#equipe/segredo", null, raiz), "Sobre");
+t.igual("Sobre instalado num subdiretório mais fundo", FB.origemDaPagina("https://exemplo.com/a/b/rama/sobre/index.html?x=1", null, "https://exemplo.com/a/b/rama/"), "Sobre");
+t.igual("Sobre no servidor local", FB.origemDaPagina("http://localhost:8124/sobre/", null, "http://localhost:8124/"), "Sobre");
 t.igual("pasta desconhecida", FB.origemDaPagina(raiz + "testes/", null, raiz), "Outra página");
 
 /* ===================================================================== */
@@ -204,7 +210,7 @@ const app = await ler("js/app.js");
 t.ok("Feedback no menu do agente (toda página, desktop e celular)", /rotulo: "Feedback", icone: "balao"/.test(app));
 t.ok("  entre as opções e Sair, antes do separador", app.indexOf('rotulo: "Feedback"') < app.indexOf('"separador",\n      { rotulo: "Sair"'));
 t.ok("nada de botão flutuante nem abertura automática", !/RAMAFeedback\.abrir\(\)/.test(app.replace(/aoClicar: function \(\) \{ global\.RAMAFeedback\.abrir\(\); \}/, "")));
-const paginas = ["index.html", "personagens/index.html", "ficha/index.html", "campanhas/index.html", "campanha/index.html", "homebrew/index.html", "perfil/index.html"];
+const paginas = ["index.html", "personagens/index.html", "ficha/index.html", "campanhas/index.html", "campanha/index.html", "homebrew/index.html", "perfil/index.html", "sobre/index.html"];
 for (const pag of paginas) {
   const html = await ler(pag);
   t.ok(pag + " carrega js/feedback.js antes da casca", html.indexOf("js/feedback.js") > 0 && html.indexOf("js/feedback.js") < html.indexOf("js/app.js"));

@@ -1,0 +1,60 @@
+/* =====================================================================
+   R.A.M.A. — a tela inicial de Personagens · Modern20
+   ---------------------------------------------------------------------
+   As mesmas classes de css/personagens-icones.css: retratos arredondados,
+   a janela com profundidade sobre um fundo desfocado e movimento contínuo.
+   ===================================================================== */
+
+:root[data-interface="modern20"] {
+  & .tela-icones { gap: 18px 10px; }
+  & .icone__foto { width: calc(100% - 8px); border: 1px solid var(--m20-borda); border-radius: 22%; background: var(--fundo-superficie-2); color: var(--cor-texto-2); font-weight: 600; overflow: hidden; box-shadow: 0 1px 2px color-mix(in srgb, var(--cor-texto) 10%, transparent); }
+  & .icone__nome { padding-inline: 0; font-family: inherit; font-size: calc(11px * var(--escala)); font-weight: 550; text-transform: none; }
+  & .icone__sub { font-family: inherit; font-size: calc(10px * var(--escala)); }
+  & .icone--nova .icone__foto { border: 1.5px dashed var(--cor-traco-media); background: none; box-shadow: none; }
+  & .icone:focus-visible { border-radius: 12px; }
+
+  /* A pasta, da altura de um retrato. */
+  & .tela-icones .pasta-icone { --pasta-raio: 12px; }
+  & .tela-icones .pasta-icone__caixa { width: calc(100% - 8px); margin-top: 10px; aspect-ratio: 1 / .9; }
+  & .icone-lugar .pasta-icone__nome { font-family: inherit; font-size: calc(11px * var(--escala)); }
+
+  & .tela-icones--organizando .icone-lugar[data-icone]::after { border-color: var(--m20-borda); border-radius: 999px; box-shadow: var(--m20-sombra-1, none); }
+
+  & .icone-lugar--vaga::before { top: 4px; left: 4px; right: 4px; border-radius: 18px; border-color: color-mix(in srgb, var(--cor-selecao) 60%, transparent); }
+  & .icone-lugar--recebe .pasta-icone__caixa { transform: scale(1.08); box-shadow: 0 0 0 2px var(--cor-selecao); }
+  & .icone-lugar--recusa .pasta-icone__caixa { box-shadow: 0 0 0 2px var(--cor-erro); }
+  & .icone-lugar--junta::before { border-width: 2px; border-radius: 22px; }
+  & .icone-lugar--junta .icone__foto, & .icone-lugar--perto .icone__foto { transition: transform 160ms var(--curva); }
+  & .icone-fantasma__corpo { filter: drop-shadow(0 10px 16px rgb(0 0 0 / .28)); }
+  & .icone-fantasma__corpo .pasta-icone__caixa { background: var(--fundo-superficie-2); }
+  & .icone-fantasma__rotulo { border: 0; border-radius: 8px; padding: 5px 9px; font-family: inherit; font-size: calc(11.5px * var(--escala)); font-weight: 600; }
+
+  & .r-fundo.fundo-janela-pasta { padding: var(--e4); }
+  & .r-fundo.fundo-janela-pasta:not(.fundo-janela-pasta--recolhida) { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  & .r-modal.r-modal--janela-pasta {
+    max-height: 75vh;
+    max-height: 75dvh;
+    border: 1px solid var(--m20-borda);
+    border-radius: 24px;
+    animation: janela-pasta-abrir 240ms cubic-bezier(.2, .8, .2, 1);
+  }
+  & .fundo-janela-pasta--parada .r-modal.r-modal--janela-pasta { animation: none; }
+  & .r-fundo--saindo .r-modal.r-modal--janela-pasta { animation: janela-pasta-fechar 150ms ease-in forwards; }
+  & .r-modal--janela-pasta .r-modal__topo { padding: var(--e3) var(--e2) var(--e2) var(--e5); border-bottom: 0; }
+  & .r-modal--janela-pasta .r-modal__corpo { padding: var(--e2) var(--e4) var(--e5); }
+  & .fundo-janela-pasta.fundo-janela-pasta--expandida { padding: 0; }
+  & .r-modal.r-modal--janela-expandida { max-height: none; border: 0; border-radius: 0; }
+  & .janela-pasta__saida { border-bottom: 1px solid var(--m20-borda); font-family: inherit; font-size: calc(12px * var(--escala)); font-weight: 600; }
+  & .r-fundo.fundo-janela-pasta--recolhida .r-modal { transition: opacity 160ms var(--curva); }
+
+  & .menu-icone__veu { background: color-mix(in srgb, var(--cor-fundo) 50%, transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  & .menu-icone { overflow: hidden; border: 1px solid var(--m20-borda); border-radius: 16px; box-shadow: var(--m20-sombra-3); animation: menu-icone-crescer 160ms cubic-bezier(.2, .8, .2, 1); }
+  & .menu-icone__cab { padding: var(--e3) var(--e4); border-bottom: 1px solid var(--m20-borda); }
+  & .icones-barra { border-top: 1px solid var(--m20-borda); box-shadow: var(--m20-sombra-3); }
+  & .r-modal--janela-pasta .icones-barra { box-shadow: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    & .r-modal.r-modal--janela-pasta, & .r-fundo--saindo .r-modal.r-modal--janela-pasta, & .menu-icone { animation: none; }
+    & .icone-lugar--recebe .pasta-icone__caixa { transform: none; }
+  }
+}

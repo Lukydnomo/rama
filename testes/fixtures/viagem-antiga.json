@@ -1,0 +1,785 @@
+{
+ "v": 1,
+ "ativo": true,
+ "viagens": [
+  {
+   "id": "op2-antigo00-vg",
+   "nome": "Serra",
+   "origem": "",
+   "destino": "",
+   "metodo": "itinerario",
+   "modulo": "curta",
+   "dias": 1,
+   "velocidade": "padrao",
+   "etapas": [
+    {
+     "id": "op2-antigo00-e1",
+     "tipo": "partida",
+     "periodo": "",
+     "rotulo": "",
+     "nota": "",
+     "revelada": true,
+     "feita": false,
+     "origem": "Módulo curta (Arquivos Secretos 11, p. 38)",
+     "cena": 0,
+     "desfeita": false
+    },
+    {
+     "id": "op2-antigo00-e2",
+     "tipo": "encontro",
+     "periodo": "",
+     "rotulo": "",
+     "nota": "",
+     "revelada": false,
+     "feita": false,
+     "origem": "Módulo curta (Arquivos Secretos 11, p. 38)",
+     "cena": 0,
+     "desfeita": false
+    },
+    {
+     "id": "op2-antigo00-e3",
+     "tipo": "chegada",
+     "periodo": "",
+     "rotulo": "",
+     "nota": "",
+     "revelada": true,
+     "feita": false,
+     "origem": "Módulo curta (Arquivos Secretos 11, p. 38)",
+     "cena": 0,
+     "desfeita": false
+    }
+   ],
+   "veiculos": [],
+   "encontros": [],
+   "acidentes": [],
+   "registros": [],
+   "estendidos": [],
+   "granular": null,
+   "pressagios": 0,
+   "emboscada": false,
+   "notas": "",
+   "criada": "2026-12-01T12:00:00.000Z",
+   "concluida": "",
+   "carcacas": null
+  },
+  {
+   "id": "op3-antigo00-cv",
+   "nome": "A missão antiga",
+   "origem": "Serra Gaúcha",
+   "destino": "",
+   "metodo": "itinerario",
+   "modulo": "longa",
+   "dias": 1,
+   "velocidade": "padrao",
+   "etapas": [
+    {
+     "id": "op3-antigo00-cv-p",
+     "tipo": "partida",
+     "periodo": "",
+     "rotulo": "Partida",
+     "nota": "",
+     "revelada": true,
+     "feita": true,
+     "origem": "",
+     "cena": 0,
+     "desfeita": false
+    },
+    {
+     "id": "op3-antigo00-cv-c1",
+     "tipo": "cena",
+     "periodo": "",
+     "rotulo": "Cena 1",
+     "nota": "",
+     "revelada": false,
+     "feita": true,
+     "origem": "",
+     "cena": 1,
+     "desfeita": false
+    },
+    {
+     "id": "op3-antigo00-cv-c2",
+     "tipo": "cena",
+     "periodo": "",
+     "rotulo": "Cena 2",
+     "nota": "",
+     "revelada": true,
+     "feita": true,
+     "origem": "",
+     "cena": 2,
+     "desfeita": false
+    },
+    {
+     "id": "op3-antigo00-cv-c3",
+     "tipo": "cena",
+     "periodo": "",
+     "rotulo": "Cena 3",
+     "nota": "",
+     "revelada": false,
+     "feita": true,
+     "origem": "",
+     "cena": 3,
+     "desfeita": false
+    },
+    {
+     "id": "op3-antigo00-cv-c4",
+     "tipo": "cena",
+     "periodo": "",
+     "rotulo": "Cena 4",
+     "nota": "",
+     "revelada": false,
+     "feita": true,
+     "origem": "",
+     "cena": 4,
+     "desfeita": false
+    },
+    {
+     "id": "op3-antigo00-cv-c5",
+     "tipo": "cena",
+     "periodo": "",
+     "rotulo": "Cena 5",
+     "nota": "",
+     "revelada": true,
+     "feita": false,
+     "origem": "",
+     "cena": 5,
+     "desfeita": false
+    },
+    {
+     "id": "op3-antigo00-cv-c6",
+     "tipo": "cena",
+     "periodo": "",
+     "rotulo": "Cena 6",
+     "nota": "",
+     "revelada": false,
+     "feita": false,
+     "origem": "",
+     "cena": 6,
+     "desfeita": false
+    },
+    {
+     "id": "op3-antigo00-cv-c7",
+     "tipo": "cena",
+     "periodo": "",
+     "rotulo": "Cena 7",
+     "nota": "",
+     "revelada": false,
+     "feita": false,
+     "origem": "",
+     "cena": 7,
+     "desfeita": false
+    }
+   ],
+   "veiculos": [
+    {
+     "id": "op4-antigo00-vc",
+     "modelo": "van",
+     "nome": "Van",
+     "equipamentos": [
+      "estepe",
+      "extintor"
+     ],
+     "reservas": {
+      "estepe": 1,
+      "extintor": 1
+     },
+     "vinculo": null,
+     "combustivelModo": "itinerario",
+     "autonomiaRestante": 600,
+     "vazamento": false,
+     "semEletronica": false,
+     "sinal": true,
+     "penalidades": [],
+     "estado": "ok",
+     "motorista": {
+      "personagemId": "",
+      "nome": ""
+     },
+     "navegador": {
+      "personagemId": "",
+      "nome": ""
+     },
+     "navegacao": "visual",
+     "ocupantes": [],
+     "intoxicado": false,
+     "infracoes": 0
+    }
+   ],
+   "encontros": [
+    {
+     "id": "op10-antigo00-en",
+     "etapaId": "op3-antigo00-cv-c2",
+     "veiculoId": "op4-antigo00-vc",
+     "trechoId": "",
+     "d100": 2,
+     "linha": "Nada acontece.",
+     "eventos": [],
+     "efetivo": false,
+     "fixo": false,
+     "segredo": false,
+     "desfeito": false,
+     "rolado": "2026-12-01T12:00:00.000Z",
+     "por": "Mestra"
+    }
+   ],
+   "acidentes": [],
+   "registros": [],
+   "estendidos": [],
+   "granular": null,
+   "pressagios": 0,
+   "emboscada": false,
+   "notas": "Nota da viagem.",
+   "criada": "2026-12-01T12:00:00.000Z",
+   "concluida": "",
+   "carcacas": {
+    "id": "op3-antigo00-cv",
+    "iniciada": "2026-12-01T12:00:00.000Z",
+    "velocidade": "padrao",
+    "agentes": [
+     "pA",
+     "pB"
+    ],
+    "perseguicao": 7,
+    "caca": {
+     "pA": 2,
+     "pB": 2
+    },
+    "cena": 7,
+    "cenasVistas": [
+     1,
+     2,
+     5
+    ],
+    "decisoes": {
+     "c2.infoIrmaos": "op8-antigo00"
+    },
+    "sonnenblume": {
+     "pA": {
+      "item": "biscoito",
+      "valor": 2,
+      "op": "op9-antigo00"
+     }
+    },
+    "explosao": null,
+    "estendidos": [
+     {
+      "id": "op12-antigo00-x1",
+      "rotulo": "Enfrentar a barreira",
+      "dt": 30,
+      "sucessos": 3,
+      "falhas": 3,
+      "feitos": 0,
+      "errados": 0,
+      "testes": [],
+      "porFalha": "tiros",
+      "vitoria": [],
+      "derrota": [],
+      "fim": "",
+      "origem": "",
+      "encontroId": "",
+      "cena": 5,
+      "desfeito": false,
+      "derrotaPerseguicao": -1,
+      "derrotaAcidente": ""
+     }
+    ],
+    "confronto": null,
+    "encerrada": "",
+    "desfecho": {
+     "resultado": "vitoria",
+     "texto": "Fecharam o caso.",
+     "em": "2026-12-01T12:00:00.000Z"
+    },
+    "notas": "Nota da missão."
+   }
+  }
+ ],
+ "atual": "op3-antigo00-cv",
+ "historico": [
+  {
+   "id": "op1-antigo00",
+   "tipo": "ligar",
+   "texto": "Viagens ligadas na campanha.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "",
+   "privado": false,
+   "efeitos": [],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op2-antigo00",
+   "tipo": "nova_viagem",
+   "texto": "Nova viagem: Serra.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op2-antigo00-vg",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "add",
+     "caminho": "viagens",
+     "id": "op2-antigo00-vg"
+    },
+    {
+     "tipo": "set",
+     "caminho": "atual",
+     "antes": "",
+     "depois": "op2-antigo00-vg",
+     "apagar": false
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op3-antigo00",
+   "tipo": "carcacas_iniciar",
+   "texto": "Registro antigo de carcacas_iniciar.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "add",
+     "caminho": "viagens",
+     "id": "op3-antigo00-cv"
+    },
+    {
+     "tipo": "set",
+     "caminho": "atual",
+     "antes": "op2-antigo00-vg",
+     "depois": "op3-antigo00-cv",
+     "apagar": false
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op4-antigo00",
+   "tipo": "veiculo",
+   "texto": "Veículo: Van.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "add",
+     "caminho": "viagens/op3-antigo00-cv/veiculos",
+     "id": "op4-antigo00-vc"
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op5-antigo00",
+   "tipo": "notas",
+   "texto": "Notas do mestre atualizadas.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": true,
+   "efeitos": [
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/notas",
+     "antes": "",
+     "depois": "Nota da viagem.",
+     "apagar": false
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op6-antigo00",
+   "tipo": "notas",
+   "texto": "Notas do mestre atualizadas.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": true,
+   "efeitos": [
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/notas",
+     "antes": "",
+     "depois": "Nota da missão.",
+     "apagar": false
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op7-antigo00",
+   "tipo": "cena",
+   "texto": "Registro antigo de cena.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/cena",
+     "antes": 1,
+     "depois": 2,
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/cenasVistas",
+     "antes": [
+      1
+     ],
+     "depois": [
+      1,
+      2
+     ],
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/etapas/op3-antigo00-cv-p/feita",
+     "antes": false,
+     "depois": true,
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/etapas/op3-antigo00-cv-c1/feita",
+     "antes": false,
+     "depois": true,
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/etapas/op3-antigo00-cv-c2/revelada",
+     "antes": false,
+     "depois": true,
+     "apagar": false
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op8-antigo00",
+   "tipo": "decisao",
+   "texto": "Registro antigo de decisao.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/decisoes/c2.infoIrmaos",
+     "antes": null,
+     "depois": "op8-antigo00",
+     "apagar": true
+    },
+    {
+     "tipo": "delta",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/perseguicao",
+     "delta": 1,
+     "min": 1,
+     "max": 10
+    },
+    {
+     "tipo": "delta",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/caca/pA",
+     "delta": 2,
+     "min": 0,
+     "max": 99
+    },
+    {
+     "tipo": "delta",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/caca/pB",
+     "delta": 2,
+     "min": 0,
+     "max": 99
+    }
+   ],
+   "resultado": {
+    "acidente": false
+   },
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op9-antigo00",
+   "tipo": "sonnenblume",
+   "texto": "Registro antigo de sonnenblume.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/sonnenblume/pA",
+     "antes": null,
+     "depois": {
+      "item": "biscoito",
+      "valor": 2,
+      "op": "op9-antigo00"
+     },
+     "apagar": true
+    },
+    {
+     "tipo": "ficha",
+     "personagemId": "pA",
+     "id": "op9-antigo00-sb"
+    }
+   ],
+   "resultado": {
+    "item": "biscoito",
+    "valor": 2
+   },
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op10-antigo00",
+   "tipo": "encontro",
+   "texto": "Encontro (d100 2): Nada acontece.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "add",
+     "caminho": "viagens/op3-antigo00-cv/encontros",
+     "id": "op10-antigo00-en"
+    }
+   ],
+   "resultado": {
+    "encontroId": "op10-antigo00-en",
+    "d100": 2
+   },
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op11-antigo00",
+   "tipo": "cena",
+   "texto": "Registro antigo de cena.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/cena",
+     "antes": 2,
+     "depois": 5,
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/cenasVistas",
+     "antes": [
+      1,
+      2
+     ],
+     "depois": [
+      1,
+      2,
+      5
+     ],
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/etapas/op3-antigo00-cv-c2/feita",
+     "antes": false,
+     "depois": true,
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/etapas/op3-antigo00-cv-c3/feita",
+     "antes": false,
+     "depois": true,
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/etapas/op3-antigo00-cv-c4/feita",
+     "antes": false,
+     "depois": true,
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/etapas/op3-antigo00-cv-c5/revelada",
+     "antes": false,
+     "depois": true,
+     "apagar": false
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op12-antigo00",
+   "tipo": "cena_estendido",
+   "texto": "Registro antigo de cena_estendido.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "add",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/estendidos",
+     "id": "op12-antigo00-x1"
+    }
+   ],
+   "resultado": {
+    "estendidoId": "op12-antigo00-x1"
+   },
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op13-antigo00",
+   "tipo": "confronto_preparar",
+   "texto": "Registro antigo de confronto_preparar.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/confronto",
+     "antes": null,
+     "depois": {
+      "preparado": "2026-12-01T12:00:00.000Z",
+      "contador": 7,
+      "refens": {
+       "total": 14,
+       "mortosAntes": 4,
+       "vivos": 10
+      },
+      "carroceriaAberta": false,
+      "sacrificiosAtivos": true,
+      "rodada": 1,
+      "rodadas": [
+       {
+        "id": "r1",
+        "n": 1,
+        "passageiros": [],
+        "motoristas": [],
+        "fim": null
+       }
+      ],
+      "progresso": {
+       "op4-antigo00-vc": {
+        "sucessos": 0,
+        "falhas": 0
+       }
+      },
+      "querida": {
+       "pA": {
+        "dado": 10,
+        "escolhido": null,
+        "rolado": null,
+        "estado": "pendente",
+        "quando": ""
+       },
+       "pB": {
+        "dado": 10,
+        "escolhido": null,
+        "rolado": null,
+        "estado": "pendente",
+        "quando": ""
+       }
+      }
+     },
+     "apagar": false
+    },
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/cena",
+     "antes": 5,
+     "depois": 7,
+     "apagar": false
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  },
+  {
+   "id": "op14-antigo00",
+   "tipo": "desfecho",
+   "texto": "Registro antigo de desfecho.",
+   "autor": "u1",
+   "autorNome": "Mestra",
+   "em": "2026-12-01T12:00:00.000Z",
+   "viagem": "op3-antigo00-cv",
+   "privado": false,
+   "efeitos": [
+    {
+     "tipo": "set",
+     "caminho": "viagens/op3-antigo00-cv/carcacas/desfecho",
+     "antes": null,
+     "depois": {
+      "resultado": "vitoria",
+      "texto": "Fecharam o caso.",
+      "em": "2026-12-01T12:00:00.000Z"
+     },
+     "apagar": false
+    }
+   ],
+   "resultado": null,
+   "desfeitoEm": "",
+   "desfeitoPor": "",
+   "desfaz": ""
+  }
+ ]
+}

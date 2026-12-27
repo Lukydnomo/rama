@@ -464,8 +464,9 @@
     return global.RAMAApi.vampiroOperar(cid, id, operacao).then(function (r) {
       if (!r.ok) { UI().avisoDeFalha(r, "operação da crônica"); return r; }
       narrar((r.dados && r.dados.eventos) || []);
-      UI().avisoOk("Feito. A ficha recarrega com o resultado.");
-      setTimeout(function () { location.reload(); }, 900);
+      var repetida = UI().avisoDeRepetida(r);
+      if (!repetida) UI().avisoOk("Feito. A ficha recarrega com o resultado.");
+      setTimeout(function () { location.reload(); }, repetida ? 6000 : 900);
       return r;
     });
   }

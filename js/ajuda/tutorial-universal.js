@@ -33,8 +33,35 @@
   var T = global.RAMATestes;
   var el = U.el;
   var K = global.RAMACurso;
-  var demo = K.demo, ficha = K.ficha, edicao = K.edicao, por = K.por, $ = K.$, $$ = K.$$, janela = K.janela, botaoCom = K.botaoCom, campo = K.campo,
-    foco = K.foco, caminho = K.caminho, lista = K.lista, guias = K.guias, fim = K.fim, ouvirAbertura = K.ouvirAbertura;
+  var demo = K.demo, edicao = K.edicao, por = K.por, $ = K.$, $$ = K.$$, janela = K.janela, botaoCom = K.botaoCom, campo = K.campo,
+    foco = K.foco, lista = K.lista, guias = K.guias, fim = K.fim, ouvirAbertura = K.ouvirAbertura;
+
+  /* =================================================================
+     O RASCUNHO DAS JANELAS
+     -----------------------------------------------------------------
+     Uma janela de edição só chega à ficha em Aplicar (ficha-edicao.js).
+     Para apontar o próximo controle e dizer o que falta, o roteiro lê o
+     rascunho; para dar a etapa como feita, a ficha. A exceção é a etapa
+     com `noRascunho`: o que se aprende nela acontece na própria janela.
+     ================================================================= */
+
+  var lendoRascunho = false;
+  function rascunho() { var E = global.RAMAEdicaoUniversal; return (E && E.rascunhoAtual()) || null; }
+  function ficha() { return (lendoRascunho && rascunho()) || K.ficha(); }
+  function noRascunho(fn) {
+    var antes = lendoRascunho;
+    lendoRascunho = true;
+    try { return fn(); } finally { lendoRascunho = antes; }
+  }
+  /* A conferência sobre o rascunho, sem deixar anotação: cancelada a
+     janela, nada daquilo aconteceu. */
+  function ensaiar(p, d) {
+    if (!p.conferir || !rascunho()) return null;
+    var antes = JSON.parse(JSON.stringify(memo));
+    try { return noRascunho(function () { return p.conferir(d || { tipo: "rascunho" }, { redesenhar: function () {}, jaFeito: function () { return false; } }); }); }
+    finally { Object.keys(memo).forEach(function (k) { delete memo[k]; }); Object.assign(memo, antes); }
+  }
+  function botaoDeConfirmar(j) { return botaoCom("Concluir", j) || botaoCom("Aplicar", j) || botaoCom("Criar", j); }
 
   function pericia(id) { return por(ficha().pericias, id); }
   function atributo(id) { return por(ficha().atributos, id); }
@@ -52,17 +79,27 @@
   function painel(titulo) {
     return $$('[data-regiao="bloco"] .r-painel').filter(function (p) { return p.textContent.indexOf(titulo) === 0; })[0] || $('[data-regiao="bloco"]');
   }
-  /* Cartões do modo Edição não levam id: achados pelo nome que mostram. */
-  function cartaoPorNome(seletor, nome) {
-    return $$(seletor).filter(function (c) { var i = $("input", c); return i && i.value === nome; })[0] || null;
+  /* Sem mais nada a fazer na janela, a saída que guarda vem antes de
+     Cancelar: a pessoa pode ter escrito parte da tarefa ali. */
+  function caminho(o) {
+    return K.caminho(Object.assign({}, o, { janela: function (j) {
+      var E = global.RAMAEdicaoUniversal;
+      return (o.janela && o.janela(j)) || botaoCom("Concluir", j) || (E && E.temRascunho() && j.dataset.editor ? botaoDeConfirmar(j) : null);
+    } }));
   }
-  function editarPericia(id, dentro) {
-    return function () {
-      var p = pericia(id);
-      var c = p && cartaoPorNome(".pericia-edicao", p.nome);
-      return c ? (dentro && dentro(c)) || c : null;
-    };
+  /* O botão Editar de um componente e, na janela dele, o controle que
+     falta. `dentro` devolve nada quando só resta aplicar. */
+  function editor(tipo, id, dentro, fora) {
+    var chave = "editar-" + tipo + "-" + id;
+    return caminho({
+      modo: "edicao", aba: tipo === "pericia" ? "pericias" : "",
+      janela: function (j) { return j.dataset.editor === chave ? (dentro && dentro(j)) || botaoCom("Aplicar", j) : null; },
+      alvo: function () { return (fora && fora()) || foco(chave) || painel(tipo === "status" ? "Status" : "Atributos"); },
+    });
   }
+  function daPericia(id, dentro, fora) { return editor("pericia", id, dentro, fora); }
+  /* O número ao lado do nome, ou o mesmo campo na janela aberta. */
+  function bonusRapido(id) { return daPericia(id, function (j) { return foco("pe-bonus", j); }, function () { return foco("bonus-pericia-" + id); }); }
   function botaoDeRolar(id) {
     return function () {
       var p = pericia(id);
@@ -78,9 +115,10 @@
       modo: "edicao", aba: "pericias",
       janela: function (j) {
         var t = ($("h2", j) || j).textContent, p = pericia(id);
+        if (j.dataset.editor) return j.dataset.editor === "editar-pericia-" + id || (qualquer && j.dataset.editor.indexOf("editar-pericia-") === 0) ? foco("ed-regras", j) : null;
         return !qualquer && p && t.indexOf("Avançado · ") === 0 && t !== "Avançado · " + T.rotulo(ficha(), p) ? null : dentro(j);
       },
-      alvo: editarPericia(id, function (c) { return botaoCom("Avançado…", c); }),
+      alvo: function () { return foco("editar-pericia-" + id); },
     });
   }
 
@@ -92,12 +130,30 @@
      que a pessoa montou antes. */
   function pratica(p) {
     var usa = p.usa || [];
-    return K.pratica(Object.assign({}, p, { tem: function () {
+    function lendo(fn) { return p.noRascunho && typeof fn === "function" ? function () { var a = arguments; return noRascunho(function () { return fn.apply(p, a); }); } : fn; }
+    var tem = lendo(function () {
       var f = ficha();
       var base = [].concat(f.atributos, f.status, f.pericias, itens());
       if (!usa.every(function (id) { return por(base, id); }) || (p.tem && !p.tem())) return false;
       return (p.modulos || []).every(function (m) { return F.moduloAtivo(f, m); });
-    } }));
+    });
+    return K.pratica(Object.assign({}, p, {
+      tem: tem, tarefa: lendo(p.tarefa), dica: lendo(p.dica), feitoTexto: lendo(p.feitoTexto),
+      alvo: p.alvo && function () {
+        var j = janela();
+        if (j && !p.noRascunho && ensaiar(p) === true && botaoDeConfirmar(j)) return botaoDeConfirmar(j);
+        return noRascunho(p.alvo);
+      },
+      conferir: p.conferir && function (d, api) {
+        if (p.noRascunho) return noRascunho(function () { return p.conferir(d, api); });
+        var valendo = p.conferir(d, api);
+        if (valendo === true || !rascunho()) return valendo;
+        var r = ensaiar(p, { tipo: "rascunho" });
+        if (r !== true) return r || valendo;
+        var j = $$(".r-modal.eu-janela").pop();
+        return "Está certo na janela. Para valer na ficha, termine em " + (j && botaoCom("Criar", j) && !botaoCom("Aplicar", j) ? "Criar" : "Aplicar") + ".";
+      },
+    }));
   }
 
   function ehRolagemDe(d, p) {
@@ -169,7 +225,7 @@
           ] },
 
         pratica({ id: "modos", titulo: "Normal para jogar, Edição para montar",
-          texto: ["No modo Normal, clicar rola os dados. No modo Edição, os mesmos lugares viram campos para mudar."],
+          texto: ["No modo Normal, clicar rola os dados. No modo Edição, os números que mudam sempre ficam à mão, e cada parte ganha um Editar que abre só ela."],
           tarefa: "entre no modo Edição.",
           dica: "Os dois botões ficam no alto da ficha.",
           alvo: caminho({ modo: "edicao", alvo: function () { return $(".modo"); } }),
@@ -192,9 +248,9 @@
 
         pratica({ id: "atributo", titulo: "Valor e dado são coisas diferentes", usa: ["ex-corpo"], modulos: ["atributos"],
           texto: ["O Valor é o número do atributo. O Dado é o que ele rola. Um não muda o outro: cada jogo liga os dois do seu jeito."],
-          tarefa: "em Corpo, mude o Valor para 4 e o Dado para 3d6.",
-          dica: "Escreva e saia do campo. 3d6 quer dizer três dados de seis lados.",
-          alvo: caminho({ modo: "edicao", alvo: function () { var a = atributo("ex-corpo"); return (a && cartaoPorNome(".atributo__edicao", a.nome)) || painel("Atributos"); } }),
+          tarefa: "em Corpo, use Editar, mude o Valor para 4 e o Dado para 3d6, e aplique.",
+          dica: "O Valor também muda direto no cartão, com − e +. 3d6 quer dizer três dados de seis lados.",
+          alvo: editor("atributo", "ex-corpo", function (j) { var a = atributo("ex-corpo"); return a.valor === 2 ? campo("Valor", j) : a.dado === "2d6" ? campo("Dado", j) : null; }),
           conferir: function () {
             var novo = ficha().atributos.filter(function (a) { return a.id.indexOf("ex-") !== 0 && a.valor && a.dado !== F.DADO_PADRAO; })[0];
             if (novo) return true;
@@ -209,9 +265,9 @@
         pratica({ id: "contagem", titulo: "Como os dados contam", usa: ["ex-corpo"], modulos: ["atributos"],
           texto: ["Ao rolar três dados, cada jogo lê o resultado de um jeito. Imagine que saíram 2, 4 e 6:",
             lista([["O maior dado", "6"], ["O menor dado", "2"], ["A soma dos dados", "12"]])],
-          tarefa: "em Corpo, escolha A soma dos dados em Como os dados contam.",
-          dica: "É uma lista no cartão de Corpo. Não precisa preencher a fórmula.",
-          alvo: caminho({ modo: "edicao", alvo: function () { var a = atributo("ex-corpo"), c = a && cartaoPorNome(".atributo__edicao", a.nome); return c ? campo("Como os dados contam", c) : painel("Atributos"); } }),
+          tarefa: "em Corpo, use Editar, escolha A soma dos dados em Como os dados contam, e aplique.",
+          dica: "A lista fica ao lado do Dado. Não precisa preencher a fórmula.",
+          alvo: editor("atributo", "ex-corpo", function (j) { return contagemDe(atributo("ex-corpo")) === "soma" ? null : campo("Como os dados contam", j); }),
           conferir: function () {
             var c = contagemDe(atributo("ex-corpo"));
             return c === "soma" ? true : c === "menor" ? "Assim vale o menor dado. Também existe, mas aqui a mesa soma: escolha A soma dos dados." : "";
@@ -221,8 +277,9 @@
         pratica({ id: "recurso", titulo: "Recurso: atual e máximo", usa: ["ex-folego"], modulos: ["status"],
           texto: ["Um recurso é algo que gasta e volta, como vida ou energia. O Atual muda durante o jogo. O Máximo é o limite dele."],
           tarefa: "em Fôlego, aumente o Máximo para 12 e deixe o Atual em 9.",
-          dica: "Fôlego fica no quadro Status, abaixo dos atributos.",
-          alvo: caminho({ modo: "edicao", alvo: function () { var s = por(ficha().status, "ex-folego"); return (s && cartaoPorNome(".status", s.nome)) || painel("Status"); } }),
+          dica: "Fôlego fica no quadro Status, abaixo dos atributos. Os dois números mudam ali mesmo, e valem na hora.",
+          alvo: editor("status", "ex-folego", function (j) { return por(ficha().status, "ex-folego").maximo === 10 ? foco("st-maximo", j) : foco("st-atual", j); },
+            function () { return foco((por(ficha().status, "ex-folego").maximo === 10 ? "maximo" : "atual") + "-status-ex-folego"); }),
           conferir: function () {
             if (ficha().status.some(function (s) { return s.id.indexOf("ex-") !== 0 && s.maximo > 0 && s.atual !== s.maximo; })) return true;
             var s = por(ficha().status, "ex-folego");
@@ -236,12 +293,12 @@
 
         pratica({ id: "pericia", titulo: "Uma perícia simples", usa: ["ex-mirar", "ex-corpo"], modulos: ["pericias"],
           texto: ["Uma perícia rola o atributo ligado a ela e soma o próprio bônus. Para funcionar, basta isso. A descrição é opcional e ajuda a lembrar quando usar."],
-          tarefa: "em Mirar, escolha Corpo em Atributo vinculado, ponha bônus 3 e escreva uma descrição.",
-          dica: "A descrição fica num título que abre, no cartão da perícia. Uma frase basta.",
-          alvo: caminho({ modo: "edicao", aba: "pericias", alvo: editarPericia("ex-mirar", function (c) {
+          tarefa: "toque em Mirar, escolha Corpo em Atributo vinculado, ponha bônus 3, escreva uma descrição e aplique.",
+          dica: "A descrição fica num título que abre, na janela da perícia. Uma frase basta.",
+          alvo: daPericia("ex-mirar", function (j) {
             var p = pericia("ex-mirar");
-            return p.atributoId !== "ex-corpo" ? campo("Atributo vinculado", c) : !p.bonus ? campo("Bônus", c) : !p.descricao ? campo("Descrição de", c) : c;
-          }) }),
+            return p.atributoId !== "ex-corpo" ? campo("Atributo vinculado", j) : !p.bonus ? campo("Bônus", j) : !p.descricao ? campo("Descrição de", j) : null;
+          }),
           conferir: function () {
             function pronta(p) { return !!(p.atributoId && p.bonus && p.descricao); }
             var criada = ficha().pericias.filter(function (p) { return p.id.indexOf("ex-") !== 0 && pronta(p); })[0];
@@ -304,12 +361,13 @@
         pratica({ id: "copia", titulo: "Duplicar e adaptar", usa: ["ex-mirar"], modulos: ["pericias"],
           texto: ["Duplicar cria outra perícia com a mesma configuração. Daí em diante as duas são independentes."],
           tarefa: function () { return "duplique " + daMirar().nome + " e, na cópia, mude o nome e o bônus."; },
-          dica: "Duplicar fica no fim do cartão da perícia, no modo Edição. A cópia aparece logo depois, com “(cópia)” no nome.",
+          dica: "Duplicar fica no menu ⋯ da perícia, no modo Edição. A cópia aparece logo depois, com “(cópia)” no nome.",
           aoEntrar: function () { var p = daMirar(); if (p && memo.nomeOriginal === undefined) { memo.nomeOriginal = p.nome; memo.bonusOriginal = p.bonus; } },
-          alvo: caminho({ modo: "edicao", aba: "pericias", alvo: function () {
-            var c = pericia(memo.copia);
-            return c ? editarPericia(c.id)() : editarPericia(daMirar().id, function (x) { return botaoCom("Duplicar", x); })();
-          } }),
+          alvo: function () {
+            var c = pericia(memo.copia), p = daMirar();
+            if (!c) return daPericia(p.id, null, function () { return foco("menu-pericia-" + p.id); })();
+            return daPericia(c.id, function (j) { return c.nome.indexOf(p.nome) === 0 ? foco("pe-nome", j) : c.bonus === p.bonus ? foco("pe-bonus", j) : null; })();
+          },
           conferir: function () {
             var p = daMirar();
             /* A cópia nasce com a descrição da original. */
@@ -397,7 +455,7 @@
 
         { id: "campanha", titulo: "Na mesa",
           texto: [
-            "Na sua ficha, o campo Campanha (modo Edição, junto do nome) liga o personagem a uma mesa. O mestre passa a ver os recursos, e as rolagens entram no histórico.",
+            "Na sua ficha, o campo Campanha (modo Edição, Editar ao lado do nome) liga o personagem a uma mesa. O mestre passa a ver os recursos, e as rolagens entram no histórico.",
             "Cada passo tem um guia na Ajuda. Eles abrem em outra aba:",
           ],
           conteudo: function () { return guias(["tutorial-universal", "universal-configurar", "universal-testes", "vincular-personagem"]); } },
@@ -421,7 +479,7 @@
     return true;
   }
   function campoDaFormula(id) {
-    return caminho({ modo: "edicao", aba: "pericias", alvo: editarPericia(id, function (c) { return campo("Fórmula dos dados", c); }) });
+    return daPericia(id, function (j) { return foco("pe-formula", j); });
   }
 
   function formulas() {
@@ -440,9 +498,9 @@
 
         pratica({ id: "formula-atributo", titulo: "A fórmula de um atributo", usa: ["ex-forca"], modulos: ["atributos"],
           texto: ["Com fórmula, o atributo rola a conta escrita no lugar do dado."],
-          tarefa: "em Força, escreva 2d6 + 1 em Fórmula.",
-          dica: "O campo fica abaixo do Dado. Embaixo dele aparece a conta pronta, sem rolar.",
-          alvo: caminho({ modo: "edicao", alvo: function () { var a = atributo("ex-forca"), c = a && cartaoPorNome(".atributo__edicao", a.nome); return c ? campo("Fórmula", c) : painel("Atributos"); } }),
+          tarefa: "em Força, use Editar, abra Fórmula no lugar do dado, escreva 2d6 + 1 e aplique.",
+          dica: "Embaixo do campo aparece a conta pronta, sem rolar.",
+          alvo: editor("atributo", "ex-forca", function (j) { return foco("at-formula", j); }),
           conferir: function () {
             var a = atributo("ex-forca");
             if (!F.temFormula(a)) return "";
@@ -462,8 +520,8 @@
 
         pratica({ id: "valor", titulo: "@FOR é só o número", usa: ["ex-empurrar", "ex-forca"], modulos: ["pericias"],
           texto: ["Para somar o valor de Força a um dado, cite @FOR. Não precisa decorar: Inserir um atributo na fórmula escreve por você."],
-          tarefa: "em Empurrar, monte 1d20 + @FOR em Fórmula dos dados.",
-          dica: "Escreva 1d20. Depois, em Inserir um atributo na fórmula, escolha Força e “valor do atributo”.",
+          tarefa: "toque em Empurrar, monte 1d20 + @FOR em Fórmula dos dados e aplique.",
+          dica: "O campo fica em Fórmula no lugar do dado. Escreva 1d20. Depois, em Inserir um atributo na fórmula, escolha Força e “valor do atributo”.",
           alvo: campoDaFormula("ex-empurrar"),
           conferir: function () {
             var r = formulaServe("ex-empurrar", { pede: /@/, falta: "A conta fecha, mas não cita Força. Some @FOR." });
@@ -473,13 +531,13 @@
 
         pratica({ id: "nova-rolagem", titulo: "rolar() traz um resultado pronto", usa: ["ex-saltar", "ex-forca"], modulos: ["pericias"],
           texto: ["rolar(@FOR) faz uma rolagem nova de Força e entrega só o total. Os dados de dentro já foram contados: Saltar não os conta outra vez."],
-          tarefa: function () { return formulaServe("ex-saltar", { pede: /rolar\s*\(/i }) === true ? "no modo Normal, role Saltar." : "em Saltar, monte rolar(@FOR) + 2."; },
+          tarefa: function () { return formulaServe("ex-saltar", { pede: /rolar\s*\(/i }) === true ? "no modo Normal, role Saltar." : "em Saltar, monte rolar(@FOR) + 2 e aplique."; },
           dica: "Em Inserir um atributo na fórmula, escolha Força e “nova rolagem dele”.",
           alvo: function () { return formulaServe("ex-saltar", { pede: /rolar\s*\(/i }) === true ? caminho({ modo: "normal", aba: "pericias", alvo: botaoDeRolar("ex-saltar") })() : campoDaFormula("ex-saltar")(); },
           conferir: function (d) {
             var r = formulaServe("ex-saltar", { pede: /rolar\s*\(/i, falta: "Falta a rolagem nova de Força: rolar(@FOR)." });
             if (r !== true) return r;
-            return ehRolagemDe(d, pericia("ex-saltar")) ? true : "A fórmula está certa. Agora role Saltar.";
+            return ehRolagemDe(d, pericia("ex-saltar")) ? true : lendoRascunho ? "A fórmula está certa. Use Aplicar e depois role Saltar." : "A fórmula está certa. Agora role Saltar.";
           },
           feitoTexto: "No resultado, Força aparece como um número só, com os dados dela ao lado. Só o + 2 é de Saltar." }),
 
@@ -490,7 +548,7 @@
           ],
           aoEntrar: function (api) { if (!api.jaFeito()) T.esquecerUltimos(); },
           tarefa: function () {
-            if (formulaServe("ex-aguentar", { pede: /ultimo\s*\(/i }) !== true) return "em Aguentar, monte ultimo(@FOR) + 2.";
+            if (formulaServe("ex-aguentar", { pede: /ultimo\s*\(/i }) !== true) return "em Aguentar, monte ultimo(@FOR) + 2 e aplique.";
             return T.ultimoDe(atributo("ex-forca")) ? "agora role Aguentar, no modo Normal." : "Força ainda não tem resultado nesta abertura da ficha. Role Força, no quadro Atributos.";
           },
           dica: "Os atributos rolam com um clique no modo Normal. Se quiser ver o aviso, tente rolar Aguentar antes.",
@@ -505,6 +563,7 @@
             if (r !== true) return r;
             if (ehRolagemDe(d, pericia("ex-aguentar"))) return true;
             var u = T.ultimoDe(atributo("ex-forca"));
+            if (lendoRascunho) return "A fórmula está certa. Use Aplicar para valer na ficha.";
             return u ? "Força tirou " + u.total + "." : "";
           },
           feitoTexto: "Nenhum dado de Força foi rolado de novo: o número é o mesmo de antes." }),
@@ -521,8 +580,12 @@
   function subpericias() {
     function sub() { return pericia(memo.sub) || ficha().pericias.filter(function (p) { return p.paiId === "ex-navegar"; })[0] || null; }
     function nav() { return pericia("ex-navegar"); }
-    function naSub(rotulo) {
-      return caminho({ modo: "edicao", aba: "pericias", alvo: function () { var s = sub(); return s ? editarPericia(s.id, function (c) { return campo(rotulo, c); })() : editarPericia("ex-navegar")(); } });
+    /* A janela da subperícia: primeiro a lista Bônus, depois o número. */
+    function naSub(modoPedido) {
+      return function () {
+        var s = sub();
+        return daPericia(s ? s.id : "ex-navegar", function (j) { return !s ? null : T.modo(s, "bonus") !== modoPedido ? foco("he-bonus", j) : s.bonus ? null : foco("pe-bonus", j); })();
+      };
     }
     function tem() { return !!sub(); }
     return {
@@ -546,14 +609,16 @@
 
         pratica({ id: "criar", titulo: "Criar a subperícia", usa: ["ex-navegar"], modulos: ["pericias"],
           texto: ["A subperícia fica logo abaixo da principal e já rola, mesmo sem preencher nada."],
-          tarefa: "em Navegar, use + Subperícia e dê um nome a ela, como Rios.",
-          dica: "O botão fica no fim do cartão de Navegar, no modo Edição.",
-          alvo: caminho({ modo: "edicao", aba: "pericias", alvo: function () { var s = sub(); return s ? editarPericia(s.id)() : editarPericia("ex-navegar", function (c) { return botaoCom("+ Subperícia", c); })(); } }),
+          tarefa: "no menu ⋯ de Navegar, use Criar subperícia… e dê um nome a ela, como Rios.",
+          dica: "O menu ⋯ fica à direita de Navegar, no modo Edição. Na janela, escreva o nome e use Criar.",
+          alvo: caminho({ modo: "edicao", aba: "pericias",
+            janela: function (j) { return !j.dataset.editor ? null : j.dataset.editor === "editar-pericia-ex-navegar" ? foco("ed-subpericia", j) : foco("pe-nome", j); },
+            alvo: function () { return foco("menu-pericia-ex-navegar"); } }),
           conferir: function () {
             var s = sub();
             if (!s) return "";
             memo.sub = s.id;
-            return s.nome === "Nova subperícia" ? "A subperícia foi criada. Falta o nome." : true;
+            return !s.nome || s.nome === "Nova subperícia" ? "A subperícia foi criada. Falta o nome." : true;
           },
           feitoTexto: function () { return T.rotulo(ficha(), sub() || nav()) + " rola " + comoRola(sub() || nav()) + ", igual à principal."; } }),
 
@@ -575,8 +640,8 @@
         pratica({ id: "heranca", tem: tem, titulo: "O que é herdado acompanha", usa: ["ex-navegar"], modulos: ["pericias"],
           texto: ["Enquanto a subperícia herda o bônus, mudar a principal muda as duas."],
           tarefa: "mude o Bônus de Navegar para 3.",
-          dica: "É o campo Bônus no cartão de Navegar. Não mexa na subperícia.",
-          alvo: caminho({ modo: "edicao", aba: "pericias", alvo: editarPericia("ex-navegar", function (c) { return campo("Bônus", c); }) }),
+          dica: "É o número ao lado de Navegar; vale na hora. O da subperícia, que herda, muda junto.",
+          alvo: bonusRapido("ex-navegar"),
           conferir: function () {
             var s = sub();
             if (!s) return "";
@@ -587,9 +652,9 @@
 
         pratica({ id: "somar", tem: tem, titulo: "Somar ao da principal", usa: ["ex-navegar"], modulos: ["pericias"],
           texto: ["Somar mantém o bônus da principal e acrescenta o da subperícia."],
-          tarefa: "na subperícia, troque Bônus para Somar ao de Navegar e ponha 1 em Bônus dela.",
-          dica: "A lista Bônus fica no cartão da subperícia. O campo aparece depois da escolha.",
-          alvo: naSub("Bônus"),
+          tarefa: "abra a subperícia, troque Bônus para Somar ao de Navegar, ponha 1 em Bônus dela e aplique.",
+          dica: "A lista Bônus fica em O que ela herda. O campo aparece depois da escolha.",
+          alvo: naSub("somar"),
           conferir: function () {
             var s = sub();
             if (!s) return "";
@@ -604,10 +669,10 @@
           tarefa: function () {
             var s = sub();
             return s && T.modo(s, "bonus") === "substituir" && memo.bonusNaTroca !== undefined
-              ? "agora mude o Bônus de Navegar outra vez e veja a subperícia." : "na subperícia, troque Bônus para Usar só o desta subperícia e ponha 4.";
+              ? "agora mude o Bônus de Navegar outra vez e veja a subperícia." : "abra a subperícia, troque Bônus para Usar só o desta subperícia, ponha 4 e aplique.";
           },
-          dica: "Depois da primeira parte, mude o número no cartão de Navegar.",
-          alvo: function () { var s = sub(); return s && T.modo(s, "bonus") === "substituir" && memo.bonusNaTroca !== undefined ? caminho({ modo: "edicao", aba: "pericias", alvo: editarPericia("ex-navegar", function (c) { return campo("Bônus", c); }) })() : naSub("Bônus")(); },
+          dica: "Depois da primeira parte, mude o número ao lado de Navegar.",
+          alvo: function () { var s = sub(); return s && T.modo(s, "bonus") === "substituir" && memo.bonusNaTroca !== undefined ? bonusRapido("ex-navegar")() : naSub("substituir")(); },
           conferir: function () {
             var s = sub();
             if (!s) return "";
@@ -690,10 +755,10 @@
           texto: ["Algumas mesas mudam o teste conforme a situação. A regra em blocos faz essa escolha por você, com campos e valores seus. Exemplo desta mesa:"],
           conteudo: function () { return lista([["SE Preparo é Especial", "soma 1d8"], ["SENÃO SE é Comum", "soma 1d6"], ["SENÃO", "não soma nada"]]); } },
 
-        pratica({ id: "campo", titulo: "O campo que a regra consulta", usa: ["ex-cozinhar"], modulos: ["pericias"],
+        pratica({ id: "campo", noRascunho: true, titulo: "O campo que a regra consulta", usa: ["ex-cozinhar"], modulos: ["pericias"],
           texto: ["Primeiro a ficha precisa de um lugar para anotar o Preparo. Isso é um campo auxiliar."],
-          tarefa: "no Avançado… de Cozinhar, crie o campo Preparo, do tipo Opção, com Nenhum, Comum, Especial.",
-          dica: "Em Campos auxiliares, use Criar ou editar campos… e + Campo. As opções vão numa linha só, separadas por vírgula.",
+          tarefa: "nas regras de Cozinhar, crie o campo Preparo, do tipo Opção, com Nenhum, Comum, Especial.",
+          dica: "Toque em Cozinhar, abra Automação e padrões e use Regras, campos e padrões…. Em Campos auxiliares, use Criar ou editar campos… e + Campo. As opções vão numa linha só, separadas por vírgula.",
           alvo: avancado("ex-cozinhar", function (j) {
             var c = T.camposDe(ficha())[0];
             return c ? foco("fo-" + c.id, j) || foco("ft-" + c.id, j) || foco("gerir", j) : foco("+ Campo", j) || foco("gerir", j);
@@ -706,7 +771,7 @@
           },
           feitoTexto: "Cada perícia pode ter a própria opção escolhida." }),
 
-        pratica({ id: "se", tem: temCampo, titulo: "O primeiro bloco: SE", usa: ["ex-cozinhar"], modulos: ["pericias"],
+        pratica({ id: "se", noRascunho: true, tem: temCampo, titulo: "O primeiro bloco: SE", usa: ["ex-cozinhar"], modulos: ["pericias"],
           texto: ["Um bloco tem uma condição e um resultado. A condição precisa estar completa: pela metade, a regra inteira não roda."],
           tarefa: "crie uma regra em Cozinhar: SE Preparo é Especial, componente Bônus com 1d8.",
           dica: "Use + Nova regra. Escolha o campo, a comparação e o valor; em Número ou dado, escreva 1d8.",
@@ -719,9 +784,9 @@
             memo.regra = r.id;
             return true;
           },
-          feitoTexto: function () { return T.explicarRegra(ficha(), regra()).join(" "); } }),
+          feitoTexto: function () { var r = regra(); return r ? T.explicarRegra(ficha(), r).join(" ") : ""; } }),
 
-        pratica({ id: "senao", tem: tem, titulo: "SENÃO SE e SENÃO", usa: ["ex-cozinhar"], modulos: ["pericias"],
+        pratica({ id: "senao", noRascunho: true, tem: tem, titulo: "SENÃO SE e SENÃO", usa: ["ex-cozinhar"], modulos: ["pericias"],
           texto: ["Os blocos são lidos de cima para baixo e só o primeiro que valer é usado. O SENÃO fica com o que sobrar."],
           tarefa: "acrescente SENÃO SE Preparo é Comum, com 1d6, e depois um SENÃO vazio.",
           dica: "Os botões + SENÃO SE e + SENÃO ficam no fim da regra. No SENÃO SE, use + Resultado para pôr o 1d6.",
@@ -744,7 +809,7 @@
           },
           feitoTexto: "1d8 e 1d6 nunca entram juntos: são caminhos da mesma regra." }),
 
-        pratica({ id: "ativar", tem: tem, titulo: "Criar não é ativar", usa: ["ex-cozinhar"], modulos: ["pericias"],
+        pratica({ id: "ativar", noRascunho: true, tem: tem, titulo: "Criar não é ativar", usa: ["ex-cozinhar"], modulos: ["pericias"],
           texto: ["A regra está pronta e ainda não muda nada. Em Como a perícia fica, no fim da janela, ela nem aparece."],
           tarefa: "ative a regra.",
           dica: "O interruptor fica ao lado do nome da regra.",
@@ -752,7 +817,7 @@
           conferir: function () { var r = regra(); return !!r && r.ativa; },
           feitoTexto: "Agora ela vale. Desligar depois não apaga os blocos." }),
 
-        pratica({ id: "estados", tem: tem, titulo: "Ver a regra escolher", usa: ["ex-cozinhar"], modulos: ["pericias"],
+        pratica({ id: "estados", noRascunho: true, tem: tem, titulo: "Ver a regra escolher", usa: ["ex-cozinhar"], modulos: ["pericias"],
           texto: ["Troque o Preparo de Cozinhar e veja Como a perícia fica. Nenhum dado é rolado."],
           tarefa: "escolha dois valores diferentes de Preparo, um depois do outro.",
           dica: "A lista Preparo fica em Campos auxiliares.",
@@ -775,7 +840,7 @@
             return "Agora Cozinhar rola " + comoRola(cozinhar()) + ". " + (c.regras[0] ? "Vale só o " + NOME[c.regras[0].ramo] + "; o bônus próprio dela continua." : "");
           } }),
 
-        fim(["A regra lê os blocos em ordem e usa só um. Outros bônus da perícia continuam.", "Os nomes, os campos e os valores são da sua mesa. Se não precisar de regra, não use: a perícia funciona sem ela."]),
+        fim(["Se a janela ainda está aberta, use Concluir e depois Aplicar: é aí que a regra passa a valer na ficha.", "A regra lê os blocos em ordem e usa só um. Outros bônus da perícia continuam.", "Os nomes, os campos e os valores são da sua mesa. Se não precisar de regra, não use: a perícia funciona sem ela."]),
       ],
     };
   }
@@ -818,8 +883,8 @@
 
         pratica({ id: "guardar", titulo: "Guardar como padrão", usa: ["ex-rastrear"], modulos: ["pericias"],
           texto: ["O padrão recebe uma cópia do que a perícia tem. Rastrear continua como está."],
-          tarefa: "no Avançado… de Rastrear, use Guardar esta perícia como padrão.",
-          dica: "Fica na parte Padrões da janela.",
+          tarefa: "nas regras de Rastrear, use Guardar esta perícia como padrão. Depois, Concluir e Aplicar.",
+          dica: "Toque em Rastrear, abra Automação e padrões e use Regras, campos e padrões…. O botão fica na parte Padrões.",
           alvo: avancado("ex-rastrear", function (j) { return foco("Guardar esta perícia", j); }),
           conferir: function () {
             var x = padrao();
@@ -833,8 +898,8 @@
         pratica({ id: "vincular", tem: tem, titulo: "Vincular duas perícias", usa: ["ex-cacar", "ex-pescar"], modulos: ["pericias"],
           texto: ["Antes de aplicar a várias, veja o alcance: quem usa o padrão agora."],
           conteudo: alcance,
-          tarefa: "marque o padrão em Caçar e depois em Pescar.",
-          dica: "Abra o Avançado… de cada uma. Em Padrões, marque a caixa com o nome do padrão.",
+          tarefa: "marque o padrão em Caçar e depois em Pescar, aplicando cada uma.",
+          dica: "Abra as regras de cada uma, como antes. Em Padrões, marque a caixa com o nome do padrão.",
           alvo: function () { var c = pericia("ex-cacar"), x = padrao(); return noPadrao(x && c && (c.padroes || []).indexOf(x.id) >= 0 ? "ex-pescar" : "ex-cacar", "pv-")(); },
           conferir: function (d, api) {
             var x = padrao();
@@ -847,7 +912,7 @@
 
         pratica({ id: "copiar", tem: tem, titulo: "Copiar para ficar independente", usa: ["ex-acampar"], modulos: ["pericias"],
           texto: ["Acampar começa igual, mas vai seguir o próprio caminho. Para isso, copie em vez de vincular."],
-          tarefa: "no Avançado… de Acampar, use Copiar para esta perícia.",
+          tarefa: "nas regras de Acampar, use Copiar para esta perícia e aplique.",
           dica: "O botão fica ao lado do nome do padrão. Não marque a caixa.",
           alvo: noPadrao("ex-acampar", "pc-"),
           conferir: function () {
@@ -861,8 +926,8 @@
         pratica({ id: "editar", tem: function () { return ligadas().length > 0; }, titulo: "Mudar o padrão", usa: ["ex-cacar", "ex-acampar"], modulos: ["pericias"],
           texto: ["Mudar o padrão muda quem está vinculado. A janela dele também mostra onde ele vale. Vale para todas as perícias aumenta esse alcance para a ficha inteira: confira a lista antes de marcar."],
           conteudo: alcance,
-          tarefa: "edite o padrão e mude o bônus dele para 4.",
-          dica: "No Avançado… de qualquer perícia, em Padrões, use Editar… ao lado do padrão.",
+          tarefa: "edite o padrão, mude o bônus dele para 4 e aplique.",
+          dica: "Nas regras de qualquer perícia, em Padrões, use Editar… ao lado do padrão.",
           alvo: avancado("ex-cacar", function (j) { var x = padrao(); return foco("Bônus do padrão", j) || (x && foco("pe-" + x.id, j)); }, true),
           aoEntrar: function () { var p = pericia("ex-acampar"); if (p && memo.bonusDaCopia === undefined) memo.bonusDaCopia = p.bonus; },
           conferir: function (d, api) {

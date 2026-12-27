@@ -14,6 +14,9 @@
      goblins     Vitalidade (o que falta são os ferimentos)
      vampiro     Vitalidade e Força de Vontade (perder vira dano
                  Superficial; recuperar tira dano Superficial)
+     hda         Saúde (o que falta é o dano); com o opId, aplicado uma
+                 vez. Pontos de Herói não: o gasto segue as regras da
+                 mesa (uma vez por finalidade a cada turno)
      oblivio     — o Estresse é por região; fica com a mesa
      brutal      — os Pontos de Tensão moram na mesa da Diretora
 
@@ -104,6 +107,27 @@
           return { ok: true, eventos: [] };
         };
         return R.aplicarOperacao && opId ? R.aplicarOperacao(f.vampiro, opId, fn) : fn(f.vampiro);
+      },
+    },
+    /* Hora de Aventura (schema 42): Saúde e pontos de Herói, pelo bloco
+       da ficha; o opId entra em hda.operacoes (aplicado uma vez). */
+    hda: {
+      recursos: function (f) {
+        var R = global.RAMAHdA, b = f.hda;
+        if (!R || !b) return [];
+        var s = R.derivados(b).saude;
+        return [{ id: "saude", nome: "Saúde", atual: Math.max(0, int(s.capacidade) - int(b.estado.dano)), maximo: int(s.capacidade) }];
+      },
+      aplicar: function (f, m, opId) {
+        var R = global.RAMAHdA, b = f.hda;
+        if (!R || !b) return { ok: false, motivo: "A ficha de Hora de Aventura não carregou." };
+        if (opId && R.jaAplicou(b, opId)) return { ok: true };
+        var cap = int(R.derivados(b).saude.capacidade);
+        m.forEach(function (x) {
+          if (x.statusId === "saude") b.estado.dano = Math.max(0, Math.min(cap, cap - int(x.para)));
+        });
+        if (opId) R.marcarOperacao(b, opId);
+        return { ok: true };
       },
     },
     oblivio: { recursos: function () { return []; }, sem: "Em Oblívio, o Estresse é por região do corpo: custo e efeito em recurso ficam com a mesa (o teste e os usos funcionam)." },

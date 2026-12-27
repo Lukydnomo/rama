@@ -36,17 +36,45 @@
 
       /* Uma busca por vez. "Carregar mais" e a atualização automática
          mexem na mesma lista: intercaladas, uma emendaria a página dela
-         numa lista que a outra acabou de trocar. */
-      var emAndamento = Promise.resolve();
+         numa lista que a outra acabou de trocar. A limpeza começa outra fila:
+         nada espera por uma resposta que já não serve, e o que estava na de
+         antes não sai mais. */
+      var fila = U.umPorVez(), paginando = 0;
+      /* A atualização que espera a vez: uma só, por mais mudanças que cheguem
+         antes dela. */
+      var proxima = null;
+      /* O tamanho que a pessoa pediu com "Carregar mais" e ainda não veio. */
+      var pedidas = 0;
+
       function emOrdem(fn) {
-        emAndamento = emAndamento.then(fn, fn);
-        return emAndamento;
+        var minha = fila;
+        return minha(function () { return fila === minha ? fn(function () { return fila !== minha; }) : null; });
       }
 
+      /* A resposta que chega depois de a página saber de uma limpeza (AS
+         ROLAGENS MAIS NOVAS, em campanha.js) não é desenhada: pode ter o que
+         ela apagou. Quem soube da limpeza busca de novo. */
+      function velha(limpezas) { return ctx.limpezasDasRolagens() !== limpezas; }
+
       function carregar(maisUma) {
-        return emOrdem(async function () {
-          var cursor = maisUma ? estado.cursor : null;
-          var r = await global.RAMAApi.listarRolagens(ctx.campanhaId, { cursor: cursor, limite: 25 });
+        /* Se falhar por um motivo que passa, volta na pergunta seguinte da
+           sincronização. Não conta como tentativa dela: a espera que cresce
+           é a mesma do aviso, e uma busca continua servindo aos dois. */
+        var fim = maisUma ? null : ctx.comecarBusca("rolagens:aba");
+        if (maisUma) paginando++;
+        var aoPedir = ctx.limpezasDasRolagens();
+        return emOrdem(async function (largada) {
+          var limpezas = ctx.limpezasDasRolagens();
+          /* A página seguinte de uma lista que foi limpa enquanto esperava a
+             vez: o cursor é de antes, e quem recomeça já está na fila. */
+          if (maisUma && velha(aoPedir)) { paginando--; pedidas = estado.linhas.length + 25; return; }
+          var r = await (maisUma ? global.RAMAApi.listarRolagens(ctx.campanhaId, { cursor: estado.cursor, limite: 25 }) : ctx.rolagensDoTopo(25, 0, true));
+          if (maisUma && !largada()) paginando--;
+          if (velha(limpezas)) {
+            if (fim) fim("ocupada"); else if (!largada()) pedidas = estado.linhas.length + 25;
+            return;
+          }
+          if (fim) fim(global.RAMASincronia.desfecho(r) === "veio" ? "veio" : "ocupada");
           if (!r.ok) { U.trocar(lista, UI.erroDeTela(r, function () { carregar(false); })); return; }
 
           /* O cursor não repete linha, mas a rede repete requisição: a
@@ -59,32 +87,67 @@
           estado.cursor = r.dados.proximo || null;
           estado.fim = r.dados.fim || !r.dados.proximo;
           estado.carregado = true;
+          pedidas = 0;
 
           pintar();
         });
       }
+
+      /* A limpeza confirmada: o que está na tela já não existe. */
+      function esvaziar() {
+        fila = U.umPorVez();
+        paginando = pedidas = 0;
+        proxima = null;
+        estado = { cursor: null, fim: false, linhas: [], carregado: false };
+        U.trocar(lista, UI.carregando("Consultando histórico", { forma: "lista", plana: true, retrato: false, linhas: 1, tamanho: "medio" }));
+        carregar(false);
+      }
+      ctx.aoAtualizar("rolagens:limpas", esvaziar);
 
       /* Mudança vinda da sincronização da campanha (rolagem nova,
          histórico limpo): busca de novo do começo, do tamanho do que já
          estava aberto (até 200), em segundo plano. Sem tela de
          carregamento, e uma falha não troca a lista por um erro — a
-         próxima mudança tenta de novo. */
-      function atualizar() {
-        return emOrdem(async function () {
-          if (!estado.carregado || !document.body.contains(lista)) return;
-          var limite = Math.min(200, Math.max(25, estado.linhas.length));
-          var r = await global.RAMAApi.listarRolagens(ctx.campanhaId, { pulo: 0, limite: limite }, { segundoPlano: true });
-          if (!r.ok || !document.body.contains(lista)) return;
+         próxima pergunta da sincronização tenta de novo. Só a aba que
+         ainda não mostrou nada diz que falhou. */
+      function quantas() { return Math.min(200, Math.max(25, estado.linhas.length, pedidas)); }
 
+      function atualizar() {
+        if (proxima) return proxima;
+        var saiu = false;
+        var esta = emOrdem(async function () {
+          saiu = true;
+          proxima = null;
+          if (!document.body.contains(lista)) return null;
+          var limpezas = ctx.limpezasDasRolagens();
+          /* A mesma busca serve ao aviso de rolagem recebida (AS ROLAGENS
+             MAIS NOVAS, em campanha.js). */
+          var r = await ctx.rolagensDoTopo(quantas());
+          if (!document.body.contains(lista)) return r;
+          if (velha(limpezas)) return global.RAMASincronia.OCUPADA;
+          if (!r.ok) {
+            if (!estado.carregado) U.trocar(lista, UI.erroDeTela(r, function () { carregar(false); }));
+            return r;
+          }
+
+          estado.carregado = true;
+          pedidas = 0;
           estado.linhas = r.dados.rolagens;
           estado.cursor = r.dados.proximo || null;
           estado.fim = r.dados.fim || !r.dados.proximo;
 
           pintar();
+          return r;
         });
+        if (!saiu) proxima = esta;
+        return esta;
       }
 
       ctx.aoAtualizar("rolagens", atualizar);
+      /* Quantas a atualização que está na fila vai querer: a busca do aviso,
+         se sair antes, já as traz. Com uma página vindo na frente não se sabe
+         ainda, e o aviso fica com a consulta curta. */
+      ctx.aoAtualizar("rolagens:esperando", function () { return proxima && !paginando ? quantas() : 0; });
 
       var avisoOculto = el("p.t-mini", { texto: "O mestre está rolando em segredo nesta campanha. As rolagens dele não aparecem aqui." });
       function pintarAvisoOculto() {
@@ -120,7 +183,8 @@
       carregar(false);
 
       return el("div.pilha--larga", { class: "pilha" }, [
-        ctx.ehMestre() ? rolagemLivre(ctx, function () { carregar(false); }) : null,
+        /* A busca que saiu antes de ela entrar não a traz. */
+        ctx.ehMestre() ? rolagemLivre(ctx, function () { ctx.recomecarRolagens(); carregar(false); }) : null,
 
         UI.painel("Histórico", lista, {
           acoes: ctx.ehMestre() ? [
@@ -137,7 +201,7 @@
                 var r = await global.RAMAApi.limparRolagens(ctx.campanhaId);
                 if (!r.ok) { UI.avisoDeFalha(r, "limpeza"); return; }
                 UI.avisoOk("Histórico limpo.");
-                carregar(false);
+                ctx.rolagensLimpas();
               },
             }),
           ] : null,
@@ -152,29 +216,60 @@
      cores de quem rolou, guardados com o resultado. Uma troca de tema
      depois não muda o passado; rolagem antiga, sem aparência, fica com o
      tema da página. Só apresentação: nada aqui grava ou reenvia. */
+  /* As linhas com os detalhes abertos: a lista é refeita quando chega
+     rolagem nova, e a consulta não pode fechar sozinha por isso. */
+  var detalhesAbertos = {};
+
   function linhaDeRolagem(r) {
-    var res = r.resultado || {};
-    var faces = global.RAMARolagens && global.RAMARolagens.textoDasFaces && Array.isArray(res.marcas)
-      ? global.RAMARolagens.textoDasFaces(res.rolagens || [], res.marcas)
-      : (res.rolagens || []).join(", ");
+    var RR = global.RAMARolagens;
+    var res = global.RAMAHistorico.paraExibir(r.resultado, r.tipo);
+    var lido = RR.linha(res);
+    /* Repetida ou com faces demais: a linha mostra os resultados, e as
+       faces ficam nos detalhes. */
+    var faces = lido.casas ? "" : res.rolagens.length > 40 ? res.rolagens.length + " dados" : "[" + RR.textoDasFaces(res.rolagens, res.marcas, res.fate) + "]";
+    if (faces === "[]") faces = "";
     var AR = global.RAMAAparenciaRolagem || null;
-    var aparencia = res.aparencia || null;
+    var aparencia = (r.resultado && r.resultado.aparencia) || null;
+
+    var lugar = el("div.rolagem-linha__detalhes", { hidden: true });
+    var botao = lido.extensa ? el("button.r-botao.r-botao--mini.r-botao--fantasma.rolagem-linha__abrir", {
+      type: "button", "aria-expanded": "false",
+      "aria-label": "Detalhes de " + (r.nome || "Rolagem") + (r.autor ? ", de " + r.autor : ""),
+      onclick: function () { abrirDetalhes(lugar.hidden); },
+    }) : null;
+    function abrirDetalhes(sim) {
+      lugar.hidden = !sim;
+      if (lido.casas) lido.casas.hidden = sim;
+      botao.textContent = sim ? "Fechar detalhes" : "Detalhes";
+      botao.setAttribute("aria-expanded", sim ? "true" : "false");
+      if (!sim) { delete detalhesAbertos[r.id]; U.trocar(lugar, []); return; }
+      detalhesAbertos[r.id] = true;
+      /* O mesmo cartão da notificação, aberto e parado. */
+      var cartao = RR.cartao(res, { nome: r.nome, autor: r.autor, critico: !!(r.resultado && r.resultado.critico), embutido: true }, aparencia);
+      U.trocar(lugar, [cartao]);
+      cartao.rolagem.abrir();
+    }
 
     var linha = el("div.rolagem-linha", { class: [r.oculta ? "rolagem-linha--oculta" : "", AR ? "rolagem-linha--com-dado" : ""].filter(Boolean).join(" ") }, [
       AR ? AR.icone(aparencia, "linha") : null,
       el("div.rolagem-linha__corpo", {}, [
         el("div.rolagem-linha__topo", {}, [
           el("span.t-forte", { texto: r.nome || "Rolagem" }),
-          el("span.rolagem-linha__total", { texto: res.totalTexto ? String(res.totalTexto) : String(res.total !== null && res.total !== undefined ? res.total : "—") }),
+          el("span.rolagem-linha__total", { texto: lido.total }),
+          lido.selo,
         ]),
+        lido.casas,
         el("p.t-mini", {
-          texto: [r.autor, res.expressao, faces ? "[" + faces + "]" : "", U.horaCurta(r.criadoEm)]
+          texto: [r.autor, res.expressao, faces, U.horaCurta(r.criadoEm)]
             .filter(Boolean).join(" · "),
         }),
+        lugar,
+        botao,
         r.oculta ? el("span.r-etiqueta.r-etiqueta--para", { texto: "Oculta" }) : null,
       ]),
     ]);
     if (AR && aparencia) AR.aplicar(linha, aparencia);
+    if (botao) abrirDetalhes(!!detalhesAbertos[r.id]);
     return linha;
   }
 
@@ -195,39 +290,26 @@
 
     function rolarExpressao(texto) {
       var f = global.RAMADados.formula({ nome: "Rolagem livre", formula: texto, contagem: "soma" });
-      if (!f.ok) return f;
-      f.detalhe = f.parcelas.map(function (p) { return (f.parcelas.length > 1 ? p.rotulo + ": " : "") + (p.detalhe || p.valor); }).join(" · ");
       return f;
     }
 
-    async function rolar() {
+    function rolar() {
       var texto = U.aparar(campo.entrada.value);
       if (!texto) { campo.marcarErro("Escreva uma expressão: 1d20, 4d6d1…"); return; }
       var r = rolarExpressao(texto);
       if (!r.ok) { campo.marcarErro(r.mensagem || "Não deu para ler essa expressão."); return; }
       campo.marcarErro("");
 
-      U.trocar(saida, [
-        el("p.rolagem-livre__total", { texto: r.totalTexto ? String(r.totalTexto) : String(r.total) }),
-        el("p.t-mini", { texto: r.detalhe }),
-      ]);
+      /* O cartão de sempre, parado aqui: sem tempo nem dispensar. */
+      U.trocar(saida, [global.RAMARolagens.cartao(r, { nome: "Rolagem livre", embutido: true }, null)]);
 
-      /* Registrada UMA vez, com o resultado que já apareceu na tela.
-         Se a gravação falhar, o histórico central repete o ENVIO — nunca
-         o sorteio. */
-      var id = "rol-" + U.uuid();
-      var g = await global.RAMAApi.registrarRolagem(ctx.campanhaId, {
-        id: id, personagemId: "", tipo: "livre", nome: "Rolagem livre",
-        dados: {
-          expressao: r.expressao, rolagens: (r.rolagens || []).slice(0, 200),
-          natural: r.natural !== undefined ? r.natural : null, total: r.total, selecao: r.selecao || null, parcelas: r.parcelas || [],
-          marcas: Array.isArray(r.marcas) ? r.marcas.slice(0, 60) : undefined,
-          totalTexto: r.totalTexto || undefined,
-        },
+      /* Registrada UMA vez, com o resultado que já apareceu na tela, e
+         escondida se era isso que a tela dizia. Se a gravação falhar, o
+         histórico central repete o ENVIO — nunca o sorteio. */
+      global.RAMAHistorico.registrar(r, {
+        tipo: "livre", nome: "Rolagem livre", personagemId: "",
+        aoGravar: function () { if (aoRolar && document.body.contains(saida)) aoRolar(); },
       });
-
-      if (!g.ok) UI.avisoAtencao("A rolagem saiu, mas não entrou no histórico.");
-      else if (aoRolar) aoRolar();
     }
 
     campo.entrada.addEventListener("keydown", function (ev) {
@@ -270,34 +352,33 @@
          estava, sem baixar a imagem de novo. */
       var cartoes = {};
       var carregado = false;
-      var emAndamento = Promise.resolve();
+      var emOrdem = U.umPorVez();
 
       /* Sem argumento (ou com qualquer coisa que não seja `true`, como o
          evento de um clique): busca de primeiro plano. */
       function carregar(segundoPlano) {
         var fundo = segundoPlano === true;
-        var passo = function () { return buscar(fundo); };
-        emAndamento = emAndamento.then(passo, passo);
-        return emAndamento;
+        return emOrdem(function () { return buscar(fundo); });
       }
 
       async function buscar(segundoPlano) {
         /* A atualização automática só atualiza uma lista que já está na
            tela. A que falhou tem o próprio botão de tentar de novo. */
-        if (segundoPlano && (!carregado || !document.body.contains(lista))) return;
+        if (segundoPlano && (!carregado || !document.body.contains(lista))) return null;
 
         var r = await global.RAMAApi.listarDocumentos(ctx.campanhaId, segundoPlano ? { segundoPlano: true } : null);
         if (!r.ok) {
           /* Em segundo plano, uma falha não apaga o que está na tela. */
-          if (segundoPlano) return;
+          if (segundoPlano) return r;
           cartoes = {};
           carregado = false;
           U.trocar(lista, UI.erroDeTela(r, function () { carregar(); }));
-          return;
+          return r;
         }
 
         carregado = true;
         pintar(r.dados || [], segundoPlano);
+        return r;
       }
 
       function pintar(documentos, segundoPlano) {
@@ -339,7 +420,7 @@
       /* Mudança vinda da sincronização da campanha: documento novo,
          editado, excluído, imagem trocada, ou a lista de quem pode ver
          mudou. O servidor manda só o que esta conta pode ver. */
-      ctx.aoAtualizar("documentos", function () { carregar(true); });
+      ctx.aoAtualizar("documentos", function () { return carregar(true); });
 
       carregar();
 
@@ -359,21 +440,30 @@
      imagem sem acender a barra de atividade. */
   function cartaoDeDocumento(ctx, d, recarregar, opcoes) {
     var o = opcoes || {};
+    function carregando() { return UI.carregando("Carregando imagem", { forma: "imagem", legado: function () { return el("p.t-mini", { texto: "Carregando imagem…" }); } }); }
     var corpo = el("div.pilha--curta", { class: "pilha" }, [
       d.descricao ? el("p", { texto: d.descricao, estilo: { whiteSpace: "pre-wrap" } }) : null,
-      el("div.documento__imagem", {}, [UI.carregando("Carregando imagem", { forma: "imagem", legado: function () { return el("p.t-mini", { texto: "Carregando imagem…" }); } })]),
+      el("div.documento__imagem", {}, [carregando()]),
     ]);
 
     var imagemCaixa = U.$(".documento__imagem", corpo);
 
-    global.RAMAApi.lerImagemDocumento(ctx.campanhaId, d.id, o.segundoPlano ? { segundoPlano: true } : null).then(function (r) {
-      if (!r.ok || !r.dados.imagem) { U.trocar(imagemCaixa, []); return; }
-      U.trocar(imagemCaixa, el("img", {
-        src: r.dados.imagem,
-        alt: "Imagem de " + d.nome,
-        estilo: { maxWidth: "100%", border: "1px solid var(--cor-traco-fraca)" },
-      }));
-    });
+    function buscarImagem() {
+      global.RAMAApi.lerImagemDocumento(ctx.campanhaId, d.id, o.segundoPlano ? { segundoPlano: true } : null).then(function (r) {
+        /* A leitura não terminou, mas a imagem continua lá: diz, e pede de novo. */
+        if (!r.ok && (r.erro === "ocupado" || r.erro === "servidor_falhou")) {
+          U.trocar(imagemCaixa, UI.erroDeTela(r, function () { U.trocar(imagemCaixa, carregando()); buscarImagem(); }));
+          return;
+        }
+        if (!r.ok || !r.dados.imagem) { U.trocar(imagemCaixa, []); return; }
+        U.trocar(imagemCaixa, el("img", {
+          src: r.dados.imagem,
+          alt: "Imagem de " + d.nome,
+          estilo: { maxWidth: "100%", border: "1px solid var(--cor-traco-fraca)" },
+        }));
+      });
+    }
+    buscarImagem();
 
     var acoes = ctx.ehMestre() ? [
       UI.menu([
@@ -387,9 +477,7 @@
             rotuloConfirmar: "Excluir", perigo: true,
           });
           if (!certeza) return;
-          var r = await global.RAMAApi.excluirDocumento(ctx.campanhaId, d.id);
-          if (!r.ok) { UI.avisoDeFalha(r, "exclusão"); return; }
-          recarregar();
+          depoisDeExcluir(await global.RAMAApi.excluirDocumento(ctx.campanhaId, d.id, d.rev), d.nome, recarregar);
         } },
       ], { rotulo: "Opções de " + d.nome, icone: "tresPontos" }),
     ] : null;
@@ -401,6 +489,16 @@
       conteudo: [corpo],
       acoes: acoes,
     });
+  }
+
+  /* Excluir o que a pessoa tinha na frente: se mudou depois, o servidor não
+     tira, e a lista mostra como está agora. */
+  function depoisDeExcluir(r, nome, recarregar) {
+    if (r.erro === "conflito") UI.avisoAtencao("“" + nome + "” mudou em outra tela depois do que estava à vista aqui. Nada foi excluído: confira e, se ainda quiser, exclua de novo.", { duracao: 12000 });
+    /* O envio anterior tinha chegado, ou outra tela excluiu antes. */
+    else if (r.erro === "nao_encontrado") UI.aviso("“" + nome + "” já não estava na campanha.");
+    else if (!r.ok) { UI.avisoDeFalha(r, "exclusão"); return; }
+    recarregar();
   }
 
   /* Quem recebe o documento, pelo nome (entrega em desenvolvimento): "2
@@ -450,6 +548,19 @@
         })
       : [el("p.t-mini", { texto: "Nenhum outro participante na campanha." })];
 
+    var janela = UI.janelaDeRegistro({
+      registro: documento,
+      campos: [
+        { chave: "nome", rotulo: "Nome", valor: function () { return nome.entrada.value.trim(); } },
+        { chave: "descricao", rotulo: "Descrição", entrada: descricao.entrada },
+        { chave: "visiveis", rotulo: "Quem pode ver", valor: function () { return Object.keys(escolhidos).sort(); }, mostrar: function (ids) { return quemVeDocumento(ctx, ids); } },
+      ],
+      ler: function (d) { return { nome: d.nome || "", descricao: d.descricao || "", visiveis: (d.visiveis || []).slice().sort() }; },
+      criar: function (v, operacao) { return global.RAMAApi.salvarDocumento(ctx.campanhaId, Object.assign({ id: null }, v), null, operacao); },
+      gravar: function (v, visto) { return global.RAMAApi.salvarDocumento(ctx.campanhaId, Object.assign({ id: visto.id }, v), visto.rev); },
+      sumiu: { titulo: "Este documento foi excluído", texto: "Outra tela o excluiu, com a imagem, enquanto ele estava aberto aqui. Salvar o texto como um documento novo?" },
+    });
+
     UI.modal({
       titulo: criando ? "Novo documento" : "Editar documento",
       largo: true,
@@ -469,17 +580,9 @@
         {
           rotulo: criando ? "Criar" : "Salvar", classe: "r-botao--principal",
           aoClicar: async function (fechar) {
-            var valor = nome.entrada.value.trim();
-            if (!valor) { nome.marcarErro("Informe um nome."); return; }
-
-            var r = await global.RAMAApi.salvarDocumento(ctx.campanhaId, {
-              id: criando ? null : documento.id,
-              nome: valor,
-              descricao: descricao.entrada.value,
-              visiveis: Object.keys(escolhidos),
-            }, criando ? null : documento.rev);
-
-            if (!r.ok) { UI.avisoDeFalha(r, "gravação do documento"); return; }
+            if (!nome.entrada.value.trim()) { nome.marcarErro("Informe um nome."); return; }
+            var r = await janela.salvar();
+            if (!r.ok) { janela.falhou(r, "gravação do documento"); return; }
             fechar();
             recarregar();
           },
@@ -491,11 +594,19 @@
   }
 
   /* Documento: imagem inteira por padrão, recorte livre se a pessoa
-     quiser (v2.27). Sobe com o editor aberto, em "Usar imagem". */
+     quiser (v2.27). Sobe com o editor aberto, em "Usar imagem". A imagem que
+     outra tela pôs enquanto isso só sai se a pessoa, avisada, insistir. */
   async function trocarImagem(ctx, documento, recarregar) {
+    var visto = documento.atualizadoEm;
     var r = await global.RAMAEditorImagem.escolher("documento", {
       contexto: "envio da imagem",
-      aoUsar: function (img) { return global.RAMAApi.salvarImagemDocumento(ctx.campanhaId, documento.id, img.imagem); },
+      aoUsar: async function (img) {
+        var x = await global.RAMAApi.salvarImagemDocumento(ctx.campanhaId, documento.id, img.imagem, visto);
+        if (x.erro !== "conflito" || !x.dados) return x;
+        visto = x.dados.atualizadoEm;
+        UI.recado("Outra tela trocou a imagem de “" + documento.nome + "” enquanto você escolhia esta. Nada foi enviado: usar de novo põe a sua no lugar.");
+        return { ok: false, avisado: true };
+      },
     });
     if (!r.ok) return;
     UI.avisoOk("Imagem atualizada.");
@@ -573,9 +684,7 @@
               rotuloConfirmar: "Excluir", perigo: true,
             });
             if (!certeza) return;
-            var r = await global.RAMAApi.excluirNotaMestre(ctx.campanhaId, n.id);
-            if (!r.ok) { UI.avisoDeFalha(r, "exclusão"); return; }
-            recarregar();
+            depoisDeExcluir(await global.RAMAApi.excluirNotaMestre(ctx.campanhaId, n.id, n.atualizadoEm), n.titulo, recarregar);
           } },
         ], { rotulo: "Opções da nota", icone: "tresPontos" }),
       ],
@@ -604,6 +713,20 @@
       ),
     });
 
+    var janela = UI.janelaDeRegistro({
+      registro: nota,
+      campos: [
+        { chave: "titulo", rotulo: "Título", valor: function () { return titulo.entrada.value.trim(); } },
+        { chave: "pasta", rotulo: "Pasta", valor: function () { return pasta.entrada.value.trim(); } },
+        { chave: "conteudo", rotulo: "Conteúdo", entrada: conteudo.entrada },
+        { chave: "personagemId", rotulo: "Sobre o personagem", entrada: personagem.entrada },
+      ],
+      ler: function (n) { return { titulo: n.titulo || "", pasta: n.pasta || "", conteudo: n.conteudo || "", personagemId: n.personagemId || "" }; },
+      criar: function (v, operacao) { return global.RAMAApi.salvarNotaMestre(ctx.campanhaId, Object.assign({ id: null }, v), undefined, operacao); },
+      gravar: function (v, visto) { return global.RAMAApi.salvarNotaMestre(ctx.campanhaId, Object.assign({ id: visto.id }, v), visto.atualizadoEm); },
+      sumiu: { titulo: "Esta nota foi excluída", texto: "Outra tela a excluiu enquanto ela estava aberta aqui. Salvar o que está escrito como uma nota nova?" },
+    });
+
     UI.modal({
       titulo: criando ? "Nova nota" : "Editar nota",
       largo: true,
@@ -617,18 +740,9 @@
         {
           rotulo: criando ? "Criar" : "Salvar", classe: "r-botao--principal",
           aoClicar: async function (fechar) {
-            var valor = titulo.entrada.value.trim();
-            if (!valor) { titulo.marcarErro("Informe um título."); return; }
-
-            var r = await global.RAMAApi.salvarNotaMestre(ctx.campanhaId, {
-              id: criando ? null : nota.id,
-              titulo: valor,
-              pasta: pasta.entrada.value.trim(),
-              conteudo: conteudo.entrada.value,
-              personagemId: personagem.entrada.value || "",
-            });
-
-            if (!r.ok) { UI.avisoDeFalha(r, "gravação da nota"); return; }
+            if (!titulo.entrada.value.trim()) { titulo.marcarErro("Informe um título."); return; }
+            var r = await janela.salvar();
+            if (!r.ok) { janela.falhou(r, "gravação da nota"); return; }
             fechar();
             recarregar();
           },

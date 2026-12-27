@@ -397,6 +397,40 @@ t.grupo("Poder paranormal Homebrew · nas vagas de poder paranormal");
   const o3 = R.normalizar({ classe: "combatente", origem: "academico", nex: 15, atributos: { agi: 1, for: 2, int: 1, pre: 1, vig: 2 } });
   E.registrar(o3, E.vagas(o3).filter((v) => v.id === "d3.poderClasse")[0], { valor: "transcender", opcoes: { poder: { valor: ppV.chave, opcoes: {} } } });
   t.ok("o poder de Vidro leva a cópia do elemento para a ficha", o3.homebrew.poderes[ppV.chave] && o3.homebrew.elementos[vidro.chave]);
+  /* A versão com afinidade existe pelo texto OU pelos efeitos. */
+  const OPC = G.RAMAOrdemOpcionais, F2 = G.RAMAFicha, V2 = G.RAMAValidacao;
+  const variante = (id, mais) => { const x = H.normalizarPoder(Object.assign(copia(brutoPp), { homebrewId: id }, mais)); P.registrarParanormalHomebrew(x); return x; };
+  const comTexto = variante("pp000011-sintetico", {}), semTexto = variante("pp000012-sintetico", { afinidade: "" });
+  const soTexto = variante("pp000013-sintetico", { efeitosAfinidade: [] }), nada = variante("pp000014-sintetico", { afinidade: "", efeitosAfinidade: [] });
+  const agente = () => R.normalizar({ classe: "combatente", origem: "academico", nex: 99, atributos: { agi: 1, for: 2, int: 1, pre: 1, vig: 2 }, afinidade: { elemento: "morte", nomeOutro: "", adiada: false } });
+  const poe = (x, etapa, chave) => E.registrar(x, E.vagas(x).filter((v) => v.id === etapa)[0], { valor: "transcender", opcoes: { poder: { valor: chave, opcoes: {} } } });
+  const zero = R.calcular(agente()).defesa.total, def = (x) => R.calcular(x).defesa.total - zero;
+  for (const [nome, k, com] of [["com texto e efeitos", comTexto, 3], ["só com efeitos, sem texto", semTexto, 3], ["só com texto", soTexto, 2], ["sem afinidade cadastrada", nada, 2]]) {
+    const x = agente(); poe(x, "d3.poderClasse", k.chave); const d1 = def(x); poe(x, "d12.poderClasse", "encararAMorte");
+    t.iguais(`Couraça de Ossos ${nome}: antes e depois da afinidade`, [d1, def(x)], [2, com]);
+    const a = E.estado(x, null).adquiridos.filter((y) => y.chave === k.chave)[0];
+    t.iguais("  a marca acompanha o cadastro", !!a.comAfinidade, k !== nada);
+    if (k !== nada) t.ok("  e a versão com afinidade se descreve", k === semTexto ? /\+1 em Defesa/.test(P.textoDaAfinidade(P.poder(k.chave))) : P.textoDaAfinidade(P.poder(k.chave)).indexOf("A Defesa sobe mais.") === 0, P.textoDaAfinidade(P.poder(k.chave)));
+    else t.iguais("  e nada é inventado", P.textoDaAfinidade(P.poder(k.chave)), "");
+  }
+  for (const k of [comTexto, semTexto]) {
+    const x = agente(); OPC.definir(x, "afinidadeSegundaEscolha", true);
+    poe(x, "d3.poderClasse", k.chave); poe(x, "d12.poderClasse", "encararAMorte"); const uma = def(x);
+    const cand = E.candidatosParanormais(x, "d15.poderClasse", null).find((c) => c.entrada.chave === k.chave);
+    t.ok("com a regra ligada, a segunda escolha é oferecida", cand.disponivel && cand.segundaComAfinidade);
+    poe(x, "d15.poderClasse", k.chave); const totais = [uma, def(x)];
+    [false, true, false].forEach((v) => { OPC.definir(x, "afinidadeSegundaEscolha", v); totais.push(def(x)); });
+    t.iguais("  uma aquisição +2, duas +3, e +3 ao desligar, ligar e desligar", totais, [2, 3, 3, 3, 3]);
+    const ficha = F2.normalizarFicha({ tipoFicha: "ordem", nome: "Osso de Teste", ordem: x });
+    const volta = V2.importado(JSON.parse(JSON.stringify(V2.exportar("personagem", ficha))));
+    t.iguais("  reabrir, exportar e importar mantêm", [def(R.normalizar(copia(x))), volta.ok && def(volta.dados.ordem)], [3, 3]);
+  }
+  {
+    const x = agente(); OPC.definir(x, "afinidadeSegundaEscolha", true); poe(x, "d3.poderClasse", nada.chave); poe(x, "d12.poderClasse", "encararAMorte");
+    const cand = E.candidatosParanormais(x, "d15.poderClasse", null).find((c) => c.entrada.chave === nada.chave);
+    t.ok("sem afinidade cadastrada, a segunda escolha não é oferecida, e diz por quê", !cand.disponivel && !cand.segundaComAfinidade && /não tem/.test(cand.motivos.join(" ")), cand.motivos.join(" "));
+  }
+  t.ok("a prévia do editor explica o padrão e a regra opcional", H.previaPoder(semTexto).some((l) => /\+1 em Defesa/.test(l)) && H.previaPoder(semTexto).some((l) => /sozinho/.test(l) && /Afinidade pela segunda escolha/.test(l)), H.previaPoder(semTexto).join(" | "));
   t.ok("as cópias do poder entram no painel de versões", H.copiasDaFicha(o).some((c) => c.tipo === "poder" && c.chave === pp.chave));
 }
 
@@ -603,6 +637,27 @@ t.grupo("Filtro de livro: oficial e Homebrew separados");
   C.registrarTrilhaHomebrew(lap);
   const B = G.RAMAOrdemBiblioteca;
   t.ok("a biblioteca oficial de Habilidades não traz trilhas Homebrew", ["combatente", "especialista", "ocultista"].every((k) => B.secoes(k).every((s) => s.chave.indexOf("trilha.hbt-") !== 0)) && C.trilhasHomebrew().length > 0);
+}
+
+t.grupo("Elementos: a página de Homebrew pede só eles");
+{
+  /* Um módulo novo (sem biblioteca carregada), com a rede deste teste. */
+  const pedidos = []; let resposta = { ok: false, erro: "sem_conexao" };
+  const anterior = [G.RAMAApi, G.RAMAOrdemHomebrew];
+  G.RAMAApi = { listarHomebrew: async (o) => { pedidos.push(o); return resposta; } };
+  (0, eval)(await Deno.readTextFile(new URL("../js/ordem/homebrew-ordem.js", import.meta.url)));
+  const N = G.RAMAOrdemHomebrew;
+  const salitre = { id: "f00dcafe-sintetico", nome: "Salitre", descricao: "Corrói devagar.", modelo: { versao: 1, sistema: "ordem", grupo: "estrutural", subtipo: "elemento", def: { nome: "Salitre", cor: "#c9b38c", simbolo: "S" } } };
+  t.iguais("sem conexão: lista vazia, sem erro na tela", await N.carregarElementos(), []);
+  resposta = { ok: true, dados: [salitre] };
+  const [a, b] = await Promise.all([N.carregarElementos(), N.carregarElementos()]);
+  t.iguais("a falha não fica guardada, e duas chamadas ao mesmo tempo fazem um pedido", [pedidos.length, a.length, a === b], [2, 1, true]);
+  t.ok("só o tipo elemento, de todos os alcançáveis (e não a biblioteca inteira)", pedidos.every((o) => o.escopo === "todos" && o.tipos.join() === "elemento"));
+  t.ok("o elemento entra nos seletores pelo nome", EL.nome(a[0].chave) === "Salitre" && EL.aceito(a[0].chave));
+  await N.carregarBiblioteca();
+  const n = pedidos.length;
+  t.iguais("com a biblioteca já carregada, não pede de novo", [(await N.carregarElementos()).map((x) => x.nome), pedidos.length - n], [["Salitre"], 0]);
+  G.RAMAApi = anterior[0]; G.RAMAOrdemHomebrew = anterior[1];
 }
 
 console.log(`\n${FORTE}${passaram} ok${FIM}, ${falharam ? VERMELHO : ""}${falharam} falha(s)${FIM}.`);

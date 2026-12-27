@@ -235,6 +235,9 @@ a.marca:hover { border: none; }
 
 /* O botão da versão no rodapé: texto, não botão nativo — o cinza do
    sistema não acompanhava o tema. */
+.app-rodape__projeto { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--e1) var(--e4); }
+.app-rodape__sobre { color: inherit; text-decoration: none; border: 0; }
+.app-rodape__sobre:hover, .app-rodape__sobre[aria-current="page"] { color: var(--cor-texto); text-decoration: underline; text-underline-offset: 3px; }
 .app-rodape .versao {
   display: inline;
   padding: 0;
@@ -760,12 +763,12 @@ html.arrastando .pasta[data-arrastar-pasta] { border-style: dashed; border-color
 /* =====================================================================
    PASTAS COMO ÍCONES (v2.35)
    ---------------------------------------------------------------------
-   A grade de pastas compactas da página Personagens e o painel que abre
-   uma delas. O comportamento vem das pastas de aplicativos do celular;
-   cor, tipografia e bordas são as do R.A.M.A. Os cantos arredondados
-   ficam só na caixa do ícone e no painel.
+   A grade de pastas da página Personagens no celular e o painel que abre
+   uma delas. O ícone é uma pasta de arquivo — aba no alto, retratos de
+   quem está dentro, contagem no canto —; Todos é a pilha do arquivo
+   inteiro. Cor, tipografia e bordas são as do R.A.M.A.
    ===================================================================== */
-.pasta-icone, .r-modal--pasta { --raio-pasta: 14px; }
+.r-modal--pasta { --raio-pasta: 14px; }
 
 .exibicao { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
 .exibicao__opcoes { display: inline-flex; border: var(--borda) solid var(--cor-traco-fraca); }
@@ -788,25 +791,30 @@ html.arrastando .pasta[data-arrastar-pasta] { border-style: dashed; border-color
 .exibicao__opcao:hover { color: var(--cor-texto); }
 .exibicao__opcao[aria-pressed="true"] { background: var(--fundo-selecao); color: var(--cor-selecao-texto); font-weight: 700; }
 
-.pastas-icones, .sistemas-icones { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
+.pastas-icones { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
 .grade-pastas {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
-  gap: var(--e3) var(--e2);
+  grid-template-columns: repeat(auto-fill, minmax(calc(76px * var(--escala)), 1fr));
+  gap: 10px var(--e2);
 }
 .grade-pastas > li { display: flex; min-width: 0; }
 
 .pasta-icone {
+  --pasta-raio: 5px;
+  --pasta-aba: 7px;
+  --pasta-fundo: var(--fundo-superficie-2);
+  --pasta-traco: var(--cor-traco-media);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--e1);
+  gap: 6px;
   width: 100%;
   min-width: 0;
-  padding: var(--e1);
+  min-height: var(--alvo-toque);
+  padding: 2px 0;
   background: none;
   border: 0;
   color: var(--cor-texto);
@@ -814,77 +822,131 @@ html.arrastando .pasta[data-arrastar-pasta] { border-style: dashed; border-color
   cursor: pointer;
 }
 .pasta-icone__caixa {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 100%;
-  max-width: 6rem;
-  aspect-ratio: 1 / 1;
-  padding: 11%;
-  background: var(--fundo-superficie-2);
-  border: var(--borda) solid var(--cor-traco-fraca);
-  border-radius: var(--raio-pasta);
+  width: calc(100% - 6px);
+  max-width: 7rem;
+  aspect-ratio: 1 / .8;
+  min-height: 0;
+  margin-top: var(--pasta-aba);
+  background: var(--pasta-fundo);
+  border: var(--borda) solid var(--pasta-traco);
+  border-radius: 0 var(--pasta-raio) var(--pasta-raio) var(--pasta-raio);
   color: var(--cor-texto-3);
   transition: border-color var(--tempo-curto) var(--curva), transform var(--tempo-curto) var(--curva);
 }
+/* A aba da pasta. */
+.pasta-icone__caixa::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--borda));
+  bottom: 100%;
+  width: 44%;
+  height: var(--pasta-aba);
+  background: inherit;
+  border: inherit;
+  border-bottom: 0;
+  border-radius: var(--pasta-raio) var(--pasta-raio) 0 0;
+}
+/* De um a quatro retratos, no maior tamanho que couber: um só ocupa a
+   pasta; dois dividem; três, um maior e dois; quatro, a grade. */
 .pasta-icone__minis {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 9%;
-  width: 100%;
-  height: 100%;
+  gap: 4px;
+  position: absolute;
+  inset: 6px;
 }
+.pasta-icone__minis--1 { inset-inline: 16%; }
+.pasta-icone__minis--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pasta-icone__minis--3 { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.pasta-icone__minis--3 > :first-child { grid-row: 1 / 3; }
+.pasta-icone__minis--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
 .pasta-icone__mini {
   width: 100%;
   height: 100%;
-  border-radius: 24%;
-  font-size: 0.6875rem;
+  min-height: 0;
+  border-radius: 3px;
+  font-size: .6875rem;
 }
-.pasta-icone__mais {
-  display: grid;
-  place-items: center;
-  border: var(--borda) dashed var(--cor-traco-media);
-  border-radius: 24%;
-  color: var(--cor-texto-2);
-  font-size: 0.6875rem;
+.pasta-icone__minis--1 .pasta-icone__mini { font-size: 1rem; }
+.pasta-icone__n {
+  position: absolute;
+  right: -4px;
+  bottom: -5px;
+  min-width: 1.6em;
+  padding: 1px 5px;
+  background: var(--cor-fundo);
+  border: var(--borda) solid var(--pasta-traco);
+  border-radius: var(--pasta-raio);
+  color: var(--cor-texto);
+  font-size: var(--texto-mini);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
 }
-.pasta-icone__marca-texto { font-size: 1.5rem; font-weight: 700; letter-spacing: 0; }
 .pasta-icone__nome {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   max-width: 100%;
+  padding: 1px 4px;
+  hyphens: auto;
   overflow-wrap: break-word;
   font-family: var(--fonte-mini);
   font-size: var(--texto-mini);
-  letter-spacing: var(--espaco-letra-titulo);
+  letter-spacing: 0;
   line-height: 1.3;
   text-transform: uppercase;
 }
-.pasta-icone__n { min-height: 1.2em; color: var(--cor-texto-3); font-size: var(--texto-mini); font-variant-numeric: tabular-nums; }
 
-.pasta-icone:hover .pasta-icone__caixa { border-color: var(--cor-traco-media); }
+.pasta-icone:hover { --pasta-traco: var(--cor-traco-forte); }
 .pasta-icone:focus-visible { outline: none; }
-.pasta-icone:focus-visible .pasta-icone__caixa { outline: 2px solid var(--cor-traco-forte); outline-offset: 3px; }
-.pasta-icone[aria-current="true"] .pasta-icone__caixa {
-  background: var(--fundo-superficie);
-  border-color: var(--cor-traco-forte);
-  box-shadow: inset 0 0 0 1px var(--cor-traco-forte);
+.pasta-icone:focus-visible .pasta-icone__caixa { outline: 2px solid var(--cor-foco, var(--cor-traco-forte)); outline-offset: 5px; }
+/* A escolhida: traço forte e o nome marcado, como num gerenciador de
+   arquivos — não depende de cor. */
+.pasta-icone[aria-current="true"] { --pasta-traco: var(--cor-traco-forte); }
+.pasta-icone[aria-current="true"] .pasta-icone__caixa { box-shadow: 0 0 0 1px var(--cor-traco-forte); }
+.pasta-icone[aria-current="true"] .pasta-icone__nome { background: var(--fundo-selecao); color: var(--cor-selecao-texto); font-weight: 700; }
+/* Todos: a pilha, sem aba, com as folhas de trás aparecendo no alto. */
+.pasta-icone--todos .pasta-icone__caixa { border-radius: var(--pasta-raio); }
+.pasta-icone--todos .pasta-icone__caixa::before {
+  left: 6%;
+  right: 6%;
+  width: auto;
+  height: 3px;
+  background: var(--pasta-fundo);
 }
-.pasta-icone[aria-current="true"] .pasta-icone__nome { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.pasta-icone--nova { color: var(--cor-texto-3); }
-.pasta-icone--nova .pasta-icone__caixa { background: none; border-style: dashed; }
-.pasta-icone--ocupada .pasta-icone__caixa { border-style: dashed; opacity: 0.7; }
-.pasta-icone--sistema .pasta-icone__caixa { background: var(--cor-fundo); }
-.pasta-icone--desconhecido .pasta-icone__caixa { border-style: dashed; }
+.pasta-icone--todos .pasta-icone__caixa::after {
+  content: "";
+  position: absolute;
+  left: 13%;
+  right: 13%;
+  bottom: calc(100% + 3px);
+  height: 3px;
+  border: var(--borda) solid var(--pasta-traco);
+  border-bottom: 0;
+  border-radius: var(--pasta-raio) var(--pasta-raio) 0 0;
+}
+/* Vazia: só o contorno. */
+.pasta-icone--vazia { --pasta-fundo: transparent; --pasta-traco: var(--cor-traco-fraca); }
+.pasta-icone--vazia:not([aria-current="true"]) .pasta-icone__nome,
+.pasta-icone--vazia .pasta-icone__n { color: var(--cor-texto-2); }
+.pasta-icone--vazia .pasta-icone__n { font-weight: 400; }
+.pasta-icone--sem-achado { opacity: .55; }
+/* A marca em pixel é só do Legacy (os dossiês, css/personagens.css). */
+.pasta-icone__marca { display: none; }
+.pasta-icone--nova { --pasta-fundo: transparent; --pasta-traco: var(--cor-traco-media); color: var(--cor-texto-2); }
+.pasta-icone--nova .pasta-icone__caixa { border-style: dashed; color: var(--cor-texto-2); }
+.pasta-icone--ocupada .pasta-icone__caixa { border-style: dashed; opacity: .7; }
 
 /* Durante o arraste, os ícones que recebem personagem se mostram. */
-html.arrastando .pasta-icone[data-arrastar-pasta] .pasta-icone__caixa { border-style: dashed; border-color: var(--cor-paranormal); }
-.pasta-icone.arrastar-alvo-dentro .pasta-icone__caixa { transform: scale(1.06); border-color: var(--cor-paranormal); }
-.pasta-icone.arrastar-alvo-recusado .pasta-icone__caixa { border-color: var(--cor-erro); }
+html.arrastando .pasta-icone[data-arrastar-pasta]:not(.arrastar-alvo-recusado) { --pasta-traco: var(--cor-paranormal); }
+html.arrastando .pasta-icone[data-arrastar-pasta] .pasta-icone__caixa { border-style: dashed; }
+.pasta-icone.arrastar-alvo-dentro .pasta-icone__caixa { transform: scale(1.06); }
+html .pasta-icone[data-arrastar-pasta].arrastar-alvo-recusado { --pasta-traco: var(--cor-erro); }
 .pasta-icone.arrastar-alvo-dentro, .pasta-icone.arrastar-alvo-recusado { outline: none; background: none; }
 
 .pastas__selecao { color: var(--cor-texto-3); }
@@ -936,7 +998,6 @@ html.arrastando .soltos__titulo[data-arrastar-pasta] .soltos__soltar { display: 
 
 @media (max-width: 640px) {
   .r-modal--pasta { border-radius: var(--raio-pasta) var(--raio-pasta) 0 0; }
-  .grade-pastas { grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

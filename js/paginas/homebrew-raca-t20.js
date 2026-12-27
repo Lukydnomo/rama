@@ -33,6 +33,8 @@
   function editor(opcoes) {
     var o = opcoes || {};
     var reg = o.registro || null;
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(o.aoSalvar, reg);
     var d = reg && reg.modelo && reg.modelo.def ? copia(reg.modelo.def) : vazia();
     d.atributos = d.atributos || { fixo: {} };
     d.atributos.fixo = d.atributos.fixo || {};
@@ -224,13 +226,13 @@
       def.habilidades = def.habilidades.filter(function (h) { return h.id !== "corpo"; });
       var g = A().guardar("tormenta20", "estrutural", "raca", { id: reg ? reg.id : undefined, nome: r.nome, descricao: r.descricao, valores: {}, def: def, visibilidade: r.visibilidade, modeloAnterior: reg ? reg.modelo : null });
       if (!g.ok) { UI.avisoErro(g.erro); return; }
-      var resp = await global.RAMAApi.salvarHomebrew(g.registro);
+      var resp = await global.RAMAApi.salvarHomebrew(g.registro, gravacao);
       if (!resp.ok) { UI.avisoDeFalha(resp, "gravação da raça"); return; }
       if (imagem) await imagem.salvarEm((resp.dados && resp.dados.id) || (reg && reg.id));
       r.sujo = false;
       fechar();
       if (H()) H().carregarBiblioteca(true);
-      UI.avisoOk(reg ? "Raça atualizada. As fichas que já a usam continuam com a versão delas." : "Raça criada. Ela aparece na criação de personagem de Tormenta20, depois das raças do livro.");
+      UI.avisoOk(reg && !resp.outra ? "Raça atualizada. As fichas que já a usam continuam com a versão delas." : "Raça criada. Ela aparece na criação de personagem de Tormenta20, depois das raças do livro.");
       if (o.aoSalvar) o.aoSalvar(resp.dados && resp.dados.id);
     }
 

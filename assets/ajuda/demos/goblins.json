@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 41,
+  "schemaVersion": 42,
   "tipoFicha": "goblins",
   "nome": "Gnarlo Pé-de-Lama",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.502Z",
-  "atualizadoEm": "2026-12-11T16:25:33.269Z",
+  "atualizadoEm": "2026-12-18T22:36:28.832Z",
   "atributos": [
    {
-    "id": "f528a19f-3171-42d7-849d-247d0291252d",
+    "id": "07b26aaa-c5a8-4ce1-b2ab-47c7d5eace81",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "c41dbbab-a5b9-4166-b33e-b27391676efd",
+    "id": "cf7963ab-381c-423f-a767-14806d7616c8",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "2db9b968-f6b3-40c0-ac3d-c32ab8a66d21",
+    "id": "eb03a549-a648-4458-9c13-3b877ee4187a",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "94c96e88-5b9c-4c93-9d90-fb18b0c9c647",
+    "id": "e8a43fda-8fd2-4016-82b3-d17565581bbf",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "96b2896f-6c51-4973-b2c7-9e472753c732",
+    "id": "0734a96b-5228-40e8-9d55-0d409cde6a92",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "47749301-317c-443e-8cbe-111cc0991b8e",
+    "id": "415911e0-d0c1-4437-ad21-2a17aaa78b6a",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "272bf4ab-cd87-4b0f-b873-73d7ef224928",
+    "id": "5b0bebbd-34e1-498c-953f-3b03a4e8f6c5",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "11f6a330-05df-410b-8de0-6452b5f49e7e",
+    "id": "e78c9959-2fa9-4f23-999d-06b9b96406df",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0
@@ -142,7 +142,7 @@
    "ferimentos": 0,
    "itens": [
     {
-     "id": "it-6355ced2899a4ffe",
+     "id": "it-d0b59607b4ae4da2",
      "chave": "espada",
      "categoria": "arma",
      "nome": "Espada",
@@ -160,7 +160,7 @@
      "aceso": null
     },
     {
-     "id": "it-0b8f3c18794e47e2",
+     "id": "it-44f9a49b7b6d4cf8",
      "chave": "escudo",
      "categoria": "protecao",
      "nome": "Escudo",

@@ -30,6 +30,11 @@
       registrada como pendência em docs/ORDEM-REGRAS.md — não disfarçada
       de escolha da mesa.
 
+      Uma exceção, decidida pela mesa: a afinidade. O livro pede escolher
+      o poder uma segunda vez (OPRPG p.114); aqui os poderes do elemento
+      passam sozinhos para a versão com afinidade, e a regra do livro é
+      que se liga (`afinidadeSegundaEscolha`).
+
    ---------------------------------------------------------------------
    O QUE `afetaFicha` SIGNIFICA
    ---------------------------------------------------------------------
@@ -77,6 +82,8 @@
                        { autor, aviso } — a tela diz que não é oficial
        alternativas    a chave é uma ESCOLHA entre duas regras com nome
                        ([{ valor, nome, texto }]), e não um ligar/desligar
+       aoDesligar      o que dizer ao desligar, quando desligada não é o
+                       livro básico
        naoOficial      (AS7) regra que o próprio pacote chama de não
                        oficial e não canônica, sem autor de fã:
                        { aviso, procedencia } — a tela diz isso
@@ -662,6 +669,26 @@
     ],
   });
 
+  /* Afinidade: desligada (o padrão do R.A.M.A.), desenvolver a afinidade
+     leva sozinha os poderes do elemento para a versão com afinidade.
+     Ligada, vale a letra do livro: a linha "Afinidade" vem de escolher o
+     poder uma segunda vez. Quem aplica é js/ordem/progressao.js. */
+  REGRAS.push({
+    chave: "afinidadeSegundaEscolha",
+    nome: "Afinidade pela segunda escolha",
+    resumo: "A versão com afinidade de um poder paranormal só vem ao escolhê-lo uma segunda vez, como no livro.",
+    fonte: OPRPG, pagina: 114,
+    afetaFicha: true,
+    automacao: "calculo",
+    efeito: "Desligada (o padrão): quando a afinidade se desenvolve, todos os poderes paranormais do elemento dela, os que você já tem e os que vierem depois, passam sozinhos para a versão com afinidade. Ligada: cada poder do elemento precisa ser escolhido uma segunda vez, gastando outra escolha, para receber a linha “Afinidade”. Num poder que pode ser escolhido várias vezes, cada aquisição tem a afinidade dela: a escolha diz se é mais uma aquisição ou qual delas desenvolve.",
+    parametros: [], depende: [], incompativel: [],
+    aoDesligar: "Desligar volta à afinidade automática. Nenhuma escolha é removida: uma segunda escolha já feita não soma de novo e pode ser trocada por outro poder. O que cada uma desenvolvia fica guardado e volta a valer se a regra for religada.",
+    consequencias: [
+      "Os poderes escolhidos uma vez só perdem a versão com afinidade até serem escolhidos de novo.",
+      "O elemento da afinidade, os rituais e os componentes não mudam.",
+    ],
+  });
+
   /* Arquivos Secretos 11: Limite de Dados (p. 103–104), conteúdo da
      comunidade do Mural dos Agentes, por Luna Moth — o pacote diz: não
      oficial e não canônica. Muda só quantos d20 um teste rola; o valor do
@@ -735,7 +762,7 @@
     { chave: "combate", nome: "Combate e sobrevivência",
       regras: ["ferimentosDebilitantes", "contagemMunicao", "combateNarrativo", "regrasSubaquaticas", "limiteDeDados"] },
     { chave: "poderes", nome: "Poderes e trilhas",
-      regras: ["evolucaoModular", "poderesDeIntencao", "formasSupremas", "poderesDeSacrificio", "trilhaGeral", "poderesDeTransmissao"] },
+      regras: ["afinidadeSegundaEscolha", "evolucaoModular", "poderesDeIntencao", "formasSupremas", "poderesDeSacrificio", "trilhaGeral", "poderesDeTransmissao"] },
     { chave: "aliados", nome: "Aliados e vínculos",
       regras: ["aliadosEmPerigo", "beneficiosDeAliados", "boasRecordacoes", "regrasDaPaixao"] },
     { chave: "exploracao", nome: "Exploração e transporte",
@@ -862,6 +889,8 @@
     if (chave === "idadeVariada" && ID && ID.consequencias) return ID.consequencias(ficha, ligar);
 
     var texto = r.consequencias.slice();
+
+    if (!ligar && r.aoDesligar) return [r.aoDesligar];
 
     if (!ligar) {
       texto = texto.map(function (t) { return t; });

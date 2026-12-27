@@ -101,7 +101,10 @@
       etiquetaAutomacao(e.automacao),
     ];
     if (cand.segundaComAfinidade) marcas.push(el("span.etiqueta.etiqueta--calculo", { texto: "2ª escolha: afinidade" }));
+    if (cand.jaComAfinidade) marcas.push(el("span.etiqueta.etiqueta--calculo", { texto: "vem com a afinidade" }));
     if (e.repetivel) marcas.push(el("span.etiqueta", { texto: "repetível" }));
+    var tidas = cand.repeticoes ? cand.repeticoes.aquisicoes.length : 0;
+    if (tidas) marcas.push(el("span.etiqueta", { texto: "você tem " + tidas }));
 
     var requisitos = (cand.requisitos || []).filter(function (r) { return r.texto; });
 
@@ -122,7 +125,7 @@
       el("span.criacao-opcao__nome", { texto: e.nome }),
       el("span.escolha-marcas", {}, marcas),
       el("span.criacao-opcao__texto.escolha-cartao__resumo", { texto: e.resumo }),
-      e.afinidade ? el("span.criacao-opcao__texto", { texto: "Afinidade: " + e.afinidade }) : null,
+      P.temAfinidade(e) ? el("span.criacao-opcao__texto", { texto: "Afinidade: " + P.textoDaAfinidade(e) }) : null,
       requisitos.length
         ? el("span.escolha-requisitos", {}, requisitos.map(function (r) {
             return el("span.escolha-requisito", { class: r.ok ? "escolha-requisito--ok" : "escolha-requisito--falta" }, [
@@ -342,6 +345,84 @@
         onclick: function () { aoEscolher(x.valor); },
       });
     }));
+  }
+
+  /* =================================================================
+     ADQUIRIR DE NOVO OU DESENVOLVER A AFINIDADE
+     -----------------------------------------------------------------
+     Um poder paranormal que se repete por inteiro: cada escolha é uma
+     aquisição independente. Com a regra opcional ligada, a escolha também
+     pode desenvolver a afinidade de uma aquisição que a ficha já tem — e
+     diz de qual. Com a afinidade automática não há o que perguntar.
+
+     `destino` é onde a escolha mora: { valor, opcoes, aprimora?, nova?,
+     duvida? } (ou o extra). Devolve null quando o poder não se repete
+     assim — menos para uma aquisição de antes de ele deixar de se repetir,
+     que se resolve aqui.
+     ================================================================= */
+
+  var radios = 0;
+
+  function painelDeRepeticao(sessao, cand, destino) {
+    var r = cand && (cand.repeticoes || (destino.nova || destino.aprimora || destino.duvida ? cand.declaradas : null));
+    var duvida = destino.duvida || "";
+    if (!r || (!r.aquisicoes.length && !destino.aprimora && !duvida)) return null;
+    var e = cand.entrada;
+    if (!destino.aprimora && !duvida) destino.nova = true;
+
+    if (!destino.aprimora && !duvida && (r.automatica || !r.temAfinidade)) {
+      if (r.incompativel) return el("p.t-mini.t-aviso", { texto: "Esta escolha é mais uma aquisição de " + e.nome + ", separada de " + r.aquisicoes.map(function (a) { return a.nome; }).join(", ") + ". A definição atual do poder não o deixa se repetir: ela fica guardada como está até o poder voltar a se repetir, a mesa a manter ou você escolher outro." });
+      return el("p.t-mini", { texto: "A ficha já tem " + r.aquisicoes.map(function (a) { return a.nome; }).join(", ") + ". Esta é mais uma aquisição, com os efeitos básicos dela" +
+        (r.temAfinidade ? " e, com a afinidade desenvolvida, a versão com afinidade dela." : ".") });
+    }
+
+    var grupo = "repetir-" + (++radios);
+    function opcao(nomeDoGrupo, foco, marcada, impedida, nome, textos, aoMarcar) {
+      return el("label.escolha-sistema__opcao.escolha-repetir", { class: impedida ? "escolha-repetir--impedida" : "" }, [
+        el("input.escolha-sistema__radio", { type: "radio", name: nomeDoGrupo, checked: marcada, disabled: impedida && !marcada, dataset: { foco: foco },
+          onchange: function () { aoMarcar(); sessao.pintar(); focar(sessao, foco); } }),
+        el("span.escolha-sistema__textos", {}, [el("span.escolha-sistema__nome", { texto: nome })].concat(textos.filter(Boolean).map(function (t) {
+          return el("span.escolha-sistema__resumo", { texto: t });
+        }))),
+      ]);
+    }
+    function desenvolver(id) { destino.aprimora = id; destino.opcoes = {}; delete destino.nova; delete destino.duvida; }
+
+    var impedida = !r.elegiveis.length;
+    var alvo = r.aquisicoes.filter(function (a) { return a.id === destino.aprimora; })[0] || null;
+    var partes = [
+      el("legend.t-rotulo", { texto: "O que esta escolha faz" }),
+      duvida ? el("p.t-mini.t-aviso", { texto: "Ela ficou guardada das duas formas ao mesmo tempo. Marque a que vale; até lá ela não soma nada." }) : null,
+      el("div.escolha-sistema__opcoes", {}, [
+        opcao(grupo, "repetir-nova", !destino.aprimora && !duvida, false, r.incompativel ? "Continuar como aquisição separada" : "Adquirir novamente",
+          ["Mais uma aquisição de " + e.nome + ", independente das outras, com os efeitos básicos dela.",
+           r.incompativel ? "A definição atual do poder não o deixa se repetir: assim ela só vale se a mesa a mantiver, ou quando ele voltar a se repetir." : ""],
+          function () { delete destino.aprimora; delete destino.duvida; destino.nova = true; }),
+        opcao(grupo, "repetir-desenvolver", !!destino.aprimora, impedida, "Desenvolver afinidade",
+          ["Uma aquisição que a ficha já tem recebe: " + P.textoDaAfinidade(e), impedida ? r.motivo : ""],
+          function () { desenvolver((r.elegiveis.filter(function (a) { return a.id === duvida; })[0] || r.elegiveis[0]).id); }),
+      ]),
+    ];
+    if (destino.aprimora) {
+      partes.push(el("fieldset.escolha-sistema.escolha-ocorrencias", {}, [
+        el("legend.t-rotulo", { texto: "Qual aquisição" }),
+        alvo ? null : el("p.t-mini.t-aviso", { texto: "A aquisição que esta escolha desenvolvia não está mais na ficha antes desta etapa." }),
+        el("div.escolha-sistema__opcoes", {}, r.aquisicoes.map(function (a) {
+          return opcao(grupo + "-qual", "repetir-" + a.id, a.id === destino.aprimora, !a.elegivel, a.nome,
+            [a.detalhe, a.desligada ? "Os efeitos desta aquisição estão desativados: a afinidade dela também fica fora da conta." : "",
+             a.elegivel ? (a.desligada ? "" : "Só com os efeitos básicos.") : (a.motivo ? "Esta aquisição " + a.motivo + "." : r.motivo)],
+            function () { desenvolver(a.id); });
+        })),
+      ]));
+      if (r.automatica) partes.push(el("p.t-mini.t-aviso", { texto: "Com a afinidade automática, a aquisição já recebe este benefício sozinha, e esta escolha não soma nada. Ela volta a valer se a regra opcional Afinidade pela segunda escolha for religada." }));
+    }
+    return el("fieldset.escolha-sistema.escolha-aninhada.escolha-repeticao", {}, partes);
+  }
+
+  /* Redesenhar troca os controles: o foco volta para o mesmo. */
+  function focar(sessao, foco) {
+    var x = U.$$("[data-foco]", sessao.raiz).filter(function (n) { return n.dataset.foco === foco; })[0];
+    if (x) x.focus();
   }
 
   /* =================================================================
@@ -743,13 +824,15 @@
           ? E.candidatosParanormais(ordem, vagaId, contexto)
           : (op.tipo === "poderOutraClasse" ? E.candidatosOutraClasse(ordem, vagaId, contexto) : E.candidatosPoderClasse(ordem, vagaId, contexto));
         var escolhida = sub && sub.valor ? P.poder(sub.valor) : null;
+        var doEscolhido = escolhida ? candidatos.filter(function (c) { return c.entrada.chave === sub.valor; })[0] : null;
         return el("div.pilha", {}, [
           seletorDePoder(sessao, caminho, candidatos, sub ? sub.valor : "", function (k) {
             if (sub && sub.valor === k) return;
             valores[op.chave] = { valor: k, opcoes: {} };
             sessao.pintar();
           }, { porElemento: op.tipo === "poderParanormal" }),
-          escolhida && escolhida.opcoes.length && prof < 3
+          sub ? painelDeRepeticao(sessao, doEscolhido, sub) : null,
+          escolhida && escolhida.opcoes.length && !sub.aprimora && prof < 3
             ? el("div.escolha-aninhada", {}, [
                 el("p.t-secao", { texto: "Opções de " + escolhida.nome }),
                 painelDeOpcoes(sessao, escolhida.opcoes, sub.opcoes, caminho, prof + 1),
@@ -1257,6 +1340,7 @@
       if (!res.excecao && a.motivos && a.motivos.length) {
         linhas.push(el("p.t-mini.t-erro", { texto: a.motivos.join(" ") }));
       }
+      if (a.avisos && a.avisos.length) linhas.push(el("p.t-mini.t-aviso", { texto: a.avisos.join(" ") }));
       if (historica) {
         linhas.push(el("p.t-mini", { texto: "Etapa do histórico importado: o valor que a ficha já tem não muda — a base de criação devolve o que esta escolha passa a dar." }));
         /* Pela metade, a escolha ainda não dá nada: a diferença seria só isso. */
@@ -1494,7 +1578,10 @@
           texto: "Com NEX 50%, você se conecta a uma entidade. Escolher o elemento não tem efeito imediato: a afinidade se desenvolve na primeira vez que você transcender depois disso.",
         }),
         el("p.t-mini", {
-          texto: "Com afinidade: rituais do elemento sem componentes, +2 dados contra efeitos do seu elemento e –2 dados contra o elemento que o oprime, e poderes paranormais do seu elemento podem ser escolhidos uma segunda vez para receber a linha “Afinidade”.",
+          texto: "Com afinidade: rituais do elemento sem componentes, +2 dados contra efeitos do seu elemento e –2 dados contra o elemento que o oprime, e " +
+            (global.RAMAOrdemOpcionais && global.RAMAOrdemOpcionais.ligada(ordem, "afinidadeSegundaEscolha")
+              ? "poderes paranormais do seu elemento podem ser escolhidos uma segunda vez para receber a linha “Afinidade” (num poder que se repete, cada aquisição é desenvolvida por uma escolha)."
+              : "os poderes paranormais do seu elemento passam sozinhos para a versão com afinidade."),
         }),
         el("p.criacao-fonte", { texto: "Ordem Paranormal RPG, p. 110 e p. 114" }),
         revisao
@@ -1550,7 +1637,7 @@
             perdidos.push(r ? r.nome : "uma escolha");
           }
         });
-        var comAfinidade = antes.adquiridos.filter(function (x) { return x.valido && x.afinidade; }).map(function (x) { return x.nome; });
+        var comAfinidade = antes.adquiridos.filter(function (x) { return x.valido && (x.afinidade || x.comAfinidade); }).map(function (x) { return x.nome; });
         linhas.push(el("p.t-mini", {
           texto: "Ao trocar, o sistema recalcula: os benefícios de afinidade ligados ao elemento antigo" +
                  (comAfinidade.length ? " (" + comAfinidade.join(", ") + ")" : "") +
@@ -1681,7 +1768,7 @@
       var partes = [el("p", { texto: "Um benefício recebido fora das vagas normais: recompensa da campanha, treinamento especial, concessão do mestre, efeito permanente ou poder de item. Não ocupa vaga de progressão." })];
       partes.push(botoesDeEscolha([{ valor: "poder", rotulo: "Poder ou habilidade" }, { valor: "atributo", rotulo: "Atributo" }, { valor: "treino", rotulo: "Treino em perícia" }], x.tipo, function (v) {
         if (x.tipo === v) return;
-        x.tipo = v; x.chave = ""; x.opcoes = {}; delete x.atributo; delete x.pericia;
+        x.tipo = v; x.chave = ""; x.opcoes = {}; delete x.aprimora; delete x.nova; delete x.duvida; delete x.atributo; delete x.pericia;
         if (v === "atributo") { x.atributo = ""; x.valor = 1; }
         if (v === "treino") { x.pericia = ""; x.grau = "treinado"; }
         pintar();
@@ -1695,12 +1782,14 @@
       if (x.tipo === "poder") {
         var e = x.chave ? P.poder(x.chave) : null;
         sessao.entradaAtual = e;
-        partes.push(seletorDePoder(sessao, "raiz", E.candidatosExtra(ordem, x.ref, sessao.contexto, x.quando), x.chave, function (k) {
+        var candidatosX = E.candidatosExtra(ordem, x.ref, sessao.contexto, x.quando);
+        partes.push(seletorDePoder(sessao, "raiz", candidatosX, x.chave, function (k) {
           if (x.chave === k) return;
-          x.chave = k; x.opcoes = {};
+          x.chave = k; x.opcoes = {}; delete x.aprimora; delete x.nova; delete x.duvida;
           pintar();
         }));
-        if (e && e.opcoes.length) {
+        if (e) partes.push(painelDeRepeticao(sessao, candidatosX.filter(function (c) { return c.entrada.chave === x.chave; })[0], x));
+        if (e && e.opcoes.length && !x.aprimora) {
           partes.push(el("div.escolha-aninhada", {}, [el("p.t-secao", { texto: "Opções de " + e.nome }), painelDeOpcoes(sessao, e.opcoes, x.opcoes, "raiz", 0)]));
         }
       } else if (x.tipo === "atributo") {
@@ -1731,14 +1820,14 @@
       if (dep.tipo === "item") {
         var uso = el("input", { type: "checkbox", id: "extra-uso", checked: dep.emUso !== false });
         uso.addEventListener("change", function () { x.depende.emUso = uso.checked; atualizarStatus(); });
-        partes.push(el("label.cris-check", { for: "extra-uso" }, [uso, el("span", { texto: " Só enquanto o item estiver em uso" })]));
+        partes.push(el("label.ordem-caixa", { for: "extra-uso" }, [uso, el("span", { texto: " Só enquanto o item estiver em uso" })]));
       }
       if (dep.tipo === "condicao") {
         var txC = el("input.r-entrada", { type: "text", id: "extra-cond", maxlength: "200", value: dep.texto || "" });
         txC.addEventListener("input", function () { x.depende.texto = txC.value; atualizarStatus(); });
         var atv = el("input", { type: "checkbox", id: "extra-ativa", checked: dep.ativa !== false });
         atv.addEventListener("change", function () { x.depende.ativa = atv.checked; atualizarStatus(); });
-        partes.push(campo("extra-cond", "Condição", txC), el("label.cris-check", { for: "extra-ativa" }, [atv, el("span", { texto: " A condição vale agora" })]));
+        partes.push(campo("extra-cond", "Condição", txC), el("label.ordem-caixa", { for: "extra-ativa" }, [atv, el("span", { texto: " A condição vale agora" })]));
       }
       return partes;
     }

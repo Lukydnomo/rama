@@ -633,6 +633,7 @@
   function editar(ctx, no, pastaId) {
     var criando = !no;
     var atual = no || H.criarHabilidade({});
+    var base = U.copiar(atual);
 
     var guardarNaBiblioteca = criando;
     var marcaBiblioteca = criando ? el("label.r-marca", {}, [
@@ -650,6 +651,7 @@
       depois: [marcaBiblioteca],
       rotuloSalvar: criando ? "Criar" : "Salvar",
       aoSalvar: async function (dados, fechar) {
+        if (ctx.podeEditar && !ctx.podeEditar()) { UI.avisoAtencao("Você não pode mais editar esta ficha. Nada foi gravado.", { duracao: 12000 }); return; }
         var montada = Object.assign({}, dados, { origemHabilidadeId: atual.origemHabilidadeId || null });
 
         if (criando) {
@@ -665,8 +667,15 @@
 
         /* A etiqueta só existe quando tem texto: tirá-la precisa apagar
            o campo, e Object.assign sozinho não apaga nada. */
-        delete no.etiqueta;
-        Object.assign(no, H.criarHabilidade(montada), { id: no.id });
+        var achado = H.achar(ctx.ficha.habilidades, base.id);
+        if (!achado) { UI.avisoAtencao("A habilidade foi removida em outro lugar enquanto você editava. Nada foi gravado.", { duracao: 12000 }); return; }
+        var vivo = achado.no;
+        var pronta = H.criarHabilidade(montada);
+        if (!("etiqueta" in pronta)) pronta.etiqueta = undefined;
+        pronta = U.juntarEdicao(base, pronta, vivo);
+        delete vivo.etiqueta;
+        Object.assign(vivo, pronta, { id: vivo.id });
+        if (vivo.etiqueta === undefined) delete vivo.etiqueta;
         ctx.alterou();
         fechar();
         ctx.redesenhar();
@@ -695,40 +704,46 @@
      entra na ficha tem id próprio e guarda só o rastro de onde veio.
      ================================================================= */
 
-  async function paraBiblioteca(ctx, no, silencioso) {
+  /* `gravacao`: só pelo botão do aviso (`retomar`, da resposta). Vai a
+     habilidade como está na ficha agora. */
+  async function paraBiblioteca(ctx, no, silencioso, gravacao) {
+    var g = gravacao || global.RAMAApi.gravacaoDaFicha(ctx.personagemId + "|habilidade|" + no.id);
+    no = (H.achar(ctx.ficha.habilidades, no.id) || {}).no || no;
     var registro = H.normalizarHabilidade(no);
     registro.tipo = "habilidade";
-    registro.id = no.origemHabilidadeId || U.uuid();
+    if (no.origemHabilidadeId) registro.id = no.origemHabilidadeId; else delete registro.id;
 
-    var r = await global.RAMAApi.salvarHomebrew(registro);
+    var r = await global.RAMAApi.salvarHomebrew(registro, g);
     if (!r.ok) {
-      if (!silencioso) UI.avisoDeFalha(r, "envio para a biblioteca");
+      if (!silencioso || r.gravacaoIncerta) UI.avisoDeFalha(r, "envio para a biblioteca", { daFicha: true, nome: no.nome, tentarDeNovo: function () { paraBiblioteca(ctx, no, false, r.retomar); } });
       return;
     }
 
-    var id = (r.dados && r.dados.id) || registro.id;
-    if (no.origemHabilidadeId !== id) {
-      no.origemHabilidadeId = id;
+    var id = r.dados.id, naFicha = (H.achar(ctx.ficha.habilidades, no.id) || {}).no;
+    if (naFicha && naFicha.origemHabilidadeId !== id) {
+      naFicha.origemHabilidadeId = id;
       ctx.alterou();
     }
 
-    if (!silencioso) UI.avisoOk(no.nome + " foi guardada na biblioteca.");
+    if (!silencioso) UI.avisoDeGuardado(r, no.nome, no.nome + " foi guardada na biblioteca.");
   }
 
   /* Grava uma habilidade na biblioteca Homebrew da conta, SEMPRE
      privada, e devolve o id do registro (ou null). É o "Salvar na minha
      biblioteca" de uma versão personalizada: a ficha continua com a
-     própria cópia, e editar o registro depois não muda a ficha. */
-  async function paraBibliotecaPrivada(dados, idExistente) {
+     própria cópia, e editar o registro depois não muda a ficha.
+     `gravacao` é a de RAMAApi.gravacaoDaFicha; `tentarDeNovo(retomar)`, o
+     que o botão do aviso faz. */
+  async function paraBibliotecaPrivada(dados, idExistente, gravacao, tentarDeNovo) {
     var registro = H.normalizarHabilidade(H.criarHabilidade(dados));
     registro.tipo = "habilidade";
     registro.visibilidade = "privado";
     registro.origemHabilidadeId = null;
     if (idExistente) registro.id = idExistente; else delete registro.id;
 
-    var r = await global.RAMAApi.salvarHomebrew(registro);
-    if (!r.ok) { UI.avisoDeFalha(r, "envio para a biblioteca"); return null; }
-    return (r.dados && r.dados.id) || registro.id || null;
+    var r = await global.RAMAApi.salvarHomebrew(registro, gravacao);
+    if (!r.ok) { UI.avisoDeFalha(r, "envio para a biblioteca", { daFicha: true, nome: registro.nome, tentarDeNovo: function () { tentarDeNovo(r.retomar); } }); return null; }
+    return r;
   }
 
   /* Na ficha de Ordem a janela tem duas origens: os livros e a Homebrew.
@@ -1076,7 +1091,7 @@
         p.intencao ? el("span.criacao-opcao__texto", { texto: B.detalhesDeIntencao(p).join(" ") }) : null,
         p.sacrificio && B.detalhesDeSacrificio ? el("span.criacao-opcao__texto", { texto: B.detalhesDeSacrificio(p).join(" ") }) : null,
         niveis.length ? el("span.criacao-opcao__texto", { texto: niveis.join(" · ") }) : null,
-        p.afinidade ? el("span.criacao-opcao__texto", { texto: "Afinidade: " + p.afinidade }) : null,
+        P.temAfinidade(p) ? el("span.criacao-opcao__texto", { texto: "Afinidade: " + P.textoDaAfinidade(p) }) : null,
         reqs.length ? el("span.criacao-opcao__fonte", { texto: "Pré-requisitos: " + reqs.join("; ") }) : null,
         el("span.criacao-opcao__fonte", { texto: P.referencia(p, x.classe) }),
       ]);

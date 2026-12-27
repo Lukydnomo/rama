@@ -91,18 +91,33 @@ export async function testarGoblinsBackend({ t, preparar, novaConta, comoFn }) {
   t.ok("regras da campanha aplicadas às fichas", br.opcoes.vozGoblin && br.opcoes.niveisEpicos && br.opcoes.adaptacoes.cthulin && !br.opcoes.adaptacoes.vale);
   const pr = M({ acao: "goblins_operar", campanhaId: camp, opId: "gb-op-prog-001", operacao: { tipo: "progressao", personagem: pm, oponente: "Guarda" } });
   t.ok("progressão rolada no servidor (1 dado)", pr.ok && pr.dados.resultado.dados.length === 1);
+  {
+    /* Sem ocupação válida, a mesa recusa antes do dado, e a ficha fica igual. */
+    const rolador = G.roladorDeGoblins; let rolou = 0, face = 6; G.roladorDeGoblins = () => { rolou++; return face; };
+    const progride = (id, op) => M({ acao: "goblins_operar", campanhaId: camp, opId: op, operacao: { tipo: "progressao", personagem: id, oponente: "Guarda" } });
+    for (const [que, chave, op] of [["sem ocupação", "", "vazia"], ["com ocupação inexistente", "alquimista-antigo", "antiga"]]) {
+      const f = ficha("Zé " + que, "gatuno"); f.goblins.ocupacao = chave;
+      const id = J({ acao: "criar_personagem", dados: f }).dados.id; J({ acao: "vincular_personagem", campanhaId: camp, personagemId: id });
+      const antes = JSON.stringify(J({ acao: "ler_personagem", personagemId: id })), r = progride(id, "gb-op-prog-" + op); rolou = rolou || 0;
+      t.recusa("goblin " + que + ": progressão recusada na campanha", r, "dados_invalidos");
+      t.ok("  com orientação, sem rolar e sem gravar", /[Ee]scolha/.test(r.motivo) && rolou === 0 && JSON.stringify(J({ acao: "ler_personagem", personagemId: id })) === antes);
+      t.ok("  a escolha original continua gravada", J({ acao: "ler_personagem", personagemId: id }).dados.goblins.ocupacao === chave);
+      J({ acao: "excluir_personagem", personagemId: id });
+    }
+    const id = J({ acao: "criar_personagem", dados: ficha("Zim", "gatuno") }).dados.id; J({ acao: "vincular_personagem", campanhaId: camp, personagemId: id });
+    face = 5; const r5 = progride(id, "gb-op-prog-cinco"); t.ok("Gatuno, com 5: continua no nível 1", r5.ok && !r5.dados.resultado.subiu && bloco(J, id).nivel === 1);
+    face = 6; const r6 = progride(id, "gb-op-prog-seis"); t.ok("  com 6: nível 2 e Ataque Furtivo", r6.ok && r6.dados.resultado.subiu && bloco(J, id).nivel === 2 && R.temTecnica(bloco(J, id), "ataqueFurtivo"));
+    J({ acao: "excluir_personagem", personagemId: id }); G.roladorDeGoblins = rolador;
+  }
 
   t.grupo("Goblins · o jogador age pelo próprio goblin");
   t.recusa("não age pelo goblin de outra pessoa", L({ acao: "goblins_operar", campanhaId: camp, opId: "gb-op-grito-01", operacao: { tipo: "gritoDeGuerra", quem: pj } }), "sem_permissao");
-  let grito = null, tent = 0;
-  while (tent < 30) {
-    tent++;
-    const r = J({ acao: "goblins_operar", campanhaId: camp, opId: "gb-op-grito-" + String(tent).padStart(3, "0"), operacao: { tipo: "gritoDeGuerra", quem: pj } });
-    if (!r.ok) break;
-    if (r.dados.resultado.sucesso) { grito = r; break; }
-    M({ acao: "goblins_operar", campanhaId: camp, opId: "gb-op-diag-" + String(tent).padStart(3, "0"), operacao: { tipo: "momentos", momentos: [{ tipo: "novoDia" }] } });
-  }
-  t.ok("Grito de Guerra rolado no servidor; com 1 hit, os aliados ganham Combate +1", !!grito && bloco(L, pl).efeitos.some((e) => e.chave === "gritoDeGuerra") && bloco(J, pm).efeitos.some((e) => e.chave === "gritoDeGuerra"));
+  /* O dado do servidor, preso num hit: um zero no grito explode o goblin (é a
+     regra), e o resto do grupo ficaria sem quem testar. */
+  const dado = G.roladorDeGoblins; G.roladorDeGoblins = () => 6;
+  const grito = J({ acao: "goblins_operar", campanhaId: camp, opId: "gb-op-grito-001", operacao: { tipo: "gritoDeGuerra", quem: pj } });
+  G.roladorDeGoblins = dado;
+  t.ok("Grito de Guerra rolado no servidor; com 1 hit, os aliados ganham Combate +1", grito.ok && grito.dados.resultado.sucesso && bloco(L, pl).efeitos.some((e) => e.chave === "gritoDeGuerra") && bloco(J, pm).efeitos.some((e) => e.chave === "gritoDeGuerra"));
   t.ok("o líder não ganha o próprio grito", !bloco(J, pj).efeitos.some((e) => e.chave === "gritoDeGuerra"));
   t.recusa("1 vez por dia", J({ acao: "goblins_operar", campanhaId: camp, opId: "gb-op-grito-zzz", operacao: { tipo: "gritoDeGuerra", quem: pj } }), "dados_invalidos");
   const rol = M({ acao: "listar_rolagens", campanhaId: camp });

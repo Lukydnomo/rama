@@ -237,6 +237,98 @@ M.levarCampanha(herda, R.operacoesDaCampanha(), "Mesa adaptada");
 semCampanha();
 t.iguais("a cópia que sai da campanha herdando: 50, e a operação da ficha fica guardada desativada", [R.pontosDeEsforco(R.normalizar(herda)).total, herda.ajustes.filter((a) => a.ativo === false).length], [50, 1]);
 
+t.grupo("Proficiências e resistências corrigidas à mão (modo Edição)");
+semCampanha();
+{
+  const f = ordem({ classe: "ocultista" }), inv0 = { itens: [] }, nomes = () => R.calcular(f, inv0).proficiencias.map((p) => p.texto);
+  const taticaDe = () => R.proficienciaDaArma(f, { id: "a", tipo: "arma", ordem: { arma: { proficiencia: "tatica", tipo: "corpoACorpo" } } }).proficiente;
+  t.iguais("sem correção: as da classe, sem campo novo", [nomes(), "proficienciasManuais" in R.normalizar(copia(f))], [["Armas simples"], false]);
+  t.iguais("sem proficiência antes", taticaDe(), false);
+  R.definirProficiencia(f, "Armas táticas", true);
+  t.iguais("adicionada: entra na lista e o aviso da arma some", [nomes(), taticaDe()], [["Armas simples", "Armas táticas"], true]);
+  R.definirProficiencia(f, "Armas simples", false);
+  t.iguais("retirada: a da classe sai da ficha", nomes(), ["Armas táticas"]);
+  const volta = R.normalizar(copia(f));
+  t.iguais("salvar e abrir mantém as duas correções", [volta.proficienciasManuais, R.proficiencias(volta).map((p) => p.texto)],
+    [[{ id: "armas taticas", texto: "Armas táticas" }, { id: "armas simples", texto: "Armas simples", retirada: true }], ["Armas táticas"]]);
+  R.definirProficiencia(f, "Armas táticas", false);
+  t.iguais("tirar todas não vira “sem classe”: a arma continua avisando", [nomes(), taticaDe()], [[], false]);
+  R.definirProficiencia(f, "armas  SIMPLES", true);
+  t.iguais("voltar ao que as regras dizem apaga a correção", [nomes(), "proficienciasManuais" in f], [["Armas simples"], false]);
+  const suja = R.normalizar(Object.assign(copia(f), { proficienciasManuais: [null, 3, { texto: "" }, { texto: " Katanas\u0007 " }, { texto: "katanas" }] }));
+  t.iguais("entrada torta: só o que é texto, sem repetir", suja.proficienciasManuais, [{ id: "katanas", texto: "Katanas" }]);
+
+  const rdDe = (k) => (R.calcular(f, inv0).resistencias.dano.find((d) => d.tipo === k) || { conta: { total: null } }).conta.total;
+  R.definirAjusteDeResistencia(f, "rd:sangue", 5); const um = rdDe("sangue");
+  R.definirAjusteDeResistencia(f, "rd:sangue", 12);
+  t.iguais("resistência: cria, muda o valor na hora e guarda uma operação só", [um, rdDe("sangue"), f.ajustes.length], [5, 12, 1]);
+  t.iguais("salvar e abrir mantém", R.ajusteDeResistencia(R.normalizar(copia(f)), "rd:sangue"), 12);
+  R.definirAjusteDeResistencia(f, "rd:sangue", -5);
+  t.iguais("negativa não passa de zero", rdDe("sangue"), 0);
+  R.definirAjusteDeResistencia(f, "rd:sangue", 0);
+  t.iguais("zerar tira o ajuste", [rdDe("sangue"), f.ajustes.length], [null, 0]);
+  R.definirAjusteDeResistencia(f, "resistencia:testes", 2);
+  t.iguais("testes de resistência também", R.calcular(f, inv0).resistencias.testes.total, 2);
+  t.iguais("só alvos de resistência", [R.definirAjusteDeResistencia(f, "defesa", 9), f.ajustes.length], [false, 1]);
+  const outro = ordem({ ajustes: [op("rd:corte", "somar", 3)] }); R.definirAjusteDeResistencia(outro, "rd:corte", 2);
+  t.iguais("soma com a regra que já existia, sem mexer nela", [R.resistencias(outro, inv0).dano[0].conta.total, outro.ajustes[0].valor], [5, 3]);
+}
+
+t.grupo("Correções à mão: limite, origem que muda e regra da campanha");
+{
+  const inv0 = { itens: [] }, tem = (f) => R.proficiencias(f).map((p) => p.texto), linha = (f, x) => R.proficienciasParaEditar(f).find((p) => p.texto === x) || {};
+  const f = ordem({ classe: "ocultista" });
+  R.definirProficiencia(f, "Armas simples", false);
+  t.iguais("retirada à mão: diz a fonte e a correção", [linha(f, "Armas simples").tem, linha(f, "Armas simples").fonte, linha(f, "Armas simples").correcao], [false, "Ocultista", "retirada"]);
+  f.classe = "";
+  t.iguais("a fonte acaba: a correção continua visível (ocupa lugar)", [linha(f, "Armas simples").fonte, linha(f, "Armas simples").correcao], ["", "retirada"]);
+  f.classe = "combatente";
+  t.iguais("outra fonte dá a mesma: continua retirada, as novas entram", [tem(f).includes("Armas simples"), tem(f).includes("Armas táticas")], [false, true]);
+  t.iguais("voltar ao automático", [R.restaurarProficiencia(f, "Armas simples"), tem(f).includes("Armas simples"), "proficienciasManuais" in f, R.restaurarProficiencia(f, "Armas simples")], [true, true, false, false]);
+
+  const g = ordem({ classe: "ocultista" }); R.definirProficiencia(g, "Armas táticas", true); g.classe = "combatente";
+  t.iguais("a fonte passa a dar a adicionada: uma só na lista, com as duas origens", [tem(g).filter((x) => x === "Armas táticas").length, linha(g, "Armas táticas").fonte, linha(g, "Armas táticas").correcao], [1, "Combatente", "adicionada"]);
+  g.classe = "ocultista"; t.ok("  e a fonte sai: a adicionada fica", tem(g).includes("Armas táticas"));
+
+  const rep = ordem({ classe: "ocultista" }); R.definirProficiencia(rep, "Armas táticas", true); rep.classe = "combatente";
+  t.iguais("incluir de novo a que a classe já dá não apaga a correção", [R.temProficiencia(rep, "armas  TÁTICAS"), R.definirProficiencia(rep, "Armas táticas", true), rep.proficienciasManuais.length], [true, true, 1]);
+  rep.classe = "ocultista"; t.ok("  e, de volta à primeira classe, ela continua valendo", tem(rep).includes("Armas táticas"));
+  rep.classe = "combatente"; R.restaurarProficiencia(rep, "Armas táticas"); t.ok("  só voltar ao automático tira a correção", !("proficienciasManuais" in rep));
+
+  const NOMES = ["Constructor", "toString", "hasOwnProperty", "__proto__", "valueOf"], pr = ordem({ classe: "ocultista" });
+  t.ok("nomes que existem em todo objeto são aceitos", NOMES.every((n) => R.definirProficiencia(pr, n, true)));
+  const pr2 = R.normalizar(copia(pr));
+  t.iguais("  e aparecem, também depois de salvar e abrir", NOMES.filter((n) => tem(pr2).includes(n) && linha(pr2, n).tem && linha(pr2, n).correcao === "adicionada"), NOMES);
+  const prBase = copia(pr2), prLocal = copia(pr2), prServidor = copia(pr2); prLocal.prestigio = 3; prServidor.proficienciasManuais.push({ id: "outra", texto: "Outra" });
+  const mescla = globalThis.RAMASync ? globalThis.RAMASync.mesclar({ ordem: prBase }, { ordem: prLocal }, { ordem: prServidor }, globalThis.RAMASync.ESQUEMA_FICHA).estado.ordem : null;
+  if (mescla) t.iguais("  e a conciliação não perde nenhuma", mescla.proficienciasManuais.map((x) => x.texto).sort(), NOMES.concat("Outra").sort());
+
+  const c = ordem({ classe: "ocultista", proficienciasManuais: Array.from({ length: R.MAX_PROFICIENCIAS_MANUAIS }, (_, i) => ({ texto: "Ofício " + i })) }), antes = JSON.stringify(c);
+  t.iguais("limite: recusar devolve false e não muda nada", [R.definirProficiencia(c, "Armas simples", false), R.definirProficiencia(c, "Mais uma", true), JSON.stringify(c) === antes], [false, false, true]);
+  t.iguais("limite: tirar uma libera a próxima", [R.definirProficiencia(c, "Ofício 7", false), R.definirProficiencia(c, "Armas simples", false), c.proficienciasManuais.length, R.normalizar(copia(c)).proficienciasManuais.length], [true, true, 40, 40]);
+
+  const h = ordem({}), corte = () => { const d = R.resistencias(h, inv0).dano.find((x) => x.tipo === "corte"); return d ? d.conta.total : 0; };
+  h.ajustes = [op("rd:corte", "somar", 3)]; R.definirAjusteDeResistencia(h, "rd:corte", 2); const cinco = corte();
+  R.definirAjusteDeResistencia(h, "rd:corte", 4); const sete = corte();
+  h.ajustes = h.ajustes.map((x) => x.manual && x.id.indexOf("resistencia-manual") === 0 ? x : Object.assign({}, x, { valor: 6 })); const dez = corte();
+  R.definirAjusteDeResistencia(h, "rd:corte", 0);
+  t.iguais("3 + 2 = 5, + 4 = 7, a origem vai a 6 = 10, sem ajuste = 6", [cinco, sete, dez, corte()], [5, 7, 10, 6]);
+
+  const m = ordem({}); R.definirAjusteDeResistencia(m, "rd:corte", 2);
+  const ver = () => { const d = R.resistencias(m, inv0).dano.find((x) => x.tipo === "corte"); return [d ? d.conta.total : 0, R.ajusteDeResistencia(m, "rd:corte"), R.situacaoDoAjusteDeResistencia(m, "rd:corte", d && d.conta)]; };
+  t.iguais("sem campanha: entra na conta", ver(), [2, 2, ""]);
+  campanha([op("rd:corte", "somar", 4)]);
+  t.iguais("com regra da campanha: soma", ver(), [6, 2, ""]);
+  m.heranca = { "rd:corte": { modo: "herdar" } };
+  t.iguais("só a campanha: o ajuste fica guardado e a situação diz", ver(), [4, 2, "campanha"]);
+  delete m.heranca; semCampanha();
+  m.ajustes = m.ajustes.map((x) => Object.assign({}, x, { ativo: false }));
+  t.iguais("desligado na aba Regras", ver(), [0, 2, "desligado"]);
+
+  const cheia = ordem({ ajustes: Array.from({ length: M.MAX_OPERACOES }, (_, i) => ({ id: "x" + i, alvo: "pv", operacao: "somar", valor: 1 })) });
+  t.iguais("300 operações: a resistência nova é recusada, em vez de sumir ao salvar", [R.definirAjusteDeResistencia(cheia, "rd:fogo", 3), cheia.ajustes.length], [false, M.MAX_OPERACOES]);
+}
+
 t.grupo("Backend");
 const gs = await Deno.readTextFile(new URL("../backend/Ordem.gs", import.meta.url));
 const js = (await Deno.readTextFile(new URL("../js/ordem/mesa-regras.js", import.meta.url))).replace(/\r\n/g, "\n");

@@ -38,6 +38,12 @@ verdade com uma ficha que só existe na página:
 Recarregar recomeça da primeira etapa, com ids novos. Só os cursos em capítulos
 são retomados.
 
+Hora de Aventura (`ficha/?demo=hda`, entrega em desenvolvimento): a ficha de exemplo
+(Lina Pé-de-Vento) vem de `assets/ajuda/demos/hda.json`; o percurso tem cinco etapas
+(abertura, teste, proezas, PH e experiência, campanha). A etapa de teste conclui quando a
+mesa local rola (`hda-comum.js` avisa `rama:demo` com `tipo: "rolagem"`, só na
+demonstração).
+
 ## Uma etapa prática
 
 - `tarefa` diz o que fazer; só `api.feito()` libera o avanço, e quem chama é a
@@ -156,7 +162,7 @@ Todo bloco de artigo tem `fonte`:
   plataforma; a Universal não ganha livro inventado);
 - `{ livro, edicao, paginas }` → página **impressa**, conferida no catálogo do
   sistema ou em `docs/` (ORDEM-REGRAS, VAMPIRO, TORMENTA20, GOBLINS, OBLIVIO,
-  BRUTAL, ORDEM2);
+  BRUTAL, ORDEM2, HDA);
 - sem página verificada: `{ livro, edicao, secao }` — o texto diz “sem página
   verificada”;
 - `{ fa: true }` (conteúdo de fã) e `{ interpretacao: true }` (regra unificada

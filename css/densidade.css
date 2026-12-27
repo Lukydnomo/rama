@@ -117,11 +117,9 @@
 :root[data-densidade="compacta"] .defesa__item { padding: var(--e2) var(--e1); }
 :root[data-densidade="compacta"] .status { padding: var(--e2); }
 
-/* Perícias: a linha da lista (universal e a tabela de Ordem) e o editor
-   dela. A altura da linha é a do botão do total e do dado. */
+/* Perícias: a linha da lista (universal e a tabela de Ordem). A altura da linha é a do botão do total e do dado. */
 :root[data-densidade="compacta"] .ordem-pericia { padding: 1px var(--e2); }
 :root[data-densidade="compacta"] .pericia { padding: var(--e1) var(--e3); }
-:root[data-densidade="compacta"] .pericia-edicao { padding: var(--e2); }
 
 :root[data-densidade="compacta"] .inventario__peso { padding: var(--e2); }
 :root[data-densidade="compacta"] .anotacoes { gap: var(--e3); }

@@ -1085,6 +1085,7 @@
         r = rolarDado(x, ctx.valorDe, ctx.sortear);
         if (ctx.contagem !== "soma" && primeiro && x.manter && r.mantidos === 1 && !x.contar) ctx.natural = r.valor;
       }
+      r.texto = textoDoDado(x, ctx.valorDe);
       ctx.rolados.push(r);
       return r.valor;
     }
@@ -1390,6 +1391,17 @@
     if (totalTexto) r.totalTexto = totalTexto;
     if (comparacao && vezes === 1) r.sucesso = !!rodadas[0].sucesso;
     if (vezes > 1) r.repeticoes = rodadas.map(function (rd) { return rd.valor; });
+    /* Cada execução com os próprios dados, na ordem da fórmula: é o que
+       a apresentação consulta (`rolagens` é plano, põe os dados diretos
+       antes dos de dentro dos atributos e para em 200 faces). Só quando
+       faz falta: nas repetições e quando `rolagens` foi cortado. */
+    if (vezes > 1 || rolagens.length > 200) {
+      r.rodadas = rodadas.map(function (rd) {
+        var saida = { valor: rd.valor, dados: rd.rolados.map(dadoDaRodada) };
+        if (comparacao) saida.sucesso = !!rd.sucesso;
+        return saida;
+      });
+    }
     if (!diretos.length && todos.length) {
       r.selecao = null;
       r.tipo = naturalDaReferencia === undefined ? "soma" : "dependente";
@@ -1403,6 +1415,15 @@
       r.totalTexto = final + " · " + (r.sucesso ? "sucesso" : "falha");
     }
     return r;
+  }
+
+  function dadoDaRodada(rd) {
+    var d = { texto: rd.referencia ? (rd.referencia === "nova" ? "rolar " : "último ") + rd.nome : rd.texto, rolagens: rd.rolagens.slice() };
+    if (rd.marcas.some(Boolean)) d.marcas = rd.rolagens.map(function (v, k) { return rd.marcas[k] || ""; });
+    if (rd.eleito !== undefined && !rd.marcas.some(Boolean)) d.eleito = rd.eleito;
+    if (rd.sucessos !== undefined) d.sucessos = rd.sucessos;
+    if (rd.fate) d.fate = true;
+    return d;
   }
 
   /* Bônus fixo, temporário e dados extras: o mesmo caminho da rolagem
@@ -1438,19 +1459,65 @@
     return r;
   }
 
-  /* Troca uma referência por outra nas fórmulas (renomear a sigla ou o
-     nome de um atributo): "@FOR", "@{FOR}" e "@FORd20" acompanham. */
+  /* As referências de um texto de fórmula, na ordem, SEM exigir que a
+     fórmula esteja pronta ("3d6 + @AGI +" também tem uma). `trocar(nome,
+     i)` devolve o nome novo, { literal } para pôr um texto no lugar da
+     referência inteira, ou null para deixar como está. `enxuta` tira as
+     chaves de quem não precisa delas. A escrita é a
+     que o leitor de fórmulas entende de volta: chaves só quando o nome
+     precisa delas ali ("@D2" seguido de "d6", nome com espaço). */
+  function fimDaReferencia(s, i) {
+    var j = i;
+    while (j < s.length && LETRA_DE_REF.test(s[j])) {
+      if (j > i && /[dD]/.test(s[j]) && /[0-9(@%]/.test(s[j + 1] || "")) break;
+      j++;
+    }
+    return j;
+  }
+  function mapearReferencias(texto, trocar, enxuta) {
+    var s = String(texto === undefined || texto === null ? "" : texto);
+    var saida = "", i = 0, n = 0;
+    while (i < s.length) {
+      var arroba = s.indexOf("@", i);
+      if (arroba < 0) break;
+      var comChaves = s[arroba + 1] === "{";
+      var fecha = comChaves ? s.indexOf("}", arroba + 2) : -1;
+      if (comChaves && fecha < 0) break;
+      var fim = comChaves ? fecha + 1 : fimDaReferencia(s, arroba + 1);
+      var nome = comChaves ? s.slice(arroba + 2, fecha).trim() : s.slice(arroba + 1, fim);
+      saida += s.slice(i, arroba);
+      var novo = nome ? trocar(nome, n++) : null;
+      if (novo && novo.literal !== undefined) saida += novo.literal;
+      else if (novo === null || novo === undefined || (novo === nome && !(enxuta && comChaves))) saida += s.slice(arroba, fim);
+      else saida += comChaves && !enxuta ? "@{" + novo + "}" : escreverReferencia(novo, s.slice(fim));
+      i = Math.max(fim, arroba + 1);
+    }
+    return saida + s.slice(i);
+  }
+  function escreverReferencia(nome, depois) {
+    var t = String(nome) + String(depois || "");
+    return nome && fimDaReferencia(t, 0) === String(nome).length ? "@" + nome : "@{" + nome + "}";
+  }
+
+  /* Guardar uma fórmula NUNCA a corta no limite: um pedaço dela pode ser
+     outra fórmula válida ("… + 10" sumindo do fim). A que passou do
+     limite fica inteira, e quem recusa rolá-la é a leitura. */
+  function guardarFormula(texto) { return global.RAMAUtil.aparar(texto, 4000); }
+  /* O texto de um campo de fórmula: passar do limite é erro, não corte. */
+  function formulaDigitada(texto) {
+    var t = global.RAMAUtil.aparar(texto);
+    return t.length > MAX_FORMULA ? { ok: false, mensagem: "A fórmula tem " + t.length + " caracteres, e o limite é " + MAX_FORMULA + "." } : { ok: true, valor: t };
+  }
+
+  /* Troca uma referência por outra, só pelo NOME (sem diferença de
+     maiúsculas nem de acento, como na leitura). Quem precisa que a
+     fórmula continue no mesmo atributo usa RAMATestes.reescrever. */
   function trocarReferencia(texto, antiga, nova) {
     var s = String(texto || "");
-    var a = String(antiga || "").trim();
+    var a = global.RAMAUtil.chaveDeBusca(antiga);
     var n = String(nova || "").trim();
-    if (!s || !a || !n || a === n) return s;
-    var escapada = a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    var simples = /^[A-Za-z0-9_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF]+$/.test(n);
-    var novaRef = simples ? "@" + n : "@{" + n + "}";
-    return s
-      .replace(new RegExp("@\\{\\s*" + escapada + "\\s*\\}", "gi"), "@{" + n + "}")
-      .replace(new RegExp("@" + escapada + "(?=$|[^A-Za-z0-9_\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u00FF]|[dD][0-9(@])", "gi"), novaRef);
+    if (!s || !a || !n) return s;
+    return mapearReferencias(s, function (nome) { return global.RAMAUtil.chaveDeBusca(nome) === a ? n : null; });
   }
 
   /* =================================================================
@@ -1492,6 +1559,8 @@
     total: total,
     CONTAGENS: CONTAGENS,
     MAX_FORMULA: MAX_FORMULA,
+    guardarFormula: guardarFormula,
+    formulaDigitada: formulaDigitada,
     AJUDA_DA_SINTAXE: AJUDA_DA_SINTAXE,
     EXEMPLOS_DA_SINTAXE: EXEMPLOS_DA_SINTAXE,
     lerFormula: lerFormula,
@@ -1500,7 +1569,7 @@
     formula: formula,
     somarComponentes: acrescentarBonusEExtras,
     contagemValida: contagemValida,
-    trocarReferencia: trocarReferencia,
+    trocarReferencia: trocarReferencia, mapearReferencias: mapearReferencias, escreverReferencia: escreverReferencia,
     usarSorteio: usarSorteio,
     restaurarSorteio: restaurarSorteio,
     MAX_QUANTIDADE: MAX_QUANTIDADE,

@@ -698,6 +698,19 @@
       });
     }
 
+    /* A afinidade automática com um poder cuja linha "Afinidade" é uma
+       escolha nova (Expansão de Conhecimento). Fica depois de tudo: os
+       requisitos são os do personagem de agora. Se a afinidade ainda não
+       se desenvolveu, `percorrer` não a cobra. */
+    vagasDaAfinidade(ordem, exposicao).forEach(function (e) {
+      var beneficio = P.poder(e.vagaDaAfinidade);
+      lista.push(vaga("af." + e.chave, "opcoesBeneficio", {
+        degrau: Math.max(1, t.passos), ordem: 2e7, nexExposicao: exposicao,
+        rotulo: beneficio.nome, explicacao: beneficio.resumo, beneficio: beneficio.chave,
+        daAfinidade: e.chave, rotuloEtapa: "Afinidade",
+      }));
+    });
+
     vagasDeRitual(ordem, t).forEach(function (v) { lista.push(v); });
 
     /* Personagens de Idade Variada: Vivência (uma vaga de poder de classe
@@ -836,6 +849,10 @@
     return new Date().toISOString();
   }
 
+  function idDeAlvo(v) {
+    return typeof v === "string" && v.length <= 160 && /^[A-Za-z0-9_.:|#-]+$/.test(v) ? v : "";
+  }
+
   /* Limpa o que veio de fora: só textos, listas e objetos rasos, com
      tamanho e profundidade limitados. Nada que não seja dado sobrevive. */
   function limparOpcoes(valor, profundidade) {
@@ -853,12 +870,32 @@
       var saida = {};
       Object.keys(valor).slice(0, 12).forEach(function (k) {
         if (!/^[A-Za-z0-9_]{1,40}$/.test(k)) return;
-        var v = limparOpcoes(valor[k], prof + 1);
+        /* O id da aquisição que um aprimoramento desenvolve: cortado, ele
+           apontaria para lugar nenhum. */
+        var v = k === "aprimora" || k === "duvida" ? idDeAlvo(valor[k]) || undefined : limparOpcoes(valor[k], prof + 1);
         if (v !== undefined) saida[k] = v;
       });
       return saida;
     }
     return undefined;
+  }
+
+  /* UMA ESCOLHA DE PODER TEM UMA NATUREZA SÓ: `nova` (mais uma aquisição)
+     ou `aprimora` (desenvolve a afinidade de outra). As duas juntas vinham
+     de uma atualização de Homebrew que prendia à primeira uma aquisição
+     declarada independente. O nome guardado é o da decisão da pessoa — a
+     atualização não o mudava —, e ele só diz "afinidade" quando a escolha
+     foi de desenvolver. Sem isso ela é a aquisição que sempre foi; com
+     isso não dá para saber, e fica a pergunta (`duvida`, com o id da
+     aquisição apontada) até alguém responder na Progressão. */
+  function umaNaturezaSo(v, nome, prof) {
+    if (!v || typeof v !== "object" || (prof || 0) > PROFUNDIDADE_DE_OPCOES) return v;
+    if (v.nova === true && v.aprimora) {
+      if (/\((desenvolver a )?afinidade\)/.test(nome || "")) { v.duvida = v.aprimora; delete v.nova; }
+      delete v.aprimora;
+    } else if (v.duvida && (v.nova === true || v.aprimora)) delete v.duvida;
+    Object.keys(v).forEach(function (k) { umaNaturezaSo(v[k], nome, (prof || 0) + 1); });
+    return v;
   }
 
   function normalizarRegistro(bruto) {
@@ -870,7 +907,7 @@
       etapa: etapa,
       tipo: String(bruto.tipo || "").slice(0, 40),
       valor: bruto.valor === undefined || bruto.valor === null ? "" : String(bruto.valor).slice(0, 80),
-      opcoes: limparOpcoes(bruto.opcoes) || {},
+      opcoes: umaNaturezaSo(limparOpcoes(bruto.opcoes) || {}, String(bruto.nome || "")),
       nome: String(bruto.nome || "").slice(0, 160),
       ignorarRequisitos: bruto.ignorarRequisitos === true,
       registradoEm: typeof bruto.registradoEm === "string" ? bruto.registradoEm.slice(0, 40) : "",
@@ -1118,7 +1155,7 @@
   function descreverPoderAninhado(valor) {
     if (!valor || !valor.valor) return "";
     var e = P.poder(valor.valor);
-    return e ? nomeDoPoder(e, valor.opcoes) : valor.valor;
+    return (e ? nomeDoPoder(e, valor.opcoes) : valor.valor) + (valor.aprimora ? " (desenvolver a afinidade)" : "");
   }
 
   function descrever(ordem, r) {
@@ -1251,6 +1288,9 @@
       tentativas: {},
       adquiridos: [],
       afinidadeAtiva: false,
+      /* O elemento cujos poderes a afinidade leva sozinha ("" com a regra
+         da segunda escolha, sem elemento ou com um Homebrew). */
+      elementoAutomatico: elementoAutomatico(ordem),
       /* ritualId → id da concessão que já o reivindicou. Um ritual da
          ficha ocupa UMA vaga de aprendizado, nunca duas: a segunda que
          tentar aparece com o motivo, sem apagar nada. */
@@ -1271,7 +1311,27 @@
       /* Aquisições cujos efeitos a mesa desligou numa versão
          personalizada (personalizacao.js). */
       desligadas: desativadasDe(ordem),
+      escolhasDesligadas: escolhasDesativadas(ordem),
     };
+  }
+
+  /* As escolhas cujos efeitos a mesa desligou, com as opções: é com elas
+     que a afinidade automática sabe que o benefício já foi desligado na
+     segunda escolha do poder, e não o religa pela primeira. */
+  function escolhasDesativadas(ordem) {
+    var saida = [];
+    Object.keys(desativadasDe(ordem)).forEach(function (id) {
+      var corte = id.lastIndexOf("|");
+      if (corte < 0) return;
+      var etapaId = id.slice(0, corte), chave = id.slice(corte + 1).replace(/#\d+$/, "");
+      (function procurar(x, prof) {
+        if (!x || typeof x !== "object" || prof > 6) return;
+        if ((x.valor === chave || x.chave === chave)) saida.push({ id: id, chave: chave, opcoes: x.opcoes || {}, nova: x.nova === true, alvos: idsDoAlvo(ordem, x.aprimora) });
+        Object.keys(x).forEach(function (k) { procurar(x[k], prof + 1); });
+      })((ordem.escolhas || []).filter(function (r) { return r && r.etapa === etapaId; })
+        .concat((ordem.extras || []).filter(function (x) { return x && "extra:" + x.ref === etapaId; })), 0);
+    });
+    return saida;
   }
 
   /* Desligadas numa versão personalizada ou excluídas da ficha — as
@@ -1306,6 +1366,7 @@
       fonteId: p.fonteId,
       adquiridos: p.adquiridos.slice(),
       afinidadeAtiva: p.afinidadeAtiva,
+      elementoAutomatico: p.elementoAutomatico,
       rituaisUsados: Object.assign({}, p.rituaisUsados),
       /* Cópia de CADA aprendizado, não só da lista: uma substituição
          numa etapa posterior marca o aprendizado antigo, e essa marca
@@ -1314,6 +1375,7 @@
       quantidades: Object.assign({}, p.quantidades),
       ids: Object.assign({}, p.ids),
       desligadas: p.desligadas,
+      escolhasDesligadas: p.escolhasDesligadas,
     };
   }
 
@@ -1359,6 +1421,287 @@
     };
   }
 
+  /* O padrão do R.A.M.A.: desenvolvida a afinidade, os poderes do
+     elemento passam sozinhos para a versão com afinidade. Com a regra
+     opcional ligada, só a segunda escolha do poder dá isso (OPRPG p.114). */
+  function afinidadeAutomatica(ordem) {
+    return !(OP() && OP().ligada(ordem || {}, "afinidadeSegundaEscolha"));
+  }
+
+  /* O elemento que a afinidade leva sozinha, ou "". */
+  function elementoAutomatico(ordem) {
+    var el = afinidadeAutomatica(ordem) ? afinidadeDe(ordem).elemento : "";
+    return ELEMENTOS_PODER.indexOf(el) >= 0 ? el : "";
+  }
+
+  /* Os poderes da ficha cuja linha "Afinidade" abre uma escolha. Lido
+     direto dos registros: quem pergunta é a própria montagem das vagas. */
+  function vagasDaAfinidade(ordem, exposicao) {
+    var el = exposicao >= 50 ? elementoAutomatico(ordem) : "";
+    if (!el) return [];
+    var candidatas = P.PODERES_PARANORMAIS.filter(function (e) { return e.vagaDaAfinidade && e.elemento === el; });
+    if (!candidatas.length) return [];
+    var texto = JSON.stringify([ordem.escolhas || [], ordem.extras || [], (ordem.importacao || {}).aquisicoes || []]);
+    return candidatas.filter(function (e) { return new RegExp('"(valor|chave)":"' + e.chave + '"').test(texto); });
+  }
+
+  /* Um poder paranormal que se repete por inteiro (só os Homebrew com
+     afinidade fazem diferença aqui): cada escolha dele é uma AQUISIÇÃO
+     INDEPENDENTE, com os efeitos básicos dela e a afinidade dela. Quem se
+     repete por opção (Resistir a Elemento) continua com uma aquisição por
+     opção. */
+  function independente(e) {
+    return !!e && e.tipo === "paranormal" && !!e.repetivel && !e.repeticaoPorOpcao;
+  }
+
+  /* Os ids em que a aquisição apontada por um aprimoramento pode estar
+     agora. É sempre a MESMA aquisição: a importada que ganhou a etapa dela
+     na reconstrução (ou virou extra), e a escolha levada para uma vaga da
+     Evolução Modular. Nunca outra ocorrência do mesmo poder. */
+  function idsDoAlvo(ordem, id) {
+    if (!id) return [];
+    var ids = [id];
+    var corte = id.lastIndexOf("|");
+    if (corte < 0) {
+      ((ordem.importacao || {}).aquisicoes || []).forEach(function (aq) {
+        if ("importacao." + aq.ref !== id) return;
+        if (aq.representacao === "progressao" && aq.vaga) ids.push(aq.vaga + "|" + aq.chave);
+        if (aq.representacao === "extra" && aq.extra) ids.push("extra:" + aq.extra + "|" + aq.chave);
+      });
+      return ids;
+    }
+    var etapaId = id.slice(0, corte), resto = id.slice(corte);
+    (ordem.escolhas || []).filter(function (r) { return r && r.etapa === etapaId; }).forEach(function (r) {
+      (ordem.escolhas || []).forEach(function (x) { if (x && x.associadoDe === r.id) ids.push(x.etapa + resto); });
+    });
+    return ids;
+  }
+
+  function alvoDoAprimoramento(ordem, percurso, id) {
+    var ids = idsDoAlvo(ordem, id);
+    for (var i = 0; i < ids.length; i++) {
+      var a = percurso.adquiridos.filter(function (x) { return x.id === ids[i]; })[0];
+      if (a) return a;
+    }
+    return null;
+  }
+
+  /* O nome da ocorrência para quem lê: o personalizado, se houver, e a
+     etapa em que ela veio. */
+  function nomeDaOcorrencia(ordem, a) {
+    var PZ = global.RAMAOrdemPersonalizacao;
+    var pz = PZ ? PZ.daAquisicao(ordem, a.id) : null;
+    return (pz ? pz.nome : a.nome) + (a.rotuloEtapa ? " (" + a.rotuloEtapa + ")" : "");
+  }
+
+  function etapaDoAlvo(ordem, id) {
+    var corte = String(id || "").lastIndexOf("|");
+    var etapaId = corte < 0 ? "" : id.slice(0, corte);
+    var m = /^d(\d+)\./.exec(etapaId);
+    return m ? rotuloDoDegrau(parseInt(m[1], 10), R().trilho(ordem).separado) : "";
+  }
+
+  /* O que impede uma aquisição de ter a afinidade desenvolvida por uma
+     escolha, ou "". */
+  function motivoDaOcorrencia(percurso, alvo) {
+    if (!vale(alvo)) return "não está valendo nesta etapa";
+    if (alvo.afinidade) return "já veio com a afinidade";
+    /* A segunda escolha sem alvo escrito é a da primeira aquisição: a que
+       foi declarada à parte, e a mesa manteve, continua sem a dela. */
+    var primeira = percurso.adquiridos.filter(function (x) { return x.chave === alvo.chave && vale(x) && !x.afinidade; })[0];
+    var ja = percurso.adquiridos.filter(function (x) {
+      return x.id !== alvo.id && vale(x) && x.chave === alvo.chave &&
+        (x.aprimora ? x.aprimora === alvo.id : x.afinidade && !independente(x.entrada) && x.via !== "importacao" && (!alvo.nova || alvo === primeira));
+    })[0];
+    return ja ? "já foi desenvolvida em " + ja.rotuloEtapa : "";
+  }
+
+  /* O que impede desenvolver a afinidade de QUALQUER aquisição deste poder
+     nesta etapa, ou "". */
+  function motivoDaAfinidade(e, opcoes, percurso, etapa, ordem) {
+    var af = afinidadeNaEtapa(ordem, percurso, etapa);
+    var el = elementoDoPoder(e, opcoes);
+    if (!P.temAfinidade(e)) return e.nome + " não tem versão com afinidade cadastrada.";
+    if (!af.mecanica) return "A ficha ainda não tem o elemento da afinidade escolhido.";
+    if (el !== af.elemento) return "A afinidade é com " + nomeDoElemento(af.elemento) + ", e " + e.nome + (el ? " é de " + nomeDoElemento(el) : " não tem elemento") + ".";
+    if (!af.disponivel) return "A afinidade ainda não se desenvolveu: ela vem na primeira vez que você transcende a partir de NEX 50%.";
+    return "";
+  }
+
+  /* Uma escolha que DESENVOLVE a afinidade de uma aquisição que a ficha já
+     tem. O vínculo é o id da aquisição; sem ela a escolha para e pede
+     outra, em vez de virar uma aquisição básica ou de passar para outra
+     ocorrência. */
+  function avaliarAprimoramento(e, percurso, id, etapa, ordem) {
+    var alvo = alvoDoAprimoramento(ordem, percurso, id);
+    var saida = { ok: true, afinidade: true, aprimora: alvo ? alvo.id : id, alvo: alvo, redundante: false, semBeneficio: false, refazer: false, texto: "" };
+    function refazer(texto) { saida.ok = false; saida.refazer = true; saida.texto = texto; return saida; }
+    if (!alvo || alvo.chave !== e.chave || alvo.aprimora) {
+      var onde = etapaDoAlvo(ordem, id);
+      saida.alvo = null;
+      /* Ela está guardada, só que a definição atual não a deixa valer. */
+      var etapaId = String(id).slice(0, Math.max(0, String(id).lastIndexOf("|")));
+      if (!independente(e) && escolhasDoPoder((ordem.escolhas || []).filter(function (r) { return r.etapa === etapaId; })
+        .concat(extrasDe(ordem).filter(function (x) { return "extra:" + x.ref === etapaId; })), e.chave).some(function (v) { return v.nova === true; })) {
+        return refazer("A aquisição que esta escolha desenvolvia (" + e.nome + (onde ? ", " + onde : "") + ") está guardada sem valer, porque a definição atual do poder não o deixa se repetir. Esta escolha volta a valer com ela. Para resolver agora, escolha outra aquisição para desenvolver, ou troque esta escolha.");
+      }
+      return refazer("A aquisição que esta escolha desenvolvia (" + e.nome + (onde ? ", " + onde : "") + ") não está na ficha antes desta etapa. Escolha outra aquisição para desenvolver, ou troque esta escolha.");
+    }
+    var motivo = motivoDaOcorrencia(percurso, alvo);
+    if (motivo) return refazer("A aquisição que esta escolha desenvolvia, " + nomeDaOcorrencia(ordem, alvo) + ", " + motivo + ". Escolha outra aquisição para desenvolver, ou troque esta escolha.");
+    if (!P.temAfinidade(e)) {
+      saida.redundante = saida.semBeneficio = true;
+      return saida;
+    }
+    motivo = motivoDaAfinidade(e, alvo.opcoes, percurso, etapa, ordem);
+    if (motivo) { saida.ok = false; saida.texto = motivo; }
+    /* Com a afinidade automática a aquisição já tem o benefício: a escolha
+       fica guardada e volta a valer se a regra opcional for religada. */
+    if (afinidadeAutomatica(ordem)) saida.redundante = true;
+    return saida;
+  }
+
+  /* O que a tela da escolha mostra de um poder que se repete: as aquisições
+     que a ficha já tem e, com a regra opcional, quais podem ser
+     desenvolvidas aqui. Com `declaradas`, também o do poder que deixou de
+     se repetir: é por ali que uma aquisição de antes disso se resolve. */
+  function repeticoesDe(e, percurso, etapa, ordem, declaradas) {
+    if (!independente(e) && !(declaradas && e.tipo === "paranormal" && !e.repeticaoPorOpcao)) return null;
+    var tidas = percurso.adquiridos.filter(function (a) { return a.chave === e.chave && !a.aprimora; });
+    var geral = motivoDaAfinidade(e, {}, percurso, etapa, ordem);
+    var aquisicoes = tidas.map(function (a) {
+      var motivo = motivoDaOcorrencia(percurso, a);
+      return {
+        id: a.id, nome: nomeDaOcorrencia(ordem, a), etapa: a.rotuloEtapa || "", opcoes: a.opcoes || {},
+        detalhe: textoDasOpcoes(e, a.opcoes), desligada: !!a.efeitosDesativados,
+        elegivel: !motivo && !geral, motivo: motivo,
+      };
+    });
+    var elegiveis = aquisicoes.filter(function (a) { return a.elegivel; });
+    return {
+      incompativel: !independente(e),
+      automatica: afinidadeAutomatica(ordem),
+      temAfinidade: P.temAfinidade(e),
+      aquisicoes: aquisicoes,
+      elegiveis: elegiveis,
+      motivo: geral || (elegiveis.length ? "" : aquisicoes.length ? "Todas as aquisições que a ficha tem antes desta etapa já foram desenvolvidas ou não estão valendo." : ""),
+    };
+  }
+
+  /* As opções escolhidas, por extenso: o que separa uma ocorrência de
+     outra quando o poder pede uma escolha. */
+  function textoDasOpcoes(e, opcoes) {
+    var o = opcoes || {};
+    return (e.opcoes || []).map(function (op) {
+      var v = o[op.chave];
+      if (typeof v === "string") return C.pericia(v) ? nomeDaPericia(v) : (op.tipo === "elemento" ? nomeDoElemento(v) : v);
+      return v && typeof v === "object" ? String(v.nome || "") : "";
+    }).filter(Boolean).join(", ");
+  }
+
+  /* Uma versão nova do poder passa a poder se repetir. Quem o escolheu uma
+     segunda vez ANTES disso desenvolveu a afinidade da primeira, e é o que
+     a ficha diz: o vínculo fica escrito, para a segunda escolha não virar
+     uma aquisição a mais. Chamado com a versão antiga ainda na ficha.
+     A que foi declarada independente (`nova`) nunca entra: ela não é a
+     segunda escolha de ninguém, só esperava o poder voltar a se repetir. */
+  function semNatureza(v) { return v.nova !== true && !v.aprimora && !v.duvida; }
+  function escolhasDoPoder(onde, chave) {
+    var achadas = [];
+    (function procurar(v, prof) {
+      if (!v || typeof v !== "object" || prof > PROFUNDIDADE_DE_OPCOES + 2) return;
+      if (v.valor === chave || v.chave === chave) achadas.push(v);
+      Object.keys(v).forEach(function (k) { procurar(v[k], prof + 1); });
+    })(onde, 0);
+    return achadas;
+  }
+  function vincularSegundasEscolhas(ordem, chave) {
+    var est = estado(ordem);
+    var doPoder = est ? est.adquiridos.filter(function (a) { return a.chave === chave && vale(a); }) : [];
+    if (!doPoder.length || independente(doPoder[0].entrada)) return 0;
+    var primeira = doPoder.filter(function (a) { return !a.afinidade; })[0];
+    if (!primeira) return 0;
+    var feitas = 0;
+    function prender(x) {
+      var v = escolhasDoPoder(x, chave).filter(semNatureza)[0];
+      if (v) { v.aprimora = primeira.id; feitas++; }
+    }
+    var segundas = doPoder.filter(function (a) { return a.afinidade && !a.aprimora && a.via !== "importacao"; });
+    segundas.forEach(function (a) {
+      prender(a.extra ? extrasDe(ordem).filter(function (y) { return y.ref === a.extra; })[0]
+        : (ordem.escolhas || []).filter(function (r) { return r.id === a.registroId; })[0]);
+    });
+    /* Uma segunda escolha que não está valendo agora (a afinidade mudou de
+       elemento, por exemplo) também não vira aquisição: continua esperando.
+       Só a partir de NEX 50% ela pode ter sido isso. */
+    if (!segundas.length && !doPoder.some(function (a) { return a.aprimora === primeira.id; })) {
+      var parada = (ordem.escolhas || []).filter(function (r) {
+        var av = est.avaliacoes[r.id];
+        return av && !av.valido && av.vaga && r.id !== primeira.registroId && etapaDe(ordem, av.vaga).exposicao >= 50 && escolhasDoPoder(r, chave).some(semNatureza);
+      }).sort(function (a, b) { return est.avaliacoes[a.id].vaga.ordem - est.avaliacoes[b.id].vaga.ordem; })[0];
+      if (parada) prender(parada);
+    }
+    return feitas;
+  }
+
+  /* O caminho contrário: a versão nova NÃO se repete, e a ficha tem mais de
+     uma aquisição. Cada escolha de antes de existir a pergunta contava como
+     aquisição, e isso fica escrito nela — senão a segunda passaria a ser
+     lida como o desenvolvimento da primeira. Chamado com a versão antiga
+     ainda na ficha. Os aprimoramentos ficam como estão. */
+  function declararIndependentes(ordem, chave) {
+    estado(ordem);
+    if (!independente(P.poder(chave))) return 0;
+    var todas = escolhasDoPoder([ordem.escolhas || [], extrasDe(ordem)], chave).filter(function (v) { return !v.aprimora && !v.duvida; });
+    var importadas = ((ordem.importacao || {}).aquisicoes || []).filter(function (a) { return a.chave === chave && a.representacao === "importada"; });
+    if (todas.length + importadas.length < 2) return 0;
+    return todas.filter(semNatureza).map(function (v) { v.nova = true; return v; }).length;
+  }
+
+  /* As escolhas guardadas que a definição atual do poder não aceita. */
+  function independentesParadas(ordem, chave) {
+    if (independente(P.poder(chave))) return 0;
+    var est = estado(ordem);
+    function parada(x, av) { return !!av && !av.valido && escolhasDoPoder(x, chave).some(function (v) { return v.nova === true; }); }
+    return (ordem.escolhas || []).filter(function (r) { return parada(r, est.avaliacoes[r.id]); }).length +
+      est.extras.filter(function (y) { return parada(y.extra, y); }).length;
+  }
+
+  /* Leva os poderes do elemento para a versão com afinidade, uma vez por
+     poder — ou, no poder que se repete por inteiro, uma vez por aquisição. Roda a cada aquisição depois de a afinidade se desenvolver:
+     pega os que a ficha já tinha e os que chegarem. A aquisição ganha
+     `comAfinidade` numa cópia — o retrato de antes desta etapa guarda a
+     original. `afinidade` continua sendo só a segunda escolha.
+
+     Basta o poder TER versão com afinidade (P.temAfinidade): pelo texto,
+     pelos efeitos ou pela escolha que ela abre. Se a ficha tem a segunda
+     escolha do poder com os efeitos desligados pela mesa, a marca vem e
+     o benefício não: ele foi desligado ali. Num poder que se repete, isso
+     vale só para a aquisição que aquela escolha desenvolvia. */
+  function levarParaAfinidade(percurso, efeitos, etapa) {
+    var el = percurso.elementoAutomatico;
+    if (!el || !percurso.afinidadeAtiva) return;
+    function mesma(a, b) {
+      var op = a.entrada && a.entrada.repeticaoPorOpcao;
+      return a.chave === b.chave && (!op || mesmaOpcao((a.opcoes || {})[op], (b.opcoes || {})[op]));
+    }
+    percurso.adquiridos.forEach(function (a, i) {
+      var e = a.entrada;
+      if (!e || a.tipo !== "paranormal" || a.elemento !== el || !P.temAfinidade(e) || !vale(a) || a.afinidade || a.comAfinidade) return;
+      /* A aquisição declarada à parte tem a dela mesmo se o poder deixou de
+         se repetir e a mesa a manteve. */
+      var propria = independente(e) || !!a.nova;
+      if (!propria && percurso.adquiridos.some(function (b) { return b !== a && !b.nova && mesma(a, b) && (b.comAfinidade || (b.afinidade && !b.redundante)); })) return;
+      percurso.adquiridos[i] = Object.assign({}, a, { comAfinidade: true });
+      if (a.efeitosDesativados || (percurso.escolhasDesligadas || []).some(function (x) {
+        return x.id !== a.id && (x.alvos && x.alvos.length ? x.alvos.indexOf(a.id) >= 0 : !propria && !x.nova && mesma(a, x));
+      })) return;
+      (e.efeitosAfinidade || []).forEach(function (ef) {
+        aplicarEfeito(percurso, efeitos, ef, a.opcoes, { nome: a.nome + " (afinidade)", detalhe: etapa.rotulo }, etapa);
+      });
+    });
+  }
+
   /* Se, nesta etapa, um poder paranormal do elemento da afinidade pode
      ser escolhido uma segunda vez.
 
@@ -1378,6 +1721,9 @@
 
   /* ---------------- requisitos ---------------- */
 
+  /* O elemento EFETIVO de uma aquisição: o do poder ou, em Aprender Ritual
+     e Resistir a Elemento, o da escolha. Vale igual para o que veio da
+     Progressão, de um extra e de uma importação. */
   function elementoDoPoder(e, opcoes) {
     if (!e) return "";
     if (e.elemento) return e.elemento;
@@ -1534,8 +1880,15 @@
     return a === b;
   }
 
-  function repeticao(e, percurso, opcoes, etapa, ordem) {
+  /* `intencao` é o que a escolha registrou: `aprimora` (o id da aquisição
+     cuja afinidade ela desenvolve), `nova` (mais uma aquisição) ou `duvida`
+     (ficou guardada das duas formas, e falta dizer qual). */
+  function repeticao(e, percurso, opcoes, etapa, ordem, intencao) {
     var o = opcoes || {};
+    if (intencao && intencao.duvida && e.tipo === "paranormal") {
+      return { ok: false, afinidade: false, duvida: true, texto: "Esta escolha de " + nomeDoPoder(e, o) + " ficou guardada de duas formas ao mesmo tempo: como mais uma aquisição e como o desenvolvimento da afinidade de outra. Abra a escolha e diga qual das duas ela é; até lá ela não soma nada." };
+    }
+    if (intencao && intencao.aprimora && e.tipo === "paranormal") return avaliarAprimoramento(e, percurso, intencao.aprimora, etapa, ordem);
     var iguais = percurso.adquiridos.filter(function (a) {
       if (!vale(a) || a.chave !== e.chave) return false;
       if (e.repeticaoPorOpcao) return mesmaOpcao((a.opcoes || {})[e.repeticaoPorOpcao], o[e.repeticaoPorOpcao]);
@@ -1551,7 +1904,13 @@
       }
     }
     if (!iguais.length) return { ok: true, afinidade: false, texto: "" };
-    if (e.repetivel && !e.repeticaoPorOpcao) return { ok: true, afinidade: false, texto: "" };
+    if (e.repetivel && !e.repeticaoPorOpcao) {
+      /* Uma escolha de antes de existir a pergunta, com a regra opcional
+         ligada: sempre contou como aquisição, e continua. Só avisa. */
+      var semDizer = !!intencao && !intencao.nova && independente(e) && !afinidadeAutomatica(ordem) &&
+        repeticoesDe(e, percurso, etapa, ordem).elegiveis.length > 0;
+      return { ok: true, afinidade: false, semDizer: semDizer, texto: "" };
+    }
     if (e.repeticaoMaxima && e.repeticaoPorOpcao) {
       if (iguais.length < e.repeticaoMaxima) {
         return { ok: true, afinidade: false, texto: "Escolha nº " + (iguais.length + 1) + " para a mesma opção (o máximo é " + e.repeticaoMaxima + ")." };
@@ -1559,15 +1918,39 @@
       return { ok: false, afinidade: false, texto: "Você já escolheu " + nomeDoPoder(e, o) + " " + e.repeticaoMaxima + " vezes para esta mesma opção." };
     }
 
+    /* Uma aquisição declarada independente não vira a segunda escolha da
+       primeira porque o poder mudou de definição: espera uma decisão. */
+    if (e.tipo === "paranormal" && intencao && intencao.nova && !e.repetivel) {
+      return { ok: false, afinidade: false, texto: "Esta é mais uma aquisição de " + nomeDoPoder(e, o) + ", separada da que a ficha já tem, e a definição atual do poder não deixa escolhê-lo de novo. Ela continua guardada e volta a valer se o poder voltar a se repetir. Para resolver agora, " +
+        (!afinidadeAutomatica(ordem) && P.temAfinidade(e) ? "abra a escolha e desenvolva a afinidade de uma que a ficha já tem, " : "") + "escolha outro poder ou mantenha mesmo assim." };
+    }
+
     if (e.tipo === "paranormal") {
       var el = elementoDoPoder(e, o);
       var af = afinidadeNaEtapa(ordem, percurso, etapa);
       var jaComAfinidade = iguais.some(function (a) { return a.afinidade; });
+      var automatica = afinidadeAutomatica(ordem);
       if (iguais.length === 1 && !jaComAfinidade && af.disponivel && el && el === af.elemento) {
+        /* Com a afinidade automática, a segunda escolha não dá mais nada.
+           Uma já registrada continua valendo como escolha (conta para os
+           requisitos de elemento, e nada na ficha muda), sem somar de
+           novo; uma nova é recusada na lista (`candidato`). */
+        if (!P.temAfinidade(e)) {
+          return { ok: true, afinidade: true, redundante: true, semBeneficio: true,
+            texto: "Você já tem " + nomeDoPoder(e, o) + ", e ele não tem versão com afinidade cadastrada: uma segunda escolha não daria nada. Escolha outro poder nesta etapa." };
+        }
+        if (automatica) {
+          return { ok: true, afinidade: true, redundante: true, texto: e.vagaDaAfinidade
+            ? "Você já tem " + nomeDoPoder(e, o) + ". O segundo poder da afinidade é escolhido numa etapa própria da Progressão."
+            : "Você já tem " + nomeDoPoder(e, o) + ", e a afinidade já o deixa na versão com afinidade. Escolha outro poder nesta etapa." };
+        }
         return { ok: true, afinidade: true, texto: "Segunda escolha: recebe o benefício da afinidade." };
       }
       var motivo;
-      if (iguais.length > 1 || jaComAfinidade) motivo = "Você já escolheu " + nomeDoPoder(e, o) + " duas vezes.";
+      if (automatica) {
+        motivo = "Você já tem " + nomeDoPoder(e, o) + ", e ele não pode ser escolhido de novo." +
+          (el && el === af.elemento && P.temAfinidade(e) && !iguais.some(function (a) { return a.comAfinidade; }) ? " Quando a afinidade se desenvolver, ele passa sozinho para a versão com afinidade." : "");
+      } else if (iguais.length > 1 || jaComAfinidade) motivo = "Você já escolheu " + nomeDoPoder(e, o) + " duas vezes.";
       else if (!af.mecanica) motivo = "Você já tem " + nomeDoPoder(e, o) + ". Só com afinidade um poder do seu elemento pode ser escolhido uma segunda vez.";
       else if (el !== af.elemento) motivo = "Você já tem " + nomeDoPoder(e, o) + ". A segunda escolha só vale para poderes de " + nomeDoElemento(af.elemento) + ", o elemento da sua afinidade.";
       else motivo = "Você já tem " + nomeDoPoder(e, o) + ". A afinidade ainda não se desenvolveu: ela vem na primeira vez que você transcende a partir de NEX 50%.";
@@ -1944,17 +2327,26 @@
   /* Os requisitos são sempre conferidos e sempre listados. "Manter
      mesmo assim" não os esconde: só decide, lá no percurso, que a
      escolha vale apesar deles. */
-  function avaliarPoder(e, opcoes, percurso, etapa, ordem, contexto, prof) {
+  function avaliarPoder(e, opcoes, percurso, etapa, ordem, contexto, prof, intencao) {
     var saida = { faltam: [], problemas: [], filhos: [] };
     requisitosDe(e, percurso, etapa, opcoes, ordem).forEach(function (r) {
       if (!r.ok) saida.problemas.push("Requisito: " + r.falta + ".");
     });
-    var rep = repeticao(e, percurso, opcoes, etapa, ordem);
+    var rep = repeticao(e, percurso, opcoes, etapa, ordem, intencao || {});
     if (!rep.ok) saida.problemas.push(rep.texto);
+    if (rep.duvida) { saida.faltam.push("O que esta escolha faz"); return saida; }
+    if (rep.aprimora) {
+      /* As opções são as da aquisição desenvolvida: aqui não se escolhe de
+         novo. Sem ela, falta dizer qual — nem a exceção da mesa resolve. */
+      if (rep.refazer) saida.faltam.push("Aquisição a desenvolver");
+      saida.filhos = [{ entrada: e, opcoes: rep.alvo ? rep.alvo.opcoes : {}, afinidade: true, aprimora: rep.aprimora,
+        alvoDesligado: !!(rep.alvo && rep.alvo.efeitosDesativados), redundante: rep.redundante, semBeneficio: rep.semBeneficio }];
+      return saida;
+    }
     var sub = avaliarOpcoes(e.opcoes, opcoes, percurso, etapa, ordem, contexto, prof);
     saida.faltam = sub.faltam;
     saida.problemas = saida.problemas.concat(sub.problemas);
-    saida.filhos = [{ entrada: e, opcoes: opcoes || {}, afinidade: rep.afinidade }].concat(sub.filhos);
+    saida.filhos = [{ entrada: e, opcoes: opcoes || {}, afinidade: rep.afinidade, redundante: !!rep.redundante, semBeneficio: !!rep.semBeneficio, semDizer: !!rep.semDizer, nova: !!(intencao && intencao.nova) }].concat(sub.filhos);
     return saida;
   }
 
@@ -1962,7 +2354,7 @@
     if (!valor || !valor.valor) return { faltam: ["Poder paranormal"], problemas: [], filhos: [] };
     var e = P.poder(valor.valor);
     if (!e || e.tipo !== "paranormal") return { faltam: [], problemas: ["Poder paranormal desconhecido: " + valor.valor + "."], filhos: [] };
-    return avaliarPoder(e, valor.opcoes || {}, percurso, etapa, ordem, contexto, prof);
+    return avaliarPoder(e, valor.opcoes || {}, percurso, etapa, ordem, contexto, prof, { aprimora: idDeAlvo(valor.aprimora), nova: valor.nova === true, duvida: idDeAlvo(valor.duvida) });
   }
 
   function ehDeOutraClasse(e, classe) {
@@ -2388,6 +2780,11 @@
       elemento: elementoDoPoder(e, filho.opcoes),
       opcoes: filho.opcoes || {},
       afinidade: !!filho.afinidade,
+      /* A segunda escolha com a afinidade automática: não soma. */
+      redundante: !!filho.redundante,
+      /* A aquisição cuja afinidade esta escolha desenvolve. */
+      aprimora: filho.aprimora || "",
+      nova: !!filho.nova,
       valido: true,
       completo: true,
       via: info.via,
@@ -2405,12 +2802,22 @@
     /* Uma versão personalizada com os efeitos desligados tira da conta
        SÓ o que vem desta aquisição. O poder continua adquirido — conta
        para requisitos e repetição, como antes. */
-    var lista = reg.efeitosDesativados ? [] : (filho.afinidade ? (e.efeitosAfinidade || []) : (e.efeitos || []));
+    /* O aprimoramento de uma aquisição desligada também não soma: o
+       benefício é dela. */
+    if (reg.aprimora) {
+      percurso.adquiridos.forEach(function (a, i) {
+        if (a.id !== reg.aprimora) return;
+        percurso.adquiridos[i] = Object.assign({}, a, { desenvolvida: { id: reg.id, etapa: info.etapa.rotulo, desligada: reg.efeitosDesativados, semBeneficio: !!filho.semBeneficio } });
+        reg.alvo = { id: a.id, nome: a.nome, etapa: a.rotuloEtapa, desligada: !!a.efeitosDesativados };
+      });
+    }
+    var lista = reg.efeitosDesativados || filho.alvoDesligado || filho.redundante ? [] : (filho.afinidade ? (e.efeitosAfinidade || []) : (e.efeitos || []));
     lista.forEach(function (ef) {
       aplicarEfeito(percurso, efeitos, ef, filho.opcoes, { nome: reg.nome, detalhe: info.etapa.rotulo }, info.etapa);
     });
 
     if (e.tipo === "paranormal" && info.etapa.exposicao >= 50) percurso.afinidadeAtiva = true;
+    if (e.tipo === "paranormal") levarParaAfinidade(percurso, efeitos, info.etapa);
 
     /* Aprender Ritual é o ÚNICO aprendizado que conta no limite por
        Intelecto (OPRPG p.119). Ele é registrado aqui, junto da
@@ -2853,7 +3260,7 @@
   }
 
   function vagaHistorica(v, marco) {
-    if (!marco || TIPOS_NAO_HISTORICOS[v.tipo]) return false;
+    if (!marco || TIPOS_NAO_HISTORICOS[v.tipo] || v.daAfinidade) return false;
     if (marco.modo === "estagio") return !!(v.estagio ? v.estagio <= (marco.estagio || 0) : v.degrau <= 1);
     if (v.nexExposicao) return v.nexExposicao <= (marco.nex || 0);
     return v.degrau <= (marco.degrau || 0);
@@ -2892,7 +3299,7 @@
       var id = "importacao." + aq.ref;
       var desligada = !!percurso.desligadas[id];
       percurso.adquiridos.push({
-        id: id, chave: e.chave, nome: e.nome, tipo: e.tipo, elemento: e.elemento || "", opcoes: aq.opcoes || {},
+        id: id, chave: e.chave, nome: nomeDoPoder(e, aq.opcoes), tipo: e.tipo, elemento: elementoDoPoder(e, aq.opcoes), opcoes: aq.opcoes || {},
         afinidade: !!aq.afinidade, valido: true, completo: true, via: "importacao", degrau: etapa.degrau,
         etapaId: "importacao", rotuloEtapa: etapa.rotulo, entrada: e, motivos: [], importada: true,
         procedencia: aq.procedencia || "", efeitosDesativados: desligada,
@@ -2900,7 +3307,7 @@
       if (desligada) return;
       (e.efeitos || []).concat(aq.afinidade ? (e.efeitosAfinidade || []) : []).forEach(function (ef) {
         if (EFEITOS_DO_RETRATO[ef.tipo]) return;
-        aplicarEfeito(percurso, efeitos, ef, aq.opcoes || {}, { nome: e.nome, detalhe: "estado importado" }, etapa);
+        aplicarEfeito(percurso, efeitos, ef, aq.opcoes || {}, { nome: nomeDoPoder(e, aq.opcoes), detalhe: "estado importado" }, etapa);
       });
     });
     return deLado;
@@ -3203,8 +3610,7 @@
   }
 
   /* As etapas do retrato, com a situação de cada uma — a visão da
-     progressão da reconstrução (o assistente e a aba Progressão leem
-     daqui). */
+     progressão da reconstrução (a aba Progressão lê daqui). */
   function etapasDoHistorico(ordem, contexto) {
     var marco = marcoDe(ordem);
     if (!marco) return [];
@@ -3236,75 +3642,6 @@
     var deLado = {};
     (estado(ordem, contexto).importadasDeLado || []).forEach(function (x) { if (x.aquisicao) deLado[x.aquisicao.ref] = true; });
     return !(ordem.importacao.aquisicoes || []).some(function (a) { return a.representacao === "importada" && !deLado[a.ref]; });
-  }
-
-  /* Se um poder cabe numa etapa do retrato, e por qual caminho: direto,
-     por Transcender (poder paranormal numa vaga de poder de classe) ou
-     pela trilha (Versatilidade). `via: "nao"` = a etapa não concede
-     esse tipo de poder. */
-  function cabeNaVaga(v, e, ordem) {
-    var paranormal = e.tipo === "paranormal";
-    switch (v.tipo) {
-      case "poderClasse":
-        if (paranormal) return { ok: true, via: "transcender" };
-        if ((e.tipo === "classe" || e.tipo === "geral") && P.pertenceAClasse(e, ordem.classe)) return { ok: true, via: "direto" };
-        if (e.tipo === "classe" || e.tipo === "geral") return { ok: false, via: "direto", motivo: e.nome + " não é um poder da classe da ficha (de outra classe, entra por uma escolha interna, como Expansão de Conhecimento)." };
-        return { ok: false, via: "nao", motivo: "Esta etapa concede um poder de classe." };
-      case "versatilidade":
-        if (e.tipo === "trilha" && P.primeiraDaTrilha(e.trilha) && P.primeiraDaTrilha(e.trilha).chave === e.chave) return { ok: true, via: "trilha" };
-        if (paranormal) return { ok: true, via: "transcender" };
-        if ((e.tipo === "classe" || e.tipo === "geral") && P.pertenceAClasse(e, ordem.classe)) return { ok: true, via: "direto" };
-        return { ok: false, via: "nao", motivo: "Versatilidade dá um poder de classe ou o primeiro poder de outra trilha da classe." };
-      case "transcenderExposicao":
-      case "transcenderItem":
-        return paranormal ? { ok: true, via: "direto" } : { ok: false, via: "nao", motivo: "Esta etapa só concede poder paranormal." };
-      case "trilhaElite":
-        var trE = C.trilha(ordem.trilha);
-        return trE && opcoesDeElite(trE.chave).some(function (h) { return h.chave === e.chave; }) ? { ok: true, via: "direto" } : { ok: false, via: "nao", motivo: "A habilidade de elite é a 3ª ou a 4ª da trilha da ficha." };
-      default:
-        return { ok: false, via: "nao", motivo: "Esta etapa não concede poder." };
-    }
-  }
-
-  /* Compatibilidade de vários poderes com uma etapa, conferida no
-     personagem de antes dela — sem a própria aquisição importada (um
-     poder ainda "etapa desconhecida" não pode barrar a si mesmo). */
-  function compatibilidadeNaVaga(ordem, idVaga, itens, contexto) {
-    var c = contextoDaVaga(ordem, idVaga, contexto);
-    return (itens || []).map(function (it) {
-      if (!c) return { ok: false, via: "nao", motivos: ["Etapa inexistente."] };
-      var e = P.poder(it.chave);
-      if (!e) return { ok: false, via: "nao", motivos: ["Sem poder do catálogo."] };
-      var cabe = cabeNaVaga(c.vaga, e, ordem);
-      if (!cabe.ok) return { ok: false, via: cabe.via, motivos: [cabe.motivo] };
-      var p = c.percurso;
-      if (it.ref) {
-        p = copiarPercurso(p);
-        p.adquiridos = p.adquiridos.filter(function (a) { return a.id !== "importacao." + it.ref; });
-      }
-      var motivos = candidato(e, p, c.etapa, ordem, it.opcoes || {}).motivos.slice();
-      if (cabe.via === "transcender") motivos = candidato(P.poder("transcender"), p, c.etapa, ordem).motivos.concat(motivos);
-      var mg = motivoDoGrupo(e, c.vaga, ordem);
-      if (mg) motivos.push(mg);
-      return { ok: !motivos.length, via: cabe.via, motivos: motivos };
-    });
-  }
-
-  /* Rituais numa concessão do retrato: quantos ela dá naquela etapa e se
-     cada ritual cabe nela. */
-  function compatibilidadeDeRituais(ordem, idVaga, rituais, contexto) {
-    var c = contextoDaVaga(ordem, idVaga, contexto);
-    if (!c || c.vaga.tipo !== "rituais" || !A) return { quantidade: 0, itens: (rituais || []).map(function () { return { ok: false, motivos: ["Esta etapa não concede rituais."] }; }) };
-    var quantidade = A.quantidadeDa(c.vaga.concessao, c.percurso.atributos.int || 0);
-    return {
-      quantidade: quantidade,
-      itens: (rituais || []).map(function (rit) {
-        var dado = rit ? dadosDoRitualDaFicha(rit) : null;
-        if (!dado) return { ok: false, motivos: ["Ritual sem dados."] };
-        var eleg = A.elegibilidade(c.vaga.concessao, comConhecimento(dado, ordem, c.percurso, c.etapa, contexto));
-        return { ok: eleg.ok, motivos: eleg.ok ? [] : [eleg.motivo] };
-      }),
-    };
   }
 
   /* =================================================================
@@ -3354,6 +3691,10 @@
         ? { motivo: String(b.excecao.motivo).replace(/[\u0000-\u001F]/g, " ").trim().slice(0, 300) } : null,
       registradoEm: typeof b.registradoEm === "string" ? b.registradoEm.slice(0, 40) : "",
     };
+    if (tipo === "poder") {
+      var natureza = umaNaturezaSo({ aprimora: idDeAlvo(b.aprimora), nova: b.nova === true, duvida: idDeAlvo(b.duvida) }, x.nome);
+      ["aprimora", "nova", "duvida"].forEach(function (k) { if (natureza[k]) x[k] = natureza[k]; });
+    }
     if (tipo === "atributo") {
       x.atributo = C.ATRIBUTOS.some(function (a) { return a.chave === b.atributo; }) ? b.atributo : "";
       x.valor = Math.max(-5, Math.min(5, inteiro(b.valor, 1))) || 1;
@@ -3385,7 +3726,7 @@
     if (x.tipo === "atributo") return nomeDoAtributo(x.atributo) + " " + (x.valor > 0 ? "+" : "") + x.valor;
     if (x.tipo === "treino") return nomeDaPericia(x.pericia) + " " + (C.grau(x.grau) || {}).nome;
     var e = P.poder(x.chave);
-    return e ? nomeDoPoder(e, x.opcoes) : (x.nome || "Poder desconhecido");
+    return e ? nomeDoPoder(e, x.opcoes) + (x.aprimora ? " (afinidade)" : "") : (x.nome || "Poder desconhecido");
   }
 
   /* A dependência do extra: um item (no inventário; em uso, se pedido),
@@ -3428,7 +3769,7 @@
       var e = P.poder(x.chave);
       if (!x.chave) saida.faltam.push("O poder recebido");
       else if (!e) saida.problemas.push("Poder desconhecido: " + (x.nome || x.chave) + ".");
-      else saida = avaliarPoder(e, x.opcoes || {}, percurso, etapa, ordem, contexto, 0);
+      else saida = avaliarPoder(e, x.opcoes || {}, percurso, etapa, ordem, contexto, 0, { aprimora: x.aprimora || "", nova: !!x.nova, duvida: x.duvida || "" });
     } else if (x.tipo === "atributo") {
       if (!x.atributo) saida.faltam.push("Atributo");
     } else if (x.tipo === "treino") {
@@ -3479,21 +3820,6 @@
     return x;
   }
 
-  /* Um poder importado ("etapa desconhecida") que vira aquisição extra:
-     o retrato já continha o que ele dá, então a base devolve — como na
-     etapa reconstruída — e o valor final não muda. */
-  function converterEmExtra(ordem, bruto, contexto) {
-    var b = Object.assign({}, bruto || {});
-    if (!b.ref) b.ref = novaRef();
-    return foraDasRevisoes(ordem, "extra." + b.ref, function () {
-      var alvo = valoresFinais(ordem, contexto);
-      var x = gravarExtra(ordem, b);
-      if (!x) return { ok: false, motivo: "Extra inválido." };
-      var res = ordem.importacao ? absorver(ordem, "extra." + x.ref, alvo, contexto) : { movido: {}, diferencas: [], avaliacao: null };
-      return { ok: true, extra: x, movido: res.movido, diferencas: res.diferencas, avaliacao: res.avaliacao };
-    });
-  }
-
   function removerExtra(ordem, ref) {
     var x = extrasDe(ordem).filter(function (y) { return y.ref === ref; })[0];
     /* O que a conversão tirou da base volta com ela. */
@@ -3530,7 +3856,12 @@
     var c = contextoDoExtra(ordem, ref, contexto, quando);
     var lista = P.TODOS.filter(function (e) { return ["classe", "geral", "paranormal", "trilha"].indexOf(e.tipo) >= 0; });
     if (P.paranormaisDisponiveis) P.paranormaisDisponiveis().forEach(function (e) { if (lista.indexOf(e) < 0) lista.push(e); });
-    return lista.map(function (e) { return candidato(e, c.percurso, c.etapa, ordem); });
+    return lista.map(function (e) {
+      var cand = candidato(e, c.percurso, c.etapa, ordem);
+      cand.repeticoes = repeticoesDe(e, c.percurso, c.etapa, ordem);
+      cand.declaradas = cand.repeticoes || repeticoesDe(e, c.percurso, c.etapa, ordem, true);
+      return cand;
+    });
   }
 
   function simularExtra(ordem, bruto, contexto) {
@@ -3555,7 +3886,7 @@
   /* O que é regra do RPG — e a mesa pode contrariar — e o que é integridade
      da ficha: uma referência que não existe, um ritual preso a duas
      aquisições, uma escolha repetida. Estes nunca são aceitos como exceção. */
-  var TECNICO = /desconhecid|inválid|não está mais (na|no) |aninhadas demais|não faz(em)? mais parte|não tem poderes catalogados|já (é o ritual de|ocupa) outra|escolhid[ao] duas vezes|é o mesmo que|não é um ritual conhecido|está no grimório|efeitos só para os elementos/i;
+  var TECNICO = /desconhecid|inválid|não está mais (na|no) |aninhadas demais|não faz(em)? mais parte|não tem poderes catalogados|já (é o ritual de|ocupa) outra|escolhid[ao] duas vezes|é o mesmo que|não é um ritual conhecido|aquisição que esta escolha desenvolvia|está no grimório|efeitos só para os elementos/i;
   function ehProblemaTecnico(textoDoProblema) { return TECNICO.test(String(textoDoProblema || "")); }
   function ehFaltaDeQuantidade(textoDaFalta) { return /: faltam \d+/.test(String(textoDaFalta || "")); }
 
@@ -3764,13 +4095,28 @@
       }
 
       var r = porEtapa[v.id];
+      /* A escolha que a afinidade automática abre: só com o poder já na
+         versão com afinidade, e sem a segunda escolha dele (que já deu o
+         mesmo). */
+      if (v.daAfinidade) {
+        var doPoder = percurso.adquiridos.filter(function (a) { return a.chave === v.daAfinidade && vale(a); });
+        if (!doPoder.some(function (a) { return a.comAfinidade; }) || doPoder.some(function (a) { return a.afinidade; })) {
+          if (r) {
+            avaliacoes[r.id] = { valido: false, completo: true, faltam: [], vaga: v, motivos: [doPoder.some(function (a) { return a.afinidade; })
+              ? "O poder já foi escolhido uma segunda vez, e isso já deu o benefício da afinidade."
+              : "A afinidade ainda não se desenvolveu: ela vem na primeira vez que você transcende a partir de NEX 50%."] };
+            problemas.push({ registro: r, motivos: avaliacoes[r.id].motivos, tipo: "requisito", vaga: v });
+          }
+          return;
+        }
+      }
       if (!r) {
         if (legado[v.id]) {
           legadoUsado.push(legado[v.id]);
           return;
         }
         pendencias.push(pendencia(v, "aberta"));
-        if (v.tipo === "opcoesBeneficio") exibirIncompleta(percurso, v, trilhaOk, ordem);
+        if (v.tipo === "opcoesBeneficio") exibirIncompleta(percurso, v, trilhaOk || !!v.daAfinidade, ordem);
         return;
       }
 
@@ -3781,7 +4127,7 @@
          tendo entregado o que entregou. */
       if (v.tipo === "rituais") reivindicarRituais(percurso, v, r, aval);
 
-      if (v.tipo === "opcoesBeneficio" && !trilhaOk) aval.problemas.unshift(motivoTrilha);
+      if (v.tipo === "opcoesBeneficio" && !v.daAfinidade && !trilhaOk) aval.problemas.unshift(motivoTrilha);
 
       /* "Manter mesmo assim" é decisão da mesa: a escolha completa vale
          apesar dos problemas, que continuam listados. A mesa também pode
@@ -3795,11 +4141,20 @@
       var mantida = r.ignorarRequisitos && (completo || v.tipo === "rituais") && aval.problemas.length > 0;
       var valido = !aval.problemas.length || mantida;
 
-      avaliacoes[r.id] = { valido: valido, completo: completo, motivos: aval.problemas, faltam: aval.faltam, vaga: v, mantidaPelaMesa: mantida };
+      avaliacoes[r.id] = { valido: valido, completo: completo, motivos: aval.problemas, faltam: aval.faltam, vaga: v, mantidaPelaMesa: mantida,
+        /* Não impede nada: a escolha vale, mas não acrescenta. */
+        avisos: aval.filhos.filter(function (f) { return f.redundante && !f.entrada.vagaDaAfinidade; }).map(function (f) {
+          if (f.semBeneficio) return nomeDoPoder(f.entrada, f.opcoes) + " não tem versão com afinidade cadastrada: esta segunda escolha não soma nada e pode ser trocada por outro poder.";
+          return nomeDoPoder(f.entrada, f.opcoes) + (f.aprimora
+            ? ": a aquisição que esta escolha desenvolvia já recebe a afinidade sozinha. A escolha fica guardada, sem somar de novo, e volta a valer com a regra opcional Afinidade pela segunda escolha."
+            : " já fica na versão com afinidade por conta própria: esta segunda escolha não soma nada e pode ser trocada por outro poder.");
+        }).concat(aval.filhos.filter(function (f) { return f.semDizer; }).map(function (f) {
+          return "Esta escolha conta como mais uma aquisição de " + nomeDoPoder(f.entrada, f.opcoes) + ". Se a ideia era desenvolver a afinidade de uma que a ficha já tinha, abra a escolha e marque Desenvolver afinidade.";
+        })) };
 
       if (!completo) {
         pendencias.push(Object.assign(pendencia(v, valido ? "incompleta" : "invalida"), { registro: r, faltam: aval.faltam, motivos: aval.problemas }));
-        if (v.tipo === "opcoesBeneficio") exibirIncompleta(percurso, v, trilhaOk, ordem);
+        if (v.tipo === "opcoesBeneficio") exibirIncompleta(percurso, v, trilhaOk || !!v.daAfinidade, ordem);
       } else if (!valido) {
         pendencias.push(Object.assign(pendencia(v, "invalida"), { registro: r, faltam: [], motivos: aval.problemas }));
         problemas.push({ registro: r, motivos: aval.problemas, tipo: "requisito", vaga: v });
@@ -3941,6 +4296,9 @@
            efeito mecânico nenhum da afinidade. */
         homebrew: af.elemento === "outro" || /^hbe-/.test(String(af.elemento || "")),
         ativa: !!af.elemento && percurso.afinidadeAtiva,
+        /* Os poderes do elemento vão sozinhos para a versão com afinidade
+           (o padrão) ou pela segunda escolha (regra opcional). */
+        automatica: afinidadeAutomatica(ordem),
         conflito: conflitoDeAfinidade(ordem, percurso, af),
       },
     };
@@ -4736,6 +5094,9 @@
   }
 
   function motivoFora(ordem, r, t) {
+    if (/^af\./.test(r.etapa)) {
+      return "Esta escolha veio da afinidade automática, e não vale agora: a regra Afinidade pela segunda escolha está ligada (aba Regras), a afinidade é com outro elemento ou o poder saiu da ficha. Ela fica guardada.";
+    }
     if (/^s\d\./.test(r.etapa) || r.etapa === "b.cicatrizado" || /^b\.(esperto|entendido)$/.test(r.etapa)) {
       return "Esta escolha é de um estágio de Sobrevivente que a ficha não alcança agora (o estágio baixou, a trilha ou a classe mudou). Ela fica guardada e volta a valer se o estágio voltar.";
     }
@@ -4809,7 +5170,7 @@
        Elemento) só é barrado de verdade quando a opção for escolhida. */
     var repOk = rep.ok || !!e.repeticaoPorOpcao;
     var motivos = reqs.filter(function (r) { return !r.ok; }).map(function (r) { return "Requisito: " + r.falta + "."; });
-    if (!repOk) motivos.push(rep.texto);
+    if (!repOk || rep.redundante) motivos.push(rep.texto);
     /* Suplemento desligado: fica à vista, mas não entra como escolha nova. */
     var desligado = !!C.fonteLiberada && !C.fonteLiberada(e);
     if (desligado) motivos.push(C.motivoDaFonte(e));
@@ -4942,8 +5303,11 @@
       var cand = candidato(e, c.percurso, c.etapa, ordem);
       var el = e.elemento;
       var af = afinidadeNaEtapa(ordem, c.percurso, c.etapa);
-      cand.segundaComAfinidade = cand.repeticao.ok && cand.repeticao.afinidade;
+      cand.segundaComAfinidade = cand.repeticao.ok && cand.repeticao.afinidade && !cand.repeticao.redundante;
       cand.elementoAfinidade = af.elemento === el && !!el;
+      cand.jaComAfinidade = cand.elementoAfinidade && af.disponivel && P.temAfinidade(e) && (independente(e) || !c.percurso.adquiridos.some(function (a) { return vale(a) && a.chave === e.chave; })) && afinidadeAutomatica(ordem);
+      cand.repeticoes = repeticoesDe(e, c.percurso, c.etapa, ordem);
+      cand.declaradas = cand.repeticoes || repeticoesDe(e, c.percurso, c.etapa, ordem, true);
       return cand;
     });
   }
@@ -5369,6 +5733,7 @@
     associacoesModulares: associacoesModulares,
     associarModular: associarModular,
     candidatosParanormais: candidatosParanormais,
+    vincularSegundasEscolhas: vincularSegundasEscolhas, declararIndependentes: declararIndependentes, independentesParadas: independentesParadas,
     candidatosOutraClasse: candidatosOutraClasse,
     candidatosTrilha: candidatosTrilha,
     candidatosHabilidadeDeTrilha: candidatosHabilidadeDeTrilha,
@@ -5395,11 +5760,8 @@
     reconstrucaoCompleta: reconstrucaoCompleta,
     absorver: absorver,
     valoresFinais: valoresFinais,
-    compatibilidadeNaVaga: compatibilidadeNaVaga,
-    compatibilidadeDeRituais: compatibilidadeDeRituais,
     normalizarExtras: normalizarExtras,
     gravarExtra: gravarExtra,
-    converterEmExtra: converterEmExtra,
     removerExtra: removerExtra,
     candidatosExtra: candidatosExtra,
     contextoDoExtra: contextoDoExtra,

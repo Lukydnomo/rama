@@ -621,15 +621,10 @@
       return a ? { v: 1, tema: a } : null;
     }
 
-    var EXEMPLO_ROLAGEM = { tipo: "pericia", expressao: "3d20+5", rolagens: [20, 13, 12], natural: 20, total: 25,
-      parcelas: [{ rotulo: "Dado (AGI)", valor: 20 }, { rotulo: "Treinado", valor: 5 }] };
-
     function pintarPreviaDosDados() {
       if (!previaDados) return;
-      var cartao = global.RAMARolagens && global.RAMARolagens.cartao
-        ? global.RAMARolagens.cartao(EXEMPLO_ROLAGEM, { nome: "Acrobacia" }, selDados ? aparenciaDoTema(selDados.id) : null)
-        : null;
-      U.trocar(previaDados, cartao ? [el("p.tema-previa__rotulo-dados", { texto: "Notificação de rolagem" }), cartao] : []);
+      var cartoes = global.RAMARolagens ? global.RAMARolagens.previas(selDados ? aparenciaDoTema(selDados.id) : null) : [];
+      U.trocar(previaDados, cartoes.length ? [el("p.tema-previa__rotulo-dados", { texto: "Notificação de rolagem" })].concat(cartoes) : []);
     }
 
     function blocoDosDados() {

@@ -78,6 +78,17 @@ ocultos; o Mapa de Relacionamentos; conflitos; testes estendidos; Memoriam;
 favores; e o registro, com notas privadas. Os jogadores veem a vista deles,
 calculada no servidor. Ver [VAMPIRO.md](VAMPIRO.md).
 
+**A Mesa de Ooo (Hora de Aventura, entrega em desenvolvimento).** A aba do mestre
+numa campanha de Hora de Aventura (o rastreador de combate do núcleo não é usado):
+aventura, sessão, cena, combate, rodada e a vez; iniciativa com desempate; áreas;
+personagens do mestre do livro, em branco ou do Homebrew (visíveis ou ocultos, com o que
+revelar de saúde e estados); testes com reação, ajuda, competição e magníficos, rolados
+no servidor, com a prévia do que a aplicação muda; regras opcionais da mesa (áreas controladas,
+economia de ações); dano, cura, estados, PH (inclusive o do mestre, p. 212) e XP nas fichas
+pelo diário de operações; registro e notas privadas. Uma ação que ficou sem resposta pode ser
+tentada de novo sem aplicar duas vezes. Os jogadores veem a vista deles,
+calculada no servidor. Ver [HDA.md](HDA.md).
+
 - **Trocar o sistema** é do mestre, em **Configurações → Sistema da campanha**.
   Antes de confirmar, a tela lista o que fica suspenso, o que passa a valer, o
   que volta guardado de quando a campanha era daquele sistema e quantas fichas
@@ -173,6 +184,16 @@ isso, um mestre levaria a ficha do jogador para outra mesa dele. Tirar da campan
 **Membros usam ID de usuário, nunca nome ou username.** Renomear uma conta não
 pode dar nem tirar acesso de ninguém.
 
+**Excluir uma campanha** leva tudo o que é da mesa, de todos os sistemas por que ela passou e das mecânicas desligadas. As fichas ficam, só sem campanha. O que
+cada aba faz, quando a exclusão vale e quem a termina: [DATABASE.md](DATABASE.md), “Excluir uma campanha”. Na tela:
+
+| O que aconteceu | O que a pessoa vê |
+|---|---|
+| Terminou | A lista já sem ela. Quem excluiu pela lista lê “<nome> foi removida.” |
+| Vale, e ainda há o que tirar | Volta para a lista, que termina o trabalho; se sobrar, uma faixa diz de qual campanha, com **Continuar agora** |
+| Sem resposta | “O servidor não respondeu”, com **Tentar de novo**: pode ter valido, e repetir é seguro. Se já tinha saído, “<nome> já tinha sido removida.” |
+| Recusada | O motivo; a campanha continua como estava |
+
 ---
 
 ## Capa da campanha
@@ -243,7 +264,7 @@ conexão aberta, então o navegador pergunta de tempos em tempos
 
 `sincronizar_campanha` não traz dado nenhum: traz as **marcas** de cada parte da
 campanha (`campanha`, `membros`, `personagens`, `combates`, `documentos`,
-`rolagens`). Uma marca é um carimbo curto no `CacheService` (tempo + trecho
+`rolagens`, `limpeza` e as mesas dos sistemas). Uma marca é um carimbo curto no `CacheService` (tempo + trecho
 aleatório), trocado por toda gravação que muda aquela parte; o servidor as lê do
 cache, sem tocar na planilha. Quando uma marca muda, a página busca **só aquela
 parte**, pelo caminho normal e com todas as conferências de permissão. Saber que
@@ -258,7 +279,13 @@ parte**, pelo caminho normal e com todas as conferências de permissão. Saber q
 | criar ou duplicar ficha já numa campanha, foto | `personagens` |
 | combate criado, gravado, operado ou excluído | `combates` |
 | documento criado, editado, excluído, imagem trocada | `documentos` |
-| rolagem registrada, histórico limpo | `rolagens` |
+| rolagem registrada | `rolagens` (e repete a `limpeza` que vale) |
+| histórico limpo | `rolagens`, `limpeza` |
+
+`limpeza` é a hora da última limpeza do histórico (`L0`: nunca), a mesma da campanha. Igual à
+de antes, a mudança em `rolagens` foi só rolagem. Diferente ou ausente, pode ter sido limpeza, e a
+página descarta o que já estava a caminho. Por isso ela não tem marca de reserva: sem valor no
+cache, não vai na resposta.
 
 O papel de quem pergunta é conferido na planilha e guardado por até 5 minutos numa
 chave que inclui as marcas de `membros` e `campanha`: entrar, sair ou mudar a
@@ -266,10 +293,20 @@ visibilidade troca a marca, e o papel é conferido de novo na pergunta seguinte.
 Esse papel em cache só decide se a pessoa recebe marcas — nunca dado.
 
 Se o cache perder uma marca (o Google descarta entradas quando quer, e nenhuma dura
-mais de 6 horas), ela vira uma marca de reserva que muda a cada minuto: o pior caso
-é buscar a parte de novo uma vez por minuto até a próxima gravação, nunca perder
-uma mudança. Marcas presentes são regravadas com o mesmo valor a cada 4 horas, para
-mesa parada não cair nesse passo à toa.
+mais de 6 horas), a primeira pergunta de quem alcança a campanha a cria (o espectador, só
+as duas que recebe), com um valor que ninguém viu: cada página aberta busca essa parte uma vez, e daí em diante só quando
+ela mudar. Se o cache não guarda nem isso, vale uma marca de reserva que muda a cada
+minuto: o pior caso é buscar a parte uma vez por minuto, nunca perder uma mudança.
+Ninguém regrava uma marca com o valor que leu antes: entre a leitura e a gravação, outra
+pessoa pode ter mudado aquela parte, e a marca antiga de volta esconderia a mudança. Por
+isso não há renovação: a marca vence, é criada de novo, e cada página relê a parte uma vez.
+Se o cache recusa a marca de uma mudança, a antiga é apagada, para não a esconder.
+Ao abrir, as marcas são lidas **antes** dos dados da campanha (`anotarMarcas`): o que alguém
+mudar no meio da abertura aparece como diferença na primeira pergunta.
+
+O que não troca marca nenhuma não chega sozinho a uma campanha aberta: o nome de
+exibição e a foto de uma conta aparecem em Participantes ao recarregar a página ou na
+próxima mudança da campanha.
 
 ### O ritmo, e a latência de verdade
 
@@ -310,11 +347,33 @@ está na tela por um erro.
 | Combate | cada combate passa pela fila dele (ver [Conflitos e falhas](#conflitos-e-falhas)): o que chegou é conciliado com o que está pendente antes do próximo envio; a linha não foge de baixo de uma iniciativa sendo digitada; a ficha aberta no painel lateral recarrega só se não houver nada pendente nela nem campo em edição |
 | Configurações | avisa que a campanha mudou em outro lugar, sem apagar o formulário |
 
+Quando a mesma resposta pede mais de uma busca (um PV muda a mesa e o combate), elas vão numa
+requisição só, cada uma com a própria permissão e a própria resposta. Se uma falha, as outras
+valem, e só ela volta a ser pedida, nas perguntas seguintes e cada vez mais espaçada (até 1
+minuto). Uma resposta que chega depois de outra mais nova é descartada, e uma mudança que chega
+com a lista ainda a caminho pede outra.
+
+**A busca que falhou só se resolve com outra começada depois dela.** Uma resposta mais antiga que
+chega por último não encerra a recuperação, e uma falha antiga não reabre o que já veio. Cada
+consumidor responde por si: a lista da aba Rolagens e o cartão das recebidas, por exemplo. Uma
+mudança nova é buscada na hora, sem esperar a vez da recuperação.
+
+O mesmo vale para as mesas dos sistemas (Hexatombe, Hacking, Perigos, Viagens, Oblívio, Vampiro,
+Goblins, BRUTAL, Tormenta20, Ordem II e Hora de Aventura) e para as fichas que acompanham a mesa.
+Se a mesa está com uma ação em andamento, a leitura fica para a pergunta seguinte. Só a mesa
+aberta é lida: sair da aba, desligar a mecânica ou trocar o sistema encerra as tentativas dela.
+
+As mesas de Goblins, BRUTAL, Tormenta20, Ordem II e Hora de Aventura trazem os números das fichas na
+própria leitura. Elas ouvem "fichas" e leem uma vez quando a mesa, uma ficha ou as duas mudam, tenha
+ou não a lista geral de personagens sido aberta. A Crônica de Vampiro ouve "personagens": a lista da
+campanha já diz quem entrou, quem saiu e o nome, e não há outra leitura. Só o jogador relê a crônica,
+quando muda quais fichas são dele, porque o que ele pode ver depende disso.
+
 **Perder o acesso** (ser tirado de uma campanha privada, campanha excluída) troca a
 tela por um aviso e descarta da memória da página o que era da campanha, inclusive
 as filas de combate: a sincronização não devolve dado que deixou de ser permitido.
 Tirado de uma campanha pública, a pessoa vira espectadora ali mesmo. Trocar de
-papel (jogador ↔ mestre) redesenha as abas. O que a pessoa já viu na tela antes
+papel (jogador ↔ mestre) redesenha as abas. Os avisos com **Tentar de novo** que sobraram dali não gravam mais. O que a pessoa já viu na tela antes
 disso não tem como ser "desvisto".
 
 ---
@@ -350,6 +409,28 @@ fim de cada operação (`RAMAApi.aoOperar`, e o evento `rama:operacao` no
   **Tentar de novo**. Recusa de permissão ou de dados não ganha: repetir não muda a
   resposta.
 
+### “Tentar de novo” repete uma decisão, e não a tela (entrega em desenvolvimento)
+
+O botão guarda a escolha como foi feita: os valores, a versão que a pessoa tinha na frente e o id dela. Tocar nele reenvia aquilo mesmo.
+
+- **Uma escolha depois a supera.** Salvar de novo, desfazer, mudar o formulário ou receber de outra tela uma mudança no mesmo assunto fecha o aviso, e o botão antigo não faz nada, nem
+  chamado por fora. Assuntos diferentes não se atrapalham: mudar o nome não derruba a remoção da capa que ficou esperando.
+- **A primeira valeu e só a resposta se perdeu?** O servidor reconhece o id e responde como está, sem gravar outra vez.
+- **Outra tela decidiu no meio?** Nada é gravado. A página mostra o que vale agora e, no formulário, os campos que mudaram dos dois lados: **Usar o da campanha** ou **Salvar o que está
+  aqui**. O que a pessoa escreveu não some.
+- **Enquanto um envio não tem resposta**, o formulário pode continuar mudando: o que foi enviado é aquilo que estava lá quando se tocou em Salvar.
+- **Trocar de conta, perder o acesso ou excluir a campanha** tira a validade de todos. **Fechar no ×** não grava nem mexe no formulário.
+
+Onde isso mora: a configuração, o sistema, os suplementos, as regras, os participantes, a capa, as mecânicas e a exclusão são decisões (`RAMAApi.novaDecisao`, `decidir` em
+`js/paginas/campanha.js`). As mesas dos sistemas gravam de outros dois jeitos, ditos no topo de `js/fila.js` (a mesa gravada inteira) e em `gesto`, de `js/api.js` (a operação que se soma ao que está lá).
+Janelas que criam ou editam um registro usam `RAMAUI.janelaDeRegistro`. No servidor, os contratos estão em [API.md](API.md), “As decisões do mestre”.
+
+**Uma ação que se soma** (dano, XP, um marcador, um teste) não ganha Tentar de novo no aviso. Sem resposta, a janela dela fica aberta e diz, ali dentro, para repetir pelo mesmo botão.
+Se o pedido for igual, ele vai com o mesmo id e vale uma vez só (marcar as mesmas pessoas em outra ordem não o muda); se o número ou o alvo mudou, é outra ação. **A que parou no meio**, com a mesa ou algumas fichas já gravadas, continua de onde
+parou ao ser repetida. Quando o resto dependia dos dados já rolados, a mensagem diz quem já recebeu, para o mestre acertar o que faltou.
+
+**O que não é decisão e continua como era**: a fila dos ajustes rápidos e a do combate, que têm o próprio conflito (abaixo), e o rascunho de texto, que nunca vai sozinho.
+
 Controles que aceitam alterações seguidas — ajuste rápido de recursos, iniciativa,
 vida de criatura — **não** ficam ocupados: o próximo clique é outra intenção, não
 repetição. Eles têm fila (`js/fila.js` nos cartões, `js/combate-fila.js` no
@@ -376,7 +457,8 @@ resultado ──┬── RAMARolagens.mostrar()   → aparece na tela
 
 É por isso que `ficha-pericias.js`, `ficha-geral.js` e `ficha-inventario.js` não
 têm uma linha de código de histórico. Espalhar isso por quatro arquivos
-garantiria que o quinto esquecesse.
+garantiria que o quinto esquecesse. A **Rolagem livre** da página da campanha
+mostra o cartão no próprio painel e entra pelo mesmo `registrar()`.
 
 ### A rolagem acontece uma vez
 
@@ -405,6 +487,10 @@ existe para não fazer.
 O mestre pode limpar o histórico da própria campanha, com confirmação. Limpar entre
 uma página e outra faz a página seguinte voltar vazia, com "acabou" — que é o
 correto: o histórico acabou.
+
+Uma rolagem cuja resposta se perdeu, e que a limpeza pode ter apagado, não volta
+quando o navegador tenta de novo. A que nunca tinha saído da fila (feita sem
+conexão) entra depois da limpeza, como uma rolagem nova.
 
 ---
 
@@ -495,9 +581,12 @@ consulta no painel lateral. Selecionar nunca passa a vez; só **Próximo turno**
 - **Mostrar vida das criaturas aos jogadores**: desligada por padrão, também nos
   combates que já existiam. Mudar reenvia a lista a todos na próxima sincronia.
 - **Quem tem a vez**: para os jogadores, um painel com a foto do personagem ou a
-  imagem da criatura, pedida por `ler_imagem_do_turno` só quando a vez muda
-  (guardada 2 minutos), com as iniciais quando não há imagem. Independe do que o
-  mestre selecionou.
+  imagem da criatura, com as iniciais quando não há imagem. Independe do que o
+  mestre selecionou. A foto de quem está na mesa é buscada uma vez por versão e
+  serve aos cartões e ao combate; trocar ou tirar aparece na atualização seguinte.
+  O retrato do catálogo é do próprio site. A imagem de uma criação da biblioteca
+  vem por `ler_imagem_do_turno`, e depois de 2 minutos só se confere se mudou. Uma
+  busca que falha mostra as iniciais e volta sozinha, cada vez mais espaçada.
 
 ### Condições pelo turno do combate (v2.19)
 
@@ -512,8 +601,9 @@ o servidor, no mesmo `atualizar_combate` que muda o turno, e só ele:
   como em qualquer gravação;
 - a projeção do painel diz, sem abrir a ficha, se há o que fazer: ficha sem
   condição ativa não é lida nem regravada;
-- o mesmo turno é o mesmo evento — um lote repetido (mesmo `opId`) nem chega aqui,
-  e mestre e jogador não contam duas vezes por verem a mesma mesa;
+- o mesmo turno é o mesmo evento: um lote repetido (mesmo `opId`) não conta de novo, só
+  completa as fichas que uma execução interrompida deixou sem o turno, e mestre e jogador não
+  contam duas vezes por verem a mesma mesa;
 - "voltar turno" retira só o evento do turno desfeito; encerrar o combate não mexe
   em nada;
 - só ficha que continua na campanha do combate é tocada. A que não se monta fica
@@ -919,7 +1009,14 @@ truncar. **Conteúdo truncado em silêncio é pior do que uma recusa.**
 Na página da campanha, a rolagem de outro jogador aparece no canto, com o dado,
 as cores e o fundo do **personagem que rolou** — em qualquer aba interna. Vem pela
 sincronização que já existe: quando a marca `rolagens` muda, uma busca curta
-(as 10 mais novas) e só.
+(as 10 mais novas) e só. Com a aba Rolagens aberta, a busca do histórico (do tamanho
+do que ele mostra, de 25 a 200) serve aos dois, e o aviso olha as 10 primeiras dela.
+Cada mudança é buscada uma vez; a que chega com uma busca no ar pede outra depois.
+Quem perde o acesso com a busca no ar não recebe o aviso.
+A resposta que chega depois de outra rolagem ainda é desenhada e avisada, e a busca que
+esperava por ela sai em seguida: numa conexão mais lenta que as rolagens a página anda, um
+passo atrás. A que saiu antes de uma **limpeza** não vale mais. A limpeza confirmada na
+própria página esvazia a lista na hora; a de outra tela chega pela marca `limpeza`.
 
 - Só o que foi criado depois que a página abriu (hora do servidor, `agora` de
   `ler_campanha`): a primeira carga e o "Carregar mais" não notificam nada.

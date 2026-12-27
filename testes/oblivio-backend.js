@@ -108,6 +108,26 @@ export async function testarOblivioBackend({ t, preparar, novaConta, comoFn, cha
   M({ acao: "oblivio_operar", campanhaId: camp, opId: "op-obl-m1", operacao: { tipo: "momentos", momentos: [{ tipo: "fimDaRodada", rodada: 1 }] } });
   t.igual("  o mesmo momento repetido não dobra", J({ acao: "ler_personagem", personagemId: idCuida }).dados.oblivio.corpo.regioes[0].estresse, fc2.oblivio.corpo.regioes[0].estresse);
 
+  {
+    /* O começo de uma cena que não chegou às fichas, e só chega na seguinte. */
+    const M_ = globalThis.RAMAOblivioMesa, naMesa = (fn) => { const l = M({ acao: "ler_oblivio", campanhaId: camp }), e = l.dados.estado, r = fn(e); M({ acao: "salvar_oblivio", campanhaId: camp, rev: l.rev, opId: "op-obl-cena-" + l.rev, estado: e }); return r; };
+    const levar = (id, momentos) => M({ acao: "oblivio_operar", campanhaId: camp, opId: id, operacao: { tipo: "momentos", momentos } }), kit = () => J({ acao: "ler_personagem", personagemId: idCuida }).dados.oblivio.reservas.abrirFeridas;
+    const marcar = () => { const l = J({ acao: "ler_personagem", personagemId: idCuida }); l.dados.oblivio.reservas.abrirFeridas = 1; return J({ acao: "salvar_personagem", personagemId: idCuida, rev: l.rev, dados: l.dados }); };
+    const uma = naMesa((e) => M_.iniciarCena(e, "interacao")), duas = naMesa((e) => M_.iniciarCena(e, "interacao"));
+    marcar(); const antes = kit();
+    levar("op-obl-tarde1", uma.momentos);
+    t.ok("o começo da cena passada, chegando na seguinte, não mexe nas fichas", antes === 1 && kit() === 1, antes + " " + kit());
+    levar("op-obl-tarde2", duas.momentos);
+    t.igual("  o da cena de agora vale", kit(), 0);
+    const alfa = naMesa((e) => M_.iniciarMissao(e, "Alfa")); naMesa((e) => M_.concluirMissao(e)); const beta = naMesa((e) => M_.iniciarMissao(e, "Beta"));
+    const missao = () => JSON.stringify(J({ acao: "ler_personagem", personagemId: idCuida }).dados.oblivio), quieta = missao();
+    levar("op-obl-tarde3", alfa.momentos);
+    t.ok("  o começo de uma Missão já concluída também não", missao() === quieta);
+    levar("op-obl-tarde4", beta.momentos);
+    t.ok("  e o da Missão de agora vale", missao() !== quieta);
+    naMesa((e) => M_.concluirMissao(e)); naMesa((e) => { e.cena = null; });
+  }
+
   t.grupo("Oblívio · a ficha numa campanha: aliados e bônus de grupo");
   const lg = J({ acao: "ler_oblivio", campanhaId: camp, personagemId: idCuida });
   t.ok("ler_oblivio traz as Personas de Oblívio da campanha (a cópia duplicada também está nela) — só id e nome", lg.ok && lg.dados.personas.length === 3 &&

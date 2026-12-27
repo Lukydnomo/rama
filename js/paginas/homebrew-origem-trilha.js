@@ -34,6 +34,8 @@
   function editor(tipo, opcoes) {
     var o = opcoes || {};
     var reg = o.registro || null;
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(o.aoSalvar, reg);
     var ehOrigem = tipo === "origem", ehPoder = tipo === "poder", ehPC = tipo === "poderClasse", masc = ehPoder || ehPC;
     var d = reg && reg.modelo && reg.modelo.def ? JSON.parse(JSON.stringify(reg.modelo.def)) : (ehOrigem ? vaziaOrigem() : ehPoder ? vazioPoder() : ehPC ? vazioPoderClasse() : vaziaTrilha());
     if (ehPC) { d = Object.assign(vazioPoderClasse(), d); if (!d.resumo && reg) d.resumo = reg.descricao || reg.texto || ""; }
@@ -221,7 +223,7 @@
         var af = { efeitos: d.efeitosAfinidade };
         partes.push(el("fieldset.r-campo.hbo-efeitos", {}, [
           el("legend.r-rotulo", { texto: "Afinidade (opcional)" }),
-          el("p.r-ajuda", { texto: "Com afinidade no elemento, o poder pode ser escolhido uma segunda vez para receber esta linha (OPRPG p. 114)." }),
+          el("p.r-ajuda", { texto: "O que o poder ganha com a afinidade no elemento dele. " + H().QUANDO_AFINIDADE + " Preencha o texto, os efeitos ou os dois: os efeitos entram na conta mesmo sem texto." }),
           txt("hbpp-afinidade", "Texto da afinidade", d.afinidade, function (v) { d.afinidade = v; }, 600, null, true),
           blocoEfeitos(af, "hbpp-af"),
         ]));
@@ -257,7 +259,7 @@
       var auto = ehPC
         ? [def.classeHomebrew ? "Aparece na vaga de Poder de classe só da classe Homebrew " + def.classeHomebrewNome + "." : "Aparece na vaga de Poder de classe do " + C().classe(def.classe).nome + " (e das Classes Homebrew que usam os poderes dele ou que o escolherem).", "A Progressão confere os requisitos.", def.efeitos.length ? "Os efeitos entram na conta (" + def.efeitos.map(H().textoEfeito).join(", ") + ")." : "Sem efeito na conta."]
         : ehPoder
-        ? ["Aparece nas vagas de poder paranormal da Progressão (Transcender e as demais), junto dos do livro" + (def.elemento ? ", no grupo do elemento" : "") + ".", def.requisitoElemento ? "O requisito é conferido pela Progressão." : null, def.efeitos.length ? "Os efeitos entram na conta (" + def.efeitos.map(H().textoEfeito).join(", ") + ")." : "Sem efeito na conta.", def.efeitosAfinidade.length ? "Com a segunda escolha (afinidade), entram também: " + def.efeitosAfinidade.map(H().textoEfeito).join(", ") + "." : null]
+        ? ["Aparece nas vagas de poder paranormal da Progressão (Transcender e as demais), junto dos do livro" + (def.elemento ? ", no grupo do elemento" : "") + ".", def.requisitoElemento ? "O requisito é conferido pela Progressão." : null, def.efeitos.length ? "Os efeitos entram na conta (" + def.efeitos.map(H().textoEfeito).join(", ") + ")." : "Sem efeito na conta.", def.efeitosAfinidade.length ? "Na versão com afinidade, entram também na conta: " + def.efeitosAfinidade.map(H().textoEfeito).join(", ") + "." : (def.afinidade ? "A versão com afinidade é só texto: aparece na ficha, sem efeito na conta." : null)]
         : ehOrigem
         ? ["As perícias fixas entram treinadas na criação e na troca de origem.", def.efeitos.length ? "Os efeitos entram na conta (" + def.efeitos.map(H().textoEfeito).join(", ") + ")." : (def.escolhaHb ? "Sem efeito fixo; a escolha do poder entra na conta depois de feita." : "Sem efeito na conta.")]
         : [def.classeHomebrew ? "A trilha aparece na vaga de Trilha só para a classe Homebrew " + def.classeHomebrewNome + "." : "A trilha aparece na vaga de Trilha para " + C().classe(def.classe).nome + " (e para as Classes Homebrew que usam as trilhas dela ou que a escolherem).", "Cada poder chega no seu marco; os efeitos configurados entram na conta."];
@@ -298,19 +300,20 @@
         ? A().guardar("ordem", "habilidade", ehPC ? "poderClasse" : "poderParanormal", { id: reg ? reg.id : undefined, nome: r.nome, descricao: def.resumo, origem: ehPC ? "Poder de classe" : "Poder paranormal", valores: {}, def: def, visibilidade: r.visibilidade, modeloAnterior: reg ? reg.modelo : null })
         : A().guardar("ordem", "estrutural", tipo, { id: reg ? reg.id : undefined, nome: r.nome, descricao: r.descricao, valores: {}, def: def, visibilidade: r.visibilidade, modeloAnterior: reg ? reg.modelo : null });
       if (!gd.ok) { UI.avisoErro(gd.erro); return; }
-      var resp = await global.RAMAApi.salvarHomebrew(gd.registro);
+      var resp = await global.RAMAApi.salvarHomebrew(gd.registro, gravacao);
       if (!resp.ok) { UI.avisoDeFalha(resp, "gravação " + g.da + " " + rotulo); return; }
       if (imagem) await imagem.salvarEm((resp.dados && resp.dados.id) || (reg && reg.id));
       r.sujo = false;
       fechar();
       if (H()) H().carregarBiblioteca(true);
+      var editou = reg && !resp.outra;
       UI.avisoOk(ehPC
-        ? (reg ? "Poder atualizado. As fichas que já o usam continuam com a versão delas." : "Poder de classe criado. Ele aparece na vaga de Poder de classe da progressão para a classe dele.")
+        ? (editou ? "Poder atualizado. As fichas que já o usam continuam com a versão delas." : "Poder de classe criado. Ele aparece na vaga de Poder de classe da progressão para a classe dele.")
         : ehPoder
-        ? (reg ? "Poder atualizado. As fichas que já o usam continuam com a versão delas." : "Poder paranormal criado. Ele aparece nas vagas de poder paranormal da Progressão (Transcender e as demais).")
+        ? (editou ? "Poder atualizado. As fichas que já o usam continuam com a versão delas." : "Poder paranormal criado. Ele aparece nas vagas de poder paranormal da Progressão (Transcender e as demais).")
         : ehOrigem
-        ? (reg ? "Origem atualizada. As fichas que já a usam continuam com a versão delas." : "Origem criada. Ela aparece na criação de agentes de Ordem (aba Homebrew) e na troca de origem.")
-        : (reg ? "Trilha atualizada. As fichas que já a usam continuam com a versão delas." : "Trilha criada. Ela aparece na vaga de Trilha da progressão para a classe dela."));
+        ? (editou ? "Origem atualizada. As fichas que já a usam continuam com a versão delas." : "Origem criada. Ela aparece na criação de agentes de Ordem (aba Homebrew) e na troca de origem.")
+        : (editou ? "Trilha atualizada. As fichas que já a usam continuam com a versão delas." : "Trilha criada. Ela aparece na vaga de Trilha da progressão para a classe dela."));
       if (o.aoSalvar) o.aoSalvar(resp.dados && resp.dados.id);
     }
 

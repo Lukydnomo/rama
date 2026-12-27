@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 41,
+  "schemaVersion": 42,
   "tipoFicha": "brutal",
   "nome": "Iva Martins",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.509Z",
-  "atualizadoEm": "2026-12-11T16:25:33.278Z",
+  "atualizadoEm": "2026-12-18T22:36:28.846Z",
   "atributos": [
    {
-    "id": "5b1a590f-3282-40c1-814a-81f5dbaaa346",
+    "id": "00159d1a-b724-481e-a1be-863081f20111",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "62a22bcd-5565-4de1-9c84-80f269d3979a",
+    "id": "fb0f1b8d-acf1-4926-b02a-53de74343057",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "4f9b2b70-158d-424e-b595-a6a4d2d1a636",
+    "id": "1972b807-8f90-4d00-ac37-9a7ed262aa47",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "10b3944a-f89a-44e8-a80a-a8059f07ba5d",
+    "id": "239c29ee-7aaf-47d6-8fc8-412a9b34fb81",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "5600d74e-7d21-4292-a350-803007da31a1",
+    "id": "e65a33d7-730f-452c-bbbf-ef4243cc68a4",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "992de8e6-ac43-4d75-83bf-79264dfeb3e0",
+    "id": "727500d4-c57f-4739-98d8-53dda88ae844",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "3bd71eaf-85e1-441f-8117-4be3a65265d1",
+    "id": "bea5bcb3-aa4a-4035-a5f9-8422fd048c3a",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "2e306325-a3c3-42b4-96fd-c6504b3f9c3a",
+    "id": "fec2c4eb-d193-4cba-869e-2a6c56ae7aba",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0

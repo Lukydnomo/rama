@@ -1,0 +1,2684 @@
+{
+ "sala": {
+  "versao": 1,
+  "regras": "ordem2-unificada",
+  "versaoRegras": 2,
+  "ambientacao": "contemporaneo",
+  "migracao": null,
+  "missao": {
+   "numero": 1,
+   "nome": ""
+  },
+  "cena": {
+   "numero": 1,
+   "nome": "Sala de testes",
+   "tipo": "investigacao"
+  },
+  "combate": {
+   "id": "",
+   "ativo": false,
+   "rodada": 0,
+   "ordemFases": [
+    "geral",
+    "distancia",
+    "corpo"
+   ],
+   "fase": 0,
+   "etapa": "declarar",
+   "participantes": [],
+   "declaracoes": [],
+   "agiu": {},
+   "antecipados": [],
+   "corpoNaRodada": {},
+   "corpoAnterior": {},
+   "atacaramNaCena": {},
+   "miras": [],
+   "fintas": [],
+   "presos": [],
+   "zonas": {}
+  },
+  "investigacao": {
+   "pontos": [
+    {
+     "id": "o2-my59rxxb-4gx3jw",
+     "nome": "Escritório abandonado",
+     "descricao": "Papéis no chão.",
+     "revelado": true,
+     "pistas": [
+      {
+       "id": "o2-my59rxxb-19p3am",
+       "pericias": [
+        "percepcao"
+       ],
+       "dt": 4,
+       "texto": "Uma carta rasgada.",
+       "restricao": "",
+       "requer": [],
+       "concede": [],
+       "anexo": "",
+       "ordem": 0,
+       "jogadores": [],
+       "dtSe": null,
+       "ferramenta": ""
+      },
+      {
+       "id": "o2-my59rxxb-418atr",
+       "pericias": [
+        "mestre"
+       ],
+       "dt": 0,
+       "texto": "A data não bate.",
+       "restricao": "",
+       "requer": [],
+       "concede": [],
+       "anexo": "",
+       "ordem": 1,
+       "jogadores": [],
+       "dtSe": null,
+       "ferramenta": ""
+      }
+     ],
+     "contextual": "MEU-CONTEXTO",
+     "notaPrivada": "MINHA-NOTA",
+     "numero": "",
+     "area": "",
+     "origem": "",
+     "desafios": [],
+     "ferramentas": {},
+     "normal": false
+    }
+   ],
+   "descobertas": {
+    "alan": [
+     {
+      "id": "o2-my59rxxc-6g5aef",
+      "pista": "o2-my59rxxb-19p3am",
+      "ponto": "o2-my59rxxb-4gx3jw",
+      "texto": "Uma carta rasgada.",
+      "como": "Mestre",
+      "critico": false
+     },
+     {
+      "id": "o2-my59rxxi-2b5nls",
+      "pista": "e1",
+      "ponto": "estante",
+      "texto": "Há poeira mexida na prateleira de baixo.",
+      "como": "Mestre",
+      "critico": false
+     },
+     {
+      "id": "o2-my59rxxj-8hwnj3",
+      "pista": "ferr:termometro:estante",
+      "ponto": "estante",
+      "texto": "Termômetro diferencial — Estante sintética: Mais quente que o ambiente.",
+      "como": "Termômetro diferencial",
+      "critico": false,
+      "ferramenta": "termometro"
+     }
+    ],
+    "val": [
+     {
+      "id": "o2-my59rxxi-bgi6t2",
+      "pista": "",
+      "ponto": "",
+      "texto": "Uma pista só minha.",
+      "como": "Mestre",
+      "critico": false
+     }
+    ]
+   },
+   "travas": {
+    "recapitular": false,
+    "compartilhar": false
+   },
+   "solicitacoes": []
+  },
+  "pedidos": [],
+  "ajudas": [],
+  "testes": [],
+  "estendidos": [],
+  "reservasGrupo": [],
+  "rolagens": [],
+  "registro": [
+   {
+    "quando": "2026-12-27T03:09:20.640Z",
+    "texto": "Pista revelada (Mestre) para Alan."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.642Z",
+    "texto": "Cena carregada: Sala de testes."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.644Z",
+    "texto": "Pista para o grupo (Mestre)."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.646Z",
+    "texto": "Pista revelada (Mestre) para Alan."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.647Z",
+    "texto": "Termômetro diferencial com Alan."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.647Z",
+    "texto": "Alan: Termômetro diferencial em Estante sintética."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.649Z",
+    "texto": "Fim da rodada 1 da cena."
+   }
+  ],
+  "privado": [
+   {
+    "quando": "2026-12-27T03:09:20.639Z",
+    "texto": "Ponto de interesse salvo: Escritório abandonado."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.642Z",
+    "texto": "Pacote Pacote sintético · cena Sala de testes (versão 1)."
+   }
+  ],
+  "proc": {
+   "versao": 1,
+   "pacote": {
+    "id": "sintetico",
+    "cena": "sala",
+    "nome": "Sala de testes",
+    "versao": 1
+   },
+   "rodada": 2,
+   "encerradas": [
+    1
+   ],
+   "presentes": [],
+   "jogadores": 0,
+   "anunciados": {
+    "estante": true,
+    "oculto": false
+   },
+   "flags": {
+    "ferramenta:termometro:estante": {
+     "grupo": false,
+     "pids": [
+      "alan"
+     ]
+    }
+   },
+   "grupo": [
+    {
+     "id": "o2-my59rxxg-cfaf18",
+     "pista": "e2",
+     "ponto": "estante",
+     "texto": "Uma caixa tem fundo falso.",
+     "como": "Mestre",
+     "anexo": "h-foto"
+    }
+   ],
+   "anexos": {
+    "h-foto": {
+     "documentoId": "doc-x",
+     "url": "",
+     "descricao": ""
+    }
+   },
+   "itens": [
+    {
+     "id": "chave",
+     "nome": "Chave sintética",
+     "com": "",
+     "local": "",
+     "publico": false,
+     "usado": false,
+     "nota": "",
+     "runa": ""
+    }
+   ],
+   "ferramentas": {
+    "posse": {
+     "termometro": "alan"
+    },
+    "cargas": {
+     "uv": 3
+    },
+    "disponiveis": [
+     "laboratorio",
+     "uv",
+     "radio",
+     "emf",
+     "termometro",
+     "camera",
+     "compendium",
+     "laser"
+    ]
+   },
+   "compendium": {
+    "portador": "",
+    "permitidos": [],
+    "marcas": {}
+   },
+   "desafios": [
+    {
+     "id": "cofre",
+     "ref": "cofre",
+     "tipo": "destrancar",
+     "nome": "Cofre sintético",
+     "ponto": "estante",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "faces": 6,
+      "max": 3,
+      "dados": 3
+     },
+     "segredo": {
+      "senha": [
+       3,
+       5,
+       2
+      ]
+     },
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "teclado",
+     "ref": "teclado",
+     "tipo": "senha",
+     "nome": "Teclado sintético",
+     "ponto": "estante",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "digitos": 6,
+      "bloqueio": {
+       "erros": 3,
+       "rodadas": 2
+      }
+     },
+     "segredo": {
+      "resposta": "482915"
+     },
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "porta",
+     "ref": "porta",
+     "tipo": "arrombar",
+     "nome": "Porta sintética",
+     "ponto": "estante",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "dt": 7,
+      "pa": 10,
+      "consequencia": "faz barulho"
+     },
+     "segredo": {},
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "prateleira",
+     "ref": "prateleira",
+     "tipo": "alcancar",
+     "nome": "Prateleira alta",
+     "ponto": "estante",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "dt": 7
+     },
+     "segredo": {},
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "celular",
+     "ref": "celular",
+     "tipo": "hackSocial",
+     "nome": "Celular sintético",
+     "ponto": "estante",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "dt": 7,
+      "necessarias": 2,
+      "perguntas": [
+       "Nome do dono?",
+       "Ano?",
+       "Cor favorita?"
+      ]
+     },
+     "segredo": {
+      "respostas": [
+       [
+        "Fulano de Tal"
+       ],
+       [
+        "1999"
+       ],
+       [
+        "azul"
+       ]
+      ]
+     },
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "painel",
+     "ref": "painel",
+     "tipo": "hackTecnico",
+     "nome": "Painel sintético",
+     "ponto": "estante",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "faixas": [
+       {
+        "min": 10,
+        "problema": "2 + 2",
+        "segundos": 10
+       },
+       {
+        "min": 1,
+        "max": 9,
+        "problema": "17 × 3",
+        "segundos": 10
+       }
+      ]
+     },
+     "segredo": {
+      "respostas": [
+       "4",
+       "51"
+      ]
+     },
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "o2-my59rxxf-ap624v",
+     "ref": "o2-my59rxxf-ap624v",
+     "tipo": "resposta",
+     "nome": "Porta",
+     "ponto": "",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "modo": "livre",
+      "pergunta": "Quem veio?",
+      "ordenado": false,
+      "max": 3,
+      "bloqueio": null,
+      "falha": {
+       "dano": "",
+       "tipo": "fisico",
+       "texto": ""
+      },
+      "aoResolver": "",
+      "regra": "gamma"
+     },
+     "segredo": {
+      "aceitas": [
+       "o corvo"
+      ]
+     },
+     "por": {},
+     "dados": {},
+     "historico": []
+    }
+   ],
+   "tabelas": [
+    {
+     "id": "sobrecarga",
+     "nome": "Sobrecarga (sintética)",
+     "tipo": "sobrecarga",
+     "linhas": [
+      {
+       "de": 1,
+       "ate": 2,
+       "pd": "0",
+       "pv": "",
+       "condicional": "",
+       "texto": "",
+       "extraSe": null
+      },
+      {
+       "de": 3,
+       "ate": 4,
+       "pd": "1",
+       "pv": "",
+       "condicional": "",
+       "texto": "",
+       "extraSe": null
+      },
+      {
+       "de": 5,
+       "ate": 6,
+       "pd": "1d4",
+       "pv": "",
+       "condicional": "",
+       "texto": "",
+       "extraSe": null
+      },
+      {
+       "de": 7,
+       "ate": 8,
+       "pd": "1d6",
+       "pv": "",
+       "condicional": "",
+       "texto": "",
+       "extraSe": null
+      },
+      {
+       "de": 9,
+       "ate": 999,
+       "pd": "2d4",
+       "pv": "",
+       "condicional": "",
+       "texto": "",
+       "extraSe": null
+      }
+     ],
+     "inicio": 1,
+     "ativa": true,
+     "suspensa": false,
+     "aplicadas": [
+      1
+     ],
+     "isentos": {},
+     "fonte": ""
+    },
+    {
+     "id": "maldicao",
+     "nome": "Maldição (sintética)",
+     "tipo": "maldicao",
+     "linhas": [
+      {
+       "de": 4,
+       "ate": 4,
+       "pd": "1",
+       "pv": "",
+       "condicional": "causarDano",
+       "texto": "A marca pulsa.",
+       "extraSe": null
+      }
+     ],
+     "inicio": 1,
+     "ativa": false,
+     "suspensa": false,
+     "aplicadas": [],
+     "isentos": {},
+     "fonte": ""
+    }
+   ],
+   "causouDano": {},
+   "agarres": [],
+   "encontro": null,
+   "perseguicao": null,
+   "esconderijo": null,
+   "recursos": {},
+   "relatorio": {},
+   "preparados": {
+    "efeitos": [
+     {
+      "id": "o2-my59rxxb-1373dz",
+      "versao": 1,
+      "nome": "Fumaça",
+      "pericia": "",
+      "dt": 7,
+      "dano": "1d4",
+      "danoTipo": "fisico",
+      "sucesso": "nada",
+      "caido": false,
+      "perdeAcao": false,
+      "pavor": false,
+      "abrigo": 0
+     }
+    ],
+    "encontros": []
+   }
+  },
+  "modulos": {
+   "evolucao": {
+    "modo": "gamma",
+    "pvPorEscolha": 2,
+    "pdPorEscolha": 2,
+    "teto": 12
+   },
+   "paranormal": null
+  },
+  "paranormal": {
+   "biblioteca": [],
+   "pendentes": [],
+   "historico": []
+  }
+ },
+ "gruta": {
+  "versao": 1,
+  "regras": "ordem2-unificada",
+  "versaoRegras": 2,
+  "ambientacao": "contemporaneo",
+  "migracao": null,
+  "missao": {
+   "numero": 1,
+   "nome": ""
+  },
+  "cena": {
+   "numero": 1,
+   "nome": "Gruta de testes",
+   "tipo": "combate"
+  },
+  "combate": {
+   "id": "o2-my59rxxp-bkqwfc",
+   "ativo": true,
+   "rodada": 2,
+   "ordemFases": [
+    "suporte",
+    "distancia",
+    "corpo",
+    "final"
+   ],
+   "fase": 0,
+   "etapa": "declarar",
+   "participantes": [
+    {
+     "id": "pc-alan",
+     "tipo": "pc",
+     "personagemId": "alan",
+     "nome": "Alan",
+     "oculto": false,
+     "esquivaAuto": false,
+     "armaduraAuto": false
+    },
+    {
+     "id": "pc-val",
+     "tipo": "pc",
+     "personagemId": "val",
+     "nome": "Val",
+     "oculto": false,
+     "esquivaAuto": false,
+     "armaduraAuto": false
+    },
+    {
+     "id": "pc-rhiona",
+     "tipo": "pc",
+     "personagemId": "rhiona",
+     "nome": "Rhiona Mac Tuirenn",
+     "oculto": false,
+     "esquivaAuto": false,
+     "armaduraAuto": false
+    },
+    {
+     "id": "npc-o2-my59rxxr-4gcfme",
+     "tipo": "npc",
+     "personagemId": "",
+     "nome": "Cria da Floresta 1",
+     "oculto": false,
+     "esquivaAuto": false,
+     "armaduraAuto": true,
+     "bloco": {
+      "versao": 1,
+      "regras": "ordem2-unificada",
+      "versaoRegras": 2,
+      "ambientacao": "contemporaneo",
+      "migracao": null,
+      "modoCriacao": "livre",
+      "procedencia": null,
+      "escolhas": null,
+      "perfil": "",
+      "vocacao": {
+       "id": "",
+       "nome": "",
+       "personalizada": false,
+       "escolhas": {}
+      },
+      "ocupacao": {
+       "id": "",
+       "nome": "",
+       "personalizada": false
+      },
+      "conceito": "",
+      "natureza": "",
+      "especializacao": "",
+      "progressao": "",
+      "nivel": 1,
+      "patamar": "",
+      "idade": "",
+      "resumo": "",
+      "historia": "",
+      "aparencia": "",
+      "base": {
+       "atributos": {
+        "fisico": 6,
+        "mente": 4,
+        "emocao": 4
+       },
+       "pericias": [
+        {
+         "id": "o2-my59rxxr-517xoz",
+         "chave": "acrobacia",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxr-5no7zr",
+         "chave": "atletismo",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxr-afv3n5",
+         "chave": "luta",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxr-55uewf",
+         "chave": "percepcao",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxr-20x0pn",
+         "chave": "intuicao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxr-8je23h",
+         "chave": "vigor",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxr-gbv46g",
+         "chave": "disciplina",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-animais",
+         "chave": "animais",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-aptidao",
+         "chave": "aptidao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-persuasao",
+         "chave": "persuasao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-crime",
+         "chave": "crime",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-enganacao",
+         "chave": "enganacao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-furtividade",
+         "chave": "furtividade",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-pesquisar",
+         "chave": "pesquisar",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-intimidar",
+         "chave": "intimidar",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-maquinas",
+         "chave": "maquinas",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-medicina",
+         "chave": "medicina",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-ocultismo",
+         "chave": "ocultismo",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-metalurgia",
+         "chave": "metalurgia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-pontaria",
+         "chave": "pontaria",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-sobrevivencia",
+         "chave": "sobrevivencia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-tecnologia",
+         "chave": "tecnologia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        }
+       ]
+      },
+      "recursos": {
+       "pv": {
+        "max": 10,
+        "atual": 10
+       },
+       "pd": {
+        "max": 10,
+        "atual": 10
+       },
+       "naoLetal": 0,
+       "armaduraGasta": 0,
+       "pvTemp": 0,
+       "pdTemp": 0
+      },
+      "habilidades": [],
+      "proficiencias": [],
+      "riqueza": {
+       "categoria": 0,
+       "perdidos": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      },
+      "itens": [],
+      "relacoes": [],
+      "efeitos": [],
+      "estado": {
+       "inconsciente": false,
+       "moribundo": false,
+       "caido": false,
+       "morto": false,
+       "colapso": false,
+       "morteLenta": false,
+       "morteLentaRodada": null,
+       "lesoes": [],
+       "traumas": [],
+       "condicoes": [],
+       "armaduraTemp": [],
+       "semAumentoLesao": false,
+       "pavor": 0,
+       "testesLesao": 0,
+       "testesTrauma": 0,
+       "pendentes": [],
+       "reservas": [],
+       "acaoExtra": 0,
+       "perdeAcao": 0,
+       "usos": {},
+       "missaoLocal": 1
+      },
+      "historico": [],
+      "local": null,
+      "operacoes": [],
+      "evolucao": {
+       "nex": "",
+       "pendente": null,
+       "registros": [],
+       "lacunas": [],
+       "retroDispensado": 0
+      },
+      "paranormal": {
+       "rituais": [],
+       "emAndamento": null,
+       "ativos": [],
+       "historico": []
+      }
+     },
+     "ataques": [
+      {
+       "id": "garras",
+       "nome": "Garras",
+       "tipo": "arma",
+       "alcance": "corpo",
+       "dano": 1,
+       "categoria": "",
+       "armadura": 0,
+       "passos": {},
+       "vestido": false,
+       "quantidade": null,
+       "consumivel": "",
+       "efeitos": [],
+       "especial": "Teste 2d6, dano RA+1.",
+       "descricao": ""
+      }
+     ],
+     "notas": "",
+     "ameaca": "cria-da-floresta",
+     "rd": null,
+     "especiais": [
+      {
+       "id": "derrubar",
+       "nome": "Derrubar",
+       "motor": {
+        "tipo": "oposto",
+        "pericia": "luta",
+        "contra": "luta",
+        "dano": null,
+        "condicoes": [
+         "caido"
+        ]
+       },
+       "fase": "suporte",
+       "dano": null
+      }
+     ],
+     "chegaEm": 2,
+     "onda": 1,
+     "aoDestruir": [],
+     "objeto": false
+    },
+    {
+     "id": "npc-o2-my59rxxs-ddrl8s",
+     "tipo": "npc",
+     "personagemId": "",
+     "nome": "Cria da Floresta 2",
+     "oculto": false,
+     "esquivaAuto": false,
+     "armaduraAuto": true,
+     "bloco": {
+      "versao": 1,
+      "regras": "ordem2-unificada",
+      "versaoRegras": 2,
+      "ambientacao": "contemporaneo",
+      "migracao": null,
+      "modoCriacao": "livre",
+      "procedencia": null,
+      "escolhas": null,
+      "perfil": "",
+      "vocacao": {
+       "id": "",
+       "nome": "",
+       "personalizada": false,
+       "escolhas": {}
+      },
+      "ocupacao": {
+       "id": "",
+       "nome": "",
+       "personalizada": false
+      },
+      "conceito": "",
+      "natureza": "",
+      "especializacao": "",
+      "progressao": "",
+      "nivel": 1,
+      "patamar": "",
+      "idade": "",
+      "resumo": "",
+      "historia": "",
+      "aparencia": "",
+      "base": {
+       "atributos": {
+        "fisico": 6,
+        "mente": 4,
+        "emocao": 4
+       },
+       "pericias": [
+        {
+         "id": "o2-my59rxxs-cmxera",
+         "chave": "acrobacia",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-8tfe09",
+         "chave": "atletismo",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-2p9jzl",
+         "chave": "luta",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-90oy9n",
+         "chave": "percepcao",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-99suz2",
+         "chave": "intuicao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-16ngob",
+         "chave": "vigor",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-rjk2r",
+         "chave": "disciplina",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-animais",
+         "chave": "animais",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-aptidao",
+         "chave": "aptidao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-persuasao",
+         "chave": "persuasao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-crime",
+         "chave": "crime",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-enganacao",
+         "chave": "enganacao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-furtividade",
+         "chave": "furtividade",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-pesquisar",
+         "chave": "pesquisar",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-intimidar",
+         "chave": "intimidar",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-maquinas",
+         "chave": "maquinas",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-medicina",
+         "chave": "medicina",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-ocultismo",
+         "chave": "ocultismo",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-metalurgia",
+         "chave": "metalurgia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-pontaria",
+         "chave": "pontaria",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-sobrevivencia",
+         "chave": "sobrevivencia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-tecnologia",
+         "chave": "tecnologia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        }
+       ]
+      },
+      "recursos": {
+       "pv": {
+        "max": 10,
+        "atual": 10
+       },
+       "pd": {
+        "max": 10,
+        "atual": 10
+       },
+       "naoLetal": 0,
+       "armaduraGasta": 0,
+       "pvTemp": 0,
+       "pdTemp": 0
+      },
+      "habilidades": [],
+      "proficiencias": [],
+      "riqueza": {
+       "categoria": 0,
+       "perdidos": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      },
+      "itens": [],
+      "relacoes": [],
+      "efeitos": [],
+      "estado": {
+       "inconsciente": false,
+       "moribundo": false,
+       "caido": false,
+       "morto": false,
+       "colapso": false,
+       "morteLenta": false,
+       "morteLentaRodada": null,
+       "lesoes": [],
+       "traumas": [],
+       "condicoes": [],
+       "armaduraTemp": [],
+       "semAumentoLesao": false,
+       "pavor": 0,
+       "testesLesao": 0,
+       "testesTrauma": 0,
+       "pendentes": [],
+       "reservas": [],
+       "acaoExtra": 0,
+       "perdeAcao": 0,
+       "usos": {},
+       "missaoLocal": 1
+      },
+      "historico": [],
+      "local": null,
+      "operacoes": [],
+      "evolucao": {
+       "nex": "",
+       "pendente": null,
+       "registros": [],
+       "lacunas": [],
+       "retroDispensado": 0
+      },
+      "paranormal": {
+       "rituais": [],
+       "emAndamento": null,
+       "ativos": [],
+       "historico": []
+      }
+     },
+     "ataques": [
+      {
+       "id": "garras",
+       "nome": "Garras",
+       "tipo": "arma",
+       "alcance": "corpo",
+       "dano": 1,
+       "categoria": "",
+       "armadura": 0,
+       "passos": {},
+       "vestido": false,
+       "quantidade": null,
+       "consumivel": "",
+       "efeitos": [],
+       "especial": "Teste 2d6, dano RA+1.",
+       "descricao": ""
+      }
+     ],
+     "notas": "",
+     "ameaca": "cria-da-floresta",
+     "rd": null,
+     "especiais": [
+      {
+       "id": "derrubar",
+       "nome": "Derrubar",
+       "motor": {
+        "tipo": "oposto",
+        "pericia": "luta",
+        "contra": "luta",
+        "dano": null,
+        "condicoes": [
+         "caido"
+        ]
+       },
+       "fase": "suporte",
+       "dano": null
+      }
+     ],
+     "chegaEm": 2,
+     "onda": 1,
+     "aoDestruir": [],
+     "objeto": false
+    },
+    {
+     "id": "npc-o2-my59rxxs-t6qlq",
+     "tipo": "npc",
+     "personagemId": "",
+     "nome": "Cria da Floresta 3",
+     "oculto": false,
+     "esquivaAuto": false,
+     "armaduraAuto": true,
+     "bloco": {
+      "versao": 1,
+      "regras": "ordem2-unificada",
+      "versaoRegras": 2,
+      "ambientacao": "contemporaneo",
+      "migracao": null,
+      "modoCriacao": "livre",
+      "procedencia": null,
+      "escolhas": null,
+      "perfil": "",
+      "vocacao": {
+       "id": "",
+       "nome": "",
+       "personalizada": false,
+       "escolhas": {}
+      },
+      "ocupacao": {
+       "id": "",
+       "nome": "",
+       "personalizada": false
+      },
+      "conceito": "",
+      "natureza": "",
+      "especializacao": "",
+      "progressao": "",
+      "nivel": 1,
+      "patamar": "",
+      "idade": "",
+      "resumo": "",
+      "historia": "",
+      "aparencia": "",
+      "base": {
+       "atributos": {
+        "fisico": 6,
+        "mente": 4,
+        "emocao": 4
+       },
+       "pericias": [
+        {
+         "id": "o2-my59rxxs-eeafga",
+         "chave": "acrobacia",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-e6977c",
+         "chave": "atletismo",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-5covzd",
+         "chave": "luta",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-bhc70e",
+         "chave": "percepcao",
+         "especializacao": "",
+         "dado": 6,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-1adaut",
+         "chave": "intuicao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-72vg01",
+         "chave": "vigor",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2-my59rxxs-ffr3t1",
+         "chave": "disciplina",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-animais",
+         "chave": "animais",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-aptidao",
+         "chave": "aptidao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-persuasao",
+         "chave": "persuasao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-crime",
+         "chave": "crime",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-enganacao",
+         "chave": "enganacao",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-furtividade",
+         "chave": "furtividade",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-pesquisar",
+         "chave": "pesquisar",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-intimidar",
+         "chave": "intimidar",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-maquinas",
+         "chave": "maquinas",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-medicina",
+         "chave": "medicina",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-ocultismo",
+         "chave": "ocultismo",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-metalurgia",
+         "chave": "metalurgia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-pontaria",
+         "chave": "pontaria",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-sobrevivencia",
+         "chave": "sobrevivencia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        },
+        {
+         "id": "o2p-tecnologia",
+         "chave": "tecnologia",
+         "especializacao": "",
+         "dado": 4,
+         "rotuloImpresso": "",
+         "atributoImpresso": "",
+         "origens": []
+        }
+       ]
+      },
+      "recursos": {
+       "pv": {
+        "max": 10,
+        "atual": 10
+       },
+       "pd": {
+        "max": 10,
+        "atual": 10
+       },
+       "naoLetal": 0,
+       "armaduraGasta": 0,
+       "pvTemp": 0,
+       "pdTemp": 0
+      },
+      "habilidades": [],
+      "proficiencias": [],
+      "riqueza": {
+       "categoria": 0,
+       "perdidos": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      },
+      "itens": [],
+      "relacoes": [],
+      "efeitos": [],
+      "estado": {
+       "inconsciente": false,
+       "moribundo": false,
+       "caido": false,
+       "morto": false,
+       "colapso": false,
+       "morteLenta": false,
+       "morteLentaRodada": null,
+       "lesoes": [],
+       "traumas": [],
+       "condicoes": [],
+       "armaduraTemp": [],
+       "semAumentoLesao": false,
+       "pavor": 0,
+       "testesLesao": 0,
+       "testesTrauma": 0,
+       "pendentes": [],
+       "reservas": [],
+       "acaoExtra": 0,
+       "perdeAcao": 0,
+       "usos": {},
+       "missaoLocal": 1
+      },
+      "historico": [],
+      "local": null,
+      "operacoes": [],
+      "evolucao": {
+       "nex": "",
+       "pendente": null,
+       "registros": [],
+       "lacunas": [],
+       "retroDispensado": 0
+      },
+      "paranormal": {
+       "rituais": [],
+       "emAndamento": null,
+       "ativos": [],
+       "historico": []
+      }
+     },
+     "ataques": [
+      {
+       "id": "garras",
+       "nome": "Garras",
+       "tipo": "arma",
+       "alcance": "corpo",
+       "dano": 1,
+       "categoria": "",
+       "armadura": 0,
+       "passos": {},
+       "vestido": false,
+       "quantidade": null,
+       "consumivel": "",
+       "efeitos": [],
+       "especial": "Teste 2d6, dano RA+1.",
+       "descricao": ""
+      }
+     ],
+     "notas": "",
+     "ameaca": "cria-da-floresta",
+     "rd": null,
+     "especiais": [
+      {
+       "id": "derrubar",
+       "nome": "Derrubar",
+       "motor": {
+        "tipo": "oposto",
+        "pericia": "luta",
+        "contra": "luta",
+        "dano": null,
+        "condicoes": [
+         "caido"
+        ]
+       },
+       "fase": "suporte",
+       "dano": null
+      }
+     ],
+     "chegaEm": 2,
+     "onda": 1,
+     "aoDestruir": [],
+     "objeto": false
+    }
+   ],
+   "declaracoes": [],
+   "agiu": {},
+   "antecipados": [],
+   "corpoNaRodada": {},
+   "corpoAnterior": {},
+   "atacaramNaCena": {},
+   "miras": [],
+   "fintas": [],
+   "presos": [],
+   "zonas": {}
+  },
+  "investigacao": {
+   "pontos": [
+    {
+     "id": "o2-my59rxxn-c8mrl4",
+     "nome": "Escritório abandonado",
+     "descricao": "Papéis no chão.",
+     "revelado": true,
+     "pistas": [
+      {
+       "id": "o2-my59rxxn-83dpcw",
+       "pericias": [
+        "percepcao"
+       ],
+       "dt": 4,
+       "texto": "Uma carta rasgada.",
+       "restricao": "",
+       "requer": [],
+       "concede": [],
+       "anexo": "",
+       "ordem": 0,
+       "jogadores": [],
+       "dtSe": null,
+       "ferramenta": ""
+      },
+      {
+       "id": "o2-my59rxxn-d231bd",
+       "pericias": [
+        "mestre"
+       ],
+       "dt": 0,
+       "texto": "A data não bate.",
+       "restricao": "",
+       "requer": [],
+       "concede": [],
+       "anexo": "",
+       "ordem": 1,
+       "jogadores": [],
+       "dtSe": null,
+       "ferramenta": ""
+      }
+     ],
+     "contextual": "MEU-CONTEXTO",
+     "notaPrivada": "MINHA-NOTA",
+     "numero": "",
+     "area": "",
+     "origem": "",
+     "desafios": [],
+     "ferramentas": {},
+     "normal": false
+    }
+   ],
+   "descobertas": {
+    "alan": [
+     {
+      "id": "o2-my59rxxo-eszz59",
+      "pista": "o2-my59rxxn-83dpcw",
+      "ponto": "o2-my59rxxn-c8mrl4",
+      "texto": "Uma carta rasgada.",
+      "como": "Mestre",
+      "critico": false
+     }
+    ]
+   },
+   "travas": {
+    "recapitular": false,
+    "compartilhar": false
+   },
+   "solicitacoes": []
+  },
+  "pedidos": [],
+  "ajudas": [],
+  "testes": [],
+  "estendidos": [],
+  "reservasGrupo": [],
+  "rolagens": [],
+  "registro": [
+   {
+    "quando": "2026-12-27T03:09:20.652Z",
+    "texto": "Pista revelada (Mestre) para Alan."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.652Z",
+    "texto": "Cena carregada: Gruta de testes."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.653Z",
+    "texto": "Combate! Rodada 1. Fases: Fase Geral → Ataques à Distância → Corpo a Corpo."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.654Z",
+    "texto": "Encontro — Luta."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.654Z",
+    "texto": "Encontro: Ondas sintéticas."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.654Z",
+    "texto": "Rodada 2."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.656Z",
+    "texto": "Onda 1 (3)."
+   }
+  ],
+  "privado": [
+   {
+    "quando": "2026-12-27T03:09:20.651Z",
+    "texto": "Ponto de interesse salvo: Escritório abandonado."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.652Z",
+    "texto": "Pacote Pacote sintético · cena Gruta de testes (versão 1)."
+   }
+  ],
+  "proc": {
+   "versao": 1,
+   "pacote": {
+    "id": "sintetico",
+    "cena": "gruta",
+    "nome": "Gruta de testes",
+    "versao": 1
+   },
+   "rodada": 2,
+   "encerradas": [
+    1
+   ],
+   "presentes": [],
+   "jogadores": 0,
+   "anunciados": {
+    "nichos": true,
+    "altar": true
+   },
+   "flags": {},
+   "grupo": [],
+   "anexos": {},
+   "itens": [
+    {
+     "id": "runa-a",
+     "nome": "Pedra (traço)",
+     "com": "alan",
+     "local": "",
+     "publico": false,
+     "usado": false,
+     "nota": "",
+     "runa": "terra"
+    },
+    {
+     "id": "runa-b",
+     "nome": "Pedra (círculo)",
+     "com": "",
+     "local": "",
+     "publico": false,
+     "usado": false,
+     "nota": "",
+     "runa": "sol"
+    }
+   ],
+   "ferramentas": {
+    "posse": {},
+    "cargas": {},
+    "disponiveis": []
+   },
+   "compendium": {
+    "portador": "",
+    "permitidos": [],
+    "marcas": {}
+   },
+   "desafios": [
+    {
+     "id": "runas",
+     "ref": "runas",
+     "tipo": "runas",
+     "nome": "Nichos das runas",
+     "ponto": "nichos",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "nichos": 2,
+      "concede": [
+       "grupo:chamaAcesa"
+      ],
+      "aoResolver": "a chama acende"
+     },
+     "segredo": {
+      "ordem": [
+       "terra",
+       "sol"
+      ]
+     },
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "o2-my59rxxp-8khij1",
+     "ref": "o2-my59rxxp-8khij1",
+     "tipo": "resposta",
+     "nome": "Porta",
+     "ponto": "",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "modo": "livre",
+      "pergunta": "Quem veio?",
+      "ordenado": false,
+      "max": 3,
+      "bloqueio": null,
+      "falha": {
+       "dano": "",
+       "tipo": "fisico",
+       "texto": ""
+      },
+      "aoResolver": "",
+      "regra": "gamma"
+     },
+     "segredo": {
+      "aceitas": [
+       "o corvo"
+      ]
+     },
+     "por": {},
+     "dados": {},
+     "historico": []
+    }
+   ],
+   "tabelas": [],
+   "causouDano": {},
+   "agarres": [],
+   "encontro": {
+    "config": {
+     "nome": "Ondas sintéticas",
+     "bloqueio": {
+      "exatos": 2,
+      "porDefensor": 2
+     },
+     "etapas": [
+      {
+       "id": "luta",
+       "nome": "Luta",
+       "fases": "quatro"
+      }
+     ],
+     "ondas": {
+      "ameaca": "cria-da-floresta",
+      "porPersonagem": 1,
+      "primeira": 2,
+      "intervalo": 3,
+      "chegada": 0,
+      "pararCom": "chamaAcesa",
+      "minimoAntesDeParar": 2,
+      "avisoIntuicao": [
+       3,
+       4
+      ]
+     }
+    },
+    "ativo": true,
+    "etapa": "luta",
+    "ondas": {
+     "geradas": [
+      {
+       "rodada": 2,
+       "ids": [
+        "npc-o2-my59rxxr-4gcfme",
+        "npc-o2-my59rxxs-ddrl8s",
+        "npc-o2-my59rxxs-t6qlq"
+       ],
+       "n": 3
+      }
+     ],
+     "paradas": false,
+     "ameaca": "cria-da-floresta",
+     "porPersonagem": 1,
+     "primeira": 2,
+     "intervalo": 3,
+     "chegada": 0,
+     "pararCom": "chamaAcesa",
+     "minimoAntesDeParar": 2,
+     "avisoIntuicao": [
+      3,
+      4
+     ]
+    },
+    "bloqueio": null,
+    "etapaInicio": 1
+   },
+   "perseguicao": null,
+   "esconderijo": null,
+   "recursos": {},
+   "relatorio": {},
+   "preparados": {
+    "efeitos": [
+     {
+      "id": "o2-my59rxxn-5lkoq8",
+      "versao": 1,
+      "nome": "Fumaça",
+      "pericia": "",
+      "dt": 7,
+      "dano": "1d4",
+      "danoTipo": "fisico",
+      "sucesso": "nada",
+      "caido": false,
+      "perdeAcao": false,
+      "pavor": false,
+      "abrigo": 0
+     }
+    ],
+    "encontros": []
+   }
+  },
+  "modulos": {
+   "evolucao": {
+    "modo": "gamma",
+    "pvPorEscolha": 2,
+    "pdPorEscolha": 2,
+    "teto": 12
+   },
+   "paranormal": null
+  },
+  "paranormal": {
+   "biblioteca": [],
+   "pendentes": [],
+   "historico": []
+  }
+ },
+ "trilha": {
+  "versao": 1,
+  "regras": "ordem2-unificada",
+  "versaoRegras": 2,
+  "ambientacao": "contemporaneo",
+  "migracao": null,
+  "missao": {
+   "numero": 1,
+   "nome": ""
+  },
+  "cena": {
+   "numero": 1,
+   "nome": "Trilha de testes",
+   "tipo": "acao"
+  },
+  "combate": {
+   "id": "",
+   "ativo": false,
+   "rodada": 0,
+   "ordemFases": [
+    "geral",
+    "distancia",
+    "corpo"
+   ],
+   "fase": 0,
+   "etapa": "declarar",
+   "participantes": [],
+   "declaracoes": [],
+   "agiu": {},
+   "antecipados": [],
+   "corpoNaRodada": {},
+   "corpoAnterior": {},
+   "atacaramNaCena": {},
+   "miras": [],
+   "fintas": [],
+   "presos": [],
+   "zonas": {}
+  },
+  "investigacao": {
+   "pontos": [
+    {
+     "id": "o2-my59rxxv-4x9ir1",
+     "nome": "Escritório abandonado",
+     "descricao": "Papéis no chão.",
+     "revelado": true,
+     "pistas": [
+      {
+       "id": "o2-my59rxxv-mv5ac",
+       "pericias": [
+        "percepcao"
+       ],
+       "dt": 4,
+       "texto": "Uma carta rasgada.",
+       "restricao": "",
+       "requer": [],
+       "concede": [],
+       "anexo": "",
+       "ordem": 0,
+       "jogadores": [],
+       "dtSe": null,
+       "ferramenta": ""
+      },
+      {
+       "id": "o2-my59rxxv-1a5tin",
+       "pericias": [
+        "mestre"
+       ],
+       "dt": 0,
+       "texto": "A data não bate.",
+       "restricao": "",
+       "requer": [],
+       "concede": [],
+       "anexo": "",
+       "ordem": 1,
+       "jogadores": [],
+       "dtSe": null,
+       "ferramenta": ""
+      }
+     ],
+     "contextual": "MEU-CONTEXTO",
+     "notaPrivada": "MINHA-NOTA",
+     "numero": "",
+     "area": "",
+     "origem": "",
+     "desafios": [],
+     "ferramentas": {},
+     "normal": false
+    }
+   ],
+   "descobertas": {
+    "alan": [
+     {
+      "id": "o2-my59rxxv-4gukfd",
+      "pista": "o2-my59rxxv-mv5ac",
+      "ponto": "o2-my59rxxv-4x9ir1",
+      "texto": "Uma carta rasgada.",
+      "como": "Mestre",
+      "critico": false
+     }
+    ]
+   },
+   "travas": {
+    "recapitular": false,
+    "compartilhar": false
+   },
+   "solicitacoes": []
+  },
+  "pedidos": [],
+  "ajudas": [],
+  "testes": [],
+  "estendidos": [],
+  "reservasGrupo": [],
+  "rolagens": [],
+  "registro": [
+   {
+    "quando": "2026-12-27T03:09:20.659Z",
+    "texto": "Pista revelada (Mestre) para Alan."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.660Z",
+    "texto": "Cena carregada: Trilha de testes."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.661Z",
+    "texto": "Perseguição iniciada."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.661Z",
+    "texto": "Cabeças: Alan 1 de dano (PV 9/10)."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.661Z",
+    "texto": "Cabeças: Val 1 de dano emocional (PD 31/32)."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.662Z",
+    "texto": "Esconderijo iniciado."
+   }
+  ],
+  "privado": [
+   {
+    "quando": "2026-12-27T03:09:20.659Z",
+    "texto": "Ponto de interesse salvo: Escritório abandonado."
+   },
+   {
+    "quando": "2026-12-27T03:09:20.660Z",
+    "texto": "Pacote Pacote sintético · cena Trilha de testes (versão 1)."
+   }
+  ],
+  "proc": {
+   "versao": 1,
+   "pacote": {
+    "id": "sintetico",
+    "cena": "trilha",
+    "nome": "Trilha de testes",
+    "versao": 1
+   },
+   "rodada": 1,
+   "encerradas": [],
+   "presentes": [],
+   "jogadores": 0,
+   "anunciados": {},
+   "flags": {},
+   "grupo": [],
+   "anexos": {},
+   "itens": [],
+   "ferramentas": {
+    "posse": {},
+    "cargas": {},
+    "disponiveis": []
+   },
+   "compendium": {
+    "portador": "",
+    "permitidos": [],
+    "marcas": {}
+   },
+   "desafios": [
+    {
+     "id": "tronco",
+     "ref": "tronco",
+     "tipo": "equilibrio",
+     "nome": "Tronco sintético",
+     "ponto": "",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "sucessos": 99,
+      "travessia": "trilha-t",
+      "avanco": 1,
+      "falha": {
+       "dano": "1d4",
+       "flag": "nadando",
+       "recomecar": false,
+       "texto": "cai na água"
+      }
+     },
+     "segredo": {},
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "escada",
+     "ref": "escada",
+     "tipo": "equilibrio",
+     "nome": "Escada sintética",
+     "ponto": "",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "sucessos": 3,
+      "falha": {
+       "dano": "1d4",
+       "texto": "rola escada abaixo"
+      }
+     },
+     "segredo": {},
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "trilha-t",
+     "ref": "trilha-t",
+     "tipo": "travessia",
+     "nome": "Travessia sintética",
+     "ponto": "",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "areas": [
+       {
+        "id": "b",
+        "nome": "Bosque",
+        "meta": 4,
+        "acoes": [
+         {
+          "id": "direto",
+          "nome": "Direto",
+          "pericia": "acrobacia",
+          "dt": 10,
+          "avanco": 2,
+          "falha": {
+           "dano": "1d4"
+          }
+         },
+         {
+          "id": "volta",
+          "nome": "Pela volta",
+          "pericia": "acrobacia",
+          "dt": 7,
+          "avanco": 1,
+          "falha": {
+           "dano": "1d4"
+          }
+         },
+         {
+          "id": "trilha",
+          "nome": "Procurar trilha",
+          "pericia": "sobrevivencia",
+          "dt": 7,
+          "ganhaPasso": 1
+         }
+        ]
+       },
+       {
+        "id": "r",
+        "nome": "Rio",
+        "meta": 3,
+        "acoes": [
+         {
+          "id": "tronco",
+          "nome": "Tronco",
+          "equilibrio": "tronco",
+          "requer": [
+           "!nadando"
+          ]
+         },
+         {
+          "id": "nadar",
+          "nome": "Nadar",
+          "pericia": "atletismo",
+          "dt": 10,
+          "avanco": 1,
+          "falha": {
+           "dano": "1"
+          }
+         }
+        ]
+       },
+       {
+        "id": "e",
+        "nome": "Encosta",
+        "meta": 4,
+        "escuridao": {
+         "apos": 2,
+         "passos": -1
+        },
+        "acoes": [
+         {
+          "id": "andar",
+          "nome": "Andando",
+          "pericia": "atletismo",
+          "dt": 10,
+          "avanco": 2,
+          "falha": {
+           "dano": "1d4",
+           "quedaPorFaltante": true,
+           "quedaMargem": 3,
+           "quedaFaces": 6
+          }
+         },
+         {
+          "id": "salto",
+          "nome": "Salto de fé",
+          "pericia": "acrobacia",
+          "dt": 7,
+          "salto": true
+         }
+        ]
+       }
+      ]
+     },
+     "segredo": {},
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "torre",
+     "ref": "torre",
+     "tipo": "acumular",
+     "nome": "Torre sintética",
+     "ponto": "",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "meta": 10,
+      "pericia": "atletismo",
+      "modos": [
+       {
+        "id": "rapido",
+        "nome": "Rápido",
+        "dt": 8,
+        "soma": "ra"
+       },
+       {
+        "id": "cauteloso",
+        "nome": "Cauteloso",
+        "dt": 6,
+        "soma": "rb"
+       }
+      ]
+     },
+     "segredo": {},
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "pedra",
+     "ref": "pedra",
+     "tipo": "sustentar",
+     "nome": "Pedra sintética",
+     "ponto": "",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "dt": 10,
+      "porRodada": 1,
+      "consequencia": {
+       "dano": "2d6"
+      }
+     },
+     "segredo": {},
+     "por": {},
+     "dados": {},
+     "historico": []
+    },
+    {
+     "id": "o2-my59rxxw-fsmpiy",
+     "ref": "o2-my59rxxw-fsmpiy",
+     "tipo": "resposta",
+     "nome": "Porta",
+     "ponto": "",
+     "publico": true,
+     "estado": "aberto",
+     "config": {
+      "modo": "livre",
+      "pergunta": "Quem veio?",
+      "ordenado": false,
+      "max": 3,
+      "bloqueio": null,
+      "falha": {
+       "dano": "",
+       "tipo": "fisico",
+       "texto": ""
+      },
+      "aoResolver": "",
+      "regra": "gamma"
+     },
+     "segredo": {
+      "aceitas": [
+       "o corvo"
+      ]
+     },
+     "por": {},
+     "dados": {},
+     "historico": []
+    }
+   ],
+   "tabelas": [],
+   "causouDano": {},
+   "agarres": [],
+   "encontro": {
+    "config": {
+     "nome": "Fuga sintética",
+     "perseguicao": {
+      "rodadas": 5,
+      "pericia": "atletismo",
+      "dt": 10,
+      "efeito": "devorado",
+      "limiares": [
+       {
+        "rodada": 3,
+        "minimo": 15
+       },
+       {
+        "rodada": 4,
+        "minimo": 20
+       },
+       {
+        "rodada": 5,
+        "minimo": 30
+       }
+      ],
+      "chegada": 30,
+      "cabecas": {
+       "fisico": [
+        1,
+        6
+       ],
+       "emocional": [
+        1,
+        6
+       ],
+       "facilitado": [
+        1,
+        4
+       ]
+      },
+      "recuperarFolego": true,
+      "sacrificio": true,
+      "vala": {
+       "limiar": 15,
+       "dt": 10,
+       "pericia": "percepcao"
+      },
+      "maxMortesFacilitado": 3
+     }
+    },
+    "ativo": false
+   },
+   "perseguicao": {
+    "ativa": true,
+    "rodada": 1,
+    "inicio": 1,
+    "config": {
+     "rodadas": 5,
+     "pericia": "atletismo",
+     "dt": 10,
+     "efeito": "devorado",
+     "limiares": [
+      {
+       "rodada": 3,
+       "minimo": 15
+      },
+      {
+       "rodada": 4,
+       "minimo": 20
+      },
+      {
+       "rodada": 5,
+       "minimo": 30
+      }
+     ],
+     "chegada": 30,
+     "cabecas": {
+      "fisico": [
+       1,
+       6
+      ],
+      "emocional": [
+       1,
+       6
+      ],
+      "facilitado": [
+       1,
+       4
+      ]
+     },
+     "recuperarFolego": true,
+     "sacrificio": true,
+     "vala": {
+      "limiar": 15,
+      "dt": 10,
+      "pericia": "percepcao"
+     },
+     "maxMortesFacilitado": 3
+    },
+    "por": {
+     "alan": {
+      "pa": 0,
+      "folego": 3,
+      "esforcos": 0,
+      "outras": [],
+      "arrastado": 0,
+      "morto": false,
+      "rodadaAgiu": 0,
+      "vala": "",
+      "avisado": false
+     },
+     "val": {
+      "pa": 0,
+      "folego": 2,
+      "esforcos": 0,
+      "outras": [],
+      "arrastado": 0,
+      "morto": false,
+      "rodadaAgiu": 0,
+      "vala": "",
+      "avisado": false
+     },
+     "rhiona": {
+      "pa": 0,
+      "folego": 4,
+      "esforcos": 0,
+      "outras": [],
+      "arrastado": 0,
+      "morto": false,
+      "rodadaAgiu": 0,
+      "vala": "",
+      "avisado": false
+     }
+    },
+    "sacrificios": {},
+    "cabecas": {
+     "1": [
+      "alan",
+      "val"
+     ]
+    },
+    "mortes": [],
+    "aplicadas": [],
+    "facilitado": false
+   },
+   "esconderijo": {
+    "ativo": true,
+    "por": {
+     "alan": {
+      "dados": [],
+      "inicial": false,
+      "descoberto": false,
+      "chegou": false,
+      "parado": false,
+      "esconderUsos": 0,
+      "sopro": false
+     },
+     "val": {
+      "dados": [],
+      "inicial": false,
+      "descoberto": false,
+      "chegou": false,
+      "parado": false,
+      "esconderUsos": 0,
+      "sopro": false
+     },
+     "rhiona": {
+      "dados": [],
+      "inicial": false,
+      "descoberto": false,
+      "chegou": false,
+      "parado": false,
+      "esconderUsos": 0,
+      "sopro": false
+     }
+    },
+    "distrair": 0,
+    "rolagens": []
+   },
+   "recursos": {
+    "runa": {
+     "def": {
+      "nome": "Runa sintética",
+      "opcoes": [
+       {
+        "id": "pv",
+        "nome": "1d10 PV",
+        "efeito": "pv",
+        "dado": "1d10"
+       },
+       {
+        "id": "esc",
+        "nome": "Esconderijo d10",
+        "efeito": "esconderijo",
+        "dado": "1d10"
+       }
+      ]
+     },
+     "usados": []
+    }
+   },
+   "relatorio": {},
+   "preparados": {
+    "efeitos": [
+     {
+      "id": "o2-my59rxxv-9yv35m",
+      "versao": 1,
+      "nome": "Fumaça",
+      "pericia": "",
+      "dt": 7,
+      "dano": "1d4",
+      "danoTipo": "fisico",
+      "sucesso": "nada",
+      "caido": false,
+      "perdeAcao": false,
+      "pavor": false,
+      "abrigo": 0
+     }
+    ],
+    "encontros": []
+   }
+  },
+  "modulos": {
+   "evolucao": {
+    "modo": "gamma",
+    "pvPorEscolha": 2,
+    "pdPorEscolha": 2,
+    "teto": 12
+   },
+   "paranormal": null
+  },
+  "paranormal": {
+   "biblioteca": [],
+   "pendentes": [],
+   "historico": []
+  }
+ }
+}

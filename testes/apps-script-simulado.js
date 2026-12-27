@@ -42,20 +42,68 @@
                         com a mesma mensagem do Google, e NADA da
                         gravação entra (a chamada é tudo ou nada)
      conversão de tipo  setValues e appendRow tratam o texto como se
-                        alguém o tivesse digitado: "=..." vira fórmula
-                        (aqui, #ERROR!), "0042" vira o número 42, "TRUE"
-                        vira booleano, e o apóstrofo do começo some; meio
-                        emoji solto vira U+FFFD, porque não existe em UTF-8
+                        alguém o tivesse digitado (ver "A INTERPRETAÇÃO
+                        DO QUE SE ESCREVE", abaixo)
      grade de linhas    a aba nasce com 1.000 linhas; escrever numa
                         faixa além da grade estoura, como no Google, e
                         insertRowsAfter a aumenta
      apagar tudo        não dá para apagar todas as linhas não
                         congeladas de uma aba
 
+   ---------------------------------------------------------------------
+   A INTERPRETAÇÃO DO QUE SE ESCREVE (Rodada 9A)
+   ---------------------------------------------------------------------
+
+   A célula recebe um texto e guarda o que a planilha ENTENDE dele. O
+   simulador é pessimista de propósito: onde o Google não documenta, ou
+   onde o resultado muda com o idioma da planilha, vale a pior leitura. Um
+   texto que sobrevive aqui não depende de sorte lá.
+
+     documentado        "=..." é fórmula; texto com cara de número, data
+                        ou booleano pode ser convertido; o apóstrofo do
+                        começo diz "isto é texto" e não faz parte do valor
+     relatado           "+..." e "-..." também abrem fórmula, inclusive em
+                        coluna formatada como texto simples ("@"), e o
+                        apóstrofo pode ficar à vista numa coluna dessas
+     suposto pelo pior  "@..." também; datas, horas, meses por extenso,
+                        decimais com vírgula, porcentagem e moeda, em
+                        português e em inglês, qualquer que seja o idioma
+
+   A célula com fórmula guarda os dois lados: o que se vê (getValues) e o
+   que está escrito nela (getFormulas). Uma soma, uma citação de célula e um
+   texto entre aspas dão o resultado; as outras, erro. A data volta como Date em
+   getValues e já formatada no batchGet, como no Google.
+
+   O formato é de cada CÉLULA, como lá: uma coluna inteira em texto simples
+   vale para as linhas que vierem depois, e uma célula pode ter outro.
+
+   E o batchGet é uma API à parte, que lê a planilha pela rede: ele não
+   enxerga o que a mesma execução gravou e ainda não mandou (flush).
+   `loteSemFlush` conta quantas vezes o código leu assim — tem de ser zero.
+
+   `conversoes` anota todo texto que a planilha guardou como outra coisa (e
+   o apóstrofo que ficou à vista): aba, coluna, o que foi mandado e o que
+   ficou. É o que deixa um teste dizer "nenhum texto mudou" sobre uma
+   operação inteira, e não só sobre as células que ele lembrou de olhar.
+
+   O QUE SÓ O AMBIENTE REAL CONFIRMA: que getValues devolve sem o
+   apóstrofo o texto que setValues gravou com ele (é o contrato de que a
+   proteção depende: `testarPlanilha`, em Codigo.gs, confere numa
+   aba temporária), e o resultado exato de cada conversão — aqui importa
+   que ela aconteça, não o número que sai.
+
    E dois recursos que só existem para os testes: `falharUmaVez`, que
    faz a próxima chamada de um tipo estourar, e `antesDe`, que roda um
    código no meio de uma execução — é assim que uma gravação
    "concorrente" entra entre a varredura e a leitura de outra.
+
+   E um terceiro, `matarEm`: a execução ACABA ali, como quando o Google a
+   encerra por tempo. Diferente de uma falha, nada mais que ela tente
+   funciona — nem o catch, nem o finally, nem a segunda tentativa: toda
+   chamada à planilha, às propriedades e ao cache estoura até
+   `novaExecucao()`. Com `perderBuffer`, o que ela gravou desde o último
+   flush some também (o Apps Script guarda as escritas num buffer, e não
+   promete o que acontece com ele numa execução encerrada).
    ===================================================================== */
 
 import { createHash, createHmac, randomUUID } from "node:crypto";
@@ -68,7 +116,15 @@ export function novoContador() {
   return {
     getRange: 0,
     getValues: 0,
+    /* As duas que só se usam em dado antigo ou em diagnóstico: o que está
+       escrito na célula, e o formato dela. */
+    getFormulas: 0,
+    getNumberFormats: 0,
     setValues: 0,
+    /* A instrução de formato segue no mesmo envio da gravação que vem com
+       ela: não é outra viagem, então fica fora de `chamadasSheets`. */
+    setNumberFormat: 0,
+    celulasFormatadas: 0,
     celulasLidas: 0,
     celulasEscritas: 0,
     /* O número que realmente pesa. Uma célula com o fichaJson inteiro
@@ -86,16 +142,18 @@ export function novoContador() {
     /* Sheets.Spreadsheets.Values.batchGet (v2.46): uma viagem, várias
        faixas. Só existe com o serviço avançado ligado no ambiente. */
     batchGet: 0,
+    loteSemFlush: 0,
     cacheGet: 0,
     cachePut: 0,
     propriedadesGet: 0,
+    propriedadesSet: 0,
     travas: 0,
 
     /* Soma do que custa uma viagem ao serviço do Sheets. É o número que
        importa comparar: no Apps Script cada uma delas é uma chamada de
        rede com latência própria. */
     get chamadasSheets() {
-      return this.getValues + this.setValues + this.appendRow +
+      return this.getValues + this.getFormulas + this.getNumberFormats + this.setValues + this.appendRow +
              this.deleteRow + this.getLastRow + this.getMaxRows +
              this.insertRows + this.getSheetByName + this.abrirPlanilha + this.batchGet;
     },
@@ -133,21 +191,86 @@ function conferirCelulas(linhas) {
   }));
 }
 
+/* A célula com fórmula: o que se vê e o que está escrito nela. */
+export class CelulaFormula {
+  constructor(texto, valor) { this.texto = texto; this.valor = valor; }
+  toString() { return String(this.valor); }
+}
+
+/* O que se vê de uma célula: o mesmo que getValues devolve. */
+export function valorDaCelula(c) {
+  if (c instanceof CelulaFormula) return c.valor;
+  if (c instanceof Date) return new Date(c.getTime());
+  return c === undefined ? "" : c;
+}
+
+const MESES_ESCRITOS = "janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|" +
+  "january|february|march|april|may|june|july|august|september|october|november|december|" +
+  "jan|fev|feb|mar|abr|apr|mai|jun|jul|ago|aug|set|sep|out|oct|nov|dez|dec";
+const SO_NUMERO = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+const NUMERO_LOCAL = /^[+-]?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$|^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/;
+const MOEDA = /^[+-]?\s*(R\$|US\$|\$|€|£)\s*[+-]?[\d.,]*\d$/i;
+const PORCENTO = /^[+-]?\d+([.,]\d+)?\s*%$/;
+const HORA = /^\d{1,3}:\d{2}(:\d{2}([.,]\d+)?)?(\s*[ap]\.?m\.?)?$/i;
+const DATA = /^\d{1,4}([\/.-])\d{1,4}(\1\d{1,4})?(\s+\d{1,2}:\d{2}(:\d{2})?)?$/;
+const DATA_POR_EXTENSO = new RegExp("^(\\d{1,2}[\\s\\/.-]+(de\\s+)?)?(" + MESES_ESCRITOS + ")\\.?([\\s\\/.,-]+(de\\s+)?\\d{1,4}){0,2}$", "i");
+
+/* O número, a data ou o booleano que a planilha veria nestes caracteres;
+   undefined quando eles são só texto. */
+function interpretado(v) {
+  const x = v.trim();
+  if (!x) return undefined;
+  if (SO_NUMERO.test(x)) return Number(x);
+  if (/^(true|verdadeiro)$/i.test(x)) return true;
+  if (/^(false|falso)$/i.test(x)) return false;
+  if (NUMERO_LOCAL.test(x)) return Number(/,\d{3}(,|\.|$)/.test(x) && !/\.\d{3}/.test(x) ? x.replace(/,/g, "") : x.replace(/\./g, "").replace(",", "."));
+  if (PORCENTO.test(x)) return Number(x.replace(/\s*%$/, "").replace(",", ".")) / 100;
+  if (MOEDA.test(x)) return Number(x.replace(/[^\d,.-]/g, "").replace(/[.,](?=\d{3})/g, "").replace(",", ".")) || 0;
+  if (HORA.test(x)) { const p = x.split(":"); return new Date(Date.UTC(1899, 11, 30, Number(p[0]) || 0, parseInt(p[1], 10) || 0)); }
+  if (DATA.test(x) || (DATA_POR_EXTENSO.test(x) && /\d/.test(x))) {
+    const n = (x.match(/\d+/g) || ["1"]).map(Number);
+    return new Date(Date.UTC(2026, ((n[1] || 1) - 1) % 12, ((n[0] || 1) - 1) % 28 + 1));
+  }
+  return undefined;
+}
+
 /* O que a planilha guarda quando recebe um texto por setValues ou
    appendRow: o mesmo que guardaria se alguém o digitasse. É o motivo
    de um bloco de ficha precisar de marcador — um pedaço de JSON que
    começasse com "=" viraria fórmula, e um que fosse só "1234" viraria
-   número. */
-export function comoOSheetsGuarda(v) {
+   número. `folha` só serve à fórmula que aponta para outra célula. */
+function celulaPara(v, folha) {
   if (typeof v !== "string") return v;
   /* O texto viaja em UTF-8, e meio emoji (um par substituto sozinho)
      não existe em UTF-8: chega do outro lado como U+FFFD. */
   v = v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
   if (v.charAt(0) === "'") return v.slice(1);
-  if (v.charAt(0) === "=" && v.length > 1) return "#ERROR!";
-  if (/^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v)) return Number(v);
-  if (/^(true|false)$/i.test(v)) return v.toLowerCase() === "true";
+  const lido = interpretado(v);
+  if (lido !== undefined) return lido;
+  if (/^[=+@-]/.test(v) && v.length > 1) {
+    const f = v.charAt(0) === "=" ? v : "=" + v;
+    const ref = /^=\$?([A-Z]{1,2})\$?(\d+)$/i.exec(f);
+    if (ref && folha) {
+      const coluna = ref[1].toUpperCase().split("").reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0);
+      return new CelulaFormula(f, valorDaCelula((folha.linhas[Number(ref[2]) - 1] || [])[coluna - 1]));
+    }
+    /* Texto entre aspas é uma fórmula que se entende: resulta nele. */
+    const literal = /^=\s*"((?:[^"]|"")*)"$/.exec(f);
+    if (literal) return new CelulaFormula(f, literal[1].replace(/""/g, '"'));
+    const conta = /^=\s*(\d+)\s*([+*-])\s*(\d+)$/.exec(f);
+    if (conta) return new CelulaFormula(f, conta[2] === "+" ? +conta[1] + +conta[3] : conta[2] === "-" ? conta[1] - conta[3] : conta[1] * conta[3]);
+    return new CelulaFormula(f, /^=[\p{L}_][\p{L}\p{N}_.]*$/u.test(f) ? "#NAME?" : "#ERROR!");
+  }
   return v;
+}
+
+/* O mesmo, pelo lado de quem lê: o valor que getValues devolveria. */
+export function comoOSheetsGuarda(v) { return valorDaCelula(celulaPara(v)); }
+
+/* Numa coluna formatada como texto simples ("@"), número e data ficam como
+   vieram. Fórmula, não: ver o alto do arquivo. E o apóstrofo fica à vista. */
+function celulaEmTextoSimples(v, folha) {
+  return typeof v === "string" && /^[=+@-]./.test(v) ? celulaPara(v, folha) : v;
 }
 
 class Folha {
@@ -156,9 +279,30 @@ class Folha {
     this.linhas = [];
     this.congeladas = 0;
     this.maxLinhas = 1000;
+    /* O formato de cada coluna, e o das células que têm outro. */
     this.formatos = {};
+    this.formatosDasCelulas = [];
     this.c = contador;
     this.amb = ambiente;
+  }
+
+  formatoDe(linha, coluna) { return (this.formatosDasCelulas[linha - 1] || [])[coluna] || this.formatos[coluna] || "General"; }
+  formatar(linha, coluna, nl, nc, formato) {
+    this.c.setNumberFormat++;
+    this.c.celulasFormatadas += nl * nc;
+    this.amb.sujar();
+    for (let j = coluna; j < coluna + nc; j++) {
+      if (linha === 1 && nl >= this.tamanhoDaGrade()) {
+        this.formatos[j] = formato;
+        this.formatosDasCelulas.forEach((l) => { if (l) delete l[j]; });
+        continue;
+      }
+      for (let i = linha; i < linha + nl; i++) {
+        /* Só guarda o que muda alguma coisa: ser, ou não, texto simples. */
+        if (formato !== "@" && this.formatoDe(i, j) !== "@") continue;
+        (this.formatosDasCelulas[i - 1] || (this.formatosDasCelulas[i - 1] = []))[j] = formato;
+      }
+    }
   }
 
   getName() { return this.nome; }
@@ -174,11 +318,13 @@ class Folha {
   insertRowsAfter(depoisDe, quantas) {
     this.amb.interceptar(this.nome, "insertRowsAfter");
     this.c.insertRows++;
+    this.amb.sujar();
     /* Linhas em branco no meio empurram o conteúdo para baixo; depois
        da última, só aumentam a grade. */
     if (depoisDe < this.linhas.length) {
       const vazias = Array.from({ length: quantas }, () => []);
       this.linhas.splice(depoisDe, 0, ...vazias);
+      if (this.formatosDasCelulas.length > depoisDe) this.formatosDasCelulas.splice(depoisDe, 0, ...vazias.map(() => undefined));
     }
     this.maxLinhas = this.tamanhoDaGrade() + quantas;
     return this;
@@ -188,9 +334,11 @@ class Folha {
     this.amb.interceptar(this.nome, "appendRow");
     conferirCelulas([valores]);
     this.c.appendRow++;
+    this.amb.sujar();
     this.c.celulasEscritas += valores.length;
     valores.forEach((v) => { this.c.bytesEscritos += String(v === undefined ? "" : v).length; });
-    this.linhas.push(valores.map(comoOSheetsGuarda));
+    const nova = this.linhas.length + 1;
+    this.linhas.push(valores.map((v, j) => this.guardar(nova, j + 1, v)));
     if (this.linhas.length > this.maxLinhas) this.maxLinhas = this.linhas.length;
     return this;
   }
@@ -205,7 +353,9 @@ class Folha {
       throw new Error("Sorry, it is not possible to delete all non-frozen rows.");
     }
     this.c.deleteRow++;
+    this.amb.sujar();
     this.linhas.splice(inicio - 1, quantas);
+    this.formatosDasCelulas.splice(inicio - 1, quantas);
     this.maxLinhas = this.tamanhoDaGrade() - quantas;
     return this;
   }
@@ -234,11 +384,28 @@ class Folha {
           for (let j = 0; j < nc; j++) {
             const v = origem[coluna - 1 + j];
             c.bytesLidos += v === undefined ? 0 : String(v).length;
-            alvo.push(v === undefined ? "" : v);
+            alvo.push(valorDaCelula(v));
           }
           saida.push(alvo);
         }
         return saida;
+      },
+      /* O que está escrito em cada célula com fórmula; vazio nas outras. */
+      getFormulas() {
+        folha.amb.interceptar(folha.nome, "getFormulas", { linha, coluna, nl, nc });
+        c.getFormulas++;
+        c.celulasLidas += nl * nc;
+        return Array.from({ length: nl }, (_, i) => Array.from({ length: nc }, (_, j) => {
+          const v = (folha.linhas[linha - 1 + i] || [])[coluna - 1 + j];
+          if (v instanceof CelulaFormula) { c.bytesLidos += v.texto.length; return v.texto; }
+          return "";
+        }));
+      },
+      getNumberFormats() {
+        folha.amb.interceptar(folha.nome, "getNumberFormats", { linha, coluna, nl, nc });
+        c.getNumberFormats++;
+        c.celulasLidas += nl * nc;
+        return Array.from({ length: nl }, (_, i) => Array.from({ length: nc }, (_, j) => folha.formatoDe(linha + i, coluna + j)));
       },
       getValue() {
         return this.getValues()[0][0];
@@ -250,14 +417,14 @@ class Folha {
         }
         conferirCelulas(valores);
         c.setValues++;
+        folha.amb.sujar();
         c.celulasEscritas += nl * nc;
         valores.forEach((l) => l.forEach((v) => { c.bytesEscritos += String(v === undefined ? "" : v).length; }));
         for (let i = 0; i < valores.length; i++) {
           const alvo = folha.linhas[linha - 1 + i] || (folha.linhas[linha - 1 + i] = []);
           for (let j = 0; j < valores[i].length; j++) {
             const col = coluna - 1 + j;
-            /* Formato texto puro ("@") guarda o que veio, sem converter. */
-            alvo[col] = folha.formatos[col + 1] === "@" ? valores[i][j] : comoOSheetsGuarda(valores[i][j]);
+            alvo[col] = folha.guardar(linha + i, col + 1, valores[i][j]);
           }
         }
         /* Linhas escritas por faixa no fim, sem nada antes delas, não
@@ -266,10 +433,63 @@ class Folha {
         return this;
       },
       setNumberFormat(formato) {
-        for (let j = 0; j < nc; j++) folha.formatos[coluna + j] = formato;
+        folha.amb.interceptar(folha.nome, "setNumberFormat", { linha, coluna, nl, nc });
+        folha.formatar(linha, coluna, nl, nc, formato);
         return this;
       },
       setFontWeight() { return this; },
+    };
+  }
+
+  guardar(linha, coluna, v) {
+    const simples = this.formatoDe(linha, coluna) === "@";
+    const outra = this.amb.outraInterpretacao && typeof v === "string" && v.charAt(0) !== "'" ? this.amb.outraInterpretacao(v, simples) : undefined;
+    const ficou = outra !== undefined ? outra : simples ? celulaEmTextoSimples(v, this) : celulaPara(v, this);
+    if (typeof v === "string" && (typeof ficou !== "string" || (simples && v.charAt(0) === "'"))) {
+      this.amb.conversoes.push({ aba: this.nome, coluna: String((this.linhas[0] || [])[coluna - 1]), linha, de: v, para: valorDaCelula(ficou), formula: ficou instanceof CelulaFormula });
+    }
+    return ficou;
+  }
+
+  /* Várias faixas numa viagem: limpar o conteúdo e pôr um valor só nelas.
+     Conta como uma gravação. */
+  getRangeList(notacoes) {
+    const folha = this;
+    const c = this.c;
+    c.getRange++;
+    const coluna = (letras) => letras.split("").reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0);
+    const faixas = notacoes.map((a1) => {
+      const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(a1);
+      if (!m) throw new Error("Range not found");
+      const f = { linha: Number(m[2]), ate: Number(m[4]), coluna: coluna(m[1]), ateColuna: coluna(m[3]) };
+      if (f.linha < 1 || f.ate < f.linha || f.ate > folha.tamanhoDaGrade()) throw new Error("The coordinates of the range are outside the dimensions of the sheet.");
+      return f;
+    });
+    const escrever = (metodo, valor) => {
+      folha.amb.interceptar(folha.nome, metodo, { linha: faixas[0].linha, coluna: faixas[0].coluna, nl: 1, nc: 1 });
+      c.setValues++;
+      folha.amb.sujar();
+      faixas.forEach((f) => {
+        for (let l = f.linha; l <= f.ate; l++) {
+          const alvo = folha.linhas[l - 1];
+          if (!alvo && valor === "") continue;
+          for (let k = f.coluna; k <= f.ateColuna; k++) {
+            c.celulasEscritas++;
+            (alvo || (folha.linhas[l - 1] = []))[k - 1] = folha.guardar(l, k, valor);
+          }
+        }
+      });
+    };
+    return {
+      clearContent() { escrever("clearContent", ""); return this; },
+      setValue(valor) { escrever("setValue", valor); return this; },
+      setNumberFormat(formato) {
+        folha.amb.interceptar(folha.nome, "setNumberFormat", { linha: faixas[0].linha, coluna: faixas[0].coluna, nl: 1, nc: 1 });
+        const antes = c.setNumberFormat;
+        faixas.forEach((f) => folha.formatar(f.linha, f.coluna, f.ate - f.linha + 1, f.ateColuna - f.coluna + 1, formato));
+        c.setNumberFormat = antes + 1;
+        return this;
+      },
     };
   }
 }
@@ -303,14 +523,35 @@ class Planilha {
    A PLATAFORMA
    ===================================================================== */
 
+const fimDaExecucao = new WeakMap();
+
 export function instalarAmbiente(global) {
   const contador = novoContador();
+  fimDaExecucao.set(global, () => { amb.porEnviar = false; });
 
   /* Ganchos dos testes. Cada um casa com uma aba e um método; `vez`
      diz em qual chamada casada ele age (1 = a próxima). Depois de agir,
      sai da lista. */
   const ganchos = [];
+  /* O formato não muda conteúdo: morrer nele é morrer antes da gravação que
+     vem logo depois, e por isso ele não é um passo à parte. */
+  const ESCRITAS = ["setValues", "appendRow", "deleteRow", "deleteRows", "insertRowsAfter", "clearContent", "setValue", "setProperty", "deleteProperty", "flush"];
+  const conversoes = [];
   const amb = {
+    morta: false,
+    conversoes,
+    /* Uma planilha que entende os textos crus de outro jeito: (texto,
+       emTextoSimples) → o que a célula guarda, ou undefined para valer o de
+       sempre. Só um teste a põe, e o texto com apóstrofo não passa por ela. */
+    outraInterpretacao: null,
+    /* As linhas como estavam no último flush, só enquanto um teste quer
+       saber o que acontece quando o buffer se perde. */
+    espelho: null,
+    conferirVida() { if (amb.morta) throw new Error("Exceeded maximum execution time"); },
+    /* Há gravação desta execução que o flush ainda não mandou? */
+    porEnviar: false,
+    sujar() { amb.porEnviar = true; },
+    espelhar() { amb.espelho = planilha.folhas.map((f) => [f, f.linhas.map((l) => l.slice()), f.maxLinhas]); },
     /* O rastro (v2.46): com `rastro` ligado, cada chamada ao Sheets fica
        anotada — aba, método e faixa —, para a medição mostrar DE ONDE vêm
        as viagens, e não só quantas são. Desligado, não guarda nada. */
@@ -326,8 +567,10 @@ export function instalarAmbiente(global) {
        ganchos de "getValues" de cada faixa que lê, para os testes de
        falha e de concorrência valerem nos dois caminhos de leitura. */
     ganchar(aba, metodo, detalhes) {
+      amb.conferirVida();
       for (let i = 0; i < ganchos.length; i++) {
         const g = ganchos[i];
+        if (g.escritas && !ESCRITAS.includes(metodo)) continue;
         if (g.aba && g.aba !== aba) continue;
         if (g.metodo && g.metodo !== metodo) continue;
         if (g.filtro && !g.filtro(detalhes || {})) continue;
@@ -353,6 +596,9 @@ export function instalarAmbiente(global) {
     openById: () => { contador.abrirPlanilha++; return planilha; },
     getActiveSpreadsheet: () => { contador.abrirPlanilha++; return planilha; },
     flush: () => {
+      amb.ganchar("PLANILHA", "flush");
+      if (amb.espelho) amb.espelhar();
+      amb.porEnviar = false;
       controleDoFlush.vezes++;
       if (controleDoFlush.falhar > 0) {
         controleDoFlush.falhar--;
@@ -365,16 +611,29 @@ export function instalarAmbiente(global) {
     getScriptProperties: () => ({
       getProperty: (k) => {
         contador.propriedadesGet++;
+        amb.ganchar("PROPRIEDADES", "getProperty", { chave: k });
         return propriedades.has(k) ? propriedades.get(k) : null;
       },
       getProperties: () => {
         contador.propriedadesGet++;
+        amb.ganchar("PROPRIEDADES", "getProperties");
         const saida = {};
         propriedades.forEach((v, k) => { saida[k] = v; });
         return saida;
       },
-      setProperty: (k, v) => { propriedades.set(k, String(v)); },
-      deleteProperty: (k) => { propriedades.delete(k); },
+      setProperty: (k, v) => {
+        contador.propriedadesSet++;
+        amb.ganchar("PROPRIEDADES", "setProperty", { chave: k });
+        /* O limite do Google por valor: 9 KB. */
+        if (Buffer.byteLength(String(v), "utf8") > 9 * 1024) throw new Error("Argument too large: value");
+        /* E o do conjunto, dividido por tudo o que a instalação guarda:
+           500 KB, contando chaves e valores. */
+        let total = Buffer.byteLength(k + String(v), "utf8");
+        propriedades.forEach((x, c) => { if (c !== k) total += Buffer.byteLength(c + x, "utf8"); });
+        if (total > 500 * 1024) throw new Error("You have exceeded the property storage quota. Please remove some properties and try again.");
+        propriedades.set(k, String(v));
+      },
+      deleteProperty: (k) => { contador.propriedadesSet++; amb.ganchar("PROPRIEDADES", "deleteProperty", { chave: k }); propriedades.delete(k); },
     }),
   };
 
@@ -402,6 +661,7 @@ export function instalarAmbiente(global) {
     },
     put: (k, v, segundos) => {
       contador.cachePut++;
+      amb.conferirVida();
       const texto = String(v);
       if (texto.length > LIMITE_CACHE) throw new Error("Argument too large: value");
       cache.set(k, texto);
@@ -485,6 +745,7 @@ export function instalarAmbiente(global) {
         batchGet(idDaPlanilha, opcoes) {
           const o = opcoes || {};
           contador.batchGet++;
+          if (amb.porEnviar) contador.loteSemFlush++;
           controleDoServico.chamadas++;
           amb.anotar("*", "batchGet", { faixas: (o.ranges || []).length });
           if (controleDoServico.falhar > 0) {
@@ -506,7 +767,9 @@ export function instalarAmbiente(global) {
               const origem = folha.linhas[f.linha - 1 + i] || [];
               const alvo = [];
               for (let j = 0; j < f.nc; j++) {
-                const v = origem[f.coluna - 1 + j];
+                let v = valorDaCelula(origem[f.coluna - 1 + j]);
+                /* A data chega já escrita, no formato da célula. */
+                if (v instanceof Date) v = v.toISOString().slice(0, 10).split("-").reverse().join("/");
                 contador.bytesLidos += v === undefined ? 0 : String(v).length;
                 alvo.push(v === undefined || v === null ? "" : (formatado ? String(v) : v));
               }
@@ -585,8 +848,10 @@ export function instalarAmbiente(global) {
     planilha,
     propriedades,
     cache,
+    interpretarComo(fn) { amb.outraInterpretacao = fn || null; },
     registros,
     contador,
+    conversoes,
     trava: controleDaTrava,
     flush: controleDoFlush,
     travasPedidas: () => contador.travas,
@@ -596,7 +861,7 @@ export function instalarAmbiente(global) {
     falharUmaVez(opcoes) {
       const o = opcoes || {};
       ganchos.push({
-        aba: o.aba, metodo: o.metodo, vez: o.vez || 1, filtro: o.filtro,
+        aba: o.aba, metodo: o.metodo, vez: o.vez || 1, filtro: o.filtro, escritas: o.escritas,
         acao: () => { throw new Error(o.mensagem || "Service Spreadsheets failed while accessing document"); },
       });
     },
@@ -608,6 +873,26 @@ export function instalarAmbiente(global) {
       const o = opcoes || {};
       ganchos.push({ aba: o.aba, metodo: o.metodo, vez: o.vez || 1, filtro: o.filtro, acao: fn });
     },
+
+    /* Encerra a execução na chamada casada (ver o alto do arquivo). Com
+       `escritas: true`, conta só o que grava: planilha, propriedades e
+       flush. */
+    matarEm(opcoes) {
+      const o = opcoes || {};
+      if (o.perderBuffer) amb.espelhar();
+      ganchos.push({
+        aba: o.aba, metodo: o.metodo, vez: o.vez || 1, filtro: o.filtro, escritas: o.escritas,
+        acao: () => {
+          amb.morta = true;
+          if (amb.espelho) amb.espelho.forEach(([f, linhas, max]) => { f.linhas = linhas.map((l) => l.slice()); f.maxLinhas = max; });
+          amb.espelho = null;
+          throw new Error("Exceeded maximum execution time");
+        },
+      });
+    },
+    /* Outra execução, de quem quer que seja: a trava da que morreu já foi
+       solta pelo Google. Diz se a anterior tinha mesmo morrido. */
+    novaExecucao() { const m = amb.morta; amb.morta = false; amb.espelho = null; amb.porEnviar = false; controleDaTrava.presa = false; return m; },
 
     /* O serviço avançado do Sheets (v2.46). Desligado por padrão — é o
        que acontece numa implantação que não o habilitou, e o backend tem
@@ -633,10 +918,15 @@ export function instalarAmbiente(global) {
 
     limpar() {
       ganchos.length = 0;
+      amb.morta = false;
+      amb.espelho = null;
+      amb.porEnviar = false;
+      amb.outraInterpretacao = null;
       planilha.folhas = [];
       cache.clear();
       expiraEm.clear();
       registros.length = 0;
+      conversoes.length = 0;
       contador.zerar();
       controleDaTrava.negar = false;
       controleDaTrava.obtidas = 0;
@@ -658,12 +948,15 @@ export function instalarAmbiente(global) {
    o roteamento e a validação de sessão, que é onde a segurança mora. */
 export function chamar(global, corpo) {
   const resposta = global.doPost({ postData: { contents: JSON.stringify(corpo) } });
+  /* Execução que termina manda o que faltava. */
+  if (fimDaExecucao.has(global)) fimDaExecucao.get(global)();
   return JSON.parse(resposta.getContent());
 }
 
 /* Igual à anterior, mas devolve também o tamanho do que trafegou. */
 export function chamarMedindo(global, corpo) {
   const resposta = global.doPost({ postData: { contents: JSON.stringify(corpo) } });
+  if (fimDaExecucao.has(global)) fimDaExecucao.get(global)();
   const texto = resposta.getContent();
   return { dados: JSON.parse(texto), bytes: Buffer.byteLength(texto, "utf8") };
 }

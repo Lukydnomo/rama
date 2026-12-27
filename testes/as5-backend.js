@@ -102,6 +102,8 @@ export async function testarAs5Backend({ t, preparar, novaConta, comoFn }) {
   t.ok("  e a ficha do Beto guarda o registro, com o id da operação", beto1.ordem.arquivo5.transmissao.sincronia.operacoes.some((o) => o.opId === op1 && o.papel === "alvo" && o.valor === 3));
   const g1b = operar(A, { opId: op1 });
   t.ok("repetir a MESMA operação não cobra de novo", g1b.ok && g1b.repetida && B({ acao: "ler_personagem", personagemId: pBeto }).dados.ordem.recursos.pe === 11);
+  const g1c = operar(A, { opId: op1, valor: 5 });
+  t.ok("  nem com outro valor na mesma janela: a resposta diz o que foi cobrado", g1c.ok && g1c.repetida && g1c.dados.valor === 3 && B({ acao: "ler_personagem", personagemId: pBeto }).dados.ordem.recursos.pe === 11);
   t.igual("pedir mais do que o Beto tem: sem_recursos", operar(A, { valor: 50 }).erro, "sem_recursos");
   t.igual("a Ana não age pela ficha do Beto", operar(A, { personagemId: pBeto, alvoId: pAna }).erro, "nao_encontrado");
   t.igual("a intrusa (fora da campanha) não opera", operar(I).erro, "nao_encontrado");

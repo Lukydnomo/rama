@@ -67,13 +67,16 @@
       vm.esquiva = c.esquiva.total;
       vm.deslocamento = c.deslocamento.total;
       vm.limitePe = tentar(function () { return c.limitePe.total !== undefined ? c.limitePe.total : c.limitePe; }, "");
-      vm.carga = c.carga ? c.carga.ocupado + " / " + c.carga.limite : "";
+      vm.carga = c.carga ? String(c.carga.ocupado).replace(".", ",") + " / " + String(c.carga.limite).replace(".", ",") : "";
       vm.resistencias = tentar(function () {
-        return Object.keys(c.resistencias || {}).map(function (k) {
-          var r = c.resistencias[k];
-          var v = r && (r.total !== undefined ? r.total : (r.conta ? r.conta.total : r));
-          return typeof v === "number" && v ? (tentar(function () { return C.elemento(k).nome; }, k) + " " + v) : "";
-        }).filter(Boolean).join(", ");
+        return ((c.resistencias || {}).dano || []).filter(function (d) { return d.conta.total; })
+          .map(function (d) { return d.rotulo + " " + d.conta.total; }).join(", ");
+      }, "");
+      vm.outrasResistencias = tentar(function () {
+        var r = c.resistencias || {};
+        return [["Testes de resistência", r.testes], ["Contra efeitos paranormais", r.testesParanormal]]
+          .filter(function (x) { return x[1] && x[1].total; })
+          .map(function (x) { return x[0] + " " + sinal(x[1].total); }).join(", ");
       }, "");
       vm.proficiencias = (c.proficiencias || []).map(function (p) { return p.texto; }).join(", ");
       vm.condicoes = tentar(function () {
@@ -129,18 +132,34 @@
     }) : ficha.rituais);
     vm.rotuloRituais = (ficha.rituais && ficha.rituais.rotuloSecao) || "Rituais";
 
+    /* Os mesmos números do cartão na ficha: categoria, espaços e Defesa já
+       com as modificações, as maldições e os poderes. */
+    var efetivos = tentar(function () { return R.itensEfetivos(o, inv).porId; }, {});
+    var uso = tentar(function () { return R.protecaoEmUso(inv); }, null);
+    /* Só a que está em uso soma na Defesa: as outras dizem por que não. */
+    function estadoPorExtenso(item, s) {
+      if (s.estado === "emUso") return "em uso";
+      var fim = R.tipoDeProtecao(item) === "escudo" ? "o" : "a";
+      return (s.estado === "superada" ? "superad" + fim + " por " + s.outra.nome : "guardad" + fim) + ", não soma na Defesa";
+    }
     vm.inventario = (inv.itens || []).filter(Boolean).map(function (item) {
       var d = tentar(function () { return I.dadosDoItem(item); }, {});
       var esp = tentar(function () { return I.espacosDoItem(item); }, null);
+      var ef = efetivos[item.id];
+      var categoria = ef && ef.categoria.base !== null ? ef.categoria.efetiva : d && d.categoria;
+      var defesa = item.tipo === "armadura" ? tentar(function () { return R.defesaDaProtecao(item).total; }, item.defesa) : 0;
+      var protecao = item.tipo === "armadura" ? tentar(function () { return estadoPorExtenso(item, R.estadoDaProtecao(inv, item, uso)); }, "") : "";
+      var mods = ((d && d.modificacoes) || []).map(function (m) { return m.nome; }).filter(Boolean).join(", ");
       var meta = [
         item.tipo && item.tipo !== "item" ? ({ arma: "Arma", armadura: "Proteção", mochila: "Mochila" })[item.tipo] || "" : "",
-        d && d.categoria !== null && d.categoria !== undefined ? "Categoria " + I.rotuloCategoria(d.categoria) : "",
-        esp ? I.rotuloEspacos(esp.unitario) + " esp." : "",
+        categoria !== null && categoria !== undefined ? "Categoria " + I.rotuloCategoria(categoria) : "",
+        esp ? I.rotuloEspacos(ef ? ef.espacos.unitarioEfetivo : esp.unitario) + " esp." : "",
         d && d.quantidade > 1 ? "×" + d.quantidade : "",
         item.categoria || "",
-        item.tipo === "armadura" && item.defesa ? "Defesa " + sinal(item.defesa) : "",
+        defesa ? "Defesa " + sinal(defesa) : "",
+        protecao,
       ].filter(Boolean).join(" · ");
-      return { titulo: item.nome, meta: meta, texto: X.semHtml(item.descricao) };
+      return { titulo: item.nome, meta: meta, texto: [mods ? "Modificações: " + mods + "." : "", X.semHtml(item.descricao)].filter(Boolean).join("\n") };
     });
     vm.carregando = vm.carga;
 
@@ -326,11 +345,18 @@
     y = sy + 52;
 
     /* --- resistências, proficiências, carga, condições --- */
-    var linhas = [];
+    var linhas = [], estiloDasLinhas = Object.assign({}, ESTILO_ORDEM, { entre: 2.5 });
     linhas.push({ titulo: "Proficiências", texto: vm.proficiencias || "—" });
     if (vm.resistencias) linhas.push({ titulo: "Resistências a dano", texto: vm.resistencias });
-    if (vm.carga) linhas.push({ titulo: "Carga (espaços)", direita: vm.carga });
-    var resto = X.encaixar(P, linhas, { x: esq, y: y, w: larg, h: 64 }, Object.assign({}, ESTILO_ORDEM, { entre: 2.5 }));
+    if (vm.outrasResistencias) linhas.push({ titulo: "Outras resistências", texto: vm.outrasResistencias });
+    /* A caixa cresce o que faltar enquanto sobrar lugar para os ataques.
+       Se nem assim couber, a carga vem primeiro: ela fica sempre nesta
+       página, e a continuação leva só o resto das listas. */
+    var carga = vm.carga ? [{ titulo: "Carga (espaços)", direita: vm.carga }] : [];
+    var precisa = X.alturaDosItens(P, linhas.concat(carga), larg, estiloDasLinhas);
+    var folga = Math.max(64, H - 34 - y - 32 - Math.max(12, vm.ataques.length) * 15);
+    linhas = precisa > folga ? carga.concat(linhas) : linhas.concat(carga);
+    var resto = X.encaixar(P, linhas, { x: esq, y: y, w: larg, h: folga }, estiloDasLinhas);
     y = Math.max(resto.y, y) + 4;
     var sobras = [];
     if (resto.sobra.length) sobras.push({ titulo: "Proficiências e resistências", itens: resto.sobra });
@@ -407,6 +433,14 @@
     vm.perfil = tentar(function () { return K.PERFIS[b.perfil].nome; }, "") || "";
     vm.ocupacao = (b.ocupacao && b.ocupacao.nome) || "";
     vm.nivel = b.nivel;
+    vm.vocacao = (b.vocacao && b.vocacao.nome) || "";
+    vm.perfilDeJogo = [
+      vm.vocacao ? { titulo: "Vocação", direita: vm.vocacao } : null,
+      b.natureza ? { titulo: "Natureza", direita: K.NATUREZAS[b.natureza].nome } : null,
+      tentar(function () { var p = R.patamarDe(b); return p ? { titulo: "Patamar", direita: K.PATAMARES[p].nome } : null; }, null),
+      tentar(function () { return b.riqueza.categoria ? { titulo: "Riqueza", direita: K.RIQUEZAS[b.riqueza.categoria].nome } : null; }, null),
+      tentar(function () { var c = R.carga(b); return { titulo: "Carga", direita: String(c.usados).replace(".", ",") + " de " + c.limite }; }, null),
+    ].filter(Boolean);
     vm.ambientacao = tentar(function () { return K.AMBIENTACOES[b.ambientacao].nome; }, b.ambientacao || "");
     vm.atributos = (K ? K.ORDEM_ATRIBUTOS : ["fisico", "mente", "emocao"]).map(function (k) {
       return { chave: k, nome: tentar(function () { return K.ATRIBUTOS[k].nome; }, k), dado: tentar(function () { return R.dadoDoAtributo(b, k); }, 6) };
@@ -434,10 +468,12 @@
     });
     var est = b.estado || {};
     vm.estado = [];
+    [["pvTemp", "PV temporários"], ["pdTemp", "PD temporários"]].forEach(function (x) { var n = tentar(function () { return b.recursos[x[0]]; }, 0); if (n) vm.estado.push({ titulo: x[1], direita: String(n) }); });
     if (est.pavor) vm.estado.push({ titulo: "Pavor", direita: String(est.pavor) });
     function linhaDe(tabela, ref) { return tentar(function () { return tabela.filter(function (x) { return x.id === ref; })[0]; }, null) || {}; }
     (est.lesoes || []).forEach(function (l) { var d = linhaDe(K.LESOES, l.ref); vm.estado.push({ titulo: "Lesão: " + (l.nome || d.nome || l.ref), meta: l.curado ? "curada" : "", texto: d.texto || "" }); });
     (est.traumas || []).forEach(function (l) { var d = linhaDe(K.TRAUMAS, l.ref); vm.estado.push({ titulo: "Trauma: " + (l.nome || d.nome || l.ref), meta: l.curado ? "curado" : "", texto: d.texto || "" }); });
+    tentar(function () { return R.condicoesAtivas(b); }, []).forEach(function (c) { var d = K.CONDICOES[c.id]; if (d) vm.estado.push({ titulo: d.nome, meta: c.fonte || "", texto: d.texto }); });
     ["inconsciente", "moribundo", "caido", "morto", "colapso"].forEach(function (k) { if (est[k]) vm.estado.push({ titulo: k.charAt(0).toUpperCase() + k.slice(1) }); });
     vm.rituais = tentar(function () {
       return (b.paranormal.rituais || []).map(function (r) { var nome = typeof r === "string" ? r : (r.nome || r.ref || r.chave || ""); return { titulo: nome, texto: typeof r === "object" ? (r.texto || r.descricao || "") : "" }; });
@@ -557,7 +593,7 @@
     var ix = fx + fw - 4;
     var wPerfil = vm.perfil ? aba(P, ix, 50, vm.perfil.toUpperCase(), 12) : 0;
     var tx = ix + wPerfil + 14;
-    P.texto(((vm.ocupacao ? "• " + vm.ocupacao.toUpperCase() + "  " : "") + "• NÍVEL"), tx, 66, { fam: "sans", tam: 8.5, peso: "bold", cor: BRANCO, max: W - 60 - tx - 30 });
+    P.texto(((vm.vocacao ? "• " + vm.vocacao.toUpperCase() + "  " : "") + (vm.ocupacao ? "• " + vm.ocupacao.toUpperCase() + "  " : "") + "• NÍVEL"), tx, 66, { fam: "sans", tam: 8.5, peso: "bold", cor: BRANCO, max: W - 60 - tx - 30 });
     P.retangulo(W - 66, 48, 26, 26, { fundo: AZUL, borda: false });
     P.texto(String(vm.nivel || 1), W - 53, 62, { fam: "pesada", tam: 17, cor: BRANCO, alinhar: "center", base: "middle" });
     P.linha(ix, 88, W - 40, 88, { cor: AZUL, linha: 0.8 });
@@ -605,6 +641,7 @@
       { titulo: "Habilidades", itens: vm.habilidades },
       { titulo: "Itens", itens: vm.itens },
       { titulo: "Paranormal", itens: vm.rituais },
+      { titulo: "Personagem", itens: vm.perfilDeJogo },
       { titulo: "Lesões, traumas e pavor", itens: vm.estado },
       { titulo: "Relações", itens: vm.relacoes },
       { titulo: "Evolução", itens: vm.evolucao },

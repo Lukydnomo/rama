@@ -118,6 +118,40 @@
     return comExtras(f);
   }
 
+  /* Hora de Aventura: heroína com criação concluída, um ponto de dano,
+     um estado e, na longa, objetos de sobra para a continuação. */
+  function hda(longa) {
+    var R = global.RAMAHdA, b = R.fichaVazia();
+    b.tipo = "heroi"; b.conceito = "Cavaleira de capa azul";
+    Object.assign(b.atributos, { musculos: 5, maneirice: 4, esperteza: 3 });
+    b.proezas = [{ id: "p1", chave: "bruto", origem: "criacao", atributo: "musculos" }, { id: "p2", chave: "amigavel", origem: "criacao", atributo: "maneirice" }];
+    b.defeito = { tipo: "medo", descricao: "Medo de palhaços" };
+    b.criacao = { concluida: false, etapa: 5, equipamentoInicial: "um-por-atributo", objetos: { musculos: { nome: "Manopla de couro" }, maneirice: { nome: "Alaúde" }, esperteza: { nome: "Lupa" } }, objetoUnico: {}, narrativos: [] };
+    var k = R.concluirCriacao(R.normalizar(b), "2026-12-18T12:00:00Z");
+    var bloco = k.bloco;
+    bloco.estado.dano = 1;
+    /* Um estado do livro e um Homebrew (o nome vem da cópia guardada). */
+    bloco.estado.estados = [{ id: "e1", chave: "assustado", duracao: { tipo: "cena" } },
+      { id: "e2", chave: "hbe-grudento", duracao: { tipo: "turnos", restante: 2 }, homebrew: { chave: "hbe-grudento", nome: "Grudento de chiclete", descricao: "Preso ao chão." } }];
+    /* Os campos narrativos (texto), separados do registro mecânico. */
+    bloco.historico = "Cresceu na Floresta dos Cristais e aprendeu esgrima com uma estátua falante." + (longa ? " " + repetir(14, function () { return TEXTO_LONGO; }).join("") : "");
+    bloco.conhecidos = "Princesa Jujuba — pediu ajuda com os biscoitos sumidos.";
+    bloco.notas = "Deve 3 moedas ao Mentiroso Tiago.";
+    bloco.diario = "Dia 1: a masmorra tinha cheiro de torta." + (longa ? " " + repetir(30, function () { return TEXTO_LONGO; }).join("") : "");
+    /* Experiência: uma troca de proeza (a antiga fica inativa e não sai)
+       e uma compra desfeita (sai marcada como desfeita). */
+    bloco.xp.lancamentos = [{ id: "l1", valor: 60, motivo: "Sessão 1", em: "2026-12-18T12:00:00Z" }];
+    var nova = (global.RAMAHdACatalogo.PROEZAS || []).filter(function (p) { return p.atributo === "maneirice" && !p.poderosa && !p.especificar && p.chave !== "amigavel"; })[0];
+    var troca = R.comprar(bloco, { tipo: "trocarProeza", proezaAntiga: "p2", proezaNova: nova.chave }, "cp-troca", "Marcelina", "2026-12-18T12:10:00Z");
+    if (troca.ok) bloco = troca.bloco;
+    var mais = R.comprar(bloco, { tipo: "atributo", atributo: "esperteza" }, "cp-atr", "Marcelina", "2026-12-18T12:20:00Z");
+    if (mais.ok) { var volta = R.desfazerCompra(mais.bloco, "cp-atr", "Marcelina", "2026-12-18T12:30:00Z"); bloco = volta.ok ? volta.bloco : mais.bloco; }
+    if (longa) bloco.equipamento = bloco.equipamento.concat(repetir(30, function (i) { return { id: "x" + i, nome: "Bugiganga " + (i + 1), tipo: "narrativo", notas: TEXTO_LONGO }; }));
+    var f = F().criarFicha({ tipoFicha: "hda", nome: "Marcelina Vento" });
+    f.hda = R.normalizar(bloco);
+    return comExtras(f, longa);
+  }
+
   function universal(longa) {
     var u = F().criarFicha({ tipoFicha: "universal", nome: "Capitã Rhea" });
     u.classe = "Exploradora"; u.origem = "Nave Aurora";
@@ -133,8 +167,8 @@
   }
 
   function todas(longa) {
-    return { ordem: ordem(longa), ordem2: ordem2(), oblivio: oblivio(longa), vampiro: vampiro(), goblins: goblins(), brutal: brutal(), tormenta20: tormenta20(), universal: universal(longa) };
+    return { ordem: ordem(longa), ordem2: ordem2(), oblivio: oblivio(longa), vampiro: vampiro(), goblins: goblins(), brutal: brutal(), tormenta20: tormenta20(), hda: hda(longa), universal: universal(longa) };
   }
 
-  global.RAMAExportarAmostras = { todas: todas, ordem: ordem, ordem2: ordem2, oblivio: oblivio, vampiro: vampiro, goblins: goblins, brutal: brutal, tormenta20: tormenta20, universal: universal, TEXTO_LONGO: TEXTO_LONGO };
+  global.RAMAExportarAmostras = { todas: todas, ordem: ordem, ordem2: ordem2, oblivio: oblivio, vampiro: vampiro, goblins: goblins, brutal: brutal, tormenta20: tormenta20, hda: hda, universal: universal, TEXTO_LONGO: TEXTO_LONGO };
 })(typeof window !== "undefined" ? window : globalThis);

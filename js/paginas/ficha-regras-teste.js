@@ -71,14 +71,20 @@
   function inserirReferencia(ctx, campo, opcoes) {
     var entradaDe = campo.entrada || campo;
     var quem = (opcoes && opcoes.vinculado ? [{ valor: "@ATRIBUTO", rotulo: "Atributo vinculado" }] : []).concat((ctx.ficha.atributos || []).map(function (a) {
-      return { valor: /^[A-Za-z0-9_À-ÖØ-öø-ÿ]+$/.test(a.sigla) ? "@" + a.sigla : "@{" + a.sigla + "}", rotulo: a.nome + " (" + a.sigla + ")" };
+      return { valor: a.id, rotulo: a.nome + " (" + a.sigla + ")" };
     }));
+    /* A referência é escrita na hora de inserir: com a sigla de agora, ou
+       pelo nome, se a sigla for de outro atributo. */
+    function referencia() {
+      var a = U.porId(ctx.ficha.atributos, sAtributo.value);
+      return a ? T.referenciaPara(ctx.ficha, a) : sAtributo.value;
+    }
     var sAtributo = selecao("Atributo a inserir", quem, quem[0] && quem[0].valor, function () {}, "ins-a");
     var sModo = selecao("O que inserir", MODALIDADES, "valor", function () {}, "ins-m");
     return el("details.teste-inserir", {}, [
       el("summary.t-mini", { texto: "Inserir um atributo na fórmula" }),
       el("div.faixa", {}, [sAtributo, sModo, botao("Inserir", function () {
-        var texto = MODALIDADES.filter(function (m) { return m.valor === sModo.value; })[0].texto(sAtributo.value);
+        var texto = MODALIDADES.filter(function (m) { return m.valor === sModo.value; })[0].texto(referencia());
         var v = entradaDe.value, i = entradaDe.selectionStart === null ? v.length : entradaDe.selectionStart, f = entradaDe.selectionEnd === null ? v.length : entradaDe.selectionEnd;
         var antes = v.slice(0, i), depois = v.slice(f);
         /* Emendar dois valores sem conta no meio daria erro: entra um +. */
@@ -151,7 +157,7 @@
     function montar() {
       var proprias = dono.regras || [];
       var ligadas = proprias.filter(function (r) { return r.ativa; }).length;
-      var partes = [el("p.t-mini", { texto: tipo === "padrao"
+      var partes = [ctx.ehRascunho ? el("p.t-mini.t-aviso", { texto: "O que mudar aqui só vale depois de concluir e aplicar a janela de baixo." }) : null, el("p.t-mini", { texto: tipo === "padrao"
         ? "Um padrão é compartilhado: mudar aqui muda todas as perícias vinculadas a ele."
         : "Tudo aqui é opcional. Abrir ou fechar esta janela não liga nem desliga regra nenhuma." })];
       if (tipo === "padrao") partes.push(doPadrao());
@@ -169,7 +175,7 @@
         partes.push(secao("Padrões", padroes(), { resumo: T.padroesQueValem(ficha, dono).length + " valendo" }));
         partes.push(secao("Como a perícia fica", [composicao(ctx, dono).el], { aberta: true }));
       } else partes.push(secao("Campos auxiliares", campos(), { resumo: String(T.camposDe(ficha).length) }));
-      return partes;
+      return partes.filter(Boolean);
     }
 
     function ajuda() {
@@ -343,7 +349,7 @@
       }));
       if (e.tipo === "contagem") linha.push(selecao("Contagem", contagens(), e.valor, function (v) { e.valor = v; mudou(); }, "ev-" + e.id));
       if (e.tipo === "rolagem") {
-        var campo = entrada("Fórmula", e.formula, { limite: D.MAX_FORMULA, dica: "1d20 + @ATRIBUTO", foco: "ev-" + e.id }, function (v) { e.formula = U.aparar(v, D.MAX_FORMULA); mudou(); });
+        var campo = entrada("Fórmula", e.formula, { limite: 1000, dica: "1d20 + @ATRIBUTO", foco: "ev-" + e.id }, function (v) { e.formula = D.guardarFormula(v); mudou(); });
         linha.push(campo);
         var p = e.formula ? T.previaDeTexto(ficha, e.formula, onde()) : null;
         depois = el("div", {}, [p ? el("p.t-mini" + (p.ok ? "" : ".t-erro"), { texto: p.ok ? "Com os valores de agora: " + p.texto : p.mensagem }) : null, inserirReferencia(ctx, campo, { vinculado: tipo !== "atributo" })]);
@@ -473,7 +479,7 @@
 
     function doPadrao() {
       var usam = (ficha.pericias || []).filter(function (p) { return T.padroesQueValem(ficha, p).indexOf(dono) >= 0; });
-      var formula = entrada("Fórmula do padrão", dono.formula, { limite: D.MAX_FORMULA, dica: "opcional: 1d20 + @ATRIBUTO" }, function (v) { dono.formula = U.aparar(v, D.MAX_FORMULA); mudou(); });
+      var formula = entrada("Fórmula do padrão", dono.formula, { limite: 1000, dica: "opcional: 1d20 + @ATRIBUTO" }, function (v) { dono.formula = D.guardarFormula(v); mudou(); });
       var p = dono.formula ? T.previaDeTexto(ficha, dono.formula, null) : null;
       return el("div.pilha--curta", { class: "pilha" }, [
         el("div.teste-linha", {}, [entrada("Nome do padrão", dono.nome, {}, function (v, x) { dono.nome = U.aparar(v, 60) || dono.nome; x.value = dono.nome; mudou(); }),
@@ -502,7 +508,7 @@
     pintar();
     var m = UI.modal({
       titulo: (tipo === "padrao" ? "Padrão · " : "Avançado · ") + (tipo === "pericia" ? T.rotulo(ficha, dono) : dono.nome),
-      largo: true, conteudo: [corpo], botoes: [{ rotulo: "Fechar", classe: "r-botao--principal" }],
+      largo: true, conteudo: [corpo], botoes: [{ rotulo: ctx.ehRascunho ? "Concluir" : "Fechar", classe: "r-botao--principal" }],
       aoFechar: function () { if (m.aoTerminar) m.aoTerminar(); else ctx.redesenhar(); },
     });
     return m;
@@ -515,5 +521,5 @@
     if (Object.keys(modos).length) p.modos = modos; else delete p.modos;
   }
 
-  global.RAMARegrasDeTeste = { abrir: abrir, sobre: sobre, inserirReferencia: inserirReferencia, regrasAtivas: regrasAtivas, definirModo: definirModo };
+  global.RAMARegrasDeTeste = { abrir: abrir, sobre: sobre, composicao: composicao, inserirReferencia: inserirReferencia, regrasAtivas: regrasAtivas, definirModo: definirModo };
 })(window);

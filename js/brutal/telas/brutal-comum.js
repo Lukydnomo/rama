@@ -121,17 +121,42 @@
     if (!cid || !global.RAMAApi || !global.RAMAApi.lerBrutal) return Promise.resolve(null);
     if (lido.carregando && lido.campanhaId === cid) return lido.carregando;
     if (!forcar && lido.tentado && lido.campanhaId === cid) return Promise.resolve(lido.dados);
-    if (lido.campanhaId !== cid) pararSincronia();
+    if (lido.campanhaId !== cid) { pararSincronia(); lido.dados = null; }
     lido.campanhaId = cid; lido.tentado = true;
+    var fim = lido.sincronia ? lido.sincronia.buscando(LEITURA) : function () {};
     lido.carregando = global.RAMAApi.lerBrutal(cid, { segundoPlano: true }).then(function (r) {
       lido.carregando = null;
-      if (!r || !r.ok) { lido.dados = null; lido.erro = (r && r.erro) || "falha"; ctx.atualizar(["bloco", "conteudo"]); return null; }
-      lido.dados = r.dados; lido.erro = "";
+      if (!r || !r.ok) return falhou((r && r.erro) || "sem_resposta");
+      var igual = !!lido.dados && !lido.erro && JSON.stringify(lido.dados) === JSON.stringify(r.dados);
+      lido.dados = r.dados; lido.erro = ""; fim("veio");
+      avisarFichas(r.dados);
       iniciarSincronia(ctx, cid);
-      ctx.atualizar(["bloco", "conteudo"]);
+      if (!igual) ctx.atualizar(["bloco", "conteudo"]); /* releu e nada mudou: a tela fica como está */
       return lido.dados;
-    }, function () { lido.carregando = null; lido.dados = null; lido.erro = "sem_conexao"; return null; });
+    }, function () { lido.carregando = null; return falhou("sem_conexao"); });
+    /* A rede falhou com a mesa já aberta: ela fica como estava, e a
+       próxima pergunta tenta de novo. Sem mesa, ou sem acesso, sai. */
+    function falhou(erro) {
+      if (global.RAMASincronia) fim(global.RAMASincronia.desfecho({ ok: false, erro: erro }));
+      if (lido.dados && global.RAMASincronia && global.RAMASincronia.passageira(erro)) return lido.dados;
+      lido.dados = null; lido.erro = erro;
+      ctx.atualizar(["bloco", "conteudo"]);
+      return null;
+    }
     return lido.carregando;
+  }
+
+  /* O nome desta leitura na sincronia: a que falha volta numa pergunta
+     seguinte, cada vez mais espaçada. */
+  var LEITURA = "brutal:ficha";
+
+  /* A mesa mudou. Com uma leitura no ar, que pode ter saído antes, outra vai
+     depois dela; com uma ação em andamento, fica para depois da ação. */
+  function reler(ctx) {
+    if (lido.ocupado) { lido.sincronia.buscando(LEITURA)("ocupada"); return null; }
+    if (!lido.carregando) return carregar(ctx, true);
+    if (!lido.outra) lido.outra = lido.carregando.then(function () { lido.outra = null; return lido.sincronia && lido.campanhaId === campanhaDe(ctx) ? reler(ctx) : null; });
+    return lido.outra;
   }
 
   /* A ficha numa campanha acompanha a mesa pela sincronia da campanha
@@ -141,13 +166,17 @@
     lido.sincronia = global.RAMASincronia.criar({
       consultar: function () { return global.RAMAApi.sincronizarCampanha(cid); },
       chave: "sinc:" + cid,
+      /* A leitura da mesa não traz as marcas. Partir de "nenhuma" faz a
+         primeira pergunta reler: senão, o que mudou entre abrir a ficha e
+         ela só apareceria na mudança seguinte. */
+      marcas: {},
       intervalo: function () { return global.RAMASincronia.INTERVALO_ATIVO; },
       visivel: function () { return typeof document === "undefined" || document.visibilityState !== "hidden"; },
       aoMudar: function (partes) {
-        if (partes.indexOf("brutal") >= 0 || partes.indexOf("personagens") >= 0) {
-          if (!lido.ocupado) return carregar(ctx, true);
-        }
+        if (["brutal", "personagens", LEITURA].some(function (p) { return partes.indexOf(p) >= 0; })) return reler(ctx);
       },
+      /* Saiu da campanha (ou ela saiu do ar): confere e tira a mesa da tela. */
+      aoPerderAcesso: function () { pararSincronia(); return carregar(ctx, true); },
     });
     lido.sincronia.iniciar();
   }
@@ -287,6 +316,19 @@
     return e;
   }
 
+  /* O Desejo Obscuro revelado na mesa cuja marca ainda não chegou à ficha: o
+     servidor completa sozinho na próxima leitura ou ação. Dito uma vez, até
+     completar. */
+  var ditas = "";
+  function avisarFichas(dados) {
+    var faltam = (dados && dados.fichasPendentes) || [], chave = faltam.join();
+    if (chave && chave !== ditas) {
+      var nomes = dados.personagens.filter(function (p) { return faltam.indexOf(p.id) >= 0; }).map(function (p) { return p.nome; });
+      UI().avisoAtencao("O Desejo Obscuro de " + nomes.join(" e de ") + " está revelado no Thriller, mas isso ainda não chegou à ficha. Não precisa usar de novo: o R.A.M.A. completa quando o Thriller for aberto ou usado outra vez.", { duracao: 12000 });
+    }
+    ditas = chave;
+  }
+
   /* A ÚNICA porta de uma ação da ficha. */
   function operar(ctx, op, opcoes) {
     var o = opcoes || {};
@@ -330,7 +372,8 @@
         return r;
       }
       lido.dados = r.dados;
-      if (!o.silencioso && r.resultado) narrar(r.resultado.eventos);
+      if (r.repetida) UI().avisoDeRepetida(r); else if (!o.silencioso && r.resultado) narrar(r.resultado.eventos);
+      avisarFichas(r.dados);
       ctx.atualizar(["bloco", "conteudo"]);
       return Object.assign({ ok: true }, r.resultado || {});
     }, function (erro) { lido.ocupado = false; UI().avisoErro("Falha de conexão: tente de novo (a ação não é aplicada duas vezes)."); return { ok: false, erro: erro }; });
@@ -346,7 +389,7 @@
   global.RAMABrutalTela = {
     botao: botao, motivo: motivo, rolador: rolador, novaOperacao: novaOperacao,
     dado: dado, pilha: pilha, rolagem: rolagem, narrar: narrar, consulta: consulta, fonte: fonte,
-    nomeEstilo: nomeEstilo, nomeRecarga: nomeRecarga,
+    nomeEstilo: nomeEstilo, nomeRecarga: nomeRecarga, avisarFichas: avisarFichas,
   };
   global.RAMABrutalThriller = {
     carregar: carregar, modo: modo, estado: estado, ehDiretora: ehDiretora, quem: quem, dados: dados, papel: papel,

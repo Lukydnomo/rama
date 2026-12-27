@@ -169,8 +169,8 @@
     var fz = o.forcar ? forcarDe(cfg, r) : null;
     if (o.forcar && !fz) problemas.push("Forçar a conjuração não está habilitado.");
     var pvForcar = fz && fz.alternativa === "pv" ? fz.pv : 0;
-    if (custo > b.recursos.pd.atual) problemas.push("PD insuficiente (" + b.recursos.pd.atual + "/" + custo + ").");
-    if (pvForcar + r.custoPv > b.recursos.pv.atual) problemas.push("PV insuficiente para o custo.");
+    if (M().faltaPara(b, { pd: custo })) problemas.push("PD insuficiente (" + M().pontos(b, "pd") + "/" + M().custoReal(b, custo) + ").");
+    if (M().faltaPara(b, { pv: pvForcar + r.custoPv })) problemas.push("PV insuficiente para o custo.");
     var faltaComp = r.componentes.filter(function (c) { return c.item && !c.etapa && !lista(b.itens).some(function (i) { return i.id === c.item || i.nome === c.item; }); }).map(function (c) { return c.nome; });
     if (faltaComp.length) problemas.push("Faltam componentes: " + faltaComp.join(", ") + ".");
     if (fz && fz.alternativa === "componente" && !r.componentes.length) problemas.push("Forçar consumindo componente exige um componente no ritual.");
@@ -255,7 +255,8 @@
       if (!r) return { ok: false, motivo: "Ritual não encontrado na ficha." };
       var pv = previa(e, b, r, { forcar: !!o.forcar });
       s.resultado.previa = pv;
-      if (!pv.ok) return { ok: false, motivo: pv.problemas.join(" ") };
+      /* Refeito depois de parar no meio: a ficha que já gravou pagou e gastou os componentes. */
+      if (!pv.ok && !(ctx && ME().jaGravou(ctx, pid))) return { ok: false, motivo: pv.problemas.join(" ") };
       if (o.confirmar !== true) { ev(s, "Prévia: " + r.nome + " — " + pv.teste + " DT " + pv.dt + ", " + pv.custoPd + " PD" + (pv.custoPv ? " e " + pv.custoPv + " PV" : "") + "."); return; }
       if (r.modo === "elaborado") {
         if (p.emAndamento && !p.emAndamento.interrompido) return { ok: false, motivo: "Já há um ritual em andamento: conclua ou interrompa." };
@@ -271,6 +272,10 @@
       var pid = String(o.quem || ""), b = fichaDe(fichas, pid);
       if (!b || !ME().podeAgir(papel, pid)) return { ok: false, motivo: "Você não conduz este personagem." };
       var p = blocoP(b), em = p.emAndamento;
+      /* A execução parou no meio, com a ficha já gravada: ela já não está em andamento. */
+      var parada = ME().jaGravou(ctx, pid) ? obj(obj(obj(ctx).inicio).falta).execucao : null;
+      var rp = parada ? p.rituais.filter(function (x) { return x.id === parada.ritual; })[0] : null;
+      if (rp) return executar(e, fichas, o, papel, rolar, s, ctx, b, pid, rp, lista(parada.alvos).map(String));
       if (!em) return { ok: false, motivo: "Nenhum ritual em andamento." };
       if (em.interrompido) return { ok: false, motivo: "O ritual foi interrompido: recomece." };
       if (!configDaMesa(e).ativo) return { ok: false, motivo: "O módulo está desligado: o Mestre decide como encerrar o ritual em andamento." };
@@ -369,18 +374,19 @@
     var mt = M().montar(b, pedido, { permitir20: false });
     if (!mt.ok) return mt;
     var custos = { pd: custoDe(cfg, r), pv: r.custoPv + (fz && fz.alternativa === "pv" ? fz.pv : 0) };
-    if (custos.pd > b.recursos.pd.atual || custos.pv > b.recursos.pv.atual) return { ok: false, motivo: "Custo não pode ser pago." };
+    if (!ME().jaGravou(ctx, pid) && M().faltaPara(b, custos)) return { ok: false, motivo: "Custo não pode ser pago." };
     if (fz && fz.alternativa === "componente") { var c = r.componentes[0]; if (c) consumir(b, c); }
     M().pagarCustos(b, custos);
     r.componentes.filter(function (c) { return c.consome && !c.etapa; }).forEach(function (c) { consumir(b, c); });
     var execId = id();
     histFicha(b, "Conjura " + r.nome + ": custo " + custos.pd + " PD" + (custos.pv ? " e " + custos.pv + " PV" : "") + " (cobrado na confirmação).");
     ev(s, nome(fichas, pid) + " conjura " + r.nome + " — paga " + custos.pd + " PD" + (custos.pv ? " e " + custos.pv + " PV" : "") + ".");
+    s.inicio = ME().comecoDoUso(e, o, { nome: r.nome, para: "", execucao: { ritual: r.id, alvos: alvos } });
     return ME().OPERACOES.teste(e, fichas, { quem: pid, pedido: pedido, contexto: { proc: { tipo: "ritual", ritual: r.id, alvos: alvos, execucao: execId, pavorNaFalha: !!(fz && fz.alternativa === "pavor") } }, confirmar: o.confirmar === true && o.aguardar !== true }, papel, rolar, s, ctx);
   }
 
   /* O teste VALEU: os efeitos do resultado. */
-  if (ME()) ME().gancho("aoFinalizar", function (e, fichas, t, res, s, rolar) {
+  if (ME()) ME().gancho("aoFinalizar", function (e, fichas, t, res, s, rolar, ctx) {
     var cx = obj(t.contexto.proc);
     if (cx.tipo === "ritual" || cx.tipo === "ritualEtapa") garantir(e);
     var b = fichaDe(fichas, t.quem);
@@ -408,7 +414,7 @@
     }
     if (chave === "critico" && !r.efeitos.critico.length) pendente(e, t.quem, r, chave, cx.alvos, "Crítico sem efeito próprio: aplicado o efeito normal; o Mestre pode acrescentar algo.");
     var ativo = { id: id(), ritual: r.nome, alvos: cx.alvos.slice(), duracao: r.duracao, efeitos: [], desde: agora() };
-    efeitos.forEach(function (ef) { aplicarEfeito(e, fichas, t.quem, r, ef, cx.alvos, rolar, s, ativo, chave); });
+    efeitos.forEach(function (ef) { aplicarEfeito(e, fichas, t.quem, r, ef, cx.alvos, rolar, s, ativo, chave, ctx); });
     if (ativo.efeitos.length && r.duracao !== "instantaneo") blocoP(b).ativos.push(ativo);
   });
   function pendente(e, quem, r, resultado, alvos, txt) {
@@ -425,8 +431,10 @@
     }).filter(function (x) { return x && x.b; });
   }
   var EXPIRA_DE = { instantaneo: "teste", rodada: "rodada", cena: "cena", missao: "missao", permanente: "permanente" };
-  function aplicarEfeito(e, fichas, quem, r, ef, alvos, rolar, s, ativo, chave) {
+  function aplicarEfeito(e, fichas, quem, r, ef, alvos, rolar, s, ativo, chave, ctx) {
     if (ef.tipo === "mestre") { pendente(e, quem, r, chave, alvos, ef.texto || "O Mestre narra o efeito."); ev(s, r.nome + ": " + (ef.texto || "efeito narrado pelo Mestre") + " — aguardando o Mestre."); return; }
+    /* Refeito em outra cena, só a cura ainda chega. */
+    if (ef.tipo !== "cura" && !ME().mesmaCena(e, ctx)) { ev(s, r.nome + ": o efeito era da cena que já passou."); return; }
     blocosDosAlvos(e, fichas, quem, ef, alvos).forEach(function (a) {
       if (ef.tipo === "dano") { var d = rolarExpr(ef.valor, rolar); M().aplicarDano(a.b, { valor: d.total, tipo: ef.danoTipo, externo: true }).forEach(function (y) { ev(s, a.nome + " (" + r.nome + ", " + (d.faces.length ? d.expr + " [" + d.faces.join(", ") + "]" : d.total) + "): " + y.texto); }); return; }
       if (ef.tipo === "cura") { var c = rolarExpr(ef.valor, rolar); var n = M().curar(a.b, ef.recurso, c.total); ev(s, a.nome + " recupera " + n + " " + ef.recurso.toUpperCase() + " (" + r.nome + ")."); return; }

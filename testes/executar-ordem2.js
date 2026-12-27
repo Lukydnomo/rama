@@ -8,7 +8,7 @@
    sozinho. Dados sintéticos (as fichas prontas são as dos playtests).
    ===================================================================== */
 
-const ARQUIVOS = ["js/ordem2/catalogo.js", "js/ordem2/regras.js", "js/ordem2/motor.js", "js/ordem2/mesa.js"];
+const ARQUIVOS = ["js/ordem2/catalogo.js", "js/ordem2/gamma.js", "js/ordem2/regras.js", "js/ordem2/motor.js", "js/ordem2/mesa.js"];
 globalThis.window = globalThis;
 for (const caminho of ARQUIVOS) {
   const codigo = await Deno.readTextFile(new URL("../" + caminho, import.meta.url));
@@ -60,7 +60,7 @@ t.grupo("Catálogo · perícias, perfis de regras e fontes");
   t.ok("v9.4: UMA lista (22): a do Alpha + Animais e Ofício do Beta", ch.length === 22 && ["maquinas", "tecnologia", "animais", "metalurgia", "pesquisar"].every((c) => ch.indexOf(c) >= 0) && ch.indexOf("inspecionar") < 0);
   t.ok("o argumento antigo (perfil) não muda a lista", JSON.stringify(K.listaDePericias("beta-vigilia")) === JSON.stringify(K.listaDePericias("alpha-contemporaneo")));
   t.iguais("aliases de entrada: Bruxaria → Ocultismo, Inspecionar → Pesquisar, Ofício → metalurgia", [K.pericia(null, "bruxaria").chave, K.pericia(null, "inspecionar").chave, K.pericia(null, "oficio").chave], ["ocultismo", "pesquisar", "metalurgia"]);
-  t.iguais("  nomes contemporâneos em qualquer ambientação", [K.nomeDaPericia("beta-vigilia", "ocultismo", "vigilia"), K.nomeDaPericia(null, "metalurgia"), K.nomeDaPericia(null, "inspecionar")], ["Ocultismo", "Ofício", "Pesquisar"]);
+  t.iguais("  nomes contemporâneos em qualquer ambientação", [K.nomeDaPericia("beta-vigilia", "ocultismo", "vigilia"), K.nomeDaPericia(null, "metalurgia"), K.nomeDaPericia(null, "inspecionar")], ["Ocultismo", "Ofício", "Inspecionar"]);
   t.igual("Compartilhar usa Pesquisar (um comportamento só)", K.periciaDePesquisa("beta-vigilia"), "pesquisar");
   t.ok("cada divergência tem fonte, escolha e teste", K.DIVERGENCIAS.every((d) => d.fontes && d.escolha && d.teste));
   t.ok("o bloco paranormal é consultável e NÃO conjura (etapa 3)", K.PARANORMAL.disponivel === false && /d20/.test(K.PARANORMAL.texto));
@@ -68,7 +68,7 @@ t.grupo("Catálogo · perícias, perfis de regras e fontes");
 
 t.grupo("Fichas prontas · conferidas com os playtests");
 {
-  t.igual("14 presets (Alan, 5 do Ato II, 8 do Beta)", K.PRESETS.length, 14);
+  t.igual("19 presets (Alan, 5 do Ato II, 8 do Beta, 5 do Gamma)", K.PRESETS.length, 19);
   t.iguais("os do Beta são nível 3", K.PRESETS.filter((p) => p.perfilRegras === "beta-vigilia").map((p) => p.nivel), [3, 3, 3, 3, 3, 3, 3, 3]);
   t.iguais("os do Ato II são nível 6 e Alan nível 2", K.PRESETS.filter((p) => p.perfilRegras === "alpha-contemporaneo").map((p) => p.id + ":" + p.nivel), ["alan:2", "amanda:6", "antonio:6", "heitor:6", "raven:6", "val:6"]);
   const rh = R.dePreset("rhiona");
@@ -78,9 +78,9 @@ t.grupo("Fichas prontas · conferidas com os playtests");
   t.iguais("  Ofício (Metalurgia) d8 preservado com a especialização", (() => { const p = rh.base.pericias.find((x) => x.chave === "metalurgia"); return [p.dado, p.especializacao, p.rotuloImpresso]; })(), [8, "Metalurgia", "Ofício (Metalurgia)"]);
   const val = R.dePreset("val");
   t.iguais("Val 18/32 com a Prontidão unificada (2 PD, rolar de novo); a original fica na procedência", [val.recursos.pv.max, val.recursos.pd.max, val.habilidades[0].ref, R.motorDe(val.habilidades[0]).pd, val.procedencia.habilidadesOriginais[0].ref], [18, 32, "prontidao", 2, "prontidao_alpha"]);
-  t.iguais("Alan: Executor Cientista, PV 10 / PD 16, Ímpeto unificado (5 espaços)", (() => { const a = R.dePreset("alan"); return [a.perfil, a.ocupacao.nome, a.recursos.pv.max, a.recursos.pd.max, R.motorDe(R.habilidadesDoTipo(a, "impeto")[0]).espacos]; })(), ["executor", "Cientista", 10, 16, 5]);
-  t.iguais("Heitor (Executor do Ato II): o Ímpeto unificado — +d4 por 1, passo ou ação extra por 3", (() => { const h = R.dePreset("heitor"); return R.motorDe(R.habilidadesDoTipo(h, "impeto")[0]).opcoes.map((o) => o.custo + ":" + (o.faces || o.efeito)); })(), ["1:4", "3:passoAtributo", "3:acaoExtra"]);
-  t.iguais("Muirenn (Executor Beta): Ímpeto de 5 que esvazia no fim da cena", (() => { const m = R.motorDe(R.habilidadesDoTipo(R.dePreset("muirenn"), "impeto")[0]); return [m.espacos, m.zeraFimCena]; })(), [5, true]);
+  t.iguais("Alan: Executor Cientista, PV 10 / PD 16, Ímpeto unificado (3 espaços)", (() => { const a = R.dePreset("alan"); return [a.perfil, a.ocupacao.nome, a.recursos.pv.max, a.recursos.pd.max, R.motorDe(R.habilidadesDoTipo(a, "impeto")[0]).espacos]; })(), ["executor", "Cientista", 10, 16, 3]);
+  t.iguais("Heitor: o Ímpeto próprio dele — +d4 por 1, +d10 por 2, passo por 3", (() => { const h = R.dePreset("heitor"); return R.motorDe(R.habilidadesDoTipo(h, "impeto")[0]).opcoes.map((o) => o.custo + ":" + (o.faces || o.efeito)); })(), ["1:4", "2:10", "3:passoAtributo"]);
+  t.iguais("Muirenn (Executor Beta): Ímpeto de 3 que esvazia no fim da cena", (() => { const m = R.motorDe(R.habilidadesDoTipo(R.dePreset("muirenn"), "impeto")[0]); return [m.espacos, m.zeraFimCena]; })(), [3, true]);
   t.iguais("Foco Mental de Alan 2 PD/+d4 e de Amanda 4 PD/+d8", [R.motorDe(R.dePreset("alan").habilidades[0]).pd, R.motorDe(R.dePreset("amanda").habilidades[1]).faces], [2, 8]);
   t.ok("PV/PD dos presets são os impressos (Sorcha 22, Guardiã já anotada)", R.dePreset("sorcha").recursos.pv.max === 22);
   const c1 = R.dePreset("rhiona"), c2 = R.dePreset("rhiona");
@@ -94,22 +94,13 @@ t.grupo("Fichas prontas · conferidas com os playtests");
   t.ok("um preset desatualizado só avisa", (() => { const b = R.dePreset("rowan"); b.procedencia.versaoDados = K.VERSAO_DADOS + 1; const antes = JSON.stringify(b.base); const n = R.normalizar(b); return R.presetDesatualizado(n) && JSON.stringify(n.base) === antes; })());
 }
 
-t.grupo("Criação guiada (experimental) e livre");
+t.grupo("Criação guiada antiga (só dados) e livre");
 {
-  const base = { perfilRegras: "beta-vigilia", perfil: "executor", ocupacaoNome: "Ferreira", ocupacaoId: "ferreira", atributos: { fisico: 8, mente: 8, emocao: 6 }, pericias: [{ chave: "luta", dado: 8 }, { chave: "vigor", dado: 8 }, { chave: "atletismo", dado: 8 }, { chave: "medicina", dado: 6 }, { chave: "furtividade", dado: 4 }] };
-  t.ok("d6 nos três e 2 passos livres; 8 passos de perícia, teto d8", R.conferirGuiada(base).ok, R.conferirGuiada(base).erros.join("; "));
-  t.ok("3 passos de atributo é demais", !R.conferirGuiada(Object.assign({}, base, { atributos: { fisico: 10, mente: 8, emocao: 6 } })).ok);
-  t.ok("d10 é o teto do atributo na guiada (d12 recusado)", !R.conferirGuiada(Object.assign({}, base, { atributos: { fisico: 12, mente: 6, emocao: 6 } })).ok);
-  t.ok("d20 recusado na guiada", R.conferirGuiada(Object.assign({}, base, { atributos: { fisico: 20, mente: 6, emocao: 6 } })).erros.some((e) => /d20/.test(e)));
-  t.ok("perícia d10 recusada (teto d8)", !R.conferirGuiada(Object.assign({}, base, { pericias: [{ chave: "luta", dado: 10 }] })).ok);
-  t.ok("mais de 8 passos de perícia recusado", !R.conferirGuiada(Object.assign({}, base, { pericias: [{ chave: "luta", dado: 8 }, { chave: "vigor", dado: 8 }, { chave: "atletismo", dado: 8 }, { chave: "medicina", dado: 8 }, { chave: "crime", dado: 6 }] })).ok);
-  const g = R.deGuiada(Object.assign({}, base, { habilidadeOcupacao: "segredo_do_aco" }));
-  t.iguais("nível 1, 16 PV e 12 PD de referência", [g.bloco.nivel, g.bloco.recursos.pv.max, g.bloco.recursos.pd.max, g.bloco.modoCriacao], [1, 16, 12, "guiada"]);
-  t.iguais("  habilidade de perfil (Ímpeto unificado) + a de ocupação escolhida", g.bloco.habilidades.map((h) => h.ref), ["impeto", "segredo_do_aco"]);
-  const g2 = R.deGuiada(Object.assign({}, base, { pv: 20, pd: 10 }));
-  t.iguais("  PV/PD editáveis, marcados como editados", [g2.bloco.recursos.pv.max, g2.bloco.escolhas.pvPdReferencia.editados], [20, true]);
-  const g3 = R.deGuiada(Object.assign({}, base, { ambientacao: "contemporaneo", perfil: "executor", ocupacaoNome: "Bartender", ocupacaoId: "" }));
-  t.iguais("contemporâneo: o mesmo Ímpeto (a ambientação não muda a regra); ocupação personalizada sem habilidade", [g3.bloco.habilidades.map((h) => h.ref).join(","), g3.bloco.ocupacao.personalizada, g3.bloco.ambientacao], ["impeto", true, "contemporaneo"]);
+  t.ok("a criação guiada experimental saiu das regras", !R.GUIADA && !R.deGuiada && !R.conferirGuiada);
+  const antiga = { versao: 1, modoCriacao: "guiada", nivel: 1, perfil: "executor", ocupacao: { id: "ferreira", nome: "Ferreira" }, base: { atributos: { fisico: 8, mente: 8, emocao: 6 }, pericias: [{ chave: "luta", dado: 8 }, { chave: "pesquisar", dado: 6 }] }, recursos: { pv: { max: 16, atual: 9 }, pd: { max: 12, atual: 12 } }, habilidades: [{ ref: "impeto" }, { ref: "segredo_do_aco" }], escolhas: { pvPdReferencia: { pv: 16, pd: 12, editados: false } } };
+  const g = R.normalizar(antiga);
+  t.iguais("  uma ficha criada por ela continua com PV, PD, dados e habilidades", [g.recursos.pv, g.recursos.pd, g.base.atributos, g.habilidades.map((h) => h.ref), g.modoCriacao], [{ max: 16, atual: 9 }, { max: 12, atual: 12 }, { fisico: 8, mente: 8, emocao: 6 }, ["impeto", "segredo_do_aco"], "guiada"]);
+  t.iguais("  sem vocação nem natureza deduzidas", [g.vocacao.id, g.natureza], ["", ""]);
   const livre = R.normalizar({ perfilRegras: "alpha-contemporaneo", nivel: 10, base: { atributos: { fisico: 12, mente: 20, emocao: 4 } }, recursos: { pv: { max: 40 }, pd: { max: 50 } } });
   t.iguais("livre aceita direto (nível 10, d20 por efeito anotado)", [livre.nivel, livre.base.atributos.mente, livre.recursos.pv.atual], [10, 20, 40]);
 }
@@ -135,7 +126,7 @@ t.grupo("Testes · soma, RA/RB, crítico, falha crítica (Alpha pp. 18–20; Bet
   t.ok("no máximo quatro dados por teste", !extra.ok && /quatro/.test(extra.motivo));
   const m8 = MO.montar(b, { pericia: "luta", atributo: "mente", rotulo: "Luta com Mente" });
   t.iguais("o Mestre troca o atributo do teste (d6 de Mente + d10 de Luta)", [m8.montagem.dados.map((d) => d.faces), m8.montagem.atributoTrocado], [[6, 10], true]);
-  t.igual("DT padrão 7", m8.montagem.dt, 7);
+  t.iguais("DT padrão 10 (Média); ataque e lesão seguem 7", [m8.montagem.dt, MO.montar(b, { pericia: "luta", tipo: "ataque" }).montagem.dt], [10, 7]);
   const passo = MO.montar(b, { pericia: "luta", passos: [{ alvo: "pericia", n: 2 }] });
   t.igual("passo além de d12 para em d12 (sem d20 autorizado)", passo.montagem.dados[1].faces, 12);
   const passo20 = MO.montar(b, { pericia: "luta", passos: [{ alvo: "pericia", n: 2 }] }, { permitir20: true });
@@ -215,7 +206,7 @@ t.grupo("Habilidades · Análise, Ímpeto, Prontidão, Avaliação");
   /* Avaliação (v9.4: o efeito da Análise) em Amanda, do Ato II. */
   const ma = mesa("alpha-contemporaneo", ["amanda"]);
   const av = () => R.habilidadesDoTipo(ma.fichas.amanda.bloco, "analise")[0];
-  t.iguais("Amanda: Avaliação com o efeito unificado (marcadores, sem custo de PD)", [av().ref, av().nome, R.motorDe(av()).maximo], ["avaliacao", "Avaliação", 4]);
+  t.iguais("Amanda: Avaliação com o efeito unificado (marcadores, sem custo de PD)", [av().ref, av().nome, R.motorDe(av()).maximo], ["avaliacao", "Análise", 4]);
   const pdAm = ma.fichas.amanda.bloco.recursos.pd.atual;
   ap(ma, { tipo: "usarHabilidade", quem: "amanda", habilidade: av().id }, jog("amanda"));
   ap(ma, { tipo: "usarHabilidade", quem: "amanda", habilidade: av().id }, jog("amanda"));
@@ -278,15 +269,15 @@ t.grupo("Dano, armadura, lesão e trauma (Beta pp. 21–24)");
   MO.fimDeRodada(rh, 2);
   t.iguais("  testa no fim da rodada seguinte, DT 10 (o rótulo \"teste de morte\" é o de lesão)", [rh.estado.pendentes.length, rh.estado.pendentes[0].dt], [1, 10]);
   const falha = MO.resolver(montagem([10, 8], { dt: 10 }), { faces: [2, 3], pavor: 0 }, {});
-  MO.resolverPendente(rh, rh.estado.pendentes[0].id, falha, fila(10), 2);
-  t.iguais("  falha: d20 na tabela → 10 Laceração Profunda (máx. PV −2) e sai de moribundo", [rh.estado.lesoes.map((l) => l.ref), R.pvMax(rh), rh.estado.moribundo], [["laceracao"], 20, false]);
+  MO.resolverPendente(rh, rh.estado.pendentes[0].id, falha, fila(11), 2);
+  t.iguais("  falha: d20 na tabela → 11 Laceração Profunda (máx. PV −2) e sai de moribundo", [rh.estado.lesoes.map((l) => l.ref), R.pvMax(rh), rh.estado.moribundo], [["laceracao"], 20, false]);
   MO.aplicarDano(rh, { valor: 1, tipo: "fisico" });
-  MO.resolverPendente(rh, rh.estado.pendentes[0].id, MO.resolver(montagem([10, 8], { dt: 13 }), { faces: [2, 3], pavor: 0 }, {}), fila(10), 3);
+  MO.resolverPendente(rh, rh.estado.pendentes[0].id, MO.resolver(montagem([10, 8], { dt: 13 }), { faces: [2, 3], pavor: 0 }, {}), fila(11), 3);
   t.igual("duplicata de Laceração acumula", rh.estado.lesoes.filter((l) => l.ref === "laceracao").length, 2);
   MO.aplicarDano(rh, { valor: 1, tipo: "fisico" });
-  MO.resolverPendente(rh, rh.estado.pendentes[0].id, MO.resolver(montagem([10, 8], { dt: 16 }), { faces: [2, 3], pavor: 0 }, {}), fila(11, 11, 14), 3);
+  MO.resolverPendente(rh, rh.estado.pendentes[0].id, MO.resolver(montagem([10, 8], { dt: 16 }), { faces: [2, 3], pavor: 0 }, {}), fila(12, 12, 16), 3);
   MO.aplicarDano(rh, { valor: 1, tipo: "fisico" });
-  MO.resolverPendente(rh, rh.estado.pendentes[0].id, MO.resolver(montagem([10, 8], { dt: 19 }), { faces: [2, 3], pavor: 0 }, {}), fila(11, 15), 3);
+  MO.resolverPendente(rh, rh.estado.pendentes[0].id, MO.resolver(montagem([10, 8], { dt: 19 }), { faces: [2, 3], pavor: 0 }, {}), fila(12, 16), 3);
   t.iguais("outra duplicata rola de novo (Sem Olho repetido → Músculo)", rh.estado.lesoes.map((l) => l.ref), ["laceracao", "laceracao", "semOlho", "musculo"]);
   t.iguais("  modificador numérico: −1 em Percepção (Sem Olho)", R.modificadorNumerico(rh, "percepcao", "mente").valor, -1);
   MO.fimDeCena(rh);
@@ -303,7 +294,7 @@ t.grupo("Dano, armadura, lesão e trauma (Beta pp. 21–24)");
   const pn = nl.estado.pendentes[0];
   t.iguais("não letal anotado à parte; zero pela soma → +d6 no teste e 2d20", [nl.recursos.naoLetal, pn.naoLetal, MO.pedidoDoPendente(nl, pn).bonus[0].faces], [10, true, 6]);
   MO.resolverPendente(nl, pn.id, MO.resolver(montagem([6, 4, 6]), { faces: [2, 1, 3], pavor: 0 }, {}), fila(3, 19), 1);
-  t.ok("  2d20 escolhendo o melhor (3 e 19 → Contusão)", nl.efeitos.some((e) => e.fonte === "Contusão"));
+  t.ok("  2d20 escolhendo o melhor (3 e 19 → Cicatriz Assustadora)", nl.estado.lesoes.some((l) => l.ref === "cicatriz"));
   /* Morte lenta. */
   const ml = R.dePreset("sira");
   MO.aplicarDano(ml, { valor: 99, tipo: "fisico" });
@@ -325,7 +316,7 @@ t.grupo("Dano, armadura, lesão e trauma (Beta pp. 21–24)");
   const tr2 = R.dePreset("cavan");
   MO.pagarCustos(tr2, { pd: 15 });
   t.iguais("gasto voluntário até 0 PD não dispara trauma", [tr2.recursos.pd.atual, tr2.estado.pendentes.length], [0, 0]);
-  MO.resolverPendente(tr, tr.estado.pendentes[0].id, MO.resolver(montagem([6, 8], { dt: 7 }), { faces: [2, 3], pavor: 0 }, {}), fila(5), 1);
+  MO.resolverPendente(tr, tr.estado.pendentes[0].id, MO.resolver(montagem([6, 8], { dt: 7 }), { faces: [2, 3], pavor: 0 }, {}), fila(6), 1);
   MO.aplicarDano(tr, { valor: 2, tipo: "emocional" });
   t.ok("TEPT: +1 no dano emocional", tr.historico.some((h) => /Estresse/.test(h.texto)) && tr.estado.pendentes.length === 1);
   const rv = R.dePreset("raven");
@@ -363,7 +354,7 @@ t.grupo("Combate Beta · fases, simultaneidade e ataque mútuo (pp. 18–21)");
   t.iguais("  maior acerta, menor não", (() => { const a = MO.resolver(montagem([8, 8]), { faces: [6, 4], pavor: 0 }, {}), b = MO.resolver(montagem([8, 8]), { faces: [4, 4], pavor: 0 }, {}); const r = MO.ataqueMutuo(a, b); return [r.acertaA, r.acertaB]; })(), [true, false]);
   const mod = MO.modificadoresDeAtaque({ alcance: "longo", cobertura: "leve", distancia: true, ocultacao: "leve" });
   t.iguais("modificadores: longo +3, cobertura leve +3 (DT 13), ocultação −1 passo", [mod.dt, mod.passos], [13, -1]);
-  t.iguais("alvo caído: +1 passo corpo a corpo, DT +3 à distância (p. 21)", [MO.modificadoresDeAtaque({ alvoCaido: true }).passos, MO.modificadoresDeAtaque({ alvoCaido: true, distancia: true }).dt], [1, 10]);
+  t.iguais("alvo caído: +1 passo corpo a corpo, sem mexer na DT à distância (Gamma p. 61)", [MO.modificadoresDeAtaque({ alvoCaido: true }).passos, MO.modificadoresDeAtaque({ alvoCaido: true, distancia: true }).dt], [1, 7]);
   t.ok("cobertura total impede o ataque", !MO.modificadoresDeAtaque({ cobertura: "total" }).ok);
 
   const m = mesa("beta-vigilia", ["rowan", "rhiona"]);
@@ -382,7 +373,7 @@ t.grupo("Combate Beta · fases, simultaneidade e ataque mútuo (pp. 18–21)");
   const pvRowanAntes = m.fichas.rowan.bloco.recursos.pv.atual;
   ap(m, { tipo: "aplicarFase" });
   t.iguais("simultâneo: o NPC cai e o disparo dele também acerta Rowan", [npc.bloco.recursos.pv.atual, pvRowanAntes - m.fichas.rowan.bloco.recursos.pv.atual], [0, 7]);
-  ap(m, { tipo: "aplicarFase" }, MESTRE, fila(4, 4));
+  ap(m, { tipo: "aplicarFase" }, MESTRE, fila(4, 4, 2)); /* alvo inconsciente: +d10 */
   ap(m, { tipo: "aplicarFase" });
   const decl = m.e.combate.declaracoes.find((d) => d.ator === "pc-rhiona");
   t.igual("quem caiu antes do corpo a corpo não é atacado/age depois: a ação de Rhiona segue, o NPC fora não age", m.e.combate.participantes.find((p) => p.id === npc.id).bloco.estado.inconsciente, true);
@@ -508,7 +499,7 @@ t.grupo("Normalização · sem conversão silenciosa");
   const b = R.dePreset("rhiona");
   const n = R.normalizar(JSON.parse(JSON.stringify(b)));
   t.ok("normalizar é estável", JSON.stringify(n) === JSON.stringify(R.normalizar(JSON.parse(JSON.stringify(n)))));
-  t.iguais("perfil desconhecido: regras unificadas, ambientação padrão (contemporâneo)", (() => { const x = R.normalizar({ perfilRegras: "gama" }); return [x.regras, x.versaoRegras, x.ambientacao, x.perfilRegras]; })(), [K.REGRAS.id, 1, "contemporaneo", undefined]);
+  t.iguais("perfil desconhecido: regras unificadas, ambientação padrão (contemporâneo)", (() => { const x = R.normalizar({ perfilRegras: "gama" }); return [x.regras, x.versaoRegras, x.ambientacao, x.perfilRegras]; })(), [K.REGRAS.id, K.REGRAS.versao, "contemporaneo", undefined]);
   t.ok("o resumo da mesa não inventa números", (() => { const r = R.resumoParaMesa(b); return r.pv.max === 22 && r.pd.max === 12 && r.ambientacao === "vigilia"; })());
   const e = ME.normalizar(JSON.parse(JSON.stringify(ME.estadoVazio("alpha-contemporaneo"))));
   t.iguais("mesa antiga: perfil vira ambientação; regra única", [e.ambientacao, e.regras, e.perfil], ["contemporaneo", K.REGRAS.id, undefined]);

@@ -1,0 +1,64 @@
+/* =====================================================================
+   R.A.M.A. — Modern20 · o item do inventário de Ordem Paranormal
+   ---------------------------------------------------------------------
+   A camada sobre css/ordem-item.css: a mesma organização, com a letra, o
+   canto e o tom suave do Modern20. Só forma; as cores saem do tema.
+   ===================================================================== */
+
+:root[data-interface="modern20"] {
+  & .oi-item { border-color: var(--m20-borda); border-radius: var(--m20-raio-cartao); }
+  & .oi-item:has(> .oi-gaveta[open]) { border-color: var(--m20-borda-controle); box-shadow: var(--m20-sombra-1, none); }
+  & .oi-item--em-uso { background: linear-gradient(var(--m20-destaque-suave), var(--m20-destaque-suave)), var(--fundo-superficie); box-shadow: none; }
+  & .oi-item--consulta { border: 0; border-radius: 0; background: none; box-shadow: none; }
+
+  & .oi-topo { padding-top: 6px; }
+  & .oi-item--consulta > .oi-topo { padding: 0; }
+  & .oi-tipo { border-radius: 6px; background: var(--m20-realce); }
+  & .oi-cabeca > .recolhivel__titulo { font-size: calc(var(--texto-base) * 1.07); }
+  & .oi-linha-tipo, & .oi-lugar, & .oi-registro, & .oi-marca, & .oi-mod__natureza { font-size: var(--m20-texto-apoio); }
+
+  /* Rótulo em letra normal: sem caixa-alta, ele não disputa com o valor. */
+  & .oi-leitura__rotulo, & .oi-fato dt { font-size: var(--texto-mini); letter-spacing: 0; text-transform: none; }
+  & .oi-leitura { border-radius: var(--m20-raio-controle); }
+  & .oi-leitura__valor { font-size: calc(var(--texto-medio) * 1.06); font-weight: 650; font-feature-settings: "tnum"; }
+  & .oi-leitura__nota { font-size: var(--texto-mini); }
+  & .oi-leitura--acao {
+    border-color: var(--m20-borda-controle);
+    transition: background var(--m20-mov-estado) var(--m20-curva-mover), border-color var(--m20-mov-estado) var(--m20-curva-mover), transform var(--m20-mov-toque) var(--m20-curva-mover);
+  }
+  & .oi-leitura--acao:hover:not(:disabled) { border-color: var(--cor-traco-media); background: var(--m20-realce-forte); }
+  & .oi-leitura--acao:active:not(:disabled) { transform: scale(var(--m20-pressao)); }
+
+  & .oi-gaveta[open] ~ .oi-corpo { padding: var(--e3); border-top-color: var(--m20-borda); }
+  & .oi-item--consulta > .oi-corpo { border-top-color: var(--m20-borda); }
+  & .oi-secao__titulo { font-size: var(--m20-texto-apoio); font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--cor-texto); }
+  & .oi-secao__titulo::after { content: none; }
+  & .oi-texto__titulo { font-weight: 600; }
+
+  & .oi-alerta { padding: var(--e1) var(--e3); border-color: transparent; border-radius: var(--m20-raio-controle); background: var(--m20-realce); }
+  & .oi-alerta--restricao { background: var(--m20-aviso-suave); }
+  & .oi-alerta--ativo { background: var(--m20-destaque-suave); }
+  & .oi-alerta--condicao { border-color: var(--m20-borda-controle); background: none; }
+
+  @container oi-lista (max-width: 20em) {
+    & .oi-gaveta[open] ~ .oi-corpo { padding: var(--e3) var(--e2); }
+    & .oi-leitura .oi-leitura__valor { font-size: calc(var(--texto-base) * 1.1); }
+  }
+
+  /* A letra do Modern20 é mais estreita: sobra para o nome. */
+  @container oi-lista (min-width: 80em) {
+    & .oi-item:not(.oi-item--consulta) { grid-template-columns: minmax(0, 1fr) minmax(0, 40em) auto; }
+  }
+
+  & .oi-conta__valor { font-feature-settings: "tnum"; }
+  & .oi-conta__linha--total { border-top-color: var(--m20-borda-controle); }
+  & .oi-mod.bib-elemento, & .oi-fato.bib-elemento { padding-left: var(--e3); }
+
+  /* Colados, os cartões viram uma lista: canto só nas pontas. */
+  &[data-densidade="compacta"] .itens > .oi-item { border-radius: 0; }
+  &[data-densidade="compacta"] .itens > .oi-item:first-child { border-radius: var(--m20-raio-cartao) var(--m20-raio-cartao) 0 0; }
+  &[data-densidade="compacta"] .itens > .oi-item:last-child { border-radius: 0 0 var(--m20-raio-cartao) var(--m20-raio-cartao); }
+  &[data-densidade="compacta"] .itens > .oi-item:only-child { border-radius: var(--m20-raio-cartao); }
+  &[data-densidade="compacta"] .oi-topo { padding-block: 2px; }
+  &[data-densidade="compacta"] .oi-gaveta[open] ~ .oi-corpo { padding: var(--e2) var(--e3); }
+}

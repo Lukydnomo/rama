@@ -26,7 +26,7 @@ const ARQ = ["js/config.js", "js/util.js", "js/sistemas.js", "js/dados.js", "js/
   "js/goblins/catalogo.js", "js/goblins/regras.js",
   "js/vampiro/catalogo.js", "js/vampiro/dados.js", "js/vampiro/disciplinas-dados.js", "js/vampiro/poderes.js", "js/vampiro/regras.js",
   "js/oblivio/catalogo.js", "js/oblivio/regras.js",
-  "js/ordem2/catalogo.js", "js/ordem2/regras.js",
+  "js/ordem2/catalogo.js", "js/ordem2/gamma.js", "js/ordem2/regras.js",
   "js/brutal/catalogo.js", "js/brutal/regras.js",
   "js/validacao.js", "js/criaturas.js", "js/homebrew-adaptadores.js", "js/pacotes-homebrew.js"];
 for (const c of ARQ) {

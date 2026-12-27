@@ -598,10 +598,33 @@
      opcoes:
        campanha        os dados da campanha (regrasOrdem, nome, id)
        personagens()   os cartões da campanha (para a prévia)
-       salvar(ops)     → Promise da resposta do salvar_campanha
+       salvar(ops, botao)   manda gravar, avisa e volta por um destes:
      O rascunho fica nesta tela até "Salvar regras"; o servidor confere e
-     escreve o histórico.
+     escreve o histórico. Devolve
+       caixa           o elemento
+       gravou(ops)     estas já são as da campanha
+       problemas(ls)   o que o servidor não aceitou
+       acompanhar(regras, daqui)   como a campanha está agora: ver `juntar`
      ================================================================= */
+
+  /* As regras mudaram em outra tela com um rascunho aberto nesta. Fica o que a
+     pessoa mudou, sai o que ela tirou, e o resto é o de lá, também na ordem.
+     Em `duas`, as que mudaram dos dois lados: vale a do rascunho, e a tela diz.
+     A que alguém mudou lá não some porque foi tirada aqui. */
+  function juntar(base, meu, agora) {
+    var b = U.indexar(base), m = U.indexar(meu), a = U.indexar(agora), fica = {}, duas = [], sai = [];
+    function ordem(lista) { return lista.map(function (op) { return op.id; }).filter(function (id) { return b[id] && m[id] && a[id]; }).join(); }
+    Object.keys(Object.assign({}, b, m, a)).forEach(function (id) {
+      if (U.iguais(m[id], b[id])) fica[id] = a[id];
+      else if (U.iguais(a[id], b[id]) || U.iguais(a[id], m[id])) fica[id] = m[id];
+      else { fica[id] = m[id] || a[id]; duas.push(fica[id]); }
+    });
+    (ordem(meu) !== ordem(base) ? meu.concat(agora) : agora.concat(meu)).forEach(function (op) {
+      if (fica[op.id]) sai.push(copia(fica[op.id]));
+      delete fica[op.id];
+    });
+    return { operacoes: sai, duas: duas };
+  }
 
   function exemploDeFicha() {
     return R().normalizar({ classe: "combatente", origem: "academico", nex: 5, atributos: { agi: 1, for: 1, int: 1, pre: 1, vig: 1 } });
@@ -617,14 +640,15 @@
   function painelDaCampanha(opcoes) {
     var mm = M(), r = R();
     var caixa = el("div.pilha.mesa-campanha");
-    if (!mm || !r || !r.previaDoAlvo) return el("p.t-mini", { texto: "As regras da mesa não carregaram nesta página." });
+    function nada() {}
+    if (!mm || !r || !r.previaDoAlvo) return { caixa: el("p.t-mini", { texto: "As regras da mesa não carregaram nesta página." }), gravou: nada, problemas: nada, acompanhar: nada };
     var guardadas = mm.normalizarRegrasDaCampanha(opcoes.campanha.regrasOrdem);
     var rascunho = copia(guardadas.operacoes);
     var info = { id: opcoes.campanha.id, nome: opcoes.campanha.nome };
     var amostraEscolhida = "";
     var rot = function (id) { return r.rotuloDoAlvo(id, {}); };
     var alvos = alvosDisponiveis("campanha", null, null, null);
-    var problemasDoServidor = [];
+    var problemasDoServidor = [], mudaramLa = [];
 
     function amostras() {
       var lista = (opcoes.personagens ? opcoes.personagens() || [] : []).filter(function (p) {
@@ -636,6 +660,7 @@
       return lista;
     }
     function mudou() { return JSON.stringify(rascunho) !== JSON.stringify(guardadas.operacoes); }
+    function mexeu() { if (opcoes.aoMexer) opcoes.aoMexer(); pintar(); }
     function editar(op, alvo) {
       var lista = amostras();
       var amostra = lista.filter(function (a) { return a.id === amostraEscolhida; })[0] || lista[0];
@@ -654,7 +679,7 @@
           var i = rascunho.map(function (x) { return x.id; }).indexOf(nova.id);
           if (i >= 0) rascunho[i] = nova; else rascunho.push(nova);
           problemasDoServidor = [];
-          pintar();
+          mexeu();
         },
       });
     }
@@ -665,24 +690,23 @@
       if (k < 0 || k + passo < 0 || k + passo >= mesmos.length) return;
       var a = mesmos[k], b = mesmos[k + passo];
       var t = rascunho[a]; rascunho[a] = rascunho[b]; rascunho[b] = t;
-      pintar();
+      mexeu();
     }
 
-    async function salvar(botao) {
-      var resp = await UI.ocupar(botao, function () { return opcoes.salvar(rascunho); }, { rotulo: "Salvando…" });
-      if (!resp || resp.ignorado) return;
-      if (!resp.ok) {
-        problemasDoServidor = resp.problemas || [];
-        if (!problemasDoServidor.length) UI.avisoDeFalha(resp, "gravação das regras da mesa");
-        pintar();
-        return;
-      }
-      var novas = resp.dados && resp.dados.regrasOrdem ? resp.dados.regrasOrdem : { operacoes: rascunho, historico: guardadas.historico };
-      guardadas = mm.normalizarRegrasDaCampanha(novas);
-      rascunho = copia(guardadas.operacoes);
+    function gravou(operacoes) {
+      guardadas = { operacoes: copia(operacoes), historico: guardadas.historico };
       problemasDoServidor = [];
-      UI.avisoOk("Regras da mesa salvas. As fichas da campanha calculam com elas na próxima abertura.");
-      if (opcoes.aoSalvar) opcoes.aoSalvar(resp);
+      mudaramLa = [];
+      pintar();
+    }
+    function acompanhar(regras, daqui) {
+      var novas = mm.normalizarRegrasDaCampanha(regras);
+      if (!daqui && !U.iguais(novas.operacoes, guardadas.operacoes)) {
+        var x = juntar(guardadas.operacoes, rascunho, novas.operacoes);
+        rascunho = x.operacoes;
+        mudaramLa = x.duas;
+      } else if (!mudou()) rascunho = copia(novas.operacoes);
+      guardadas = novas;
       pintar();
     }
 
@@ -730,11 +754,11 @@
             acoes.push(botaoMini("Editar", "Editar " + mm.descrever(op) + " de " + rot(alvo), function () { editar(op); }));
             acoes.push(botaoMini(op.ativo === false ? "Ativar" : "Desativar", null, function () {
               if (op.ativo === false) delete op.ativo; else op.ativo = false;
-              pintar();
+              mexeu();
             }, "r-botao--fantasma"));
             acoes.push(botaoMini("Remover", "Remover " + mm.descrever(op) + " de " + rot(alvo), function () {
               rascunho = rascunho.filter(function (x) { return x.id !== op.id; });
-              pintar();
+              mexeu();
             }, "r-botao--fantasma"));
             return linhaDoPasso(passo, acoes);
           })),
@@ -761,13 +785,14 @@
         cartoes.length ? null : el("p.t-mini", { texto: "Nenhuma regra. As fichas calculam pelas regras do livro." }),
       ].concat(cartoes, [
         problemas.length ? el("ul.mesa-editor__problemas", { role: "alert" }, problemas.map(function (x) { return el("li", { texto: x }); })) : null,
+        mudaramLa.length && mudou() ? el("p.t-mini.t-aviso", { role: "status", texto: "Mudaram aqui e em outra tela: " + mudaramLa.map(function (op) { return rot(op.alvo); }).join(", ") + ". Aqui está a sua versão; salvar a põe no lugar da de lá, e Descartar traz a de lá." }) : null,
         el("div.faixa", {}, [
           botaoMini("+ Regra", null, function () { editar(null); }),
           mudou() ? el("span.t-mini.t-aviso", { role: "status", texto: "Alterações não salvas." }) : null,
-          mudou() ? el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Descartar", onclick: function () { rascunho = copia(guardadas.operacoes); problemasDoServidor = []; pintar(); } }) : null,
+          mudou() ? el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Descartar", onclick: function () { rascunho = copia(guardadas.operacoes); problemasDoServidor = []; mexeu(); } }) : null,
           el("button.r-botao.r-botao--principal", {
             type: "button", texto: "Salvar regras", disabled: !mudou() || ciclos.length > 0 ? true : null,
-            onclick: function (ev) { salvar(ev.currentTarget); },
+            onclick: function (ev) { opcoes.salvar(copia(rascunho), ev.currentTarget); },
           }),
         ]),
         historico.length
@@ -785,7 +810,7 @@
     }
 
     pintar();
-    return caixa;
+    return { caixa: caixa, gravou: gravou, acompanhar: acompanhar, problemas: function (lista) { problemasDoServidor = lista; pintar(); } };
   }
 
   function dataHora(iso) {

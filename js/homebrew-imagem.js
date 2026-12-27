@@ -26,7 +26,11 @@
                           (o símbolo de um ritual Homebrew)
 
    Permissão: o servidor confere o registro a cada pedido (o dono ou o
-   público; num pacote, a porta do pacote). Este cache é da página.
+   público; num pacote, a porta do pacote). Este cache é da página, e
+   `esquecer(ids)` o esvazia quando uma criação mudou ou saiu do alcance: a
+   resposta de um pedido feito antes disso não o enche de novo.
+   `conferir({ id: versão ou null })` faz o mesmo com o que a lista da
+   biblioteca diz ter outra imagem, ou nenhuma.
    ===================================================================== */
 
 (function (global) {
@@ -45,6 +49,15 @@
   /* id → { mini, versao } | null (pedida e sem imagem) */
   var miniaturas = {};
   var grandes = {};
+  /* id → a versão do que está em `grandes`. A falta de imagem também tem uma:
+     a hora em que a tiraram, ou "" se nunca houve. Sem entrada, um servidor de
+     antes não a disse. */
+  var versoes = {};
+  /* id → a versão que a biblioteca disse por último (null: sem imagem). */
+  var naLista = {};
+  /* id → quantas vezes o que se sabia dela deixou de valer. */
+  var epocas = {};
+  function epoca(id) { return epocas[id] || 0; }
   var naFila = {};
   var esperando = {};
   var fila = [];
@@ -94,15 +107,55 @@
 
   /* ---------- gravar ---------- */
 
-  async function enviar(id, imagem) {
+  /* `criacao`: a imagem acompanha uma criação nova. Se alguém já decidiu
+     outra coisa sobre a dela, fica o que está lá (`mantida`). `visto`: a
+     versão do que o editor mostrava; se outra decisão entrou depois, ela
+     fica (`imagem_mudou`). */
+  async function enviar(id, imagem, criacao, visto) {
     var mini = imagem ? await gerarMiniatura(imagem) : "";
-    var r = await API().salvarImagemCriatura(id, imagem || "", mini || undefined);
-    if (r && r.ok) {
-      if (imagem) { miniaturas[id] = { mini: mini || imagem, versao: (r.dados && r.dados.atualizadoEm) || String(Date.now()) }; grandes[id] = imagem; }
-      else { miniaturas[id] = null; delete grandes[id]; }
-      pintarSlotsDe(id);
+    var r = await API().salvarImagemCriatura(id, imagem || "", mini || undefined, !!criacao, visto);
+    /* Aceita, recusada ou sem resposta, o que se sabia dela é de antes. */
+    esquecer([id]);
+    if (!r || !r.ok) return r;
+    var d = r.dados || {};
+    if (d.mantida) {
+      UI().avisoAtencao(d.removida ? "A imagem desta criação foi retirada em outra sessão, e ela continua sem nenhuma."
+        : "Esta criação já tinha outra imagem, posta em outra sessão, e ela foi mantida.", { duracao: 9000 });
+      return r;
     }
+    var quando = d.atualizadoEm || "";
+    miniaturas[id] = imagem ? { mini: mini || imagem, versao: quando || String(Date.now()) } : null;
+    grandes[id] = imagem || "";
+    if (quando) { versoes[id] = quando; naLista[id] = imagem ? quando : null; }
+    pintarSlotsDe(id);
     return r;
+  }
+
+  /* A de outra conta pode ter mudado, ou não estar mais ao alcance: o que
+     for mostrado de novo pede de novo. */
+  function esquecer(ids) { ids.forEach(function (id) { epocas[id] = epoca(id) + 1; delete miniaturas[id]; delete grandes[id]; delete versoes[id]; }); }
+
+  /* `agora`: o que a lista da biblioteca acabou de dizer. O que está guardado
+     de outra versão não vale mais, nem a resposta que ainda vem de antes. */
+  function conferir(agora) {
+    esquecer(Object.keys(agora).filter(function (id) {
+      var v = agora[id], antes = naLista[id], m = miniaturas[id], g = grandes[id];
+      naLista[id] = v;
+      return (antes !== undefined && antes !== v) || (m !== undefined && (m ? m.versao : null) !== v) ||
+        (g !== undefined && versoes[id] !== undefined && (g ? versoes[id] : null) !== v);
+    }));
+  }
+
+  /* A imagem inteira que o servidor acabou de mandar. */
+  function guardarGrande(id, dados) { grandes[id] = dados.imagem || ""; if (dados.versao !== undefined) versoes[id] = dados.versao; }
+
+  /* Por que a imagem não entrou, para quem já teve a criação salva. */
+  function naoSubiu(r, oque, removida) {
+    var porque = ", mas a imagem não " + (removida ? "foi removida" : "subiu") + ": a anterior continua. Abra o editor e tente de novo.";
+    if (r && r.erro === "imagem_mudou") porque = r.dados && r.dados.removida ? ", mas a imagem não: em outra tela tiraram a que havia, e a criação ficou sem nenhuma. Abra o editor de novo para pôr outra."
+      : ", mas a imagem não: em outra tela já puseram outra, e ela ficou. Abra o editor de novo para ver qual é.";
+    else if (API().semResposta(r)) porque = ", mas o servidor não confirmou a imagem: ela pode ter " + (removida ? "saído" : "entrado") + " ou não. Abra o editor de novo para conferir.";
+    UI().avisoAtencao(oque + " foi salva" + porque, { duracao: 9000 });
   }
 
   /* Duplicar: a imagem da original vai para a cópia (outro arquivo,
@@ -113,7 +166,7 @@
     if (!r.ok) return r;
     var img = r.dados && r.dados.imagem;
     if (!img) return { ok: true };
-    return enviar(paraId, img);
+    return enviar(paraId, img, true);
   }
 
   /* ---------- o campo do editor ---------- */
@@ -124,7 +177,7 @@
     var o = opcoes || {};
     var reg = o.registro || null;
     var forma = reg && reg.imagemForma ? reg.imagemForma : (o.imagemForma || "ilustracao");
-    var st = { atual: "", nova: "", removida: false, carregando: !!(reg && reg.id), ocupado: false };
+    var st = { atual: "", nova: "", removida: false, carregando: !!(reg && reg.id), ocupado: false, versao: "" };
     var raiz = el("div.r-campo.hb-imagem-campo");
 
     function cap() {
@@ -174,12 +227,17 @@
     }
 
     if (reg && reg.id) {
-      var ja = grandes[reg.id];
-      if (ja !== undefined) { st.atual = ja; st.carregando = false; }
+      var ja = grandes[reg.id], era = epoca(reg.id);
+      if (ja !== undefined) { st.atual = ja; st.versao = versoes[reg.id]; st.carregando = false; }
       else API().lerImagemCriatura(reg.id).then(function (r) {
         st.carregando = false;
-        st.atual = (r && r.ok && r.dados && r.dados.imagem) || "";
-        if (r && r.ok) grandes[reg.id] = st.atual;
+        /* Sem resposta, o editor mostra "sem imagem": é isso que vai como
+           visto, e o servidor não troca uma que a pessoa não chegou a ver. */
+        if (r && r.ok) {
+          st.atual = r.dados.imagem || "";
+          st.versao = r.dados.versao;
+          if (era === epoca(reg.id)) guardarGrande(reg.id, r.dados);
+        }
         pintar();
       }, function () { st.carregando = false; pintar(); });
     }
@@ -194,9 +252,12 @@
          falha mantém a anterior no servidor e o rascunho aqui. */
       salvarEm: async function (id) {
         if (!id || !(st.nova || st.removida)) return { ok: true, nada: true };
-        var r = await enviar(id, st.removida ? "" : st.nova);
-        if (r && r.ok) { st.atual = st.removida ? "" : st.nova; st.nova = ""; st.removida = false; }
-        else UI().avisoAtencao("A criação foi salva, mas a imagem não " + (st.removida ? "foi removida" : "subiu") + ": a anterior continua. Abra o editor e tente de novo.", { duracao: 9000 });
+        /* Salva como outra criação (a que estava aberta foi excluída): ela
+           nasce sem imagem nenhuma, e ninguém decidiu nada sobre a dela. */
+        var nova = !(reg && reg.id) || String(id) !== String(reg.id);
+        var r = await enviar(id, st.removida ? "" : st.nova, nova, nova ? undefined : st.versao);
+        if (r && r.ok) { st.atual = st.removida ? "" : st.nova; st.versao = versoes[id] || ""; st.nova = ""; st.removida = false; }
+        else naoSubiu(r, "A criação", st.removida);
         return r;
       },
     };
@@ -254,13 +315,20 @@
   }
   async function lote(ids) {
     if (servidorSemLote || !API().lerMiniaturasHomebrew) { ids.forEach(function (id) { miniaturas[id] = null; pintarSlotsDe(id); }); return; }
-    var r = await API().lerMiniaturasHomebrew(ids);
+    var era = ids.map(epoca), r = await API().lerMiniaturasHomebrew(ids);
     if (!r || !r.ok) {
       if (r && r.erro === "acao_desconhecida") servidorSemLote = true;
       ids.forEach(function (id) { pintarSlotsDe(id); });
       return;
     }
-    ids.forEach(function (id) { var x = r.dados[id]; miniaturas[id] = x ? { mini: x.miniatura, versao: x.versao } : null; pintarSlotsDe(id); });
+    ids.forEach(function (id, i) {
+      /* Enquanto vinha, ela mudou ou saiu do alcance: o que chegou é de antes.
+         Quem ainda a mostra pede a de agora. */
+      if (epoca(id) !== era[i]) { if (miniaturas[id] === undefined && (slots[id] || []).some(function (no) { return no.isConnected; })) pedir({ id: id }); return; }
+      var x = r.dados[id];
+      miniaturas[id] = x ? { mini: x.miniatura, versao: x.versao } : null;
+      pintarSlotsDe(id);
+    });
   }
   async function lotePacote(pacote, entradas) {
     var r = API().lerImagensPacote ? await API().lerImagensPacote(pacote.id, pacote.codigo, entradas, false) : null;
@@ -319,9 +387,9 @@
       }, { rootMargin: "200px 0px" });
     }
     /* Um espaço oculto não tem tamanho e nunca "aparece": observa-se a
-       linha que o contém (a do Homebrew, a entrada do pacote). */
+       linha que o contém (o item da biblioteca, a entrada do pacote). */
     setTimeout(function () {
-      var alvo = (no.closest && no.closest(".hb-linha, .pc-entrada, li, article")) || no.parentNode;
+      var alvo = (no.closest && no.closest(".pc-entrada, li, article")) || no.parentNode;
       if (!alvo || !no.isConnected) { pedir(fonte); return; }
       (alvo._fontes || (alvo._fontes = [])).push(fonte);
       observador.observe(alvo);
@@ -370,12 +438,18 @@
     }
     var id = registro && registro.id;
     if (!id) return "";
-    if (grandes[id] !== undefined) return grandes[id];
-    if (miniaturas[id] === null) return "";
-    var r = await API().lerImagemCriatura(id);
-    var v = r && r.ok ? (r.dados.imagem || "") : "";
-    if (r && r.ok) grandes[id] = v;
-    return v;
+    /* Se ela mudar ou sair do alcance enquanto a resposta vem, a que vale é a
+       de um pedido novo: o servidor confere o acesso de agora. */
+    for (var vez = 0; vez < 3; vez++) {
+      if (grandes[id] !== undefined) return grandes[id];
+      if (miniaturas[id] === null) return "";
+      var era = epoca(id), r = await API().lerImagemCriatura(id);
+      if (era !== epoca(id)) continue;
+      if (!r || !r.ok) return "";
+      guardarGrande(id, r.dados);
+      return grandes[id];
+    }
+    return "";
   }
   function fonteGrande(registro, opcoes) {
     var o = opcoes || {};
@@ -441,7 +515,10 @@
     fonteGrande: fonteGrande,
     ampliar: ampliar,
     copiar: copiar,
+    esquecer: esquecer,
+    conferir: conferir,
     enviar: enviar,
+    naoSubiu: naoSubiu,
     paraFicha: paraFicha,
     gerarMiniatura: gerarMiniatura,
     destinoDoEditor: destinoDoEditor,

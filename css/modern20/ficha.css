@@ -184,7 +184,6 @@
   & .pericia__nome { color: var(--cor-texto); }
   & .pericia__bonus { font-weight: 700; font-feature-settings: "tnum"; }
 
-  & .pericia-edicao { border-radius: var(--m20-raio-cartao); }
   & .pericia__sobre { border-radius: var(--m20-raio-controle); }
   & .teste-regra, & .teste-herdada, & .teste-grupo--dentro { border-radius: var(--m20-raio-cartao); }
   & .dado-extra { border-radius: 5px; font-feature-settings: "tnum"; }
@@ -194,6 +193,12 @@
      ================================================================= */
 
   & .inventario__peso { border-radius: var(--m20-raio-cartao); }
+  /* O cabeçalho do painel já tem linha própria aqui: nada a encaixar no traço. */
+  & .inventario-lista-recolhida > .inventario-painel { margin-top: 0; }
+  /* O título tem o lugar dele; sem espaço, os botões ficam um sobre o outro. */
+  & .inventario-painel:not(details) { grid-template-columns: minmax(min-content, 1fr) auto; }
+  & .inventario-painel > .r-painel__acoes { width: auto; max-width: none; margin: 0; background: none; }
+  & .inventario-painel > .r-painel__acoes > .r-botao { flex: 0 1 auto; white-space: normal; }
   & .inventario__peso-valor { font-weight: 750; font-feature-settings: "tnum"; }
 
   & .arvore { gap: 2px; }
@@ -457,7 +462,6 @@
     background: color-mix(in srgb, var(--m20-aviso-suave) 55%, var(--fundo-superficie));
   }
   & .condicao--sugestao { background: transparent; }
-  & .recolhivel--em-uso { box-shadow: inset 3px 0 0 var(--cor-paranormal); }
 
   /* ---------- perícias: uma tabela de leitura rápida ---------- */
 

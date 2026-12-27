@@ -47,3 +47,13 @@
 
 
 }
+
+/* A estante de sistemas e os títulos de seção no celular. */
+:where(:root[data-interface="modern20"]) {
+  & .secao-celular__titulo { font-size: var(--m20-texto-apoio); font-weight: 600; letter-spacing: 0; text-transform: none; }
+  & .estante-pessoal__opcao { border-radius: var(--m20-raio-cartao); }
+  & .estante-pessoal__nome { font-weight: 550; }
+  & .estante-pessoal__fechar { top: 4px; right: 4px; border-radius: 999px; }
+  & .estante-pessoal__opcao[aria-pressed="true"] { border-color: var(--cor-selecao); background: var(--m20-selecao-suave); }
+  & .estante-pessoal__opcao[aria-pressed="true"] .estante-pessoal__n { padding: 0; background: none; color: var(--cor-texto); }
+}

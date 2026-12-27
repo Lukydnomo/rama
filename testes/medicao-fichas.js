@@ -4,10 +4,10 @@
    Monta, com as fábricas e o motor do próprio site, as fichas usadas
    pelas medições de interface e de backend:
 
-     ordem       Jeff — o retrato público do CRIS guardado em
-                 testes/fixtures/cris, convertido pelo mesmo caminho da
-                 importação (classe, trilha, poderes, rituais, armas,
-                 proteção, munição). É a ficha de Ordem "de verdade".
+     ordem       o combatente de prova, uma ficha já convertida do CRIS
+                 (testes/fixtures/importadas), com itens, rituais e
+                 condições do catálogo por cima. É a ficha de Ordem "de
+                 verdade": classe, trilha, poderes e ajustes.
      universal   uma ficha universal em uso: 30 perícias com fórmulas,
                  campos de defesa, inventário e anotações.
 
@@ -15,6 +15,8 @@
    fazer com eles (o servidor local cria os personagens; o medidor de
    cálculo os usa direto).
    ===================================================================== */
+
+import { lerFichaImportada } from "./fichas-importadas.js";
 
 const RAIZ = new URL("../", import.meta.url);
 
@@ -25,13 +27,13 @@ const ARQUIVOS = [
   "js/ordem/aprendizado.js", "js/ordem/progressao.js", "js/ordem/biblioteca.js", "js/ordem/mesa-regras.js", "js/ordem/regras.js",
   "js/ordem/itens-dados.js", "js/ordem/itens.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js",
   "js/ordem/maldicoes.js", "js/ordem/arquivo2.js", "js/ordem/arquivo3.js", "js/ordem/arquivo4.js", "js/ordem/arquivo5.js", "js/ordem/arquivo6.js", "js/ordem/arquivo7.js", "js/ordem/arquivo9.js", "js/criaturas.js",
-  "js/testes-universais.js", "js/ficha.js", "js/validacao.js", "js/importar-cris.js",
+  "js/testes-universais.js", "js/ficha.js", "js/validacao.js",
 ];
 
 /* Carrega o motor do site no escopo global (como o navegador faria). */
 export async function carregarMotor(alvo) {
   const g = alvo || globalThis;
-  if (g.RAMAImportarCris && g.RAMAOrdemRegras) return g;
+  if (g.RAMAValidacao && g.RAMAOrdemRegras) return g;
   g.window = g;
   if (!g.document) g.document = { currentScript: null, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }) };
   if (!g.navigator) g.navigator = { onLine: true };
@@ -42,49 +44,17 @@ export async function carregarMotor(alvo) {
   return g;
 }
 
-function fsValue(v) {
-  if (v === null) return { nullValue: null };
-  if (Array.isArray(v)) return { arrayValue: { values: v.map(fsValue) } };
-  if (typeof v === "boolean") return { booleanValue: v };
-  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
-  if (typeof v === "string") return { stringValue: v };
-  return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fsValue(x)])) } };
-}
-
-/* O núcleo do Cris.gs (sem rede) monta o retrato a partir do documento. */
-async function nucleoDoCris(g) {
-  if (g.RamaCrisCore) return g.RamaCrisCore;
-  const fonte = await Deno.readTextFile(new URL("backend/Cris.gs", RAIZ));
-  (0, eval)(fonte.replace(/function crisDentroDoLimite[\s\S]*$/, "") + "\nglobalThis.RamaCrisCore = RamaCrisCore;");
-  return g.RamaCrisCore;
-}
-
 export async function fichasParaMedir() {
   const g = await carregarMotor();
-  const Core = await nucleoDoCris(g);
-  const X = g.RAMAImportarCris, F = g.RAMAFicha, R = g.RAMAOrdemRegras, E = g.RAMAOrdemProgressao;
-  const IT = g.RAMAOrdemItens, RS = g.RAMAOrdemRituais;
-  const deps = {
-    F, R, E, H: g.RAMAHabilidades, ITM: IT, RS, C: g.RAMAOrdemCatalogo, P: g.RAMAOrdemPoderes, U: g.RAMAUtil, V: g.RAMAValidacao,
-    catalogoItens: await IT.carregar(), catalogoRituais: await RS.carregar(),
-  };
+  const F = g.RAMAFicha, IT = g.RAMAOrdemItens, RS = g.RAMAOrdemRituais;
+  const catalogoItens = await IT.carregar(), catalogoRituais = await RS.carregar();
+  const ordem = (await lerFichaImportada("combatente-marco")).ficha;
+  ordem.nome = "Combatente (medição)";
 
-  const doc = JSON.parse(await Deno.readTextFile(new URL("testes/fixtures/cris/jeff-cris-publico.json", RAIZ)));
-  const link = "https://crisordemparanormal.com/agente/OwH4ajq32U6pYGVlJBHa";
-  const fs = {
-    name: "projects/cris-ordem-paranormal/databases/(default)/documents/characters/OwH4ajq32U6pYGVlJBHa",
-    fields: fsValue(doc).mapValue.fields, updateTime: "2026-10-03T00:00:00Z",
-  };
-  const retrato = JSON.parse(JSON.stringify(Core.pacote(fs, link, "2026-10-03T12:00:00Z")));
-  const convertida = X.converter(retrato, {}, deps);
-  if (!convertida.ok) throw new Error("A ficha do Jeff não converteu: " + JSON.stringify(convertida.avisos || []).slice(0, 300));
-  const ordem = JSON.parse(JSON.stringify(convertida.ficha));
-  ordem.nome = "Jeff (medição)";
-
-  /* Uma ficha em jogo carrega mais do que o retrato: itens do catálogo
+  /* Uma ficha em jogo carrega mais do que a importada: itens do catálogo
      (armas, proteção, utensílios), rituais e condições ativas. É sobre
      isso que a tela calcula a cada mudança. */
-  const catItens = deps.catalogoItens.itens || deps.catalogoItens.entradas || deps.catalogoItens;
+  const catItens = catalogoItens.itens || catalogoItens.entradas || catalogoItens;
   const listaItens = (Array.isArray(catItens) ? catItens : Object.values(catItens.porId || {}))
     .filter((e) => e && e.natureza === "item" && !e.escolha);
   const escolhidos = [];
@@ -95,7 +65,7 @@ export async function fichasParaMedir() {
     const r = IT.paraInventario(e, {});
     if (r.ok) ordem.inventario.itens.push(F.criarItem(r.tipo === "arma" || r.tipo === "protecao" ? (r.tipo === "arma" ? "arma" : "armadura") : "item", r.dados));
   });
-  const catRituais = deps.catalogoRituais.rituais || [];
+  const catRituais = catalogoRituais.rituais || [];
   catRituais.filter((e) => !e.escolha && e.circulo <= 2).slice(0, 8).forEach((e) => {
     const r = RS.paraFicha(e, {});
     if (r.ok) ordem.rituais.itens.push(F.criarRitual(F.normalizarRitual(r.dados)));

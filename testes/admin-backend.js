@@ -163,11 +163,45 @@ export async function testarAdminBackend({ t, preparar, novaConta, comoFn, ambie
   const anaB = chamar(G, { acao: "login", usuario: "adm_ana", senha: "senha-de-teste" });
   t.ok("desconectar encerra só as sessões", fazer("conta.desconectar", { conta: "adm_ana" }).ok && chamar(G, { acao: "sessao", token: anaB.token }).ok === false && chamar(G, { acao: "login", usuario: "adm_ana", senha: "senha-de-teste" }).ok);
 
+  /* ---------- nome, login e foto (a exclusão: executar-conta-exclusao.js) ---------- */
+
+  const nomeVisto = () => (M({ acao: "listar_usuarios" }).dados.find((u) => u.id === ana.id) || {}).nome;
+  const linhaAna = () => ler("USUARIOS").find((u) => u.id === ana.id), sessaoAna = chamar(G, { acao: "login", usuario: "adm_ana", senha: "senha-de-teste" });
+  const mudaNome = fazer("conta.nome", { conta: "adm_ana", nome: "Ana Souza" });
+  t.ok("trocar o nome de exibição vale na hora, para ela e para os outros", mudaNome.ok && nomeVisto() === "Ana Souza" && chamar(G, { acao: "sessao", token: sessaoAna.token }).agente.nome === "Ana Souza", JSON.stringify([mudaNome.erro, nomeVisto()]));
+  t.ok("  sem mexer em login, senha ou sessão", linhaAna().usuario === "adm_ana" && chamar(G, { acao: "login", usuario: "adm_ana", senha: "senha-de-teste" }).ok);
+  t.ok("  a confirmação mostra o antes e o depois", /Ana Souza/.test(mudaNome.preparado.impacto.join(" ")) && mudaNome.preparado.impacto.length === 2);
+  t.recusa("o mesmo nome: nada a fazer", prep("conta.nome", { conta: "adm_ana", nome: "Ana Souza" }), "alvo");
+  t.ok("nome que viraria fórmula, vazio ou comprido demais: recusado", ["=1+1", "+55", "  ", "x".repeat(81)].every((nome) => prep("conta.nome", { conta: "adm_ana", nome }).erro === "argumentos"));
+  t.ok("nome que a planilha leria como número: guardado como foi escrito", (() => { const r = fazer("conta.nome", { conta: "adm_ana", nome: "0042" }); return r.ok && linhaAna().nome === "0042" && nomeVisto() === "0042"; })());
+  t.ok("  e o outro volta por cima", fazer("conta.nome", { conta: "adm_ana", nome: "Ana Souza" }).ok && linhaAna().nome === "Ana Souza" && nomeVisto() === "Ana Souza");
+  t.ok("  repetir a troca que deu certo não grava de novo", adm(mudaNome.pedido).repetida === true);
+
+  t.recusa("login de outra conta: recusado", prep("conta.login", { conta: "adm_ana", login: "adm_mestre" }), "alvo");
+  t.recusa("  o mesmo login também", prep("conta.login", { conta: "adm_ana", login: "adm_ana" }), "alvo");
+  t.ok("  e um que não serve de login", ["Ana Souza", "12345", "ab", "1e5"].every((login) => prep("conta.login", { conta: "adm_ana", login }).erro === "argumentos"));
+  const mudaLogin = fazer("conta.login", { conta: "adm_ana", login: "adm_ana.souza" });
+  t.ok("trocar o login: o novo entra com a mesma senha, o antigo não", mudaLogin.ok && chamar(G, { acao: "login", usuario: "adm_ana.souza", senha: "senha-de-teste" }).ok && chamar(G, { acao: "login", usuario: "adm_ana", senha: "senha-de-teste" }).ok === false);
+  t.ok("  a sessão aberta continua, com o login novo", chamar(G, { acao: "sessao", token: sessaoAna.token }).agente.usuario === "adm_ana.souza" && linhaAna().nome === "Ana Souza");
+  const olg = op(), plg = prep("conta.login", { conta: "adm_ana.souza", login: "adm_vago" }, undefined, olg);
+  fazer("conta.criar", { login: "adm_vago", nome: "Chegou Antes" }, { senha: "senha-inicial-4" });
+  t.ok("alguém ficou com o login entre a pergunta e o sim: recusado", adm({ acao: "admin_executar", comando: "conta.login", args: plg.dados.args, operacaoId: olg, confirmacao: plg.dados.confirmacao }).ok === false && linhaAna().usuario === "adm_ana.souza");
+  t.ok("  e de volta", fazer("conta.login", { conta: ana.id, login: "adm_ana" }).ok && chamar(G, { acao: "login", usuario: "adm_ana", senha: "senha-de-teste" }).ok);
+
+  t.recusa("sem foto, nada a tirar", prep("conta.limpar-foto", { conta: "adm_ana" }), "alvo");
+  const AF = comoFn(sessaoAna);
+  AF({ acao: "salvar_perfil", dados: { avatar: "data:image/png;base64,AAAA" } });
+  const temFoto = () => !!AF({ acao: "ler_perfil" }).dados.avatar;
+  t.ok("a foto de perfil sai, e só ela", temFoto() && fazer("conta.limpar-foto", { conta: "adm_ana" }).ok && !temFoto() && linhaAna().nome === "Ana Souza");
+  t.ok("  a pessoa põe outra quando quiser", AF({ acao: "salvar_perfil", dados: { avatar: "data:image/png;base64,BBBB" } }).ok && temFoto());
+  t.ok("ver uma conta diz o que ela tem", (() => { const x = texto(ver("conta.ver", { conta: "adm_mestre" })); return /fichas: 0 · campanhas criadas: 1 · participa de: 0/.test(x) && /Homebrew: 0 criações e 0 pacotes/.test(x); })());
+  t.ok("comum ou mestre, ninguém mais usa estes comandos", [A, M].every((F) => ["conta.nome", "conta.login", "conta.limpar-foto", "conta.excluir"].every((comando) => F({ acao: "admin_preparar", comando, args: { conta: "adm_nova", nome: "X", login: "outro" }, operacaoId: op() }).ok === false)) && ler("USUARIOS").some((u) => u.usuario === "adm_nova"));
+
   /* Uma execução que morre entre gravar a intenção e terminar. */
   const oq = op();
   const pq = prep("conta.criar", { login: "adm_meio", nome: "No Meio" }, { senha: "senha-inicial-3" }, oq);
   const pedidoQ = { acao: "admin_executar", comando: "conta.criar", args: pq.dados.args, segredos: { senha: "senha-inicial-3" }, operacaoId: oq, confirmacao: pq.dados.confirmacao };
-  ambiente.falharUmaVez({ aba: "PERFIS", metodo: "appendRow" });
+  ambiente.falharUmaVez({ aba: "PERFIS", metodo: "setValues" });
   t.recusa("a execução cai no meio (a conta entrou, o perfil não)", adm(pedidoQ), "servidor_falhou");
   t.igual("  o servidor sabe que ela começou e não terminou", adm({ acao: "admin_operacao", operacaoId: oq }).dados.estado, "iniciada");
   t.ok("  repetir a mesma operação termina, sem criar outra conta", adm(pedidoQ).ok && ler("USUARIOS").filter((u) => u.usuario === "adm_meio").length === 1 &&
@@ -295,15 +329,37 @@ export async function testarAdminBackend({ t, preparar, novaConta, comoFn, ambie
     G.inserir(G.ABAS.PERSONAGENS_BLOCOS, Object.assign({}, G.lerTudo(G.ABAS.PERSONAGENS_BLOCOS)[0], { personagemId: "ficha-que-nao-existe", criadoEm: "2020-01-01T00:00:00.000Z" }));
     return roda("manutencao.limpar-blocos").dados.estado === "concluida" && G.contarBlocosSemDono() === 0 && AC({ acao: "ler_personagem", personagemId: idF }).ok;
   })());
+  t.ok("Homebrew: conta o que exclusões antigas deixaram, recolhe só o que prova, e a segunda vez não acha nada", (() => {
+    const criada = AC({ acao: "salvar_homebrew", dados: { tipo: "item", nome: "Boia Sintética" } }).dados.id;
+    AC({ acao: "salvar_imagem_criatura", criaturaId: criada, imagem: "data:image/png;base64,AAAA" });
+    const pid = AC({ acao: "salvar_pacote", opId: "op-adm-pacote-1", dados: { nome: "Pacote Sintético", sistema: "universal", descricao: "", visibilidade: "privado" }, conteudo: { adicionar: [criada] } }).dados.id;
+    const vazio = texto(ver("manutencao.homebrew"));
+    G.inserir(G.ABAS.PACOTES_HOMEBREW_ENTRADAS, { id: "e-1", pacoteId: "pacote-que-saiu", ownerId: ana.id, nome: "Sobra", dadosJson: "{}" });
+    G.inserir(G.ABAS.PACOTES_HOMEBREW_IMPORTACOES, { id: "r-1", pacoteId: "pacote-que-saiu", entradaId: "e-1", userId: ana.id });
+    G.inserir(G.ABAS.PACOTES_HOMEBREW_CAPAS, { pacoteId: "", ownerId: ana.id, imagem: "data:image/png;base64,AAAA" });
+    G.inserir(G.ABAS.CRIATURAS_IMAGENS, { criaturaId: "criacao-que-saiu", ownerId: ana.id, imagem: "data:image/png;base64,AAAA" });
+    const conta = texto(ver("manutencao.homebrew")), capas = ler("PACOTES_HOMEBREW_CAPAS").length;
+    const r = roda("manutencao.limpar-homebrew"), depois = texto(ver("manutencao.homebrew"));
+    const ok = /Nada sobrou/.test(vazio) && /deixaram · 3/.test(conta) && /1 entrada de pacote/.test(conta) && /1 recibo de importação/.test(conta) && /1 imagem de criação/.test(conta) && /1 linha fica/.test(conta)
+      && r.dados.estado === "concluida" && /Nada sobrou/.test(depois) && /1 linha fica/.test(depois) && ler("PACOTES_HOMEBREW_CAPAS").length === capas
+      && AC({ acao: "ler_pacote", pacoteId: pid }).dados.entradas.length === 1 && AC({ acao: "ler_imagem_criatura", criaturaId: criada }).dados.imagem === "data:image/png;base64,AAAA";
+    AC({ acao: "excluir_pacote", pacoteId: pid }); AC({ acao: "excluir_homebrew", homebrewId: criada });
+    return ok || JSON.stringify([vazio, conta, r.dados && r.dados.estado, depois]);
+  })() === true);
   G.inserir(G.ABAS.SESSOES, { tokenHash: "velha", userId: ana.id, criadoEm: 1, ultimaAtividade: 1, expiraEm: 1, ativo: "true", agente: "" });
   t.ok("sessões: recolhe só as vencidas", roda("manutencao.limpar-sessoes").ok && !ler("SESSOES").some((s) => s.tokenHash === "velha") && AC({ acao: "sessao" }).ok);
 
   /* ---------- suporte, segredos e auditoria ---------- */
 
   t.grupo("Console administrativo · suporte, segredos e auditoria");
+  /* Dois nomes como a v10.0 os gravava: um virou fórmula; o outro, número. */
+  const cruas = G.aba(G.ABAS.PASTAS), primeira = cruas.getLastRow() + 1;
+  cruas.getRange(primeira, 1, 2, 3).setValues([["pasta-crua-1", ana.id, "=Segredo da Ana"], ["pasta-crua-2", ana.id, "0042"]]);
   let d = ver("diagnostico.instalacao"), partes = 1, tudo = texto(d);
   while (d.proximaParte) { d = ver("diagnostico.instalacao", {}, { parte: d.proximaParte }); tudo += "\n" + texto(d); partes++; }
   t.ok("a conferência da instalação vem em partes e termina", partes > 3 && /Nenhuma pendência|pendência/.test(tudo));
+  t.ok("  conta os textos que a planilha converteu, por coluna, sem mostrar nenhum", /como fórmula: PASTAS\.nome \(1\)/.test(tudo) && /tinha convertido[^\n]*PASTAS\.nome \(1\)/.test(tudo) && !/Segredo|0042|\b42\b/.test(tudo), tudo.slice(0, 600));
+  cruas.deleteRows(primeira, 2);
   t.ok("diagnóstico de login sem segredo nenhum", (() => { const s = texto(ver("diagnostico.login", { conta: "adm_ana" })); const u = G.acharPor(G.ABAS.USUARIOS, "usuario", "adm_ana"); return /encontrada/.test(s) && s.indexOf(u.hashSenha) < 0 && s.indexOf(u.salt) < 0; })());
   t.ok("liga e desliga o diagnóstico de desempenho", fazer("desempenho.ligar").ok && /LIGADO/.test(texto(ver("desempenho.ver"))) && fazer("desempenho.desligar").ok);
   t.ok("um comando fora da lista não existe", ver("__proto__").erro === "argumentos" && ver("gerarPepper").erro === "argumentos" && prep("constructor").erro === "argumentos");

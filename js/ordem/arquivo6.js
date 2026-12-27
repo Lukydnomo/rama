@@ -89,7 +89,7 @@
     return est ? est.adquiridos.filter(function (a) { return a.chave === chave && a.valido !== false && a.completo !== false; }) : [];
   }
   function temPoder(ordem, chave) { return aquisicoes(ordem, chave).length > 0; }
-  function comAfinidade(ordem, chave) { return aquisicoes(ordem, chave).some(function (a) { return a.afinidade; }); }
+  function comAfinidade(ordem, chave) { return aquisicoes(ordem, chave).some(function (a) { return a.afinidade || a.comAfinidade; }); }
   function elementosDoPoder(ordem, chave) {
     var vistos = {};
     return aquisicoes(ordem, chave).map(function (a) { return a.opcoes && a.opcoes.elemento; }).filter(function (e) {

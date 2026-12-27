@@ -256,7 +256,7 @@
     }
     if (e.tipo === "bonus") s.valor = Math.max(-999, Math.min(999, U.inteiro(e.valor, 0)));
     if (e.tipo === "dados") { s.operacao = e.operacao === "-" ? "-" : "+"; s.dado = D.normalizar(e.dado) || ""; }
-    if (e.tipo === "rolagem") s.formula = U.aparar(e.formula, D.MAX_FORMULA);
+    if (e.tipo === "rolagem") s.formula = D.guardarFormula(e.formula);
     if (e.tipo === "contagem") s.valor = D.contagemValida(e.valor);
     return s;
   }
@@ -370,7 +370,7 @@
     return {
       id: p.id || U.uuid(), nome: nome,
       todas: p.todas === true,
-      formula: U.aparar(p.formula, D.MAX_FORMULA),
+      formula: D.guardarFormula(p.formula),
       contagem: D.contagemValida(p.contagem === undefined ? "soma" : p.contagem),
       bonus: Math.max(-999, Math.min(999, U.inteiro(p.bonus, 0))),
       dadosExtras: lista(p.dadosExtras).map(normalizarDadoExtra).filter(Boolean),
@@ -896,21 +896,451 @@
     return donosDe(ficha).reduce(function (l, d) { return l.concat(lista(d.regras).map(function (r) { return { dono: d, regra: r }; })); }, []);
   }
 
-  /* Cada fórmula da ficha: a do dono e as que as regras dele usam. */
+  /* Cada fórmula da ficha: a do dono, as que as regras dele usam e os
+     valores dos ganhos da progressão. `lugar` é o endereço por id: a mesma
+     fórmula em duas versões da ficha tem o mesmo. */
   function formulas(ficha) {
     var l = [];
     /* As rolagens dos campos personalizados (schema 40) também citam
        atributos: renomear a sigla leva junto. */
     lista(ficha && ficha.camposCustomizados).forEach(function (c) {
-      if (c && c.natureza === "formula" && U.aparar(c.formula)) l.push({ dono: c, onde: c, chave: "formula" });
+      if (c && c.natureza === "formula" && U.aparar(c.formula)) l.push({ dono: c, onde: c, chave: "formula", lugar: "campo|" + c.id });
     });
     donosDe(ficha).forEach(function (d) {
-      if (U.aparar(d.formula)) l.push({ dono: d, onde: d, chave: "formula" });
+      if (U.aparar(d.formula)) l.push({ dono: d, onde: d, chave: "formula", lugar: "dono|" + d.id });
       lista(d.regras).forEach(function (r) {
-        r.ramos.forEach(function (x) { x.efeitos.forEach(function (e) { if (e.tipo === "rolagem" && e.formula) l.push({ dono: d, onde: e, chave: "formula" }); }); });
+        lista(r.ramos).forEach(function (x) { lista(x.efeitos).forEach(function (e) { if (e.tipo === "rolagem" && e.formula) l.push({ dono: d, onde: e, chave: "formula", lugar: ["regra", d.id, r.id, x.id, e.id].join("|") }); }); });
       });
     });
+    return l.concat(formulasDaProgressao(ficha));
+  }
+
+  /* Um ganho que escreve TEXTO (num campo de anotação, na opção de um
+     campo) não é fórmula: o @ dele é letra. */
+  function formulasDaProgressao(ficha) {
+    var P = global.RAMAProgressao;
+    var m = ficha && ficha.progressao && ficha.progressao.modelo;
+    var l = [];
+    if (!m) return l;
+    function ganhos(lst, dono, lugar) {
+      lista(lst).forEach(function (g) {
+        if (!g) return;
+        var aqui = lugar + "|" + g.id;
+        if (g.tipo === "escolha") lista(g.alternativas).forEach(function (a) { ganhos(a.ganhos, dono, aqui + "|" + a.id); });
+        else (g.tipo === "distribuicao" ? lista(g.opcoes) : [g]).forEach(function (o) {
+          if (!o || typeof o.valor !== "string" || o.valor.indexOf("@") < 0) return;
+          var alvo = P && P.localDoAlvo ? P.localDoAlvo(ficha, o.alvo) : null;
+          if (alvo && (alvo.tipo === "texto" || alvo.tipo === "opcao")) return;
+          l.push({ dono: dono, onde: o, chave: "valor", lugar: aqui + (o === g ? "" : "|" + o.id) });
+        });
+      });
+    }
+    lista(m.eixos).forEach(function (e) {
+      [].concat(lista(e.etapas), lista(e.repeticoes)).forEach(function (x) {
+        ganhos(x.ganhos, { id: x.id, nome: "Progressão: " + (x.nome || e.nome) }, "prog|" + e.id + "|" + x.id);
+      });
+    });
+    lista(m.melhorias).forEach(function (x) { ganhos(x.ganhos, { id: x.id, nome: "Progressão: " + x.nome }, "prog|" + x.id); });
     return l;
+  }
+
+  /* =================================================================
+     DE QUEM É CADA REFERÊNCIA
+     -----------------------------------------------------------------
+     "@FOR" é um nome, e nomes mudam de dono: renomear, repetir, trocar a
+     ordem ou excluir um atributo pode fazer o mesmo texto valer outro.
+     Aqui a referência é lida como a IDENTIDADE (o id) que ela tem numa
+     versão da ficha e reescrita com os nomes de outra. Quem lê e quem
+     escreve usa a mesma ordem do interpretador (acharAtributo): sigla,
+     nome, @ATRIBUTO e, por fim, os eixos e contadores da progressão.
+     ================================================================= */
+
+  function nomesDe(ficha) {
+    function item(id, x) { return { id: id, sigla: U.aparar(x.sigla), nome: U.aparar(x.nome), ks: U.chaveDeBusca(x.sigla), kn: U.chaveDeBusca(x.nome) }; }
+    var m = ficha && ficha.progressao && ficha.progressao.modelo;
+    return {
+      atributos: lista(ficha && ficha.atributos).filter(Boolean).map(function (a) { return item(a.id, a); }),
+      progressao: m ? lista(m.eixos).map(function (e) { return item("eixo:" + e.id, e); }).concat(lista(m.contadores).map(function (c) { return item("contador:" + c.id, c); })) : [],
+    };
+  }
+  function mesmosNomes(a, b) { return U.iguais(a, b); }
+
+  var VINCULADO = { id: "@atributo", sigla: "ATRIBUTO", nome: "ATRIBUTO", ks: "atributo", kn: "atributo" };
+  function donoDe(tab, nome) {
+    var k = U.chaveDeBusca(nome);
+    if (!k) return null;
+    function em(l) { return l.filter(function (x) { return x.ks === k; })[0] || l.filter(function (x) { return x.kn === k; })[0]; }
+    return em(tab.atributos) || (k === VINCULADO.ks ? VINCULADO : null) || em(tab.progressao) || null;
+  }
+  /* Como citar este id nesta versão: pela sigla ou pelo nome, na ordem
+     pedida. Vazio se nenhum dos dois chega até ele (já são de outro). */
+  function nomesPara(tab, id, peloNome) {
+    var x = tab.atributos.concat(tab.progressao).filter(function (y) { return y.id === id; })[0];
+    if (!x) return [];
+    return (peloNome ? [x.nome, x.sigla] : [x.sigla, x.nome]).filter(function (n) { var d = n && !/[{}]/.test(n) ? donoDe(tab, n) : null; return d && d.id === id; });
+  }
+  function nomePara(tab, id, peloNome) { return nomesPara(tab, id, peloNome)[0] || null; }
+
+  /* O texto escrito com os nomes `de`, reescrito com os nomes `para`. Só
+     muda a referência que deixaria de valer quem vale. A que não tem mais
+     a quem apontar fica como está, e vem em `perdidas`.
+
+     Um nome maior pode passar do limite de caracteres do lugar: aí as
+     referências trocadas usam a forma mais curta do MESMO atributo (a
+     sigla), depois todas. Se nem assim couber, `longa` diz o tamanho — e
+     o texto volta inteiro, nunca cortado.
+
+     `final`: o texto já passou por outra troca (a mescla) e é o que vai
+     ser gravado. O tamanho é conferido mesmo que esta não mude nada. */
+  function traduzir(texto, de, para, limite, final) {
+    var perdidas;
+    function menor(l) { return l.slice().sort(function (a, b) { return D.escreverReferencia(a).length - D.escreverReferencia(b).length; })[0]; }
+    function escrever(enxuta) {
+      perdidas = [];
+      return D.mapearReferencias(texto, function (nome, i) {
+        var dono = donoDe(de, nome);
+        if (!dono) return null;
+        var agora = donoDe(para, nome), fica = !!agora && agora.id === dono.id;
+        if (fica && enxuta < 2) return null;
+        var nomes = nomesPara(para, dono.id, dono.ks !== U.chaveDeBusca(nome));
+        if (nomes.length) return enxuta ? menor(nomes) : nomes[0];
+        if (!fica && dono !== VINCULADO) perdidas.push({ nome: nome, i: i, dono: dono, agora: agora });
+        return null;
+      }, enxuta > 0);
+    }
+    var t = escrever(0), inteira = t;
+    for (var n = 1; limite && n < 3 && t.length > limite && (final || inteira !== texto); n++) t = escrever(n);
+    var longa = limite && (final || t !== texto) && t.length > limite ? { tamanho: inteira.length, limite: limite } : null;
+    return { texto: t, perdidas: perdidas, longa: longa };
+  }
+  /* Uma fórmula que já não valia (grande demais, ou escrita pela metade)
+     não vira um problema NOVO por causa de uma troca de nomes: as
+     referências dela acompanham, e nada mais fica preso por ela. */
+  function valia(texto) { return D.lerFormula(texto).ok; }
+
+  /* O que reescrever todas as fórmulas da ficha faria, sem mexer nela:
+     { mudancas: [{ x, texto }], perdidas, longas }. `quais` separa só
+     uma parte delas (daProgressao e o contrário); `de` pode ser uma função
+     do lugar, quando as fórmulas foram escritas em momentos diferentes (o
+     rascunho de um modelo). */
+  function daProgressao(x) { return x.lugar.indexOf("prog|") === 0; }
+  function nomesNo(de, lugar) { return typeof de === "function" ? de(lugar) : de; }
+  function planejar(ficha, de, para, quais) {
+    var plano = { mudancas: [], perdidas: [], longas: [] };
+    if (mesmosNomes(de, para)) return plano;
+    formulas(ficha).filter(quais || Boolean).forEach(function (x) {
+      var r = traduzir(x.onde[x.chave], nomesNo(de, x.lugar), para, D.MAX_FORMULA);
+      if (r.texto !== x.onde[x.chave]) plano.mudancas.push({ x: x, texto: r.texto });
+      if (r.longa && valia(x.onde[x.chave])) plano.longas.push(Object.assign({ em: x.dono.nome, lugar: x.lugar, texto: x.onde[x.chave] }, r.longa));
+      r.perdidas.forEach(function (p) { plano.perdidas.push(Object.assign({ em: x.dono.nome, lugar: x.lugar, texto: r.texto }, p)); });
+    });
+    return plano;
+  }
+  /* Reescreve todas ou nenhuma: com uma que não cabe no próprio limite,
+     a ficha fica como estava. Devolve o plano. */
+  function reescrever(ficha, de, para, quais) {
+    var plano = planejar(ficha, de, para, quais);
+    if (!plano.longas.length) plano.mudancas.forEach(function (m) { m.x.onde[m.x.chave] = m.texto; });
+    return plano;
+  }
+  /* O atributo, eixo ou contador que um id de nomesDe() quer dizer: o
+     objeto vivo da ficha (com `nome` e `sigla`), ou null. */
+  function componente(ficha, id) {
+    var a = U.porId(lista(ficha && ficha.atributos), id);
+    if (a) return a;
+    var m = ficha && ficha.progressao && ficha.progressao.modelo, c = /^(eixo|contador):(.+)$/.exec(String(id || ""));
+    return (m && c && U.porId(lista(c[1] === "eixo" ? m.eixos : m.contadores), c[2])) || null;
+  }
+  function explicarLonga(l) {
+    return "“" + l.em + "” passaria a ter " + l.tamanho + " caracteres, e o limite ali é " + l.limite + ".";
+  }
+
+  /* As referências que um atributo disputa com outro (sigla ou nome
+     repetido): cada uma com quem ela vale agora e quem mais atende por
+     ela. É o que a tela mostra antes de qualquer mudança de vínculo. */
+  function emDuvida(ficha, id) {
+    var tab = nomesDe(ficha), saida = [];
+    formulas(ficha).forEach(function (x) {
+      D.mapearReferencias(x.onde[x.chave], function (nome, i) {
+        var k = U.chaveDeBusca(nome);
+        var atendem = tab.atributos.filter(function (a) { return a.ks === k || a.kn === k; });
+        if (atendem.length > 1 && atendem.some(function (a) { return a.id === id; })) saida.push({ em: x.dono.nome, lugar: x.lugar, i: i, nome: nome, texto: x.onde[x.chave], dono: donoDe(tab, nome).id, atendem: atendem });
+        return null;
+      });
+    });
+    return saida;
+  }
+  /* A i-ésima referência de uma fórmula passa a ser deste atributo.
+     false se nenhum nome chega até ele, ou se a fórmula não caberia. */
+  function apontar(ficha, lugar, i, id) {
+    var x = formulas(ficha).filter(function (y) { return y.lugar === lugar; })[0];
+    var tab = nomesDe(ficha), novo = nomePara(tab, id);
+    if (!x || !novo) return false;
+    var t = D.mapearReferencias(x.onde[x.chave], function (nome, n) { return n === i ? novo : null; });
+    if (t.length > D.MAX_FORMULA) t = encurtar(t, tab);
+    if (t.length > D.MAX_FORMULA) return false;
+    x.onde[x.chave] = t;
+    return true;
+  }
+  /* "@FOR", ou "@{Força}" quando a sigla é de outro. */
+  function referenciaPara(ficha, a) {
+    return D.escreverReferencia(nomePara(nomesDe(ficha), a.id) || a.sigla || a.nome);
+  }
+
+  /* Quem já atende por este nome ou sigla, além do próprio: outro
+     atributo, um eixo ou contador da progressão, ou o @ATRIBUTO. */
+  function quemAtende(ficha, id, texto) {
+    var k = U.chaveDeBusca(texto), tab = nomesDe(ficha);
+    if (!k) return null;
+    function acha(l, tipo) {
+      var x = l.filter(function (y) { return y.id !== id && (y.ks === k || y.kn === k); })[0];
+      return x ? { tipo: tipo, id: x.id, nome: x.nome || x.sigla, por: x.ks === k ? "sigla" : "nome" } : null;
+    }
+    return acha(tab.atributos, "atributo") || (k === VINCULADO.ks ? { tipo: "vinculado", id: VINCULADO.id, nome: "atributo vinculado", por: "nome" } : null) || acha(tab.progressao, "progressao");
+  }
+
+  /* Os atributos, eixos e contadores que atendem pelo mesmo nome que outro
+     (ou que @ATRIBUTO): [{ marca, chave, ids, leve }]. Dois eixos podem ter
+     o mesmo NOME (só a sigla é única no modelo): essa é `leve`, e só
+     importa se uma fórmula ficar sem como dizer de qual fala. */
+  function colisoes(tab) {
+    var saida = [], todos = tab.atributos.concat(tab.progressao), na = tab.atributos.length;
+    todos.forEach(function (a, i) {
+      function bate(b) { return [a.ks, a.kn].filter(function (k, n, l) { return k && l.indexOf(k) === n && (k === b.ks || k === b.kn); }); }
+      todos.slice(i + 1).concat(i < na ? [VINCULADO] : []).forEach(function (b) {
+        bate(b).forEach(function (k) { saida.push({ marca: [k].concat([a.id, b.id].sort()).join("|"), chave: k, ids: [a.id, b.id], leve: i >= na && !(a.ks === k && b.ks === k) }); });
+      });
+    });
+    return saida;
+  }
+
+  /* As referências sem dono que um atributo novo, ou renomeado, adotaria:
+     o texto já estava lá, parado, e passaria a valer este. */
+  function adotadas(antes, depois, id) {
+    return adocoes(antes, depois).filter(function (a) { return a.dono.id === id; }).map(function (a) { return a.em; }).filter(function (x, i, l) { return l.indexOf(x) === i; });
+  }
+  /* O mesmo, de quem quer que seja: [{ em, nome, dono }]. */
+  function adocoes(antes, depois, quais) {
+    var de = nomesDe(antes), para = nomesDe(depois), saida = [];
+    formulas(antes).filter(quais || Boolean).forEach(function (x) {
+      D.mapearReferencias(x.onde[x.chave], function (nome) {
+        var d = donoDe(de, nome) ? null : donoDe(para, nome);
+        if (d && !saida.some(function (y) { return y.em === x.dono.nome && y.dono.id === d.id; })) saida.push({ em: x.dono.nome, nome: nome, dono: d });
+        return null;
+      });
+    });
+    return saida;
+  }
+
+  /* -------- uma troca que precisa da pessoa --------
+     Cada fórmula que a troca de nomes não consegue levar sozinha, com o
+     que a tela mostra: o texto e a conta de antes, quem saiu, quem tomou o
+     nome. `escolhas[i]` responde a i-ésima referência perdida:
+       { tipo: "atributo", id }   passa a valer este
+       { tipo: "numero" }         o número que ela valia
+       { tipo: "depois" }         um nome que não é de ninguém: não rola
+     ou { texto } escreve a fórmula de novo, inteira. */
+  function pendencia(x, texto, de, para, antes, donos, r) {
+    var i = 0;
+    return {
+      em: x.dono.nome, lugar: x.lugar, limite: D.MAX_FORMULA, de: de, texto: texto, antes: antes, longa: r.longa,
+      perdidas: r.perdidas.map(function (p) { return { n: i++, i: p.i, nome: p.nome, dono: Object.assign({}, p.dono, donos[p.dono.id] || {}), agora: p.agora }; }),
+    };
+  }
+  function nomeLivre(tab, dono, escrito) {
+    if (escrito && !/[{}]/.test(escrito) && !donoDe(tab, escrito)) return escrito;
+    var base = (dono.nome || dono.sigla || "atributo").replace(/[{}]/g, "");
+    for (var n = 0; ; n++) {
+      var t = base + (n === 0 ? "" : n === 1 ? " (excluído)" : " (excluído " + n + ")");
+      if (!donoDe(tab, t)) return t;
+    }
+  }
+  /* A fórmula com as respostas, nos nomes `para`. A referência ainda sem
+     resposta conta como "depois". */
+  function textoCom(p, para, escolhas) {
+    var porI = {}, perdidas = p.perdidas, l = escolhas || [];
+    perdidas.forEach(function (x, n) { porI[x.i] = { p: x, e: l[n] || { tipo: "depois" } }; });
+    function nome(texto, i) {
+      var r = porI[i];
+      if (r) {
+        if (r.e.tipo === "numero") return { literal: r.p.dono.valor < 0 ? "(" + r.p.dono.valor + ")" : String(r.p.dono.valor) };
+        return (r.e.tipo === "atributo" && nomePara(para, r.e.id)) || nomeLivre(para, r.p.dono, r.p.nome);
+      }
+      var dono = donoDe(p.de, texto), agora = dono && donoDe(para, texto);
+      return !dono || (agora && agora.id === dono.id) ? null : nomePara(para, dono.id, dono.ks !== U.chaveDeBusca(texto));
+    }
+    var t = D.mapearReferencias(p.texto, nome);
+    /* Só escrita: a mesma conta, com cada nome na forma mais curta. */
+    return t.length > p.limite ? encurtar(t, para) : t;
+  }
+  function encurtar(texto, tab) {
+    return D.mapearReferencias(texto, function (nome) {
+      var d = donoDe(tab, nome), l = d ? nomesPara(tab, d.id) : [];
+      return l.sort(function (a, b) { return D.escreverReferencia(a).length - D.escreverReferencia(b).length; })[0] || null;
+    }, true);
+  }
+  function valoresDe(ficha) {
+    var v = {}, P = global.RAMAProgressao, b = ficha && ficha.progressao;
+    lista(ficha && ficha.atributos).forEach(function (a) { v[a.id] = { nome: a.nome, sigla: a.sigla, valor: U.inteiro(a.valor, 0) }; });
+    if (P && b && b.modelo && b.estado) P.referencias(ficha).forEach(function (r) { v[r.tipo + ":" + r.id] = { nome: r.nome, sigla: r.sigla, valor: r.valor }; });
+    return v;
+  }
+  /* Uma mudança desta ficha (remover, mover): `antes` e `depois` são duas
+     versões dela, com as mesmas fórmulas. */
+  function pendenciasDaTroca(antes, depois) { return pendentes(antes, antes, nomesDe(antes), nomesDe(depois)); }
+  function pendentes(onde, antes, escritas, para, quais) {
+    var donos = valoresDe(antes), era = nomesDe(antes);
+    return formulas(onde).filter(quais || Boolean).map(function (x) {
+      var de = nomesNo(escritas, x.lugar), t = x.onde[x.chave], r = traduzir(t, de, para, D.MAX_FORMULA);
+      if (r.longa && !valia(t)) r.longa = null;
+      return r.perdidas.length || r.longa ? pendencia(x, t, de, para, { ficha: antes, texto: traduzir(t, de, era).texto }, donos, r) : null;
+    }).filter(Boolean);
+  }
+  /* Um modelo de progressão que muda. `depois` já tem o modelo novo, com
+     as fórmulas DELE escritas nos nomes `deModelo` (os do rascunho do
+     editor); as do resto da ficha ainda falam com os nomes de `antes`. */
+  function pendenciasDoModelo(antes, depois, deModelo) {
+    var para = nomesDe(depois);
+    return pendentes(depois, antes, nomesDe(antes), para, function (x) { return !daProgressao(x); }).concat(pendentes(depois, antes, deModelo || para, para, daProgressao));
+  }
+
+  /* -------- na mescla (js/sync.js) --------
+     As três versões passam a falar com os mesmos nomes, um por atributo
+     que exista em QUALQUER uma delas, e só então as fórmulas são
+     comparadas. Assim renomear de um lado e escrever uma fórmula do outro
+     não brigam, um conflito de verdade mostra os dois textos com a mesma
+     sigla, e a referência a quem saiu, ou perdeu o nome, continua sabendo
+     de quem é.
+
+     Depois das escolhas, `pendenciasDaMescla` diz o que só a pessoa pode
+     decidir (null quando nada), e `finalizarMescla` escreve as fórmulas
+     com os nomes que ficaram. Quem finaliza sem perguntar recebe o lado
+     seguro: a fórmula não rola, em vez de valer outro atributo, e a
+     renomeação que repetiria um nome não entra. */
+  function prepararMescla(base, local, servidor, mesclarNomes) {
+    var nomes = { base: nomesDe(base), local: nomesDe(local), servidor: nomesDe(servidor) };
+    if (mesmosNomes(nomes.base, nomes.local) && mesmosNomes(nomes.base, nomes.servidor)) return null;
+    var fichas = { base: base, local: local, servidor: servidor };
+    var saida = { nomes: nomes, fichas: fichas, textos: {}, valiam: {}, prontas: Object.create(null), donos: Object.assign(valoresDe(base), valoresDe(servidor), valoresDe(local)) };
+    saida.para = nomesUnicos(nomesDe(mesclarNomes()), [nomes.local, nomes.servidor, nomes.base]);
+    ["base", "local", "servidor"].forEach(function (lado) {
+      var f = saida[lado] = copia(fichas[lado] || {}), t = saida.textos[lado] = Object.create(null), v = saida.valiam[lado] = Object.create(null);
+      formulas(f).forEach(function (x) { v[x.lugar] = valia(x.onde[x.chave]); t[x.lugar] = x.onde[x.chave] = traduzir(x.onde[x.chave], nomes[lado], saida.para).texto; });
+    });
+    return saida;
+  }
+  /* A tabela em que todo id tem um nome só dele. */
+  function nomesUnicos(tab, outras) {
+    ["atributos", "progressao"].forEach(function (k) {
+      outras.forEach(function (o) {
+        o[k].forEach(function (x) { if (!tab[k].some(function (y) { return y.id === x.id; })) tab[k].push(Object.assign({}, x)); });
+      });
+    });
+    tab.atributos.concat(tab.progressao).forEach(function (x) {
+      if (nomePara(tab, x.id)) return;
+      var era = outras.map(function (o) { return o.atributos.concat(o.progressao).filter(function (y) { return y.id === x.id; })[0]; }).filter(function (y) { return y && y.sigla && y.ks !== x.ks; })[0];
+      var base = (x.nome || x.sigla).replace(/[{}]/g, "") + (era ? " (era " + era.sigla.replace(/[{}]/g, "") + ")" : "");
+      for (var n = 1; ; n++) {
+        x.nome = base + (n > 1 ? " " + n : "");
+        x.kn = U.chaveDeBusca(x.nome);
+        if (nomePara(tab, x.id)) return;
+      }
+    });
+    return tab;
+  }
+  /* Os nomes repetidos que a mescla criou, e os antigos que ela não
+     consegue mais distinguir. */
+  function colisoesDaMescla(ficha, preparo) {
+    var fim = nomesDe(ficha), ja = Object.create(null);
+    colisoes(preparo.nomes.base).concat(colisoes(preparo.nomes.servidor)).forEach(function (c) { ja[c.marca] = true; });
+    var todas = colisoes(fim), presos = Object.create(null);
+    perdidasDaMescla(ficha, preparo, fim).forEach(function (p) { p.r.perdidas.forEach(function (x) { if (componente(ficha, x.dono.id)) presos[x.dono.id] = true; }); });
+    return todas.filter(function (c) { return (!ja[c.marca] && !c.leve) || presos[c.ids[0]] || presos[c.ids[1]]; });
+  }
+  function perdidasDaMescla(ficha, preparo, fim) {
+    return formulas(ficha).map(function (x) {
+      if (preparo.prontas[x.lugar] !== undefined) return null;
+      var t = x.onde[x.chave], r = traduzir(t, preparo.para, fim, D.MAX_FORMULA, true);
+      /* Só é problema desta mescla a que valia em algum aparelho. */
+      if (r.longa && !["base", "local", "servidor"].some(function (lado) { return preparo.textos[lado][x.lugar] === t && preparo.valiam[lado][x.lugar]; })) r.longa = null;
+      /* Quem excluiu o atributo já foi avisado de que ESTA fórmula
+         pararia de rolar: se ela é a que esse lado tinha, e continua sem
+         ninguém com aquele nome, não há o que perguntar. */
+      r.perdidas = r.perdidas.filter(function (p) {
+        return p.agora || !["local", "servidor"].some(function (lado) {
+          var n = preparo.nomes[lado];
+          return preparo.textos[lado][x.lugar] === t && !n.atributos.concat(n.progressao).some(function (y) { return y.id === p.dono.id; });
+        });
+      });
+      return { x: x, texto: t, r: r };
+    }).filter(Boolean);
+  }
+  function pendenciasDaMescla(ficha, preparo) {
+    if (!preparo) return null;
+    var c = colisoesDaMescla(ficha, preparo);
+    if (c.length) {
+      var ids = [];
+      c.forEach(function (x) { x.ids.forEach(function (id) { if (ids.indexOf(id) < 0 && componente(ficha, id)) ids.push(id); }); });
+      return { colisoes: c, ids: ids };
+    }
+    var fim = nomesDe(ficha);
+    var l = perdidasDaMescla(ficha, preparo, fim).filter(function (p) { return p.r.perdidas.length || p.r.longa; }).map(function (p) {
+      var lado = ["local", "servidor", "base"].filter(function (k) { return preparo.textos[k][p.x.lugar] === p.texto; })[0] || "local";
+      var f = preparo.fichas[lado], cru = formulas(f).filter(function (y) { return y.lugar === p.x.lugar; })[0];
+      var item = pendencia(p.x, p.texto, preparo.para, fim, { ficha: f, texto: cru ? cru.onde[cru.chave] : p.texto }, preparo.donos, p.r);
+      /* O nome como quem escreveu a fórmula o escreveu. */
+      if (cru) D.mapearReferencias(cru.onde[cru.chave], function (nome, i) { item.perdidas.forEach(function (x) { if (x.i === i) { x.nome = nome; x.agora = donoDe(fim, nome); } }); return null; });
+      return item;
+    });
+    /* A perícia ligada aqui a um atributo que saiu do outro lado. */
+    var ha = lista(ficha.atributos).map(function (a) { return a.id; });
+    var v = lista(ficha.pericias).filter(function (p) { return p.atributoId && ha.indexOf(p.atributoId) < 0 && preparo.donos[p.atributoId]; })
+      .map(function (p) { return { id: p.id, em: p.nome, dono: Object.assign({ id: p.atributoId }, preparo.donos[p.atributoId]) }; });
+    return l.length || v.length ? { formulas: l, vinculos: v } : null;
+  }
+  function finalizarMescla(ficha, preparo) {
+    /* Sem resposta para um nome repetido: vale o nome do servidor. */
+    for (var n = 0; n < 50; n++) {
+      var c = colisoesDaMescla(ficha, preparo)[0];
+      if (!c) break;
+      var doServidor = preparo.nomes.servidor.atributos.concat(preparo.nomes.servidor.progressao);
+      function noServidor(id) { return doServidor.filter(function (y) { return y.id === id; })[0]; }
+      var qual = c.ids.filter(function (id) { return componente(ficha, id); }).reverse().filter(function (id) {
+        var s = noServidor(id), x = componente(ficha, id);
+        return !s || s.sigla !== x.sigla || s.nome !== x.nome;
+      })[0] || (componente(ficha, c.ids[1]) ? c.ids[1] : c.ids[0]);
+      var a = componente(ficha, qual), la = noServidor(qual);
+      if (n < 25 && la && (la.sigla !== a.sigla || la.nome !== a.nome)) { a.sigla = la.sigla; a.nome = la.nome; }
+      else { a.sigla = (a.sigla.slice(0, 4) + (n + 2)).toUpperCase(); a.nome = a.nome.slice(0, 34) + " " + (n + 2); }
+    }
+    var resto = pendenciasDaMescla(ficha, preparo), fim = nomesDe(ficha), perdidas = [], porLugar = Object.create(null);
+    lista(resto && resto.formulas).forEach(function (p) {
+      porLugar[p.lugar] = p;
+      p.perdidas.forEach(function (x) { perdidas.push(Object.assign({ em: p.em, lugar: p.lugar, texto: p.antes.texto }, x)); });
+      if (p.longa && !p.perdidas.length) perdidas.push(Object.assign({ em: p.em, lugar: p.lugar, texto: p.texto }, p.longa));
+    });
+    lista(resto && resto.vinculos).forEach(function (v) { perdidas.push({ em: v.em, vinculo: v.id, dono: v.dono }); });
+    formulas(ficha).forEach(function (x) {
+      var p = porLugar[x.lugar];
+      x.onde[x.chave] = preparo.prontas[x.lugar] !== undefined ? preparo.prontas[x.lugar] : p && p.perdidas.length ? textoCom(p, fim, []) : traduzir(x.onde[x.chave], preparo.para, fim, D.MAX_FORMULA, true).texto;
+    });
+    return perdidas;
+  }
+  /* As fórmulas de `ficha` que não cabem no limite e que em `antes` ainda
+     valiam (ou não existiam): o que uma gravação não pode levar. */
+  function grandesDemais(ficha, antes) {
+    var era = Object.create(null);
+    formulas(antes).forEach(function (x) { era[x.lugar] = x.onde[x.chave]; });
+    return formulas(ficha).filter(function (x) { return x.onde[x.chave].length > D.MAX_FORMULA && (era[x.lugar] === undefined || valia(era[x.lugar])); })
+      .map(function (x) { return { em: x.dono.nome, lugar: x.lugar, tamanho: x.onde[x.chave].length, limite: D.MAX_FORMULA }; });
+  }
+  function oQueE(id) { return /^eixo:/.test(id) ? "eixo" : /^contador:/.test(id) ? "contador" : "atributo"; }
+  function explicarPerdida(p) {
+    if (p.tamanho) return explicarLonga(p);
+    var era = p.dono.nome || p.dono.sigla, tipo = oQueE(p.dono.id);
+    if (p.vinculo) return "“" + p.em + "” usa " + era + ", e esse atributo não está mais na ficha.";
+    return "“" + p.em + "” cita @" + p.nome + ", que era de " + era + ". " +
+      (p.agora ? "Agora @" + p.nome + " é de " + (p.agora.nome || p.agora.sigla) + ", outro " + oQueE(p.agora.id) + "." : "Esse " + tipo + " não está mais na ficha, e a fórmula não rola assim.");
   }
 
   function cadaCondicao(c, fn) { if (!c) return; if (Array.isArray(c.itens)) c.itens.forEach(function (x) { cadaCondicao(x, fn); }); else fn(c); }
@@ -1065,7 +1495,10 @@
     compor: compor, comporAtributo: comporAtributo, bonusTotal: bonusTotal, dadosDaComposicao: dadosDaComposicao,
     acharAtributo: acharAtributo, contagemDoDado: contagemDoDado, cicloDe: cicloDe, ultimoDe: ultimoDe, esquecerUltimos: esquecerUltimos,
     rolarAtributo: rolarAtributo, previaDoAtributo: previaDoAtributo, rolarFormula: rolarFormula, previaDaFormula: previaDaFormula, rolarPericia: rolarPericia, previaDaPericia: previaDaPericia, previaDeTexto: previaDeTexto,
-    formulas: formulas, todasAsRegras: todasAsRegras, regrasQueConsultam: regrasQueConsultam,
+    nomesDe: nomesDe, reescrever: reescrever, traduzir: traduzir, emDuvida: emDuvida, apontar: apontar, referenciaPara: referenciaPara, quemAtende: quemAtende, donoDe: donoDe,
+    planejar: planejar, colisoes: colisoes, pendenciasDaTroca: pendenciasDaTroca, textoCom: textoCom, adotadas: adotadas,
+    prepararMescla: prepararMescla, pendenciasDaMescla: pendenciasDaMescla, finalizarMescla: finalizarMescla, explicarPerdida: explicarPerdida, explicarLonga: explicarLonga,
+    formulas: formulas, daProgressao: daProgressao, componente: componente, oQueE: oQueE, grandesDemais: grandesDemais, valoresDe: valoresDe, adocoes: adocoes, pendenciasDoModelo: pendenciasDoModelo, todasAsRegras: todasAsRegras, regrasQueConsultam: regrasQueConsultam,
     comIdsNovos: comIdsNovos, duplicarPericia: duplicarPericia, duplicarRegra: duplicarRegra,
     novaSubpericia: novaSubpericia, tornarIndependente: tornarIndependente, padraoDaPericia: padraoDaPericia, copiarPadrao: copiarPadrao,
   };

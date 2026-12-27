@@ -7,13 +7,12 @@
    executar. Só o que os arquivos imprimem — o que falta é LACUNA, com o
    nome, e não um número inventado.
 
-     Beta  Afogado (p. 33), Aughisk (p. 43), Crias da Floresta (p. 71),
-           Ellén Trechend (só os efeitos da perseguição, pp. 72–74)
-     Alpha inventário do Ato I e II, sem ficha nos arquivos
+     Beta  Afogado (p. 33), Aughisk (p. 43), Crias da Floresta (p. 71)
+     Gamma Krampus (p. 33), só a criatura
 
    O mesmo formato é o bloco `ordem2` de uma criatura de Homebrew
-   (js/criaturas.js). A solução de um enigma (o "Enigma de Medo" do
-   aughisk) é conteúdo do Mestre: fica no pacote da missão, não aqui.
+   (js/criaturas.js). Só a criatura entra: a história em que ela apareceu
+   fica com o Mestre.
 
    Copiado para backend/Ordem2.gs (testes/gerar-ordem2-gs.js).
    ===================================================================== */
@@ -36,7 +35,6 @@
     oposto: "Teste oposto contra o alvo; vencendo, dano e condições.",
     area: "Todos testam ao mesmo tempo contra a DT; dano conforme passar ou falhar.",
     tributo: "No início da rodada, com PV no limite, consome as ameaças indicadas e cura.",
-    cabecas: "No início de cada rodada, dois personagens sorteados sofrem dano.",
     manual: "Sem automação: o Mestre narra e aplica.",
   };
 
@@ -114,7 +112,7 @@
       habilidades: [
         { id: "presenca", nome: "Presença Aterradora", texto: "No início da cena, quem o vê sofre 2d6 de dano emocional; Disciplina DT 10 reduz à metade. (O texto cita \"NEX\", termo da primeira edição: ignorado.)", motor: { tipo: "area", quando: "inicioDaCena", pericia: "disciplina", dt: 10, dano: [2, 6], danoTipo: "emocional", sucesso: { metade: true } } },
         { id: "tributo", nome: "Tributo Mortal", texto: "Começando a rodada com 20 PV ou menos, os afogados na ilhota gastam a ação de suporte indo até ele e explodem em lodo: +10 PV por afogado.", motor: { tipo: "tributo", limite: 20, ameaca: "afogado", cura: 10 } },
-        { id: "enigma", nome: "Enigma de Medo", texto: "A manifestação está presa a objetos da cena; destruir a origem o deixa atordoado 1 rodada e sem a redução de dano. Os detalhes são do Mestre (pacote da missão).", motor: { tipo: "manual" } },
+        { id: "enigma", nome: "Enigma de Medo", texto: "A manifestação está presa a objetos da cena; destruir a origem o deixa atordoado 1 rodada e sem a redução de dano. Os detalhes são do Mestre.", motor: { tipo: "manual" } },
       ],
       estrategia: "1ª rodada: corpo a corpo no mais forte ao alcance; 2ª: Investida Equina; 3ª e 4ª: Enxurrada de Morte; depois repete.",
       fonte: { doc: "beta", pagina: 43, paginaNoTexto: 46 },
@@ -129,20 +127,24 @@
       estrategia: "Saltam na vítima e retalham com as garras; várias no mesmo alvo: a primeira tenta derrubar.",
       fonte: { doc: "beta", pagina: 71, paginaNoTexto: 73 },
     } },
-    { id: "ellen-trechend", nome: "Ellén Trechend", ordem2: {
-      natureza: "criatura", elementos: [], pv: null, semFicha: true,
-      habilidades: [
-        { id: "cabecas", nome: "Ataques das Cabeças", texto: "No início de cada rodada da perseguição, dois personagens sorteados: o primeiro sofre 1d6 de dano físico (mordida ou veneno), o segundo 1d6 de dano emocional (a cabeça de muitos olhos). Facilitando: 1d4.", motor: { tipo: "cabecas", fisico: [1, 6], emocional: [1, 6], facilitado: [1, 4] } },
-        { id: "alcance", nome: "Alcançar e devorar", texto: "No fim das rodadas 3, 4 e 5, quem tiver menos de 15, 20 e 30 pontos de avanço é alcançado; morre só o de menor pontuação (empate: teste oposto entre eles). Facilitando: no máximo três mortes, empate decidido em 1d20.", motor: { tipo: "manual" } },
+    { id: "krampus", nome: "Krampus", ordem2: {
+      natureza: "criatura", elementos: ["Conhecimento"], pv: 60, atributos: { fisico: 8, mente: 10, emocao: 8 }, pericias: { intuicao: 10, luta: 10, percepcao: 10, pontaria: 10 },
+      rd: 20,
+      acoes: [
+        { id: "correntes", nome: "Correntes", alcance: "distancia", pericia: "pontaria", dano: 3, texto: "Alcance longo: d8 + d10, dano RA+3 de impacto. Acertando, prende: o alvo fica caído e lento até vencer uma manobra oposta (d8 + d10)." },
+        { id: "varas", nome: "Varas", alcance: "corpo", pericia: "luta", dano: 6, texto: "Alcance curto: d8 + d10, dano RA+6 de impacto." },
+        { id: "garras", nome: "Garras", alcance: "corpo", pericia: "luta", dano: 4, texto: "Alcance curto: d8 + d10, dano RA+4 de corte. Acertando, agarra; quem começa a rodada agarrado sofre d8 de perfuração e d8 emocional." },
+        { id: "mobilidade", nome: "Mobilidade Paranormal", alcance: "especial", fase: "geral", texto: "Gasta uma ação para se mover até duas zonas, inclusive na vertical.", motor: { tipo: "manual" } },
       ],
-      estrategia: "Não há combate: é uma perseguição até a aldeia.",
-      fonte: { doc: "beta", pagina: 73 },
-      lacunas: ["Sem ficha nos arquivos: atributos, PV e ações não são impressos (só os efeitos da perseguição)."],
+      habilidades: [
+        { id: "presenca", nome: "Presença Aterradora", texto: "No início da cena, quem o vê sofre 2d8 de dano emocional e recebe pavor; Disciplina DT 13 reduz à metade e evita o pavor. (O texto cita \"NEX\", termo da primeira edição: ignorado.)", motor: { tipo: "area", quando: "inicioDaCena", pericia: "disciplina", dt: 13, sucesso: { pd: "2d8", metade: true }, falha: { pd: "2d8", pavor: true } } },
+        { id: "duasAcoes", nome: "Duas ações", texto: "Faz duas ações diferentes por rodada.", motor: { tipo: "manual" } },
+        { id: "fases", nome: "Fases", texto: "Tem 60, 50 e 40 PV em três fases; em cada uma soma +d4, +d6 e +d8 aos testes. O Mestre troca os PV e o bônus ao mudar de fase.", motor: { tipo: "manual" } },
+      ],
+      estrategia: "Mantém distância, atrás de cobertura leve, e prende com as correntes quem quer trazer para perto.",
+      fonte: { doc: "gamma", pagina: 33 },
+      lacunas: ["A redução de dano tem exceções e a criatura tem outras ações, ligadas a uma cena específica: ficam com o Mestre (Playtest Gamma pp. 33–35)."],
     } },
-    /* Alpha: o que aparece nas missões sem ficha. */
-    { id: "idolo-de-pedra", nome: "Ídolo de Pedra", ordem2: { natureza: "artefato", elementos: [], pv: null, semFicha: true, fonte: { doc: "alpha", pagina: 51 }, lacunas: ["Artefato sem ficha: a maldição é uma tabela de rodadas da missão (pacote do Mestre)."] } },
-    { id: "cadaveres-erguidos", nome: "Cadáveres erguidos", ordem2: { natureza: "criatura", elementos: [], pv: null, semFicha: true, fonte: { doc: "alpha", pagina: 53 }, lacunas: ["Sem ficha: o efeito é narrado pela tabela da maldição (pacote do Mestre)."] } },
-    { id: "manifestacao-compendio", nome: "Manifestação do compêndio", ordem2: { natureza: "manifestacao", elementos: [], pv: null, semFicha: true, fonte: { doc: "alpha", pagina: 70 }, lacunas: ["Manifestações catalogadas só no compêndio (handout do Ato II), sem ficha de combate."] } },
   ];
   LISTA.forEach(function (x) { x.ordem2 = normalizar(x.ordem2); });
 

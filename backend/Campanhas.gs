@@ -112,76 +112,135 @@ var SEGUNDOS_IDEMPOTENCIA = 1800;
    A marca não carrega dado nenhum: é um carimbo de tempo mais um trecho
    aleatório. Saber que "os combates mudaram" não revela o combate.
 
+   A LIMPEZA DO HISTÓRICO
+   ---------------------------------------------------------------------
+   `rolagens` muda com uma rolagem nova e com uma limpeza, e a página precisa
+   saber qual das duas foi: a resposta que já estava a caminho continua boa
+   depois de uma rolagem, e não depois de uma limpeza. `limpeza` diz isso: é a
+   hora da última limpeza (rolagensLimpasEm, da própria campanha), posta por
+   quem limpa e por quem registra uma rolagem, que já a leu dentro da trava.
+   A mesma `limpeza` de antes prova que não houve outra. Uma diferente, ou
+   nenhuma, não prova nada, e a página se protege: por isso ela não tem marca
+   de reserva, que é igual por um minuto; sem valor no cache, ela não vai.
+
    QUANDO O CACHE PERDE A MARCA
    ---------------------------------------------------------------------
    O CacheService descarta entradas quando quer, e nenhuma dura mais que
-   seis horas. Marca ausente vira uma marca de reserva que muda a cada
-   minuto: quem estava olhando busca a parte de novo uma vez por minuto
-   até a próxima gravação criar uma marca de verdade. O pior caso é um
-   minuto de atraso, nunca uma mudança perdida para sempre — e a marca
-   presente é regravada com o MESMO valor antes de vencer, para mesa
-   parada não cair nesse passo de reserva à toa.
+   seis horas: toda campanha que ficou parada de um dia para o outro começa
+   sem nenhuma. A primeira pergunta de quem é da mesa cria as que faltam
+   (criarMarcasQueFaltam), com um valor que ninguém viu: cada página aberta
+   busca essas partes uma vez, e daí em diante só o que mudar.
+
+   Se o cache não guarda nem o que acabou de receber, fica a marca de
+   reserva, que muda a cada minuto: quem está olhando busca a parte de novo
+   uma vez por minuto. O pior caso é um minuto de atraso, nunca uma mudança
+   perdida para sempre.
+
+   QUEM GRAVA UMA MARCA
+   ---------------------------------------------------------------------
+   Só marcarMesa (uma mudança de verdade) e criarMarcasQueFaltam (o cache a
+   perdeu), e as duas com um valor INÉDITO. Ninguém regrava um valor lido
+   antes: entre a leitura e a gravação outra pessoa pode ter mudado aquela
+   parte, e o valor antigo de volta diria às páginas que nada mudou. Era o que
+   fazia a renovação, que esticava o prazo das marcas a cada quatro horas; ler
+   de novo antes de gravar só encurta esse intervalo. Com valores inéditos, a
+   ordem não importa: qualquer um que fique é diferente do que a página conhece.
+   A marca vence em seis horas, é criada de novo, e cada página aberta relê
+   aquela parte uma vez. A exceção é `limpeza`, a hora que está na planilha,
+   gravada dentro da trava.
    ===================================================================== */
 
-var PARTES_DA_MESA = ['campanha', 'membros', 'personagens', 'combates', 'documentos', 'rolagens', 'hexatombe', 'hacking', 'perigos', 'oblivio', 'vampiro', 'goblins', 'brutal', 'tormenta20', 'ordem2'];
+var PARTES_DA_MESA = ['campanha', 'membros', 'personagens', 'combates', 'documentos', 'rolagens', 'limpeza', 'hexatombe', 'hacking', 'perigos', 'viagens', 'oblivio', 'vampiro', 'goblins', 'brutal', 'tormenta20', 'ordem2', 'hda'];
 var SEGUNDOS_MARCA = 21600;
-var MS_RENOVAR_MARCAS = 4 * 60 * 60 * 1000;
 var SEGUNDOS_PAPEL_EM_CACHE = 300;
 
 function chaveDaMarca(campanhaId, parte) {
   return 'rama.mesa.' + String(campanhaId) + '.' + parte;
 }
 
-function chaveDaRenovacao(campanhaId) {
-  return 'rama.mesa.' + String(campanhaId) + '.renovada';
+function marcaInedita() {
+  return 't' + Date.now() + '-' + String(novoId()).replace(/-/g, '').slice(0, 8);
 }
 
 /* Troca a marca das partes pedidas (todas, sem lista). Chamada DEPOIS da
    gravação, dentro da mesma trava: quem perguntar em seguida já encontra
-   a marca nova e o dado novo. */
-function marcarMesa(campanhaId, partes) {
+   a marca nova e o dado novo.
+
+   `limpasEm`: a última limpeza do histórico, como está na campanha lida
+   DENTRO da trava (0: nunca). Ver A LIMPEZA DO HISTÓRICO. */
+function marcarMesa(campanhaId, partes, limpasEm) {
   if (!campanhaId) return;
   var lista = (partes && partes.length) ? partes : PARTES_DA_MESA;
-  var valor = 't' + Date.now() + '-' + String(novoId()).replace(/-/g, '').slice(0, 8);
-  var mapa = {};
+  var valor = marcaInedita(), mapa = {};
   lista.forEach(function (p) {
     if (PARTES_DA_MESA.indexOf(p) >= 0) mapa[chaveDaMarca(campanhaId, p)] = valor;
   });
-  mapa[chaveDaRenovacao(campanhaId)] = String(Date.now());
+  if (limpasEm !== undefined) mapa[chaveDaMarca(campanhaId, 'limpeza')] = 'L' + instanteDe(limpasEm);
   try {
     cache().putAll(mapa, SEGUNDOS_MARCA);
   } catch (erro) {
     /* Sem cache a mesa continua funcionando: as marcas caem no passo de
-       reserva e cada parte é buscada de novo uma vez por minuto. */
+       reserva e cada parte é buscada de novo uma vez por minuto. Mas a marca
+       de antes, se ficou lá, esconderia esta mudança: melhor nenhuma. */
+    try { cache().removeAll(Object.keys(mapa)); } catch (e) { /* o cache não responde */ }
   }
 }
 
-function marcasDaMesa(campanhaId) {
+/* As marcas que acompanham os dados da campanha, vistas ANTES de qualquer
+   leitura deles. Quem grava no meio troca a marca, a página recebe a de antes
+   e a primeira pergunta mostra a diferença; ao contrário, ela receberia a marca
+   nova com o dado velho, e nunca saberia. Quem carrega as abas antes de chegar
+   a ler_campanha (o lote) anota primeiro. Ficam as primeiras vistas nesta
+   execução, também quando a leitura recomeça: marca velha demais custa uma
+   busca, e nova demais esconde uma mudança. */
+function anotarMarcas(campanhaId) {
+  var e = exec(), id = String(campanhaId || '');
+  if (!e.marcasVistas) e.marcasVistas = Object.create(null);
+  if (id && !e.marcasVistas[id]) e.marcasVistas[id] = lerMarcas(id).marcas;
+  return e.marcasVistas[id];
+}
+
+/* → { marcas, faltam }. `faltam`: as partes sem marca no cache, que saem com a
+   de reserva (`limpeza` não sai). Vazia se o cache não se deixou ler: isso não
+   prova que alguma falta. Só lê: ver QUEM GRAVA UMA MARCA. */
+function lerMarcas(campanhaId) {
   var chaves = PARTES_DA_MESA.map(function (p) { return chaveDaMarca(campanhaId, p); });
-  var renovacao = chaveDaRenovacao(campanhaId);
-  var lidas = {};
-  try { lidas = cache().getAll(chaves.concat([renovacao])) || {}; } catch (erro) { lidas = {}; }
+  var lidas = {}, leu = true;
+  try { lidas = cache().getAll(chaves) || {}; } catch (erro) { lidas = {}; leu = false; }
 
-  var agora = Date.now();
-  var reserva = 'r' + Math.floor(agora / 60000);
-  var saida = {};
-  var presentes = {};
-
+  var reserva = 'r' + Math.floor(Date.now() / 60000);
+  var saida = {}, faltam = [];
   PARTES_DA_MESA.forEach(function (p, i) {
     var v = lidas[chaves[i]];
-    if (v) { saida[p] = String(v); presentes[chaves[i]] = String(v); }
-    else saida[p] = reserva;
+    if (v) saida[p] = String(v);
+    else { if (p !== 'limpeza') saida[p] = reserva; if (leu) faltam.push(p); }
   });
+  return { marcas: saida, faltam: faltam };
+}
 
-  /* Renovação: regrava as marcas presentes com o MESMO valor antes de
-     elas vencerem. O valor não muda, então ninguém busca nada de novo. */
-  var renovadaEm = Number(lidas[renovacao]) || 0;
-  if (Object.keys(presentes).length && agora - renovadaEm > MS_RENOVAR_MARCAS) {
-    presentes[renovacao] = String(agora);
-    try { cache().putAll(presentes, SEGUNDOS_MARCA); } catch (erro) { /* segue sem renovar */ }
-  }
+/* Põe no cache as marcas que `lidas` (de lerMarcas) não achou, e em
+   `lidas.marcas` as que ficaram valendo. `so`: só estas partes.
 
-  return saida;
+   Só para quem vai buscar os dados DEPOIS de receber a resposta, como a
+   pergunta da sincronização. Criada depois de ler os dados, a marca nova
+   esconderia o que alguém gravou no meio; por isso ler_campanha não cria.
+
+   Uma gravação pode trocar a mesma marca no meio disto, e tanto faz qual das
+   duas fica: a daqui também é inédita, e o dado já estava na planilha. Por isso
+   não precisa da trava. O que responde é o que se LÊ de volta: se o cache não
+   guardou, continua a de reserva — um valor novo por pergunta faria a página
+   reler tudo a cada poucos segundos. */
+function criarMarcasQueFaltam(campanhaId, lidas, so) {
+  var faltam = lidas.faltam.filter(function (p) { return !so || so.indexOf(p) >= 0; });
+  if (!faltam.length) return;
+  var valor = marcaInedita(), mapa = {};
+  var chaves = faltam.map(function (p) { return chaveDaMarca(campanhaId, p); });
+  chaves.forEach(function (k) { mapa[k] = valor; });
+  try {
+    cache().putAll(mapa, SEGUNDOS_MARCA);
+    var ficaram = cache().getAll(chaves) || {};
+    faltam.forEach(function (p, i) { if (ficaram[chaves[i]]) lidas.marcas[p] = String(ficaram[chaves[i]]); });
+  } catch (erro) { /* fica a de reserva */ }
 }
 
 /* O papel de quem pergunta, para a pergunta das marcas.
@@ -207,15 +266,16 @@ function acaoSincronizarCampanha(corpo, usuario) {
   var id = String(corpo.campanhaId || '');
   if (!id) return { ok: false, erro: 'dados_invalidos' };
 
-  var marcas = marcasDaMesa(id);
+  var lidas = lerMarcas(id), marcas = lidas.marcas;
   var papel = papelParaMarcas(id, usuario, marcas);
   if (!papel) return { ok: false, erro: 'nao_encontrado' };
 
   /* O espectador só olha a campanha por fora: marcas de mesa não
-     servem para nada a ele. */
-  if (papel === PAPEL_ESPECTADOR) {
-    marcas = { campanha: marcas.campanha, membros: marcas.membros };
-  }
+     servem para nada a ele. Aqui a campanha existe e quem pergunta a alcança:
+     um id qualquer não enche o cache. */
+  var so = papel === PAPEL_ESPECTADOR ? ['campanha', 'membros'] : null;
+  criarMarcasQueFaltam(id, lidas, so);
+  if (so) marcas = { campanha: marcas.campanha, membros: marcas.membros };
 
   return { ok: true, dados: { papel: papel, mestre: papel === PAPEL_MESTRE, marcas: marcas } };
 }
@@ -284,10 +344,19 @@ function acaoListarCampanhas(corpo, usuario) {
            String(a.nome).localeCompare(String(b.nome), 'pt-BR');
   });
 
-  return { ok: true, dados: lista };
+  /* A exclusão que não coube num pedido só: a lista de quem a pediu leva mais
+     um pedaço, e diz o que ainda falta. */
+  var resposta = { ok: true, dados: lista }, saindo = exclusoesDe(usuario);
+  if (saindo.length) {
+    continuarExclusao(saindo.map(function (c) { return c.id; }), Date.now() + LIMPEZA_DA_LISTA_MS, 1500);
+    saindo = exclusoesDe(usuario);
+    if (saindo.length) resposta.excluindo = saindo;
+  }
+  return resposta;
 }
 
 function acaoLerCampanha(corpo, usuario) {
+  var marcas = anotarMarcas(corpo.campanhaId);
   preCarregarAcoes(['ler_campanha']);
   var ctx = contextoDaCampanha(corpo.campanhaId, usuario);
   if (!ctx.ok) return ctx;
@@ -295,39 +364,19 @@ function acaoLerCampanha(corpo, usuario) {
   var c = ctx.campanha;
   var dados = lerJson(c.dadosJson, {});
 
-  var resposta = {
+  var resposta = Object.assign({
     id: c.id,
-    nome: c.nome,
-    descricao: dados.descricao || '',
-    visibilidade: visibilidadeDe(c.visibilidade),
     papel: ctx.papel,
     mestre: ctx.mestre,
     criadoEm: c.criadoEm,
     atualizadoEm: c.atualizadoEm,
-  };
-
-  /* Configuração que muda o comportamento do sistema é sempre
-     devolvida — o jogador precisa saber, por exemplo, que as rolagens
-     do mestre estão ocultas, senão o histórico parece quebrado. */
-  resposta.rolagensMestreOcultas = !!dados.rolagensMestreOcultas;
-  resposta.ocultarStatusJogadores = !!dados.ocultarStatusJogadores;
-  /* Limite de Dados nas ameaças (Arquivos Secretos 11, p. 103–104): o
-     combate da campanha limita os testes das criaturas. */
-  resposta.limiteDeDados = !!dados.limiteDeDados;
-  /* Suplementos (v6.1): o que a mesa permite, por sistema. Ausente =
-     todos; lista vazia = só o livro básico. Todo membro recebe — define
-     o que vale nas escolhas feitas na campanha. */
-  resposta.suplementos = normalizarMapaDeSuplementos(dados.suplementos);
-  /* Regras da mesa sobre valores calculados (Ordem I): todo membro
-     recebe — elas mudam os números das fichas da campanha. O histórico vai
-     junto: quem mudou o quê, e quando. */
-  resposta.regrasOrdem = regrasDaMesaParaCliente(dados);
+  }, configDaCampanha(c, dados));
+  if (ctx.mestre) resposta.decisoes = decisoesDaCampanha(c, dados);
 
   /* O sistema da campanha (v4.0) decide que ferramentas e mecânicas ela
      tem. `sistemaHerdado`: veio da regra de compatibilidade (campanha
      anterior à v4.0, que ainda não o diz) — ver Sistemas.gs. */
   var sistema = sistemaDaCampanha(c, dados);
-  resposta.sistema = sistema.id;
   resposta.sistemaHerdado = sistema.herdado;
   /* Cada ferramenta e mecânica do sistema atual, pela chave (a de
      sempre: `hexatombe`, `hacking`, `perigos`, `oblivio`, `combate`…):
@@ -342,16 +391,11 @@ function acaoLerCampanha(corpo, usuario) {
      depois dela — as antigas ficam no histórico, sem cartão. */
   resposta.agora = new Date().toISOString();
 
-  /* Se há capa, de que tamanho e de quando — só as colunas leves. A
-     imagem vem por ler_capa_campanha, que confere o acesso de novo. */
-  var capa = capaDaCampanha(c.id);
-  resposta.capa = capa.existe
-    ? { existe: true, atualizadoEm: capa.atualizadoEm, largura: capa.largura, altura: capa.altura }
-    : { existe: false };
+  resposta.capa = capaParaCliente(c.id);
 
   /* O ponto de partida das marcas: o navegador compara as próximas
-     perguntas com estas. */
-  resposta.marcas = marcasDaMesa(c.id);
+     perguntas com estas. São as de antes dos dados: ver anotarMarcas. */
+  resposta.marcas = marcas;
 
   /* Quem participa é informação da mesa, não segredo: o jogador precisa
      saber com quem joga. O que não sai daqui é qualquer dado interno
@@ -361,6 +405,155 @@ function acaoLerCampanha(corpo, usuario) {
   }
 
   return { ok: true, rev: Number(c.rev) || 0, dados: resposta };
+}
+
+/* O que o mestre configurou, como sai para a tela. Vai para todo membro: o
+   jogador precisa saber, por exemplo, que as rolagens do mestre estão ocultas,
+   senão o histórico parece quebrado. */
+function configDaCampanha(c, dados) {
+  return {
+    nome: c.nome,
+    descricao: dados.descricao || '',
+    visibilidade: visibilidadeDe(c.visibilidade),
+    rolagensMestreOcultas: !!dados.rolagensMestreOcultas,
+    ocultarStatusJogadores: !!dados.ocultarStatusJogadores,
+    /* Limite de Dados nas ameaças (Arquivos Secretos 11, p. 103–104): o
+       combate da campanha limita os testes das criaturas. */
+    limiteDeDados: !!dados.limiteDeDados,
+    /* Suplementos (v6.1): o que a mesa permite, por sistema. Ausente =
+       todos; lista vazia = só o livro básico. Define o que vale nas escolhas
+       feitas na campanha. */
+    suplementos: normalizarMapaDeSuplementos(dados.suplementos),
+    /* Regras da mesa sobre valores calculados (Ordem I): elas mudam os
+       números das fichas da campanha. O histórico vai junto: quem mudou o
+       quê, e quando. */
+    regrasOrdem: regrasDaMesaParaCliente(dados),
+    sistema: sistemaDaCampanha(c, dados).id,
+  };
+}
+
+/* =====================================================================
+   DECISÕES DA CAMPANHA
+   ---------------------------------------------------------------------
+   Cada assunto que o mestre decide tem a sua versão. Quem grava diz qual
+   versão tinha na frente (`visto: { assunto: versão }`): se ela já é outra,
+   alguém decidiu depois, nada entra, e volta `conflito` com o que vale agora.
+   A revisão nova da campanha não serve no lugar dela: quem repete um pedido
+   antigo pode ter acabado de recebê-la sem ter decidido nada.
+
+   Assuntos diferentes não se atrapalham. Trocar o nome não derruba a remoção
+   da capa que ficou esperando, e a remoção não traz o nome de volta.
+
+   `operacaoId` é o da decisão, o mesmo em toda repetição dela. Quando a
+   resposta se perdeu, é por ele que se sabe que já está feito.
+
+   Mora no dadosJson da campanha e não cresce com o uso, porque de cada assunto
+   só fica a última decisão:
+
+     decisoes: { rev, inicio, de: { assunto: [versão, operação] } }
+
+   `inicio` é a versão dos assuntos que ainda não estão em `de`. `rev` é a
+   revisão da campanha quando isto foi escrito: um servidor anterior grava a
+   campanha sem conhecer as versões, e a diferença entre as revisões conta como
+   mudança em todos os assuntos. A campanha que nunca teve o registro começa
+   com a própria revisão em todos.
+
+   O pedido sem `visto` (a v10.0 e antes) segue pela revisão, como sempre.
+   ===================================================================== */
+
+var CAMPOS_DAS_DECISOES = {
+  config: ['nome', 'descricao', 'visibilidade', 'rolagensMestreOcultas'],
+  sistema: ['sistema'],
+  suplementos: ['suplementos'],
+  regras: ['regrasOrdem'],
+  limite: ['limiteDeDados'],
+  status: ['ocultarStatusJogadores'],
+};
+/* Além destes: `membros`, `capa` e a chave de cada mecânica que se liga e se
+   desliga, que moram em outras abas (anotarDecisao). */
+
+function assuntosDoPedido(dados) {
+  return Object.keys(CAMPOS_DAS_DECISOES).filter(function (a) {
+    return CAMPOS_DAS_DECISOES[a].some(function (campo) { return dados[campo] !== undefined; });
+  });
+}
+
+function decisoesDaCampanha(campanha, guardado) {
+  var g = guardado.decisoes && typeof guardado.decisoes === 'object' ? guardado.decisoes : {}, de = {};
+  var porFora = Math.max(0, (Number(campanha.rev) || 0) - (Number(g.rev) || 0));
+  Object.keys(g.de || {}).forEach(function (a) {
+    var x = Array.isArray(g.de[a]) ? g.de[a] : [];
+    de[a] = [(Number(x[0]) || 0) + porFora, porFora ? '' : String(x[1] || '')];
+  });
+  return { inicio: (Number(g.inicio) || 0) + porFora, de: de };
+}
+function versaoDaDecisao(decisoes, assunto) { return decisoes.de[assunto] ? decisoes.de[assunto][0] : decisoes.inicio; }
+
+/* O pedido ainda vale? 'repetida': já está feito. 'conflito': alguém decidiu
+   depois. '': segue. */
+function situacaoDaDecisao(campanha, guardado, assuntos, corpo) {
+  var d = decisoesDaCampanha(campanha, guardado), operacao = idDeOperacao(corpo.operacaoId || corpo.opId), visto = corpo.visto;
+  if (operacao && assuntos.length && assuntos.every(function (a) { return !!d.de[a] && d.de[a][1] === operacao; })) return 'repetida';
+  if (!visto || typeof visto !== 'object') return '';
+  return assuntos.every(function (a) { return Number(visto[a]) === versaoDaDecisao(d, a); }) ? '' : 'conflito';
+}
+
+/* Uma versão nova destes assuntos. Quem chama grava a linha. */
+function decidir(campanha, guardado, assuntos, operacao) {
+  var d = decisoesDaCampanha(campanha, guardado);
+  assuntos.forEach(function (a) { d.de[a] = [versaoDaDecisao(d, a) + 1, idDeOperacao(operacao)]; });
+  guardado.decisoes = { rev: Number(campanha.rev) || 0, inicio: d.inicio, de: d.de };
+}
+
+/* O texto do dadosJson. O conteúdo da campanha vem antes do controle: sem lugar
+   para os dois, esquece quem entrou e quem saiu, e toda decisão passa a contar
+   como mudada — a que esperava em outra tela é conferida de novo. */
+function textoDaCampanha(campanha, guardado) {
+  var json = JSON.stringify(guardado);
+  if (json.length <= MAX_CELULA) return json;
+  var d = decisoesDaCampanha(campanha, guardado);
+  guardado.decisoes = { rev: Number(campanha.rev) || 0, inicio: Object.keys(d.de).reduce(function (n, a) { return Math.max(n, d.de[a][0]); }, d.inicio), de: {} };
+  delete guardado.entradas;
+  delete guardado.sairam;
+  return JSON.stringify(guardado);
+}
+
+/* Muda só o controle que está no dadosJson: nem a revisão nem a data da
+   campanha. Um conteúdo que não se consegue ler, ou que ocupa a célula toda,
+   fica como está. Só DENTRO da trava. */
+function mudarConteudoDaCampanha(campanha, fn) {
+  var guardado = lerJson(campanha.dadosJson, campanha.dadosJson ? null : {});
+  if (!guardado) return;
+  fn(guardado);
+  var json = textoDaCampanha(campanha, guardado);
+  if (json.length > 50000) return;
+  campanha.dadosJson = json;
+  atualizarLinha(ABAS.CAMPANHAS, campanha._linha, campanha);
+}
+
+/* A decisão sobre o que mora em outra aba. Vai DEPOIS do efeito: se a execução
+   parar entre os dois, repetir faz o mesmo efeito de novo, que não muda nada,
+   e anota. */
+function anotarDecisao(campanha, assunto, operacao) {
+  mudarConteudoDaCampanha(campanha, function (guardado) { decidir(campanha, guardado, [assunto], operacao); });
+}
+
+/* Ligar e desligar uma mecânica. O estado da mesa dela tem a revisão dele, mas
+   essa todo mundo recebe ao abrir a campanha; quem liga diz também qual decisão
+   tinha na frente (`visto`), e a de outra tela, tomada depois, prevalece mesmo
+   que tenha voltado ao estado de antes. */
+function situacaoDaMecanica(ctx, mecanica, corpo) {
+  return situacaoDaDecisao(ctx.campanha, lerJson(ctx.campanha.dadosJson, {}), [mecanica], corpo);
+}
+function mecanicaSuperada(ctx, mecanica, corpo) { return situacaoDaMecanica(ctx, mecanica, corpo) === 'conflito'; }
+/* O pedido repetido de quem ligou ou desligou, e parou antes de anotar. */
+function completarDecisao(ctx, mecanica, corpo) {
+  if (corpo.visto && situacaoDaMecanica(ctx, mecanica, corpo) === '') anotarDecisao(ctx.campanha, mecanica, corpo.opId);
+}
+/* A resposta leva as versões de agora a quem disse qual tinha visto. */
+function comDecisoes(ctx, corpo, resposta) {
+  if (corpo.visto) resposta.decisoes = decisoesDaCampanha(ctx.campanha, lerJson(ctx.campanha.dadosJson, {}));
+  return resposta;
 }
 
 /* O diretório mínimo: o suficiente para reconhecer uma pessoa numa
@@ -450,22 +643,35 @@ function acaoCriarCampanha(corpo, usuario) {
   if (!sistemaConhecido(sistema)) return { ok: false, erro: 'dados_invalidos', campo: 'sistema' };
 
   var agora = new Date().toISOString();
-  var id = novoId();
+  var descricao = String(dados.descricao || '').slice(0, 4000);
+  /* Nasce privada. Um padrão que erra para o lado de esconder: quem quer
+     público diz que quer. */
+  var visibilidade = visibilidadeDe(dados.visibilidade);
+  var operacao = idDeOperacao(corpo.operacaoId);
+  var id = operacao ? idDaCriacao('campanha', usuario, operacao) : novoId();
 
   return comTrava(function () {
+    if (operacao) {
+      var ja = meuRegistro(ABAS.CAMPANHAS, id, usuario);
+      if (ja && !emExclusao(ja)) {
+        var tem = configDaCampanha(ja, lerJson(ja.dadosJson, {}));
+        return respostaDoQueJaNasceu(ja, tem.nome === nome && tem.descricao === descricao && tem.visibilidade === visibilidade && tem.sistema === sistema,
+          Object.assign(tem, { id: id, decisoes: decisoesDaCampanha(ja, lerJson(ja.dadosJson, {})) }));
+      }
+      if (ja || foiExcluida(usuario, id)) return { ok: false, erro: 'nao_encontrado', excluido: true };
+    }
+
     inserir(ABAS.CAMPANHAS, {
       id: id,
       ownerId: usuario.id,
       nome: nome,
-      /* Nasce privada. Um padrão que erra para o lado de esconder: quem
-         quer público diz que quer. */
-      visibilidade: visibilidadeDe(dados.visibilidade),
+      visibilidade: visibilidade,
       criadoEm: agora,
       atualizadoEm: agora,
       rev: 1,
       dadosJson: JSON.stringify({
         sistema: sistema,
-        descricao: String(dados.descricao || '').slice(0, 4000),
+        descricao: descricao,
         rolagensMestreOcultas: false,
         ocultarStatusJogadores: false,
       }),
@@ -473,6 +679,49 @@ function acaoCriarCampanha(corpo, usuario) {
 
     return { ok: true, rev: 1, dados: { id: id, sistema: sistema } };
   });
+}
+
+/* =====================================================================
+   NASCER UMA VEZ SÓ, E NÃO RENASCER
+   ---------------------------------------------------------------------
+   A resposta de uma criação se perdeu, e a pessoa toca em Criar outra vez. O
+   pedido leva a mesma `operacaoId`, e dela sai o id: o segundo acha o que o
+   primeiro fez. Criar nunca grava por cima: se o rascunho mudou nesse meio
+   tempo, a resposta diz (`igual: false`), com a revisão, e a tela faz uma
+   edição comum, que confere o que alguém tenha mudado lá.
+
+   E o que foi excluído não volta por um pedido antigo. De cada documento, nota
+   e combate que sai fica a impressão digital do id (12 caracteres) no conteúdo
+   da campanha, as últimas MAX_SAIRAM: só a página que ficou aberta com a
+   criação sem resposta poderia repeti-la. A da campanha inteira vai para onde
+   já moram as das criações de Homebrew (O QUE FOI EXCLUÍDO NÃO VOLTA, em
+   Codigo.gs).
+   ===================================================================== */
+
+var MAX_SAIRAM = 40;
+
+function respostaDoQueJaNasceu(registro, igual, dados) {
+  var rev = Number(registro.rev) || 1;
+  return { ok: true, repetida: true, igual: igual, rev: rev, dados: Object.assign({ id: String(registro.id), atualizadoEm: registro.atualizadoEm }, dados),
+    editada: registro.rev === undefined ? String(registro.criadoEm) !== String(registro.atualizadoEm) : rev > 1 };
+}
+
+/* → { id } para criar, { registro } do que já nasceu, ou { recusa }. */
+function nascerNaCampanha(que, definicao, campanha, corpo, usuario) {
+  var operacao = idDeOperacao(corpo.operacaoId);
+  if (!operacao) return { id: novoId() };
+  var id = idDaCriacao(que + '|' + campanha.id, usuario, operacao), registro = acharPor(definicao, 'id', id);
+  if (registro) return { registro: registro };
+  var sairam = String(lerJson(campanha.dadosJson, {}).sairam || '') + '.';
+  return sairam.indexOf('.' + digitalDaCriacao(id) + '.') >= 0 ? { recusa: { ok: false, erro: 'nao_encontrado', excluido: true } } : { id: id };
+}
+
+/* ANTES de a linha sair, e já na planilha quando ela sai. */
+function anotarSaida(campanha, id) {
+  mudarConteudoDaCampanha(campanha, function (guardado) {
+    guardado.sairam = '.' + String(guardado.sairam || '').split('.').filter(Boolean).concat(digitalDaCriacao(id)).slice(-MAX_SAIRAM).join('.');
+  });
+  SpreadsheetApp.flush();
 }
 
 function acaoSalvarCampanha(corpo, usuario) {
@@ -486,11 +735,14 @@ function acaoSalvarCampanha(corpo, usuario) {
     var revAtual = Number(registro.rev) || 0;
     var revPedida = Number(corpo.rev);
 
-    if (Number.isFinite(revPedida) && revPedida !== revAtual) {
-      return { ok: false, erro: 'conflito', rev: revAtual, dados: lerJson(registro.dadosJson, {}) };
+    var guardado = lerJson(registro.dadosJson, {});
+    var assuntos = assuntosDoPedido(dados), situacao = situacaoDaDecisao(registro, guardado, assuntos, corpo);
+    function comoEsta() { return Object.assign(configDaCampanha(registro, guardado), { decisoes: decisoesDaCampanha(registro, guardado) }); }
+    if (situacao === 'repetida') return { ok: true, repetida: true, rev: revAtual, dados: comoEsta() };
+    if (situacao === 'conflito' || (!corpo.visto && Number.isFinite(revPedida) && revPedida !== revAtual)) {
+      return { ok: false, erro: 'conflito', rev: revAtual, dados: comoEsta() };
     }
 
-    var guardado = lerJson(registro.dadosJson, {});
     var ocultarAntes = !!guardado.ocultarStatusJogadores;
     var visibilidadeAntes = visibilidadeDe(registro.visibilidade);
 
@@ -561,9 +813,10 @@ function acaoSalvarCampanha(corpo, usuario) {
       registro.visibilidade = visibilidadeDe(dados.visibilidade);
     }
 
+    decidir(registro, guardado, assuntos, corpo.operacaoId);
     registro.atualizadoEm = new Date().toISOString();
-    registro.rev = revAtual + 1;
-    registro.dadosJson = JSON.stringify(guardado);
+    registro.rev = guardado.decisoes.rev = revAtual + 1;
+    registro.dadosJson = textoDaCampanha(registro, guardado);
 
     atualizarLinha(ABAS.CAMPANHAS, registro._linha, registro);
 
@@ -575,16 +828,7 @@ function acaoSalvarCampanha(corpo, usuario) {
     if (visibilidadeAntes !== visibilidadeDe(registro.visibilidade)) partes.push('membros');
     marcarMesa(registro.id, partes);
 
-    return {
-      ok: true,
-      rev: registro.rev,
-      dados: {
-        ocultarStatusJogadores: !!guardado.ocultarStatusJogadores,
-        sistema: sistemaDaCampanha(registro, guardado).id,
-        suplementos: normalizarMapaDeSuplementos(guardado.suplementos),
-        regrasOrdem: regrasDaMesaParaCliente(guardado),
-      },
-    };
+    return { ok: true, rev: registro.rev, dados: comoEsta() };
   });
 }
 
@@ -654,15 +898,17 @@ function levarRegrasDaCampanha(ficha, campanhaId) {
 
 /* As operações da campanha de uma ficha, para quem a abre — inclusive
    quem não está na campanha (ficha compartilhada): os números precisam
-   ser os mesmos que a mesa vê. Só as operações e o nome da campanha. */
+   ser os mesmos que a mesa vê. Só as operações e o nome da campanha. Uma
+   falha de leitura sobe: tomada por "sem regras", a ficha abriria com outros
+   números, e a cópia dela perderia as regras de vez. */
 function regrasDaCampanhaDaFicha(ficha) {
   var id = ficha && ficha.campanhaId ? String(ficha.campanhaId) : '';
   if (!id || typeof RAMAOrdemMesa === 'undefined') return undefined;
   /* Só a ficha de Ordem I calcula com elas. */
   if (ficha.tipoFicha && ficha.tipoFicha !== 'ordem') return undefined;
+  var c = campanhaInteira(id);
+  if (!c) return undefined;
   try {
-    var c = acharPor(ABAS.CAMPANHAS, 'id', id);
-    if (!c) return undefined;
     var regras = regrasDaMesaParaCliente(lerJson(c.dadosJson, {}));
     return { campanhaId: id, nome: String(c.nome || ''), operacoes: regras.operacoes };
   } catch (erro) {
@@ -670,54 +916,301 @@ function regrasDaCampanhaDaFicha(ficha) {
   }
 }
 
-/* Excluir é do CRIADOR, não de qualquer mestre. Um mestre promovido
-   administra a campanha; desfazê-la continua sendo de quem a fez. */
-function acaoExcluirCampanha(corpo, usuario) {
-  return comTrava(function () {
-    var registro = meuRegistro(ABAS.CAMPANHAS, corpo.campanhaId, usuario);
-    if (!registro) return { ok: false, erro: 'nao_encontrado' };
+/* =====================================================================
+   EXCLUIR UMA CAMPANHA
+   ---------------------------------------------------------------------
+   É do CRIADOR, não de qualquer mestre. Um mestre promovido administra a
+   campanha; desfazê-la continua sendo de quem a fez.
 
-    var id = String(corpo.campanhaId);
+   O QUE SAI
+     Cada aba diz, no esquema (Dados.gs, `campanha`), o que acontece com as
+     linhas dela. É o mesmo contrato para a exclusão na tela, para a da conta
+     (Admin.gs) e para a procura de sobras. Vale o que está na planilha, e não
+     o sistema de agora: a mesa de um sistema que a campanha já deixou e a
+     mecânica desligada saem também. As fichas são dos jogadores, e só perdem
+     o vínculo.
 
-    apagarLinha(ABAS.CAMPANHAS, registro._linha);
+   QUANDO ELA É ACEITA
+     Numa gravação só: a linha da campanha passa a dizer que está em exclusão
+     (emExclusao, em Codigo.gs). Antes dela nada mudou, e a campanha está
+     inteira. Depois dela a campanha não existe para ninguém, e como toda
+     gravação de mesa confere isso DENTRO da trava, o que é dela só pode
+     diminuir. Por isso procurar o que falta dispensa a trava.
 
-    /* Os blocos dos combates grandes (v2.28) moram em outra aba, sem
-       campanhaId: saem pelos ids dos combates, antes de as linhas deles
-       sumirem. */
-    apagarBlocosDeCombates(daCampanhaLeves(ABAS.CAMPANHA_COMBATES, id).map(function (c) { return c.id; }));
+   QUEM TERMINA
+     O próprio pedido, enquanto tiver tempo. O resto, quem vier depois: excluir
+     de novo, a lista de campanhas de quem excluiu, em qualquer aparelho, a
+     exclusão da conta dele e a rotina do console. Nada é anotado à parte: cada
+     um olha o que AINDA existe e segue dali. A linha da campanha é a última a
+     sair, porque é por ela que se sabe que falta alguma coisa.
+   ===================================================================== */
 
-    /* Tudo o que pendurava nesta campanha sai junto. Deixar para trás
-       encheria a planilha de linhas que ninguém mais alcança. Fichas
-       NÃO entram nisso: elas são dos jogadores e só perdem o vínculo. */
-    [ABAS.CAMPANHA_MEMBROS, ABAS.CAMPANHA_ROLAGENS, ABAS.CAMPANHA_DOCUMENTOS,
-     ABAS.CAMPANHA_DOCUMENTOS_IMAGENS, ABAS.CAMPANHA_NOTAS, ABAS.CAMPANHA_COMBATES,
-     ABAS.CAMPANHA_CAPAS
-    ].forEach(function (tabela) {
-      /* Descobrir o que apagar não exige ler o que vai ser apagado: as
-         colunas leves trazem o campanhaId, que é o filtro. */
-      apagarLinhas(tabela, daCampanhaLeves(tabela, id).map(function (r) { return r._linha; }));
-    });
+var LIMPEZA_MS = 15000;
+var LIMPEZA_DA_LISTA_MS = 3000;
+/* Por quanto tempo seguido a limpeza segura a trava, e quantas faixas de
+   linhas ela resolve de uma vez. */
+var LIMPEZA_TURNO_MS = 4000;
+var LIMPEZA_FAIXAS = 1000;
+/* Poucas faixas, e as linhas saem da aba. Acima disso ficam vagas: cada faixa
+   apagada é uma viagem, e as rolagens de uma campanha ficam espalhadas entre
+   as das outras. Quem recolhe as vagas é /manutencao limpar-campanhas. */
+var LIMPEZA_FAIXAS_APAGADAS = 25;
 
-    lerLeves(ABAS.PERSONAGENS).forEach(function (p) {
-      if (String(p.campanhaId) === id) {
-        p.campanhaId = '';
-        atualizarCampos(ABAS.PERSONAGENS, p, ['campanhaId']);
-      }
-    });
+/* As abas com alguma coisa de campanha, na ordem da limpeza. A que só se acha
+   por um registro de outra (`pai`) vem antes dela. */
+function abasDaCampanha() {
+  var abas = Object.keys(ABAS).map(function (k) { return ABAS[k]; });
+  function so(destino, citaCampanha) {
+    return abas.filter(function (d) { return d.campanha === destino && (d.colunas.indexOf('campanhaId') >= 0) === citaCampanha; });
+  }
+  return so('solta', true).concat(so('sai', false), so('sai', true));
+}
 
-    /* Quem estava com a campanha aberta descobre na próxima pergunta:
-       a busca de qualquer parte responde nao_encontrado. */
-    marcarMesa(id);
-
-    return { ok: true };
+/* A coluna que diz de que campanha é cada linha não se acha nesta aba: "nenhuma
+   linha" não provaria nada. → qual coluna, ou '' */
+function colunaQueFalta(definicao) {
+  return seAbaExistir(definicao, '', function () {
+    var pai = definicao.pai && ABAS[definicao.pai.aba], coluna = pai ? definicao.pai.coluna : 'campanhaId';
+    if (!posicaoDaColuna(definicao, coluna)) return definicao.nome + '.' + coluna;
+    return pai && !posicaoDaColuna(pai, pai.chave) ? pai.nome + '.' + pai.chave : '';
   });
+}
+
+/* Os números das linhas de `definicao` que são destas campanhas. */
+function linhasDasCampanhas(definicao, ids) {
+  return seAbaExistir(definicao, [], function () {
+    var falta = colunaQueFalta(definicao);
+    if (falta) throw new Error('Limpeza parada: a coluna ' + falta + ' não foi encontrada.');
+    var coluna = 'campanhaId', alvos = ids;
+    if (definicao.colunas.indexOf(coluna) < 0) {
+      var pai = ABAS[definicao.pai.aba], pais = linhasPorValor(pai, [pai.chave, coluna]);
+      coluna = definicao.pai.coluna;
+      alvos = Object.keys(pais).map(function (k) { return k.split('\n'); })
+        .filter(function (p) { return p[0] && ids.indexOf(p[1]) >= 0; }).map(function (p) { return p[0]; });
+    }
+    var mapa = alvos.length ? linhasPorValor(definicao, [coluna]) : {};
+    return [].concat.apply([], alvos.map(function (id) { return mapa[id] || []; }));
+  });
+}
+
+/* Só DENTRO da trava. Os registros vêm inteiros. Antes, o que a mesa ainda deve
+   às fichas é gravado nelas; se não der, a exclusão nem começa. `menosDe`: a
+   conta que sai junto, com as fichas dela. → { ok } ou a recusa. */
+function aceitarExclusoes(campanhas, menosDe) {
+  var recusa = null;
+  if (typeof desejosAoSair === 'function') campanhas.some(function (c) {
+    var r = desejosAoSair(c.id, function (f) { return !menosDe || String(f.ownerId) !== String(menosDe); });
+    return !r.ok && (recusa = r);
+  });
+  if (recusa) return recusa;
+  campanhas.forEach(function (c) {
+    c.visibilidade = VIS_EXCLUINDO;
+    c.atualizadoEm = new Date().toISOString();
+    atualizarLinha(ABAS.CAMPANHAS, c._linha, c);
+  });
+  SpreadsheetApp.flush();
+  /* Quem estava com a campanha aberta descobre na próxima pergunta. */
+  avisarMesas(campanhas.map(function (c) { return c.id; }));
+  return { ok: true };
+}
+
+/* Tira o que é destas campanhas até acabar ou passar de `prazo`, soltando a
+   trava entre uma vez e outra. → { ok, fim }, ou a recusa da trava. Só para
+   campanhas em exclusão ou que não existem mais, e FORA da trava. */
+function limparCampanhas(ids, prazo, espera) {
+  for (;;) {
+    esquecerVarreduras();
+    var faltam = abasDaCampanha().filter(function (d) { return linhasDasCampanhas(d, ids).length; });
+    var r = comTrava(function () { return turnoDaLimpeza(ids, faltam, Math.min(prazo, Date.now() + LIMPEZA_TURNO_MS)); },
+      espera || Math.max(1500, prazo - Date.now()));
+    if (!r.ok || r.fim || Date.now() >= prazo) return r;
+  }
+}
+
+function turnoDaLimpeza(ids, abas, ate) {
+  var linhas = lerLeves(ABAS.CAMPANHAS).filter(function (c) { return ids.indexOf(String(c.id)) >= 0; });
+  if (linhas.some(function (c) { return !emExclusao(c); })) throw new Error('Limpeza recusada: a campanha não está em exclusão.');
+
+  if (!tirarDasAbas(abas, function (d) { return linhasDasCampanhas(d, ids); }, ate)) return { ok: true, fim: false };
+  SpreadsheetApp.flush();
+  apagarLinhas(ABAS.CAMPANHAS, linhas.map(function (c) { return c._linha; }));
+  return { ok: true, fim: true };
+}
+
+/* Tira de cada aba, na ordem, as linhas que `quais` diz. Por menos tempo que
+   haja, tira alguma coisa: repetir sempre termina. → acabou? `saiu` (opcional)
+   recebe quantas saíram de cada uma. Só DENTRO da trava. */
+function tirarDasAbas(abas, quais, ate, saiu) {
+  return abas.every(function (d, i) {
+    var faixas = emFaixas(quais(d));
+    /* Os blocos ficam sempre no lugar: ver "O localizador", em Dados.gs. */
+    var vagas = !!d.registro || faixas.length > LIMPEZA_FAIXAS_APAGADAS;
+    while (faixas.length) {
+      var linhas = [];
+      faixas.splice(0, LIMPEZA_FAIXAS).forEach(function (f) { for (var l = f.inicio; l <= f.fim; l++) linhas.push(l); });
+      if (d.campanha === 'solta') esvaziarColuna(d, linhas, 'campanhaId');
+      else if (vagas) esvaziarLinhas(d, linhas);
+      else apagarLinhas(d, linhas);
+      if (saiu) saiu[d.nome] = (saiu[d.nome] || 0) + linhas.length;
+      if (faixas.length && Date.now() >= ate) return false;
+    }
+    /* O que só se acha pelo pai já saiu da planilha quando a vez dele chega. */
+    if (d.pai) SpreadsheetApp.flush();
+    return i === abas.length - 1 || Date.now() < ate;
+  });
+}
+
+/* A exclusão já foi aceita: uma falha daqui em diante não a desfaz, só deixa o
+   resto para a próxima vez. → terminou? */
+function continuarExclusao(ids, prazo, espera) {
+  try {
+    return limparCampanhas(ids, prazo, espera).fim === true;
+  } catch (erro) {
+    console.warn('R.A.M.A.: limpeza de campanha adiada: ' + erro);
+    return false;
+  }
+}
+
+/* As que esta conta excluiu e ainda não acabaram de sair. */
+function exclusoesDe(usuario) {
+  return lerLeves(ABAS.CAMPANHAS).filter(function (c) { return emExclusao(c) && meu(c, usuario); })
+    .map(function (c) { return { id: String(c.id), nome: String(c.nome) }; });
+}
+
+/* → `estado`: 'concluida', ou 'limpando' quando ainda há o que tirar. Pedir de
+   novo é continuar a mesma exclusão; `nao_encontrado` é não haver mais nada. */
+function acaoExcluirCampanha(corpo, usuario) {
+  var prazo = Date.now() + LIMPEZA_MS, id = String(corpo.campanhaId || '');
+  var campanha = linhaLeve(ABAS.CAMPANHAS, 'id', id);
+  if (!meu(campanha, usuario)) return { ok: false, erro: 'nao_encontrado' };
+
+  if (!emExclusao(campanha)) {
+    /* Sem poder limpar tudo, nem começa: a campanha continua em uso. */
+    var falta = abasDaCampanha().map(colunaQueFalta).filter(Boolean)[0];
+    if (falta) return { ok: false, erro: 'instalacao_incompleta', detalhe: falta };
+    var aceita = comTrava(function () {
+      var registro = meuRegistro(ABAS.CAMPANHAS, id, usuario);
+      if (!registro) return { ok: false, erro: 'nao_encontrado' };
+      if (emExclusao(registro)) return { ok: true };
+      var pronta = aceitarExclusoes([registro]);
+      if (pronta.ok) lembrarExcluidas(usuario, [id]);
+      return pronta;
+    });
+    if (!aceita.ok) return aceita;
+  }
+  return { ok: true, dados: { estado: continuarExclusao([id], prazo) ? 'concluida' : 'limpando' } };
+}
+
+/* ---------------------------------------------------------------------
+   O QUE EXCLUSÕES ANTIGAS DEIXARAM
+   ---------------------------------------------------------------------
+   Até a v10.0, excluir uma campanha tirava a linha dela primeiro, e não
+   conhecia as abas dos sistemas. O que ficou, nenhuma tela alcança. Uma linha
+   dessas só diz de quem é pelo id que cita: ele não existir, numa leitura
+   inteira da aba em que existiria, é a prova de que ela sobrou.
+
+   Sem a prova, fica: a linha que não diz de que campanha é, e todas, se a aba
+   que serviria de prova não serve (registrosDaAba, em Dados.gs). A campanha em
+   exclusão existe: o que é dela ainda está saindo. Uma leitura que falha não
+   responde nada, e a pergunta inteira é refeita depois.
+
+   Quem usa é o console: /manutencao campanhas conta, e /manutencao
+   limpar-campanhas recolhe. O que a pessoa confirma são os ids que não existem,
+   e cada lote prova de novo, com a trava: o que voltou a existir fica, e o que
+   sumiu depois da pergunta não estava nela.
+   --------------------------------------------------------------------- */
+
+/* → { abas: { ABA: [{ registro, falta, id }] }, semProva: { ABA: quantas },
+       vagas: { ABA: [linhas] }, saindo: [ids] }
+   `falta` é a aba em que o dono, de id `id`, deveria estar.
+
+   São muitas leituras, e só quem recolhe as faz com a trava. Sem ela, o que
+   existe é visto antes e depois do resto: a campanha que nasce ou sai enquanto
+   se lê aparece numa das vezes, e não passa por sobra. */
+function sobrasDasCampanhas() {
+  var abas = abasDaCampanha(), s = { abas: {}, semProva: {}, vagas: {}, saindo: [] }, provas = {}, antes = {};
+  function prova(aba) { return provas[aba] || (provas[aba] = registrosDaAba(ABAS[aba])); }
+  function existia(aba, id) { return !!antes[aba] && !!antes[aba][id]; }
+  if (!exec().presa) {
+    abas.forEach(function (d) {
+      var de = d.pai ? d.pai.aba : 'CAMPANHAS';
+      if (!antes[de]) antes[de] = seAbaExistir(ABAS[de], {}, function () { return registrosDaAba(ABAS[de]).por; });
+    });
+    esquecerVarreduras();
+  }
+  preCarregar(abas.concat(ABAS.CAMPANHAS).map(function (d) { return { definicao: d }; }));
+  abas.forEach(function (d) { if (!antes[d.nome]) seAbaExistir(d, null, function () { lerLeves(d); }); });
+
+  abas.forEach(function (d) {
+    seAbaExistir(d, null, function () {
+      var linhas = lerLeves(d), sobram = [], semProva = 0, vagas = [];
+      linhas.forEach(function (l) {
+        if (linhaEmBranco(d, l)) { vagas.push(l._linha); return; }
+        var idDoPai = d.pai ? String(l[d.pai.coluna] || '') : '', pai = idDoPai && prova(d.pai.aba).por[idDoPai];
+        var campanha = String(l.campanhaId || (pai && pai.campanhaId) || ''), falta = null;
+        if (campanha && !prova('CAMPANHAS').por[campanha]) falta = { registro: l, falta: 'CAMPANHAS', id: campanha };
+        else if (idDoPai && !pai) falta = { registro: l, falta: d.pai.aba, id: idDoPai };
+        if (falta && existia(falta.falta, falta.id)) return;
+        if (falta && prova(falta.falta).prova) sobram.push(falta);
+        else if (falta || (!campanha && d.campanha === 'sai')) semProva++;
+      });
+      if (sobram.length) s.abas[d.nome] = sobram;
+      if (semProva) s.semProva[d.nome] = semProva;
+      if (vagas.length && !d.registro && d.campanha === 'sai') s.vagas[d.nome] = vagas;
+    });
+  });
+  var campanhas = prova('CAMPANHAS').por;
+  s.saindo = Object.keys(campanhas).filter(function (id) { return emExclusao(campanhas[id]); });
+  return s;
+}
+
+/* Um lote, FORA da trava: { ok, feitos, fim, notas }. `confirmados`: os ids que
+   a pessoa autorizou, pela aba em que faltam. */
+function recolherSobrasDasCampanhas(confirmados) {
+  var saindo = [];
+  var r = comTrava(function () {
+    var s = sobrasDasCampanhas(), pode = {}, saem = {}, saiu = {};
+    Object.keys(confirmados).forEach(function (aba) { confirmados[aba].forEach(function (id) { pode[aba + id] = true; }); });
+    Object.keys(s.abas).forEach(function (aba) {
+      var linhas = s.abas[aba].filter(function (x) { return pode[x.falta + x.id]; });
+      if (linhas.length) saem[aba] = linhas.map(function (x) { return x.registro._linha; });
+    });
+    var abas = abasDaCampanha(), comSobra = abas.filter(function (d) { return saem[d.nome]; });
+    if (comSobra.length) {
+      tirarDasAbas(comSobra, function (d) { return saem[d.nome]; }, Date.now() + LIMPEZA_TURNO_MS, saiu);
+      return { ok: true, feitos: Object.keys(saiu).reduce(function (n, k) { return n + saiu[k]; }, 0), fim: false, notas: saiu };
+    }
+    /* Depois, as exclusões que pararam. Nesta ordem: terminada a última
+       campanha, a aba vazia não provaria mais nada sobre as sobras. */
+    saindo = s.saindo.slice(0, 10);
+    if (saindo.length) return { ok: true };
+    /* Por fim, as linhas que uma exclusão grande deixou vagas. */
+    var vagas = 0;
+    abas.some(function (d) { return (vagas = s.vagas[d.nome] ? apagarLinhas(d, vagasSemNada(d, s.vagas[d.nome])) : 0); });
+    return { ok: true, feitos: vagas, fim: !vagas, notas: { 'linhas vagas': vagas } };
+  });
+  if (!r.ok || !saindo.length) return r;
+  r = limparCampanhas(saindo, Date.now() + LIMPEZA_MS);
+  return r.ok ? { ok: true, feitos: r.fim ? saindo.length : 0, fim: false, notas: { 'exclusões terminadas': r.fim ? saindo.length : 0 } } : r;
+}
+/* As de baixo primeiro, em poucas faixas, e lidas inteiras antes. */
+function vagasSemNada(definicao, linhas) {
+  var faixas = emFaixas(linhas).slice(-LIMPEZA_FAIXAS_APAGADAS), vao = [];
+  var resto = definicao.colunas.slice(quantasLeves(definicao)).filter(function (c) { return c !== colunaDaHora(definicao); });
+  faixas.forEach(function (f) { for (var l = f.inicio; l <= f.fim; l++) vao.push(l); });
+  var lidas = lerColunas(definicao, vao, resto);
+  return vao.filter(function (l) { return resto.every(function (c) { return !lidas[c][l]; }); });
 }
 
 /* =====================================================================
    PARTICIPANTES
    ---------------------------------------------------------------------
-   A lista chega inteira e substitui a anterior. Ids de usuário, sempre:
+   A lista chega inteira e diz como a mesa fica. Ids de usuário, sempre:
    nome e username mudam, id não.
+
+   Só a diferença é gravada: quem entra, quem muda de papel, quem sai. Quem
+   continua não tem a linha apagada nem por um instante, e uma execução
+   encerrada no meio deixa a mesa a caminho, nunca vazia; repetir termina.
    ===================================================================== */
 
 function acaoSalvarParticipantes(corpo, usuario) {
@@ -725,65 +1218,62 @@ function acaoSalvarParticipantes(corpo, usuario) {
     var ctx = exigirMestre(corpo.campanhaId, usuario);
     if (!ctx.ok) return ctx;
 
-    var pedidos = Array.isArray(corpo.membros) ? corpo.membros : [];
+    var campanha = ctx.campanha, id = String(campanha.id);
+    function comoEsta() {
+      return { membros: membrosParaCliente(campanha, membrosDaCampanha(id)), decisoes: decisoesDaCampanha(campanha, lerJson(campanha.dadosJson, {})) };
+    }
+    var situacao = situacaoDaDecisao(campanha, lerJson(campanha.dadosJson, {}), ['membros'], corpo);
+    if (situacao === 'conflito') return { ok: false, erro: 'conflito', dados: comoEsta() };
+    if (situacao === 'repetida') return { ok: true, repetida: true, dados: comoEsta() };
 
     /* Só entra quem existe e está ativo. Um id inventado no console não
        vira membro — vira nada. */
-    var validos = {};
-    lerTudo(ABAS.USUARIOS).forEach(function (u) {
-      if (String(u.ativo) === 'true') validos[u.id] = true;
-    });
-
-    var agora = new Date().toISOString();
-    var vistos = {};
-    var novos = [];
-
-    pedidos.forEach(function (m) {
-      var id = m && m.userId ? String(m.userId) : '';
-      if (!id || !validos[id] || vistos[id]) return;
-
+    var ativos = {}, papel = {};
+    lerTudo(ABAS.USUARIOS).forEach(function (u) { if (String(u.ativo) === 'true') ativos[u.id] = true; });
+    (Array.isArray(corpo.membros) ? corpo.membros : []).forEach(function (m) {
+      var quem = m && m.userId ? String(m.userId) : '';
       /* O criador não entra na lista: o papel dele não é editável e
          tirá-lo da própria campanha não pode ser possível. */
-      if (id === String(ctx.campanha.ownerId)) return;
-
-      vistos[id] = true;
-      novos.push({
-        id: novoId(),
-        campanhaId: ctx.campanha.id,
-        userId: id,
-        papel: String(m.papel) === PAPEL_MESTRE ? PAPEL_MESTRE : PAPEL_JOGADOR,
-        criadoEm: agora,
-      });
+      if (!ativos[quem] || papel[quem] || quem === String(campanha.ownerId)) return;
+      papel[quem] = String(m.papel) === PAPEL_MESTRE ? PAPEL_MESTRE : PAPEL_JOGADOR;
     });
 
-    var antigos = membrosDaCampanha(ctx.campanha.id);
-    for (var i = antigos.length - 1; i >= 0; i--) {
-      apagarLinha(ABAS.CAMPANHA_MEMBROS, antigos[i]._linha);
-    }
-    novos.forEach(function (m) { inserir(ABAS.CAMPANHA_MEMBROS, m); });
+    var tem = {}, saem = [], mudam = [], agora = new Date().toISOString();
+    membrosDaCampanha(id).forEach(function (m) {
+      var quem = String(m.userId);
+      if (!papel[quem] || tem[quem]) { saem.push(m._linha); return; }
+      tem[quem] = true;
+      if (String(m.papel) !== papel[quem]) mudam.push(Object.assign(m, { papel: papel[quem] }));
+    });
+    var entram = Object.keys(papel).filter(function (quem) { return !tem[quem]; }).map(function (quem) {
+      return { id: novoId(), campanhaId: id, userId: quem, papel: papel[quem], criadoEm: agora };
+    });
+
+    /* O que a mesa ainda deve às fichas de quem sai, antes de tudo. */
+    function deixaAMesa(p) { return !papel[String(p.ownerId)] && String(p.ownerId) !== String(campanha.ownerId); }
+    var saida = saem.length && typeof desejosAoSair === 'function' ? desejosAoSair(id, deixaAMesa) : { ok: true };
+    if (!saida.ok) return saida;
+
+    gravarCampos(ABAS.CAMPANHA_MEMBROS, mudam, ['papel']);
+    inserirLinhas(ABAS.CAMPANHA_MEMBROS, entram);
 
     /* Quem saiu da campanha leva os personagens junto: manter a ficha
        de alguém que não participa mais dentro da mesa daria ao mestre
-       acesso a um personagem de quem já foi embora. */
-    var aindaDentro = {};
-    aindaDentro[String(ctx.campanha.ownerId)] = true;
-    novos.forEach(function (m) { aindaDentro[String(m.userId)] = true; });
-
-    /* Varredura leve e gravação cirúrgica: tirar um personagem da
-       campanha mexe numa célula. Reescrever a linha inteira obrigaria a
-       ler o fichaJson de cada um só para devolvê-lo igual. */
-    lerLeves(ABAS.PERSONAGENS).forEach(function (p) {
-      if (String(p.campanhaId) !== String(ctx.campanha.id)) return;
-      if (aindaDentro[String(p.ownerId)]) return;
-      p.campanhaId = '';
-      atualizarCampos(ABAS.PERSONAGENS, p, ['campanhaId']);
-    });
+       acesso a um personagem de quem já foi embora. Antes da linha de quem
+       sai, e pelo que está na planilha: se a execução parar aqui, repetir
+       ainda acha as fichas. */
+    esvaziarColuna(ABAS.PERSONAGENS, daCampanhaLeves(ABAS.PERSONAGENS, id)
+      .filter(deixaAMesa)
+      .map(function (p) { return p._linha; }), 'campanhaId');
+    SpreadsheetApp.flush();
+    apagarLinhas(ABAS.CAMPANHA_MEMBROS, saem);
+    anotarDecisao(campanha, 'membros', corpo.operacaoId);
 
     /* Entrar ou sair muda o papel de alguém — e com ele o que cada parte
        pode mostrar. Todas as partes são buscadas de novo. */
-    marcarMesa(ctx.campanha.id);
+    marcarMesa(id);
 
-    return { ok: true, dados: { membros: membrosParaCliente(ctx.campanha, membrosDaCampanha(ctx.campanha.id)) } };
+    return { ok: true, dados: comoEsta() };
   });
 }
 
@@ -932,9 +1422,25 @@ function acaoListarPersonagensCampanha(corpo, usuario) {
    ficha resolve sozinha, e reconstruirResumos() resolve em lote. Uma
    tela de leitura que grava é uma tela de leitura que disputa a trava.
    --------------------------------------------------------------------- */
+/* No lote, a lista da mesa e a do combate mostram as mesmas fichas: a segunda
+   usa as projeções que a primeira leu. Elas moram com as varreduras da aba, e
+   somem com elas: ao obter a trava, ao gravar na aba e quando a leitura
+   recomeça. Dentro da trava não se usa. Guarda-se o texto, e cada uma recebe
+   um objeto só seu. Quem decide quais fichas pedir continua sendo cada ação. */
 function projecoesDosPersonagens(registros) {
   var saida = { porId: {}, remontadas: 0 };
   if (!registros || !registros.length) return saida;
+
+  var e = exec(), chaveDasLidas = ABAS.PERSONAGENS.nome + '#projecoes';
+  var lidas = e.presa ? {} : (e.varreduras[chaveDasLidas] = e.varreduras[chaveDasLidas] || {});
+  registros = registros.filter(function (p) {
+    var g = lidas[p._linha];
+    if (!g || g.id !== String(p.id)) return true;
+    if (g.texto) { saida.porId[p.id] = lerJson(g.texto, null); anotar('resumosUsados'); }
+    return false;
+  });
+  if (!registros.length) return saida;
+  function guardar(p, texto) { lidas[p._linha] = { id: String(p.id), texto: texto }; }
 
   var textos = lerCelulas(ABAS.PERSONAGENS, registros, 'resumo');
   var faltando = [];
@@ -942,7 +1448,7 @@ function projecoesDosPersonagens(registros) {
 
   registros.forEach(function (p) {
     var proj = projecaoDoRegistro(p, textos[p._linha]);
-    if (proj) { saida.porId[p.id] = proj; anotar('resumosUsados'); return; }
+    if (proj) { saida.porId[p.id] = proj; guardar(p, String(textos[p._linha])); anotar('resumosUsados'); return; }
 
     /* Tem projeção, mas de outra revisão. Pode ser só uma revisão que
        subiu sem o conteúdo mudar — a geração do manifesto diz. */
@@ -960,6 +1466,7 @@ function projecoesDosPersonagens(registros) {
       var m = manifestoDe(manifestos[d.registro._linha]);
       if (m && !m.invalido && String(m.geracao) === String(d.projecao.geracao)) {
         saida.porId[d.registro.id] = d.projecao;
+        guardar(d.registro, String(textos[d.registro._linha]));
         anotar('resumosUsados');
         return;
       }
@@ -972,9 +1479,11 @@ function projecoesDosPersonagens(registros) {
   var fichas = lerFichasDosPersonagens(faltando);
   faltando.forEach(function (p) {
     var lida = fichas[p.id];
+    guardar(p, ''); /* a que não se monta também não se tenta de novo */
     if (!lida || !lida.ok) return;
     try {
       saida.porId[p.id] = projecaoDaFicha(lida.ficha);
+      guardar(p, JSON.stringify(saida.porId[p.id]));
       saida.remontadas++;
       anotar('resumosRefeitos');
     } catch (erro) {
@@ -1120,26 +1629,59 @@ function projecaoDoRegistro(registro, texto) {
 
 
 
+/* QUANDO A FICHA ENTROU
+   Tirar uma ficha da mesa vale para a vez em que ela está lá. Se saiu e voltou
+   depois, um pedido antigo de tirá-la não pode alcançar a volta; e uma vida
+   ajustada nesse meio tempo não é motivo para recusá-lo. O que separa os dois
+   casos é a revisão com que a ficha entrou, guardada no conteúdo da campanha
+   pelo começo do id: `entradas: { "1a2b3c4d": 57 }`. Quem sai sai do registro
+   na entrada seguinte, então ele tem o tamanho da mesa. ANTES de a ficha
+   receber o vínculo. */
+function entradaDaFicha(personagemId) { return String(personagemId).slice(0, 8); }
+
+function anotarEntrada(campanha, personagemId, rev) {
+  mudarConteudoDaCampanha(campanha, function (guardado) {
+    var antes = guardado.entradas || {}, entradas = {};
+    daCampanhaLeves(ABAS.PERSONAGENS, campanha.id).forEach(function (p) {
+      var chave = entradaDaFicha(p.id);
+      if (antes[chave]) entradas[chave] = antes[chave];
+    });
+    entradas[entradaDaFicha(personagemId)] = rev;
+    guardado.entradas = entradas;
+  });
+}
+
 /* Põe ou tira um personagem da campanha.
 
    Duas pessoas podem fazer isso: o dono do personagem (que decide onde
-   joga) e o mestre (que administra a mesa). Um estranho, não. */
+   joga) e o mestre (que administra a mesa). Um estranho, não.
+
+   Tirar é DESTA campanha. A ficha que não está nela já saiu: responde que deu
+   certo, sem tocar em nada e sem dizer onde ela está. `visto` (opcional) é a
+   revisão da ficha que a pessoa tinha na frente. */
 function acaoVincularPersonagem(corpo, usuario) {
   return comTrava(function () {
     var ctx = contextoDaCampanha(corpo.campanhaId, usuario);
     if (!ctx.ok) return ctx;
     if (ctx.papel === PAPEL_ESPECTADOR) return { ok: false, erro: 'sem_permissao' };
 
+    var vincular = corpo.vincular !== false;
     var personagem = acharPor(ABAS.PERSONAGENS, 'id', corpo.personagemId);
-    if (!personagem) return { ok: false, erro: 'nao_encontrado' };
-
     var souDono = meu(personagem, usuario);
     if (!souDono && !ctx.mestre) return { ok: false, erro: 'nao_encontrado' };
 
-    var vincular = corpo.vincular !== false;
-    var campanhaAnterior = personagem.campanhaId;
+    var campanhaAnterior = personagem ? personagem.campanhaId : '';
+    var estaAqui = !!personagem && String(campanhaAnterior) === String(ctx.campanha.id);
+    if (!vincular && !estaAqui) return { ok: true, jaFora: true };
+    if (!personagem) return { ok: false, erro: 'nao_encontrado' };
+    if (vincular && estaAqui) return { ok: true, rev: Number(personagem.rev) || 0 };
+    var revNova = (Number(personagem.rev) || 0) + 1, saida;
 
     if (vincular) {
+      /* `visto`: a revisão da ficha na lista de quem pede. Se ela mudou
+         depois — entrou e saiu, ou foi para outra mesa —, um pedido antigo
+         não a traz de volta. */
+      if (corpo.visto !== undefined && Number(corpo.visto) !== revNova - 1) return { ok: false, erro: 'conflito', rev: revNova - 1 };
       /* Só entra personagem de quem é da mesa. Sem isto, um mestre
          poderia puxar para dentro a ficha de qualquer conta cujo id ele
          descobrisse — e ganharia acesso de edição sobre ela. */
@@ -1148,8 +1690,17 @@ function acaoVincularPersonagem(corpo, usuario) {
       if (papelDoDono !== PAPEL_MESTRE && papelDoDono !== PAPEL_JOGADOR) {
         return { ok: false, erro: 'sem_permissao' };
       }
+      /* O que a campanha de antes ainda deve à ficha vai junto, na gravação
+         do vínculo; se não der, ela não sai de lá. */
+      saida = oQueAFichaLeva(personagem);
+      if (!saida.ok) return saida;
+      anotarEntrada(ctx.campanha, personagem.id, revNova);
       personagem.campanhaId = ctx.campanha.id;
     } else {
+      var entrou = Number((lerJson(ctx.campanha.dadosJson, {}).entradas || {})[entradaDaFicha(personagem.id)]) || 0;
+      if (corpo.visto !== undefined && entrou > Number(corpo.visto)) return { ok: false, erro: 'conflito', rev: revNova - 1 };
+      saida = oQueAFichaLeva(personagem);
+      if (!saida.ok) return saida;
       personagem.campanhaId = '';
     }
 
@@ -1164,31 +1715,14 @@ function acaoVincularPersonagem(corpo, usuario) {
        tem a campanha antiga, e gravá-la sem conflito a levaria de volta
        para lá. */
     personagem.atualizadoEm = new Date().toISOString();
-    personagem.rev = (Number(personagem.rev) || 0) + 1;
+    personagem.rev = revNova;
 
-    var campos = ['campanhaId', 'atualizadoEm', 'rev'];
-    var manifesto = manifestoDe(personagem.armazenamento);
-    if (manifesto && !manifesto.invalido) {
-      manifesto.rev = personagem.rev;
-      manifesto.operacao = '';
-      personagem.armazenamento = JSON.stringify(manifesto);
-      campos.push('armazenamento');
-    }
-
-    /* A projeção continua valendo — o conteúdo da ficha não mudou —,
-       mas ela é conferida pela revisão, que mudou. Carimbar a revisão
-       nova nela custa uma célula vizinha na mesma gravação; não fazer
-       isso obrigaria o painel a remontar a ficha inteira na próxima
-       abertura da mesa. */
-    var projecaoAtual = projecaoDoRegistro(
-      { rev: (Number(personagem.rev) || 0) - 1 }, personagem.resumo);
-    if (projecaoAtual) {
-      projecaoAtual.rev = personagem.rev;
-      personagem.resumo = JSON.stringify(projecaoAtual);
-      campos.push('resumo');
-    }
-
-    atualizarCampos(ABAS.PERSONAGENS, personagem, campos);
+    if (saida.ficha) {
+      saida.ficha.campanhaId = personagem.campanhaId || null;
+      saida.ficha.atualizadoEm = personagem.atualizadoEm;
+      var publicado = publicarFicha(personagem, saida.ficha, {});
+      if (!publicado.ok) return publicado;
+    } else vincularSemAFicha(personagem);
 
     marcarMesa(ctx.campanha.id, ['personagens', 'combates']);
     if (campanhaAnterior && String(campanhaAnterior) !== String(ctx.campanha.id)) {
@@ -1197,6 +1731,34 @@ function acaoVincularPersonagem(corpo, usuario) {
 
     return { ok: true, rev: personagem.rev };
   });
+}
+function oQueAFichaLeva(personagem) { return typeof desejoAoSair === 'function' ? desejoAoSair(personagem) : { ok: true }; }
+
+/* Só as colunas do vínculo, já com a revisão nova em `personagem`. */
+function vincularSemAFicha(personagem) {
+  var campos = ['campanhaId', 'atualizadoEm', 'rev'];
+  var manifesto = manifestoDe(personagem.armazenamento);
+  if (manifesto && !manifesto.invalido) {
+    manifesto.rev = personagem.rev;
+    manifesto.operacao = '';
+    personagem.armazenamento = JSON.stringify(manifesto);
+    campos.push('armazenamento');
+  }
+
+  /* A projeção continua valendo — o conteúdo da ficha não mudou —,
+     mas ela é conferida pela revisão, que mudou. Carimbar a revisão
+     nova nela custa uma célula vizinha na mesma gravação; não fazer
+     isso obrigaria o painel a remontar a ficha inteira na próxima
+     abertura da mesa. */
+  var projecaoAtual = projecaoDoRegistro(
+    { rev: (Number(personagem.rev) || 0) - 1 }, personagem.resumo);
+  if (projecaoAtual) {
+    projecaoAtual.rev = personagem.rev;
+    personagem.resumo = JSON.stringify(projecaoAtual);
+    campos.push('resumo');
+  }
+
+  atualizarCampos(ABAS.PERSONAGENS, personagem, campos);
 }
 
 /* =====================================================================
@@ -1343,52 +1905,36 @@ function acaoAjustarPersonagem(corpo, usuario) {
    O `id` vem do cliente e é a chave de idempotência: se a rede falhar e
    o envio se repetir, a segunda gravação encontra a primeira e não faz
    nada. Sem isso, um retry viraria duas linhas no histórico com o mesmo
-   resultado, e a mesa veria um ataque que nunca foi feito duas vezes. */
+   resultado, e a mesa veria um ataque que nunca foi feito duas vezes.
+
+   QUEM DECIDE É O MOMENTO DA GRAVAÇÃO
+   Rolar é a gravação mais comum da mesa, e a permissão dela depende de três
+   abas. A pergunta inteira é feita antes da trava; dentro dela, só são relidas
+   as linhas em que a resposta se baseou. Se a campanha foi excluída, a pessoa
+   saiu, a ficha deixou a mesa ou o mestre mudou a ocultação enquanto se
+   esperava a vez, vale o que está lá agora. */
 function acaoRegistrarRolagem(corpo, usuario) {
-  var ctx = contextoDaCampanha(corpo.campanhaId, usuario);
-  if (!ctx.ok) return ctx;
-  if (ctx.papel === PAPEL_ESPECTADOR) return { ok: false, erro: 'sem_permissao' };
+  var personagemId = String(corpo.personagemId || '');
+  var antes = quemRola(corpo.campanhaId, personagemId, usuario);
+  if (!antes.ok) return antes;
 
   var id = String(corpo.rolagemId || '').slice(0, 80);
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) return { ok: false, erro: 'dados_invalidos' };
 
   var dados = corpo.dados;
   if (!dados || typeof dados !== 'object') return { ok: false, erro: 'dados_invalidos' };
-
-  /* Se veio personagem, ele tem de ser desta campanha e desta pessoa
-     (ou dela como mestre). Registrar em nome de um personagem alheio
-     colocaria no histórico uma rolagem que ninguém fez. */
-  var personagemId = String(corpo.personagemId || '');
-  var donoDaEscolha = usuario.id;
-  if (personagemId) {
-    /* Só as portas da mesa (dono ou mestre): ter a ficha compartilhada
-       não deixa falar em nome do personagem na campanha (v2.44). */
-    var acesso = personagemAcessivel(personagemId, usuario, { semCompartilhamento: true });
-    if (!acesso.ok) return { ok: false, erro: 'nao_encontrado' };
-    if (String(acesso.personagem.campanhaId) !== String(ctx.campanha.id)) {
-      return { ok: false, erro: 'sem_permissao' };
-    }
-    donoDaEscolha = acesso.personagem.ownerId;
-  }
+  var oculta = dados.oculta === true;
+  delete dados.oculta;
 
   /* A aparência (v2.40) é cosmética e nunca recusa a rolagem: o que não
      confere sai. Tema só por id e versão do catálogo, e só se a conta
      dona da escolha (a do personagem, ou quem rolou) o tem; cores só as
      conhecidas, em hexadecimal. Nada de caminho, URL ou CSS. */
   if (dados.aparencia !== undefined) {
-    var aparencia = conferirAparenciaDaRolagem(dados.aparencia, donoDaEscolha);
+    var aparencia = conferirAparenciaDaRolagem(dados.aparencia, antes.ficha ? antes.ficha.ownerId : usuario.id);
     if (aparencia) dados.aparencia = aparencia;
     else delete dados.aparencia;
   }
-
-  /* A visibilidade NÃO vem do cliente. Rolagem de jogador é sempre
-     pública dentro da mesa; rolagem do mestre segue a configuração
-     atual da campanha. Assim um navegador adulterado não consegue nem
-     esconder o próprio resultado nem revelar o que o mestre escondeu. */
-  var config = lerJson(ctx.campanha.dadosJson, {});
-  var visibilidade = (ctx.mestre && config.rolagensMestreOcultas)
-    ? VIS_ROLAGEM_OCULTA
-    : VIS_ROLAGEM_PUBLICA;
 
   var json = JSON.stringify(dados);
   if (json.length > MAX_CELULA) return { ok: false, erro: 'dados_grandes' };
@@ -1410,6 +1956,9 @@ function acaoRegistrarRolagem(corpo, usuario) {
   }
 
   return comTrava(function () {
+    var agora = aindaRola(antes, personagemId, usuario);
+    if (!agora.ok) return agora;
+
     /* Só a coluna de ids: para saber se este id já entrou não é preciso
        trazer mais nada de 1.500 linhas. */
     if (linhaDe(ABAS.CAMPANHA_ROLAGENS, 'id', id)) {
@@ -1419,9 +1968,30 @@ function acaoRegistrarRolagem(corpo, usuario) {
       return { ok: true, dados: { id: id, repetida: true } };
     }
 
+    /* O histórico foi limpo depois do que a página viu ao enviá-la pela
+       primeira vez (`visto`, a hora de uma resposta daqui): esta pode ser a
+       repetição de uma que a limpeza apagou, e aqui não há como saber. Quem
+       sabe é a página: a que nunca pode ter chegado vai de novo, com a hora
+       de agora. Um site antigo não manda `visto` e segue como era. */
+    var limpoEm = instanteDe(agora.config.rolagensLimpasEm);
+    if (corpo.visto !== undefined && corpo.visto !== null && limpoEm > (Number(corpo.visto) || 0)) {
+      return { ok: false, erro: 'historico_limpo', dados: { limpoEm: limpoEm } };
+    }
+
+    /* A visibilidade NÃO vem do cliente. Rolagem de jogador é sempre
+       pública dentro da mesa; rolagem do mestre segue a configuração
+       atual da campanha. Assim um navegador adulterado não consegue nem
+       esconder o próprio resultado nem revelar o que o mestre escondeu.
+       A que o mestre fez escondida diz isso (`oculta`): chegando atrasada,
+       continua escondida, ou não entra se ele deixou de ser mestre. */
+    if (oculta && !agora.mestre) return { ok: false, erro: 'sem_permissao' };
+    var visibilidade = (agora.mestre && (oculta || agora.config.rolagensMestreOcultas))
+      ? VIS_ROLAGEM_OCULTA
+      : VIS_ROLAGEM_PUBLICA;
+
     inserir(ABAS.CAMPANHA_ROLAGENS, {
       id: id,
-      campanhaId: ctx.campanha.id,
+      campanhaId: agora.campanha.id,
       autorUserId: usuario.id,
       personagemId: personagemId,
       tipo: String(corpo.tipo || '').slice(0, 40),
@@ -1432,10 +2002,46 @@ function acaoRegistrarRolagem(corpo, usuario) {
     });
 
     cacheGravar(chaveDeIdempotencia, '1', SEGUNDOS_IDEMPOTENCIA);
-    marcarMesa(ctx.campanha.id, ['rolagens']);
+    marcarMesa(agora.campanha.id, ['rolagens'], limpoEm);
 
     return { ok: true, dados: { id: id, visibilidade: visibilidade } };
   });
+}
+
+/* Quem rola, e em nome de quem: a campanha, o lugar da pessoa nela e a ficha.
+   Só com colunas leves. */
+function quemRola(campanhaId, personagemId, usuario) {
+  var campanha = campanhaLeve(campanhaId), papel = papelNaCampanha(campanha, usuario);
+  if (!papel) return { ok: false, erro: 'nao_encontrado' };
+  if (papel === PAPEL_ESPECTADOR) return { ok: false, erro: 'sem_permissao' };
+  var r = { ok: true, campanha: campanha, mestre: papel === PAPEL_MESTRE, membro: meu(campanha, usuario) ? null : membroDaCampanha(campanha.id, usuario.id), ficha: null };
+  if (!personagemId) return r;
+
+  /* Se veio personagem, ele tem de ser desta campanha e desta pessoa (ou dela
+     como mestre): registrar em nome de um personagem alheio colocaria no
+     histórico uma rolagem que ninguém fez. Só as portas da mesa: ter a ficha
+     compartilhada não deixa falar em nome do personagem (v2.44). */
+  var acesso = personagemAcessivel(personagemId, usuario, { semCompartilhamento: true, leve: true });
+  if (!acesso.ok) return { ok: false, erro: 'nao_encontrado' };
+  if (String(acesso.personagem.campanhaId) !== String(campanha.id)) return { ok: false, erro: 'sem_permissao' };
+  r.ficha = acesso.personagem;
+  return r;
+}
+
+/* A mesma resposta, DENTRO da trava, com a configuração de agora. Se alguma das
+   linhas mudou no que decide, ou de lugar, a pergunta inteira é refeita. */
+function aindaRola(antes, personagemId, usuario) {
+  function mudou(era, e, campos) { return campos.some(function (c) { return String(era[c]) !== String(e[c]); }); }
+  var linhas = [{ definicao: ABAS.CAMPANHAS, registro: antes.campanha, inteira: true, campos: ['ownerId'] }];
+  if (antes.membro) linhas.push({ definicao: ABAS.CAMPANHA_MEMBROS, registro: antes.membro, campos: ['campanhaId', 'userId', 'papel'] });
+  if (antes.ficha) linhas.push({ definicao: ABAS.PERSONAGENS, registro: antes.ficha, campos: ['campanhaId', 'ownerId'] });
+  var lidas = relerLinhas(linhas), campanha = lidas[0];
+  if (!campanha || emExclusao(campanha) || linhas.some(function (l, i) { return !lidas[i] || mudou(l.registro, lidas[i], l.campos); })) {
+    antes = quemRola(antes.campanha.id, personagemId, usuario);
+    if (!antes.ok) return antes;
+    campanha = lerLinha(ABAS.CAMPANHAS, antes.campanha._linha);
+  }
+  return { ok: true, campanha: campanha, mestre: antes.mestre, config: lerJson(campanha.dadosJson, {}) };
 }
 
 /* =====================================================================
@@ -1561,6 +2167,23 @@ function linhasDasRolagens(campanhaId, comIds) {
   return lista;
 }
 
+/* As linhas são as que o índice disse? Se o histórico de alguém foi apagado
+   entre as duas leituras, elas subiram, e a página sairia com rolagens de
+   outra campanha, a menos ou em dobro. Com o cursor, cada linha tem o seu id;
+   sem ele (a consulta que a mesa repete), vale a campanha, a falta e a
+   repetição, sem ler a coluna dos ids da aba inteira. */
+function conferirRolagens(campanhaId, pedidas, registros, vistas) {
+  var ids = {};
+  pedidas.forEach(function (x) { ids[x.linha] = x.id; });
+  var certas = registros.length === pedidas.length && registros.every(function (r) {
+    var id = String(r.id), nova = !vistas[id];
+    vistas[id] = true;
+    return nova && String(r.campanhaId) === String(campanhaId) && (!ids[r._linha] || ids[r._linha] === id);
+  });
+  if (!certas) throw planilhaMudou(ABAS.CAMPANHA_ROLAGENS);
+  return registros;
+}
+
 function acaoListarRolagens(corpo, usuario) {
   var ctx = contextoDaCampanha(corpo.campanhaId, usuario);
   if (!ctx.ok) return ctx;
@@ -1602,22 +2225,19 @@ function acaoListarRolagens(corpo, usuario) {
   var encheu = false;
   var voltas = 0;
   var i = alto;
+  var vistas = {};
 
   while (!encheu && i > 0 && voltas < VOLTAS_DA_PAGINA) {
     var quantas = (limite - pagina.length) + MARGEM_DA_PAGINA + pular;
     var inicio = Math.max(0, i - quantas);
 
-    var registros = lerLinhas(ABAS.CAMPANHA_ROLAGENS,
-      linhas.slice(inicio, i).map(function (x) { return x.linha; }));
+    var registros = conferirRolagens(ctx.campanha.id, linhas.slice(inicio, i),
+      lerLinhas(ABAS.CAMPANHA_ROLAGENS, linhas.slice(inicio, i).map(function (x) { return x.linha; })), vistas);
     registros.sort(maisNovaPrimeiro);
 
     for (var k = 0; k < registros.length; k++) {
       var r = registros[k];
       maisVelhaVista = r;
-
-      /* O índice pode ter envelhecido: a linha é conferida no próprio
-         registro, nunca presumida. */
-      if (String(r.campanhaId) !== String(ctx.campanha.id)) continue;
 
       /* A FILTRAGEM ACONTECE AQUI, no servidor. Uma rolagem oculta do
          mestre não é escondida com CSS: ela nem chega ao navegador do
@@ -1688,11 +2308,21 @@ function acaoLimparRolagens(corpo, usuario) {
     var ctx = exigirMestre(corpo.campanhaId, usuario);
     if (!ctx.ok) return ctx;
 
+    /* Primeiro a hora desta limpeza, na própria campanha: é por ela que a
+       repetição de uma rolagem apagada não volta, com ou sem cache, mesmo se
+       a execução acabar antes de apagar tudo. Uma só, a última, sempre depois
+       da anterior e de toda hora que daqui já saiu: um milissegundo à frente,
+       para o empate com o que uma página viu não existir. Não é uma decisão sobre a campanha: a revisão não muda. */
+    var guardado = lerJson(ctx.campanha.dadosJson, {});
+    guardado.rolagensLimpasEm = new Date(Math.max(Date.now(), instanteDe(guardado.rolagensLimpasEm)) + 1).toISOString();
+    ctx.campanha.dadosJson = textoDaCampanha(ctx.campanha, guardado);
+    atualizarLinha(ABAS.CAMPANHAS, ctx.campanha._linha, ctx.campanha);
+
     /* Pelo índice de uma coluna, como a listagem: limpar não precisa
        ler o resultado de cada rolagem para apagá-la. */
     var removidas = apagarLinhas(ABAS.CAMPANHA_ROLAGENS,
       linhasDasRolagens(ctx.campanha.id, false).map(function (x) { return x.linha; }));
-    marcarMesa(ctx.campanha.id, ['rolagens']);
+    marcarMesa(ctx.campanha.id, ['rolagens'], guardado.rolagensLimpasEm);
 
     return { ok: true, dados: { removidas: removidas } };
   });
@@ -1716,6 +2346,12 @@ function podeVerDocumento(documento, ctx, usuario) {
   return visiveis.some(function (id) { return String(id) === String(usuario.id); });
 }
 
+/* Em Ordem II, a pista ligada a um documento mostra ou esconde a ligação
+   conforme quem pode vê-lo: quem está na mesa ou na ficha relê também. */
+function partesDoDocumento(campanha) {
+  return sistemaDaCampanha(campanha).id === 'ordem2' ? ['documentos', 'ordem2'] : ['documentos'];
+}
+
 function acaoListarDocumentos(corpo, usuario) {
   var ctx = contextoDaCampanha(corpo.campanhaId, usuario);
   if (!ctx.ok) return ctx;
@@ -1725,29 +2361,33 @@ function acaoListarDocumentos(corpo, usuario) {
        recebe título, descrição nem sequer a existência do documento —
        não é display:none, é a linha não entrar no JSON. */
     .filter(function (d) { return podeVerDocumento(d, ctx, usuario); })
-    .map(function (d) {
-      var saida = {
-        id: d.id,
-        nome: d.nome,
-        descricao: d.descricao,
-        criadoEm: d.criadoEm,
-        atualizadoEm: d.atualizadoEm,
-        rev: Number(d.rev) || 0,
-      };
-      /* Quem pode ver o documento não precisa saber quem MAIS pode.
-         Essa lista é administração, e administração é do mestre. */
-      if (ctx.mestre) saida.visiveis = lerJson(d.visiveisJson, []) || [];
-      return saida;
-    })
+    .map(function (d) { return documentoParaCliente(d, ctx.mestre); })
     .sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
 
   return { ok: true, dados: lista };
+}
+
+function documentoParaCliente(d, mestre) {
+  var saida = {
+    id: d.id,
+    nome: d.nome,
+    descricao: d.descricao,
+    criadoEm: d.criadoEm,
+    atualizadoEm: d.atualizadoEm,
+    rev: Number(d.rev) || 0,
+  };
+  /* Quem pode ver o documento não precisa saber quem MAIS pode.
+     Essa lista é administração, e administração é do mestre. */
+  if (mestre) saida.visiveis = lerJson(d.visiveisJson, []) || [];
+  return saida;
 }
 
 function acaoSalvarDocumento(corpo, usuario) {
   var dados = corpo.dados || {};
   var nome = String(dados.nome || '').trim().slice(0, 120);
   if (!nome) return { ok: false, erro: 'dados_invalidos' };
+
+  var descricao = String(dados.descricao || '').slice(0, 8000);
 
   return comTrava(function () {
     var ctx = exigirMestre(corpo.campanhaId, usuario);
@@ -1763,44 +2403,48 @@ function acaoSalvarDocumento(corpo, usuario) {
       .filter(function (id) { return membros[id]; });
 
     var agora = new Date().toISOString();
-    var existente = null;
+    function igual(d) { return String(d.nome) === nome && String(d.descricao) === descricao && String(d.visiveisJson) === JSON.stringify(visiveis); }
 
+    /* Editar é por cima do que existe. O que foi excluído em outra tela não
+       volta porque alguém ainda o tinha aberto: a pessoa é avisada, e decide. */
     if (dados.id) {
-      existente = acharPor(ABAS.CAMPANHA_DOCUMENTOS, 'id', dados.id);
-      if (existente && String(existente.campanhaId) !== String(ctx.campanha.id)) existente = null;
-    }
-
-    if (existente) {
+      var existente = acharPor(ABAS.CAMPANHA_DOCUMENTOS, 'id', dados.id);
+      if (!existente || String(existente.campanhaId) !== String(ctx.campanha.id)) return { ok: false, erro: 'nao_encontrado', excluido: true };
       var revAtual = Number(existente.rev) || 0;
       var revPedida = Number(corpo.rev);
       if (Number.isFinite(revPedida) && revPedida !== revAtual) {
-        return { ok: false, erro: 'conflito', rev: revAtual };
+        if (igual(existente)) return { ok: true, repetida: true, dados: { id: existente.id }, rev: revAtual };
+        return { ok: false, erro: 'conflito', rev: revAtual, dados: documentoParaCliente(existente, true) };
       }
 
       existente.nome = nome;
-      existente.descricao = String(dados.descricao || '').slice(0, 8000);
+      existente.descricao = descricao;
       existente.visiveisJson = JSON.stringify(visiveis);
       existente.atualizadoEm = agora;
       existente.rev = revAtual + 1;
 
       atualizarLinha(ABAS.CAMPANHA_DOCUMENTOS, existente._linha, existente);
-      marcarMesa(ctx.campanha.id, ['documentos']);
+      marcarMesa(ctx.campanha.id, partesDoDocumento(ctx.campanha));
       return { ok: true, dados: { id: existente.id }, rev: existente.rev };
     }
 
-    var id = novoId();
+    var novo = nascerNaCampanha('documento', ABAS.CAMPANHA_DOCUMENTOS, ctx.campanha, corpo, usuario);
+    if (novo.recusa) return novo.recusa;
+    if (novo.registro) return respostaDoQueJaNasceu(novo.registro, igual(novo.registro), documentoParaCliente(novo.registro, true));
+
+    var id = novo.id;
     inserir(ABAS.CAMPANHA_DOCUMENTOS, {
       id: id,
       campanhaId: ctx.campanha.id,
       nome: nome,
-      descricao: String(dados.descricao || '').slice(0, 8000),
+      descricao: descricao,
       visiveisJson: JSON.stringify(visiveis),
       criadoEm: agora,
       atualizadoEm: agora,
       rev: 1,
     });
 
-    marcarMesa(ctx.campanha.id, ['documentos']);
+    marcarMesa(ctx.campanha.id, partesDoDocumento(ctx.campanha));
     return { ok: true, dados: { id: id }, rev: 1 };
   });
 }
@@ -1814,13 +2458,19 @@ function acaoExcluirDocumento(corpo, usuario) {
     if (!documento || String(documento.campanhaId) !== String(ctx.campanha.id)) {
       return { ok: false, erro: 'nao_encontrado' };
     }
+    if (corpo.visto !== undefined && Number(corpo.visto) !== (Number(documento.rev) || 0)) {
+      return { ok: false, erro: 'conflito', rev: Number(documento.rev) || 0, dados: documentoParaCliente(documento, true) };
+    }
 
+    /* A imagem antes: parada no meio, a exclusão ainda acha o documento, e
+       repetir termina. */
+    anotarSaida(ctx.campanha, documento.id);
+    var imagem = linhaLeve(ABAS.CAMPANHA_DOCUMENTOS_IMAGENS, 'documentoId', documento.id);
+    if (imagem) apagarLinha(ABAS.CAMPANHA_DOCUMENTOS_IMAGENS, imagem._linha);
+    SpreadsheetApp.flush();
     apagarLinha(ABAS.CAMPANHA_DOCUMENTOS, documento._linha);
 
-    var imagem = acharPor(ABAS.CAMPANHA_DOCUMENTOS_IMAGENS, 'documentoId', corpo.documentoId);
-    if (imagem) apagarLinha(ABAS.CAMPANHA_DOCUMENTOS_IMAGENS, imagem._linha);
-
-    marcarMesa(ctx.campanha.id, ['documentos']);
+    marcarMesa(ctx.campanha.id, partesDoDocumento(ctx.campanha));
     return { ok: true };
   });
 }
@@ -1838,7 +2488,7 @@ function acaoLerImagemDocumento(corpo, usuario) {
   }
   if (!podeVerDocumento(documento, ctx, usuario)) return { ok: false, erro: 'nao_encontrado' };
 
-  var imagem = acharPor(ABAS.CAMPANHA_DOCUMENTOS_IMAGENS, 'documentoId', corpo.documentoId);
+  var imagem = acharImagem(ABAS.CAMPANHA_DOCUMENTOS_IMAGENS, 'documentoId', corpo.documentoId);
   return { ok: true, dados: { imagem: imagemDe(imagem, 'imagem') } };
 }
 
@@ -1857,8 +2507,17 @@ function acaoSalvarImagemDocumento(corpo, usuario) {
       return { ok: false, erro: 'nao_encontrado' };
     }
 
-    var agora = new Date().toISOString();
+    var agora = agoraDepoisDe(documento);
     var existente = acharPor(ABAS.CAMPANHA_DOCUMENTOS_IMAGENS, 'documentoId', corpo.documentoId);
+
+    /* `visto` (opcional) é a data do documento que a pessoa tinha na frente.
+       A imagem que entrou depois dela é de outra tela, e fica; mudar só o
+       texto não conta. */
+    if (corpo.visto !== undefined && existente && instanteDe(existente.atualizadoEm) > instanteDe(corpo.visto)) {
+      return imagemDe(existente, 'imagem') === imagem
+        ? { ok: true, repetida: true, dados: { atualizadoEm: documento.atualizadoEm } }
+        : { ok: false, erro: 'conflito', dados: { atualizadoEm: documento.atualizadoEm } };
+    }
 
     if (existente) {
       existente.atualizadoEm = agora;
@@ -1877,8 +2536,8 @@ function acaoSalvarImagemDocumento(corpo, usuario) {
     documento.atualizadoEm = agora;
     atualizarLinha(ABAS.CAMPANHA_DOCUMENTOS, documento._linha, documento);
 
-    marcarMesa(ctx.campanha.id, ['documentos']);
-    return { ok: true };
+    marcarMesa(ctx.campanha.id, partesDoDocumento(ctx.campanha));
+    return { ok: true, dados: { atualizadoEm: agora } };
   });
 }
 
@@ -1920,6 +2579,13 @@ function capaDaCampanha(campanhaId) {
   return { existe: false };
 }
 
+/* Se há capa, de que tamanho e de quando. A imagem vem por ler_capa_campanha,
+   que confere o acesso de novo. */
+function capaParaCliente(campanhaId) {
+  var capa = capaDaCampanha(campanhaId);
+  return capa.existe ? { existe: true, atualizadoEm: capa.atualizadoEm, largura: capa.largura, altura: capa.altura } : { existe: false };
+}
+
 function acaoLerCapaCampanha(corpo, usuario) {
   var ctx = contextoDaCampanha(corpo.campanhaId, usuario);
   if (!ctx.ok) return ctx;
@@ -1927,15 +2593,11 @@ function acaoLerCapaCampanha(corpo, usuario) {
   var capa = capaDaCampanha(ctx.campanha.id);
   if (!capa.existe) return { ok: true, dados: { imagem: '', atualizadoEm: '', largura: 0, altura: 0 } };
 
-  var celulas = imagensDasLinhas(ABAS.CAMPANHA_CAPAS, [capa.registro], 'imagem');
+  /* As medidas são as da leitura da imagem (lerColunas), e não as de antes. */
+  var r = capa.registro, lida = imagensComVersao(ABAS.CAMPANHA_CAPAS, [r], 'imagem')[r._linha];
   return {
     ok: true,
-    dados: {
-      imagem: celulas[capa.registro._linha] || '',
-      atualizadoEm: capa.atualizadoEm,
-      largura: capa.largura,
-      altura: capa.altura,
-    },
+    dados: { imagem: lida.imagem, atualizadoEm: lida.versao, largura: Number(r.largura) || 0, altura: Number(r.altura) || 0 },
   };
 }
 
@@ -1959,15 +2621,8 @@ function acaoLerCapas(corpo, usuario) {
   });
   if (!linhas.length) return { ok: true, dados: {} };
 
-  var imagens = imagensDasLinhas(ABAS.CAMPANHA_CAPAS, linhas, 'imagem');
-
-  var saida = {};
-  linhas.forEach(function (capa) {
-    saida[String(capa.campanhaId)] = {
-      imagem: imagens[capa._linha] || '',
-      versao: String(capa.atualizadoEm || ''),
-    };
-  });
+  var capas = imagensComVersao(ABAS.CAMPANHA_CAPAS, linhas, 'imagem'), saida = {};
+  linhas.forEach(function (capa) { saida[String(capa.campanhaId)] = capas[capa._linha]; });
 
   return { ok: true, dados: saida };
 }
@@ -1990,14 +2645,22 @@ function acaoSalvarCapaCampanha(corpo, usuario) {
     var ctx = exigirMestre(corpo.campanhaId, usuario);
     if (!ctx.ok) return ctx;
 
+    function comoEsta() {
+      return Object.assign(capaParaCliente(ctx.campanha.id), { decisoes: decisoesDaCampanha(ctx.campanha, lerJson(ctx.campanha.dadosJson, {})) });
+    }
+    var situacao = situacaoDaDecisao(ctx.campanha, lerJson(ctx.campanha.dadosJson, {}), ['capa'], corpo);
+    if (situacao === 'conflito') return { ok: false, erro: 'conflito', dados: comoEsta() };
+    if (situacao === 'repetida') return { ok: true, repetida: true, dados: comoEsta() };
+
     /* Achar a linha sem ler a imagem antiga, que vai ser substituída. */
     var existente = linhaLeve(ABAS.CAMPANHA_CAPAS, 'campanhaId', ctx.campanha.id);
     var agora = new Date().toISOString();
 
     if (!imagem) {
       if (existente) apagarLinha(ABAS.CAMPANHA_CAPAS, existente._linha);
+      anotarDecisao(ctx.campanha, 'capa', corpo.operacaoId);
       marcarMesa(ctx.campanha.id, ['campanha']);
-      return { ok: true, dados: { existe: false } };
+      return { ok: true, dados: comoEsta() };
     }
 
     if (existente) {
@@ -2013,8 +2676,9 @@ function acaoSalvarCapaCampanha(corpo, usuario) {
       inserir(ABAS.CAMPANHA_CAPAS, novaCapa);
     }
 
+    anotarDecisao(ctx.campanha, 'capa', corpo.operacaoId);
     marcarMesa(ctx.campanha.id, ['campanha']);
-    return { ok: true, dados: { existe: true, atualizadoEm: agora, largura: largura, altura: altura } };
+    return { ok: true, dados: comoEsta() };
   });
 }
 
@@ -2038,20 +2702,22 @@ function acaoListarNotasMestre(corpo, usuario) {
   var conteudos = lerCelulas(ABAS.CAMPANHA_NOTAS, linhas, 'conteudo');
 
   var lista = linhas
-    .map(function (n) {
-      return {
-        id: n.id,
-        personagemId: n.personagemId || null,
-        pasta: n.pasta || '',
-        titulo: n.titulo,
-        conteudo: conteudos[n._linha] || '',
-        criadoEm: n.criadoEm,
-        atualizadoEm: n.atualizadoEm,
-      };
-    })
+    .map(function (n) { return notaParaCliente(n, conteudos[n._linha]); })
     .sort(function (a, b) { return String(a.titulo).localeCompare(String(b.titulo), 'pt-BR'); });
 
   return { ok: true, dados: lista };
+}
+
+function notaParaCliente(n, conteudo) {
+  return {
+    id: n.id,
+    personagemId: n.personagemId || null,
+    pasta: n.pasta || '',
+    titulo: n.titulo,
+    conteudo: conteudo || '',
+    criadoEm: n.criadoEm,
+    atualizadoEm: n.atualizadoEm,
+  };
 }
 
 function acaoSalvarNotaMestre(corpo, usuario) {
@@ -2074,37 +2740,47 @@ function acaoSalvarNotaMestre(corpo, usuario) {
       if (!p || String(p.campanhaId) !== String(ctx.campanha.id)) personagemId = '';
     }
 
-    var agora = new Date().toISOString();
-    var existente = null;
-
-    if (dados.id) {
-      existente = acharPor(ABAS.CAMPANHA_NOTAS, 'id', dados.id);
-      if (existente && String(existente.campanhaId) !== String(ctx.campanha.id)) existente = null;
+    var agora = new Date().toISOString(), pasta = String(dados.pasta || '').slice(0, 80);
+    function igual(n) {
+      return String(n.titulo) === titulo && String(n.conteudo) === conteudo && String(n.pasta) === pasta && String(n.personagemId) === personagemId;
     }
 
-    if (existente) {
+    /* Como nos documentos: editar é por cima do que existe. A versão da nota
+       é a data dela (`visto`, opcional): uma nota aberta há tempo não passa
+       por cima do que outra tela escreveu. */
+    if (dados.id) {
+      var existente = acharPor(ABAS.CAMPANHA_NOTAS, 'id', dados.id);
+      if (!existente || String(existente.campanhaId) !== String(ctx.campanha.id)) return { ok: false, erro: 'nao_encontrado', excluido: true };
+      if (corpo.visto !== undefined && instanteDe(corpo.visto) !== instanteDe(existente.atualizadoEm)) {
+        if (igual(existente)) return { ok: true, repetida: true, dados: { id: existente.id, atualizadoEm: existente.atualizadoEm } };
+        return { ok: false, erro: 'conflito', dados: notaParaCliente(existente, existente.conteudo) };
+      }
       existente.titulo = titulo;
       existente.conteudo = conteudo;
       existente.personagemId = personagemId;
-      existente.pasta = String(dados.pasta || '').slice(0, 80);
-      existente.atualizadoEm = agora;
+      existente.pasta = pasta;
+      existente.atualizadoEm = agoraDepoisDe(existente);
       atualizarLinha(ABAS.CAMPANHA_NOTAS, existente._linha, existente);
-      return { ok: true, dados: { id: existente.id } };
+      return { ok: true, dados: { id: existente.id, atualizadoEm: existente.atualizadoEm } };
     }
 
-    var id = novoId();
+    var nova = nascerNaCampanha('nota', ABAS.CAMPANHA_NOTAS, ctx.campanha, corpo, usuario);
+    if (nova.recusa) return nova.recusa;
+    if (nova.registro) return respostaDoQueJaNasceu(nova.registro, igual(nova.registro), notaParaCliente(nova.registro, nova.registro.conteudo));
+
+    var id = nova.id;
     inserir(ABAS.CAMPANHA_NOTAS, {
       id: id,
       campanhaId: ctx.campanha.id,
       personagemId: personagemId,
-      pasta: String(dados.pasta || '').slice(0, 80),
+      pasta: pasta,
       titulo: titulo,
       criadoEm: agora,
       atualizadoEm: agora,
       conteudo: conteudo,
     });
 
-    return { ok: true, dados: { id: id } };
+    return { ok: true, dados: { id: id, atualizadoEm: agora } };
   });
 }
 
@@ -2117,7 +2793,11 @@ function acaoExcluirNotaMestre(corpo, usuario) {
     if (!nota || String(nota.campanhaId) !== String(ctx.campanha.id)) {
       return { ok: false, erro: 'nao_encontrado' };
     }
+    if (corpo.visto !== undefined && instanteDe(corpo.visto) !== instanteDe(nota.atualizadoEm)) {
+      return { ok: false, erro: 'conflito', dados: notaParaCliente(nota, nota.conteudo) };
+    }
 
+    anotarSaida(ctx.campanha, nota.id);
     apagarLinha(ABAS.CAMPANHA_NOTAS, nota._linha);
     return { ok: true };
   });
@@ -2163,9 +2843,8 @@ function acaoListarCombates(corpo, usuario) {
   var visiveis = daCampanhaLeves(ABAS.CAMPANHA_COMBATES, ctx.campanha.id)
     .filter(function (c) { return podeVerCombate(c, ctx, usuario); });
 
-  var conteudos = textosDosCombates(visiveis,
-    lerCelulas(ABAS.CAMPANHA_COMBATES, visiveis, 'dadosJson'),
-    lerCelulas(ABAS.CAMPANHA_COMBATES, visiveis, 'armazenamento'));
+  var guardados = lerColunas(ABAS.CAMPANHA_COMBATES, visiveis, ['dadosJson', 'armazenamento']);
+  var conteudos = textosDosCombates(visiveis, guardados.dadosJson, guardados.armazenamento);
 
   /* Os recursos dos personagens que estão em algum destes combates, já
      filtrados pela permissão de quem pede. */
@@ -2293,10 +2972,14 @@ function combateParaCliente(c, ctx, jsonPronto, recursos) {
   });
 
   /* Quem tem o turno, para o painel do jogador mostrar a imagem: id,
-     tipo e nome — a imagem vem de ler_imagem_do_turno, sob demanda. */
+     tipo e nome. A foto de um personagem da mesa a tela já sabe achar pela
+     versão que a lista dela traz. A criatura que só pode ter o retrato do
+     catálogo, ou nenhum, diz qual aqui mesmo (`retrato`, '' para nenhum). As
+     outras são pedidas por ler_imagem_do_turno, sob demanda. */
   if (estado === 'ativo' && turno.ativoId) {
     var ativo = participantes.filter(function (p) { return String(p.id) === String(turno.ativoId); })[0];
     if (ativo) saida.ativo = { participanteId: ativo.id, tipo: ativo.tipo, nome: ativo.nome || '' };
+    if (ativo && ativo.tipo === 'criatura' && !podeTerImagemEnviada(ativo)) saida.ativo.retrato = retratoDoCatalogo(ativo);
   }
 
   return saida;
@@ -2324,7 +3007,26 @@ function vidaDaCriatura(p) {
    ATIVO, só de um combate que a pessoa pode ver. Personagem: a foto
    dele. Criatura: a imagem do modelo de que a ocorrência saiu. Nada da
    ficha da criatura ou do personagem vem junto.
+
+   Quem já tem a imagem diz de quem é (`participanteId`) e a `versao` dela. Se
+   a vez ainda é dessa pessoa e a versão é a mesma, volta `mesma: true`, sem a
+   imagem, que nem é lida. O que o pedido diz nunca escolhe a imagem: ela é
+   sempre a de quem está com a vez.
    ===================================================================== */
+
+var RETRATO_DO_CATALOGO = /^(op|sah|as1|as2|as3|as4|as5|as6|as7|as9|as11)\.criatura\.[a-z0-9.-]+$/;
+
+/* O id do catálogo de que a criatura veio, ou de que é cópia: o site monta o
+   caminho do retrato (v2.28). '' se não é de nenhum. */
+function retratoDoCatalogo(p) {
+  var origem = p.snapshot && p.snapshot.origem && typeof p.snapshot.origem === 'object' ? p.snapshot.origem : {};
+  var id = String(origem.catalogoId || origem.copiadoDe || p.origemId || '');
+  return RETRATO_DO_CATALOGO.test(id) ? id : '';
+}
+
+/* Só uma criação da biblioteca tem imagem enviada: nem a criatura escrita na
+   hora, nem a do catálogo. */
+function podeTerImagemEnviada(p) { return !!p.origemId && !RETRATO_DO_CATALOGO.test(String(p.origemId)); }
 
 function acaoLerImagemDoTurno(corpo, usuario) {
   var ctx = contextoDaCampanha(corpo.campanhaId, usuario);
@@ -2341,26 +3043,25 @@ function acaoLerImagemDoTurno(corpo, usuario) {
   var p = participantes.filter(function (x) { return String(x.id) === String(turno.ativoId); })[0];
   if (!p) return { ok: true, dados: { participanteId: null } };
 
-  var imagem = '';
-  if (p.tipo === 'personagem' && p.personagemId) {
-    var foto = acharPor(ABAS.PERSONAGENS_FOTOS, 'personagemId', p.personagemId);
-    imagem = imagemDe(foto, 'imagem');
-  } else if (p.tipo === 'criatura' && p.origemId) {
-    var img = acharPor(ABAS.CRIATURAS_IMAGENS, 'criaturaId', p.origemId);
-    imagem = imagemDe(img, 'imagem');
+  var onde = p.tipo === 'personagem' && p.personagemId ? { aba: ABAS.PERSONAGENS_FOTOS, coluna: 'personagemId', id: p.personagemId }
+    : p.tipo === 'criatura' && podeTerImagemEnviada(p) ? { aba: ABAS.CRIATURAS_IMAGENS, coluna: 'criaturaId', id: p.origemId } : null;
+  var dadosDoTurno = { participanteId: p.id, tipo: p.tipo };
+
+  var conhecida = typeof corpo.versao === 'string' && String(corpo.participanteId) === String(p.id) ? corpo.versao : '';
+  if (onde && conhecida) {
+    var leve = linhaLeve(onde.aba, onde.coluna, onde.id);
+    if (leve && textoDeData(lerCelulas(onde.aba, [leve], 'atualizadoEm')[leve._linha]) === conhecida) {
+      return { ok: true, dados: Object.assign(dadosDoTurno, { versao: conhecida, mesma: true }) };
+    }
   }
+
+  var linha = onde ? acharImagem(onde.aba, onde.coluna, onde.id) : null;
+  dadosDoTurno.imagem = String(imagemDe(linha, 'imagem'));
+  dadosDoTurno.versao = linha ? textoDeData(linha.atualizadoEm) : '';
   /* Criatura do catálogo (ou cópia dela) sem imagem enviada: só o id do
-     catálogo sai, e o site monta o caminho do retrato (v2.28). Nada da
-     ficha vai junto. */
-  var retratoCatalogo = '';
-  if (p.tipo === 'criatura' && !imagem) {
-    var origem = p.snapshot && p.snapshot.origem && typeof p.snapshot.origem === 'object' ? p.snapshot.origem : {};
-    var candidato = String(origem.catalogoId || origem.copiadoDe || p.origemId || '');
-    if (/^(op|sah|as1|as2|as3|as4|as5|as6|as7|as9|as11)\.criatura\.[a-z0-9.-]+$/.test(candidato)) retratoCatalogo = candidato;
-  }
-  var nomeAtual = p.tipo === 'personagem' ? personagensDaMesaPorId(ctx)[p.personagemId] : null;
-  var dadosDoTurno = { participanteId: p.id, tipo: p.tipo, nome: nomeAtual || p.nome || '', imagem: String(imagem) };
-  if (retratoCatalogo) dadosDoTurno.retratoCatalogo = retratoCatalogo;
+     catálogo sai. */
+  var retrato = p.tipo === 'criatura' && !dadosDoTurno.imagem ? retratoDoCatalogo(p) : '';
+  if (retrato) dadosDoTurno.retratoCatalogo = retrato;
   return { ok: true, dados: dadosDoTurno };
 }
 
@@ -2486,10 +3187,24 @@ function textoDoCombate(registro) {
   if (m.invalido) return null;
   var id = String(registro.id);
   var lido = lerGeracoes(ABAS.CAMPANHA_COMBATES_BLOCOS, [{ id: id, manifesto: m }])[id];
-  return lido && lido.ok ? lido.texto : null;
+  if (lido && lido.ok) return lido.texto;
+  conferirCombate(registro, registro.armazenamento);
+  return null;
 }
 
-/* Os textos de vários combates (a lista), com UMA leitura de blocos. */
+/* Os blocos podem não conferir porque o combate foi regravado ou excluído
+   enquanto era lido. Só com a linha dele igual à de antes é que o conteúdo
+   está mesmo ilegível. */
+function conferirCombate(registro, manifesto) {
+  if (exec().presa) return;
+  invalidar(ABAS.CAMPANHA_COMBATES);
+  var agora = acharPor(ABAS.CAMPANHA_COMBATES, 'id', registro.id);
+  if (!agora || String(agora.armazenamento) !== String(manifesto)) throw planilhaMudou(ABAS.CAMPANHA_COMBATES);
+}
+
+/* Os textos de vários combates (a lista), com UMA leitura de blocos. Sem a
+   aba dos blocos não há de onde lê-los; uma falha de leitura sobe, em vez de
+   mostrar vazio um combate que existe. */
 function textosDosCombates(registros, conteudos, manifestos) {
   var saida = {};
   var pedidos = [];
@@ -2500,15 +3215,13 @@ function textosDosCombates(registros, conteudos, manifestos) {
     pedidos.push({ id: String(c.id), manifesto: m, linha: c._linha });
   });
   if (pedidos.length) {
-    var lidos = {};
-    try {
-      lidos = lerGeracoes(ABAS.CAMPANHA_COMBATES_BLOCOS, pedidos.map(function (p) { return { id: p.id, manifesto: p.manifesto }; }));
-    } catch (erro) {
-      lidos = {};
-    }
+    var lidos = seAbaExistir(ABAS.CAMPANHA_COMBATES_BLOCOS, {}, function () {
+      return lerGeracoes(ABAS.CAMPANHA_COMBATES_BLOCOS, pedidos.map(function (p) { return { id: p.id, manifesto: p.manifesto }; }));
+    });
     pedidos.forEach(function (p) {
       var l = lidos[p.id];
       saida[p.linha] = l && l.ok ? l.texto : null;
+      if (l && !l.ok) conferirCombate({ id: p.id }, manifestos[p.linha]);
     });
   }
   return saida;
@@ -2526,15 +3239,12 @@ function prepararTextoDoCombate(registro, json) {
   if (json.length <= MAX_CELULA) {
     registro.dadosJson = json;
     registro.armazenamento = '';
-    return { ok: true, limpar: anterior ? { tudo: true } : null };
+    return { ok: true, limpar: anterior ? { manter: {} } : null };
   }
 
   var def = ABAS.CAMPANHA_COMBATES_BLOCOS;
-  try {
-    aba(def);
-  } catch (erro) {
-    return { ok: false, erro: 'instalacao_incompleta', detalhe: 'CAMPANHA_COMBATES_BLOCOS' };
-  }
+  var falta = faltaAba(def);
+  if (falta) return falta;
 
   var reutilizavel = anterior ? anterior.reutilizavel : null;
   var reaproveitar = null;
@@ -2591,32 +3301,15 @@ function prepararTextoDoCombate(registro, json) {
   return { ok: true, limpar: { manter: manter } };
 }
 
-/* Depois de a linha estar gravada. Falhar aqui não desfaz nada: as
-   linhas ficam para limparBlocosOrfaos(). */
+/* Depois de a linha estar gravada. Falhar aqui não desfaz nada: as linhas
+   saem na próxima gravação deste combate, ou com ele. */
 function limparDepoisDoCombate(combateId, limpar) {
   if (!limpar) return;
   try {
     if (limpar.linhas) limparBlocos(ABAS.CAMPANHA_COMBATES_BLOCOS, limpar.linhas);
-    else apagarGeracoes(ABAS.CAMPANHA_COMBATES_BLOCOS, combateId, limpar.tudo ? {} : limpar.manter);
+    else apagarGeracoes(ABAS.CAMPANHA_COMBATES_BLOCOS, combateId, limpar.manter);
   } catch (erro) {
     console.warn('R.A.M.A.: limpeza dos blocos do combate ' + combateId + ' adiada: ' + erro);
-  }
-}
-
-/* Os blocos de vários combates de uma vez (exclusão da campanha). */
-function apagarBlocosDeCombates(ids) {
-  if (!ids || !ids.length) return;
-  var alvo = {};
-  ids.forEach(function (id) { alvo[String(id)] = true; });
-  try {
-    var mapa = linhasPorValor(ABAS.CAMPANHA_COMBATES_BLOCOS, ['combateId', 'geracao']);
-    var linhas = [];
-    Object.keys(mapa).forEach(function (chave) {
-      if (alvo[chave.split('\n')[0]]) linhas = linhas.concat(mapa[chave]);
-    });
-    limparBlocos(ABAS.CAMPANHA_COMBATES_BLOCOS, linhas);
-  } catch (erro) {
-    /* Sem a aba (instalação anterior à v2.28) não há o que limpar. */
   }
 }
 
@@ -2779,14 +3472,11 @@ function acaoSalvarCombate(corpo, usuario) {
     var estado = estadoDeCombate(dados.estado);
 
     var agora = new Date().toISOString();
-    var existente = null;
 
+    /* Como nos documentos: o que foi excluído em outra tela não volta. */
     if (dados.id) {
-      existente = acharPor(ABAS.CAMPANHA_COMBATES, 'id', dados.id);
-      if (existente && String(existente.campanhaId) !== String(ctx.campanha.id)) existente = null;
-    }
-
-    if (existente) {
+      var existente = acharPor(ABAS.CAMPANHA_COMBATES, 'id', dados.id);
+      if (!existente || String(existente.campanhaId) !== String(ctx.campanha.id)) return { ok: false, erro: 'nao_encontrado' };
       var revAtual = Number(existente.rev) || 0;
       var revPedida = Number(corpo.rev);
       if (Number.isFinite(revPedida) && revPedida !== revAtual) {
@@ -2829,7 +3519,11 @@ function acaoSalvarCombate(corpo, usuario) {
       ops: [],
     });
 
-    var id = novoId();
+    var nascer = nascerNaCampanha('combate', ABAS.CAMPANHA_COMBATES, ctx.campanha, corpo, usuario);
+    if (nascer.recusa) return nascer.recusa;
+    if (nascer.registro) return respostaDoQueJaNasceu(nascer.registro, String(nascer.registro.nome) === nome);
+
+    var id = nascer.id;
     var novo = {
       id: id,
       campanhaId: ctx.campanha.id,
@@ -2982,9 +3676,17 @@ function acaoAtualizarCombate(corpo, usuario) {
 
     /* A repetição vem ANTES da revisão: o lote que já entrou subiu a
        revisão, e a segunda chegada dele sempre pareceria um conflito. */
-    var jaFeita = feitas.some(function (o) { return o && String(o.id) === opId; });
+    var jaFeita = feitas.filter(function (o) { return o && String(o.id) === opId; })[0];
     if (jaFeita) {
-      return { ok: true, repetida: true, rev: revAtual, dados: combateParaCliente(registro, ctx, textoAtual) };
+      /* O combate andou, e a execução pode ter acabado antes das fichas: sem
+         outro lote depois, os turnos deste ainda contam nas que ninguém
+         gravou desde então. */
+      var ultimo = jaFeita === feitas[feitas.length - 1];
+      return {
+        ok: true, repetida: true, rev: revAtual,
+        avisos: ultimo ? turnosNasFichas(ctx, registro.id, jaFeita.turnos, (dados.participantes || []).concat(jaFeita.sairam || []), opId, jaFeita.em) : [],
+        dados: combateParaCliente(registro, ctx, textoAtual),
+      };
     }
 
     var revPedida = Number(corpo.rev);
@@ -3009,7 +3711,19 @@ function acaoAtualizarCombate(corpo, usuario) {
     var resultado = aplicarOperacoesDeCombate(combate, ops, ctx);
     if (!resultado.ok) return resultado;
 
-    feitas.push({ id: opId, rev: revAtual + 1 });
+    /* Os turnos, e os personagens que este lote tirou do combate (os turnos
+       ainda contam nas fichas deles), ficam só com o último. */
+    feitas = feitas.map(function (o) { return o && o.turnos ? { id: o.id, rev: o.rev } : o; });
+    var turnos = resultado.turnos || [], esta = { id: opId, rev: revAtual + 1 };
+    if (turnos.length) {
+      var ficaram = combate.participantes.map(function (p) { return String(p.id); });
+      esta.em = new Date().toISOString();
+      esta.turnos = turnos;
+      esta.sairam = participantesAtuais.filter(function (p) { return p && p.personagemId && ficaram.indexOf(String(p.id)) < 0; })
+        .map(function (p) { return { id: p.id, tipo: p.tipo, personagemId: p.personagemId }; });
+      if (!esta.sairam.length) delete esta.sairam;
+    }
+    feitas.push(esta);
     if (feitas.length > MAX_OPS_GUARDADAS) feitas = feitas.slice(feitas.length - MAX_OPS_GUARDADAS);
 
     var json = JSON.stringify({
@@ -3029,20 +3743,7 @@ function acaoAtualizarCombate(corpo, usuario) {
     limparDepoisDoCombate(registro.id, preparo.limpar);
     marcarMesa(ctx.campanha.id, ['combates']);
 
-    /* Os inícios de turno deste lote, nas fichas dos personagens com
-       morrendo, enlouquecendo ou contador da mesa ativo (v2.19). O lote
-       repetido (mesmo opId) já voltou lá em cima, sem chegar aqui: um
-       "próximo turno" reenviado pela rede não conta duas vezes. */
-    var participantesPorId = {};
-    participantesAtuais.concat(combate.participantes).forEach(function (p) {
-      if (p && p.id !== undefined) participantesPorId[String(p.id)] = p;
-    });
-    /* Quem conta os turnos nas fichas é o sistema da CAMPANHA (Ordem:
-       condições e efeitos, v2.19). Num sistema sem esse gancho, o
-       combate só anda — nenhuma ficha é tocada. */
-    var doSistema = moduloDoSistema(sistemaDaCampanha(ctx.campanha).id);
-    var avisosDasFichas = doSistema && doSistema.turnosNasFichas
-      ? doSistema.turnosNasFichas(ctx, registro.id, resultado.turnos || [], participantesPorId, opId) : [];
+    var avisosDasFichas = turnosNasFichas(ctx, registro.id, turnos, participantesAtuais.concat(combate.participantes), opId);
 
     return {
       ok: true,
@@ -3051,6 +3752,20 @@ function acaoAtualizarCombate(corpo, usuario) {
       dados: combateParaCliente(registro, ctx, json),
     };
   });
+}
+
+/* Os inícios de turno de um lote, nas fichas dos personagens com morrendo,
+   enlouquecendo ou contador da mesa ativo (v2.19). Cada turno tem um id: um
+   "próximo turno" reenviado pela rede não conta duas vezes. `desde`: só nas
+   fichas que ninguém gravou desde então.
+   Quem conta é o sistema da CAMPANHA (Ordem: condições e efeitos). Num
+   sistema sem esse gancho, o combate só anda — nenhuma ficha é tocada. */
+function turnosNasFichas(ctx, combateId, turnos, participantes, opId, desde) {
+  var doSistema = moduloDoSistema(sistemaDaCampanha(ctx.campanha).id);
+  if (!doSistema || !doSistema.turnosNasFichas || !turnos || !turnos.length) return [];
+  var porId = {};
+  (participantes || []).forEach(function (p) { if (p && p.id !== undefined) porId[String(p.id)] = p; });
+  return doSistema.turnosNasFichas(ctx, combateId, turnos, porId, opId, desde);
 }
 
 /* Aplica o lote numa cópia. Qualquer operação inválida recusa o lote
@@ -3249,9 +3964,20 @@ function acaoExcluirCombate(corpo, usuario) {
     if (!combate || String(combate.campanhaId) !== String(ctx.campanha.id)) {
       return { ok: false, erro: 'nao_encontrado' };
     }
+    /* `minha`: o lote desta tela que ainda estava a caminho quando a pessoa
+       decidiu. Se só ele entrou depois do que ela via, ninguém mais mexeu. */
+    var rev = Number(combate.rev) || 0, visto = corpo.visto === undefined ? rev : Number(corpo.visto);
+    if (rev !== visto) {
+      var ops = rev === visto + 1 && corpo.minha ? (lerJson(textoDoCombate(combate) || '', {}) || {}).ops : null;
+      if (!Array.isArray(ops) || !ops.length || String(ops[ops.length - 1].id) !== String(corpo.minha)) return { ok: false, erro: 'conflito', rev: rev };
+    }
 
+    /* Os blocos antes, e sem engolir a falha: sem a linha do combate, ninguém
+       mais os acharia. */
+    anotarSaida(ctx.campanha, combate.id);
+    if (manifestoDe(combate.armazenamento)) apagarGeracoes(ABAS.CAMPANHA_COMBATES_BLOCOS, combate.id, {});
+    SpreadsheetApp.flush();
     apagarLinha(ABAS.CAMPANHA_COMBATES, combate._linha);
-    if (manifestoDe(combate.armazenamento)) limparDepoisDoCombate(combate.id, { tudo: true });
     marcarMesa(ctx.campanha.id, ['combates']);
     return { ok: true };
   });

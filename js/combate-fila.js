@@ -61,7 +61,13 @@
 
    Turno, iniciar e encerrar só são reaplicados se o turno e o estado
    ainda forem os de quando o clique aconteceu; senão caem com aviso —
-   avançar um turno que outro mestre já avançou pularia alguém.
+   avançar um turno que outro mestre já avançou pularia alguém. A anotação
+   de uma criatura é texto de alguém: vale como campo, e a pessoa decide.
+   "Quem pode ver" junta: entra e sai só quem a janela marcou e desmarcou.
+
+   Quem escolhe numa janela, ou escreve num campo, faz isso diante do que
+   eles mostravam ao abrir. É contra esse combate (`visto`) que a mudança
+   é comparada, mesmo que outro estado tenha chegado nesse meio-tempo.
 
    Atualização vinda da sincronização (receberRemoto) passa pela mesma
    comparação ANTES de o próximo lote sair. Sem isso, o lote seguinte
@@ -152,6 +158,26 @@
     return JSON.stringify((a || []).map(String).sort()) === JSON.stringify((b || []).map(String).sort());
   }
 
+  /* `agora`, com o que mudou de `antes` para `quer`. */
+  function comMudancas(agora, antes, quer) {
+    var a = (agora || []).map(String), b = (antes || []).map(String), q = quer.map(String);
+    return a.filter(function (id) { return b.indexOf(id) < 0 || q.indexOf(id) >= 0; })
+      .concat(q.filter(function (id) { return b.indexOf(id) < 0 && a.indexOf(id) < 0; }));
+  }
+
+  /* Uma chave da ocorrência (RAMACriaturas.definirNaInstancia), em texto
+     para comparar; undefined se ela saiu do combate. Vazio, zero e
+     desligado são o mesmo: a chave não fica guardada. */
+  var GRUPO_DA_CHAVE = { estado: "estados", uso: "usos", marcador: "marcadores", procedimento: "procedimentos" };
+  function valorDaInstancia(combate, op) {
+    var p = acharParticipante(combate, op.participanteId);
+    if (!p) return undefined;
+    var inst = (p.snapshot && p.snapshot.instancia) || {};
+    var m = /^(\w+):(.+)$/.exec(op.chave);
+    var v = m ? (inst[GRUPO_DA_CHAVE[m[1]]] || {})[m[2]] : inst[op.chave];
+    return !v ? "" : typeof v === "string" ? v : JSON.stringify(v);
+  }
+
   /* criar({
        combate,            estado confirmado inicial (com rev)
        enviar(rev, opId, ops) → Promise<resposta da API>
@@ -159,7 +185,8 @@
        aoMudar(fila)       a vista ou o estado da fila mudou
        aoConflito(lista) → Promise<{ [chave]: "minha" | "deles" }>
        aoAviso(texto, tipo)
-       aoRecusa(resposta)  o servidor recusou de vez (permissão, dados)
+       aoRecusa(resposta, ops)  o servidor recusou de vez (permissão, dados,
+                           combate excluído); ops: o que caiu com isso
        esperaIniciativa, esperaStatus, relogio, gerarId
      }) */
   function criar(opcoes) {
@@ -183,7 +210,8 @@
     var timerDeRede = null;
     var aguardandoVoo = false;
     var erro = null;
-    var decidindo = false;
+    var decidindo = 0;       // perguntas abertas
+    var deFora = 0;          // a revisão da última mudança que não é desta fila
     var remotoGuardado = null;
     var conflitosSeguidos = 0;
     var parado = false;
@@ -205,16 +233,18 @@
     /* O estado com o que já saiu, sem o que está esperando. */
     function vistaSemPendentes() { return T().aplicar(confirmado, opsNoAr()); }
 
-    function vista() {
-      var ops = opsNoAr().concat(opsDosCampos()).concat(pontuais.map(function (p) { return p.op; }));
-      return T().aplicar(confirmado, ops);
+    /* O que a tela mostra e o servidor ainda não confirmou. */
+    function pendentes() {
+      return opsNoAr().concat(opsDosCampos()).concat(pontuais.map(function (p) { return p.op; }));
     }
+
+    function vista() { return T().aplicar(confirmado, pendentes()); }
 
     /* =================================================================
        ENTRADA
        ================================================================= */
 
-    function definirCampo(tipo, participanteId, statusId, valor) {
+    function definirCampo(tipo, participanteId, statusId, valor, visto) {
       if (parado) return false;
       var n = Math.round(Number(valor));
       if (!Number.isFinite(n)) return false;
@@ -222,7 +252,7 @@
       var chave = chaveDoCampo(tipo, participanteId, statusId);
       var entrada = { tipo: tipo, participanteId: String(participanteId), statusId: statusId ? String(statusId) : null };
       var existente = campos[chave];
-      var base = existente ? existente.base : valorDoCampo(vistaSemPendentes(), entrada);
+      var base = existente ? existente.base : valorDoCampo(visto || vistaSemPendentes(), entrada);
       if (base === undefined) return false;
 
       if (n === base) delete campos[chave];
@@ -239,16 +269,20 @@
       if (op.tipo === "renomear") return estado.nome;
       if (op.tipo === "visiveis") return (estado.visiveis || []).slice();
       if (op.tipo === "config") return !!(estado.config && estado.config.mostrarVidaCriaturas);
+      if (op.tipo === "criatura_instancia") return valorDaInstancia(estado, op);
       return null;
     }
 
     /* Uma operação pontual. A promessa resolve quando o servidor confirma
-       o lote que a levou ({ ok: true }) ou quando ela cai ({ ok: false }). */
-    function enfileirar(op) {
+       o lote que a levou ({ ok: true }) ou quando ela cai ({ ok: false }).
+       `visto`: o combate como a pessoa o via quando começou, se foi numa
+       janela ou num campo aberto. */
+    function enfileirar(op, visto) {
       return new Promise(function (resolver) {
         if (parado) { resolver({ ok: false, erro: "parado" }); return; }
         var copia = copiar(op);
-        var base = baseDaOperacao(copia, vista());
+        var agora = vista();
+        var p = { op: copia, base: baseDaOperacao(copia, visto || agora), resolver: resolver };
 
         /* Tirar alguém torna inútil o que estava pendente dele. */
         if (copia.tipo === "remover") {
@@ -257,9 +291,12 @@
           });
         }
 
-        pontuais.push({ op: copia, base: base, resolver: resolver });
+        var saida = { ficam: [p], avisos: [], conflitos: [] };
+        if (visto) { saida.ficam = []; conferirPontual(p, agora, saida); }
+        pontuais = pontuais.concat(saida.ficam);
         programar();
         mudou();
+        encaminhar(saida);
       });
     }
 
@@ -298,6 +335,14 @@
     function enviar() {
       if (parado || decidindo) return;
       if (voo) { aguardandoVoo = true; return; }
+
+      /* Um número escrito num campo que mostrava outro valor: pergunta antes
+         de mandar. */
+      if (Object.keys(campos).some(function (k) { return valorDoCampo(confirmado, campos[k]) !== campos[k].base; })) {
+        encaminhar(conciliar(confirmado, [], []));
+        mudou();
+        if (decidindo) return;
+      }
 
       var enviadosCampos = Object.keys(campos).map(function (k) { return campos[k]; });
       var enviadosPontuais = pontuais.splice(0, pontuais.length);
@@ -347,6 +392,7 @@
       var novo = r.dados ? copiar(r.dados) : T().aplicar(anterior, atual.ops);
       confirmado = comRecursos(novo, anterior);
       confirmado.rev = Number(r.rev) || confirmado.rev;
+      if (confirmado.rev > atual.rev + 1) deFora = confirmado.rev;
 
       voo = null;
       erro = null;
@@ -407,7 +453,8 @@
       voo = null;
       erro = { tipo: "recusado", erro: r && r.erro };
       atual.pontuais.forEach(function (p) { if (p.resolver) p.resolver({ ok: false, erro: r && r.erro }); });
-      if (o.aoRecusa) o.aoRecusa(r);
+      if (o.aoRecusa) o.aoRecusa(r, atual.ops.concat(pendentes()));
+      if (parado) return;
 
       /* O lote recusado some; a tela volta a mostrar o que o servidor tem. */
       if (o.buscar && r && r.erro === "dados_invalidos") {
@@ -440,10 +487,11 @@
 
       servidor.rev = Number(servidor.rev) || Number(r.rev) || confirmado.rev;
       confirmado = comRecursos(servidor, confirmado);
+      deFora = confirmado.rev;
       voo = null;
 
-      var resultado = conciliar(confirmado, atual.campos, atual.pontuais);
-      resultado.avisos.forEach(function (t) { avisar(t, "atencao"); });
+      await encaminhar(conciliar(confirmado, atual.campos, atual.pontuais));
+      if (parado) return;
 
       if (conflitosSeguidos > MAX_CONFLITOS_SEGUIDOS) {
         erro = { tipo: "instavel" };
@@ -452,20 +500,26 @@
         return;
       }
 
-      if (resultado.conflitos.length) await decidir(resultado.conflitos);
-      if (parado) return;
-
       erro = null;
       mudou();
       enviar();
+    }
+
+    /* Diz o que caiu, e pergunta o que precisa de decisão. */
+    async function encaminhar(saida) {
+      saida.avisos.forEach(function (t) { avisar(t, "atencao"); });
+      if (!saida.conflitos.length) return;
+      await decidir(saida.conflitos);
+      if (parado) return;
+      programar();
+      mudou();
     }
 
     /* Compara com `servidor` o que está pendente (e o que tinha saído, se
        veio de um conflito). Recoloca na fila o que é independente, tira o
        que ficou sem efeito e devolve o que precisa de decisão. */
     function conciliar(servidor, camposEnviados, pontuaisEnviados) {
-      var avisos = [];
-      var conflitos = [];
+      var saida = { ficam: [], avisos: [], conflitos: [] };
 
       /* Campos: o que saiu e voltou, mais o que foi editado depois. O
          editado depois vale como valor; o que saiu dá a base. */
@@ -482,12 +536,12 @@
         var c = todos[k];
         var noServidor = valorDoCampo(servidor, c);
         if (noServidor === undefined) {
-          avisos.push(rotuloDoCampo(servidor, c) + ": o participante não está mais no combate, e a alteração foi descartada.");
+          saida.avisos.push(rotuloDoCampo(servidor, c) + ": o participante não está mais no combate, e a alteração foi descartada.");
           return;
         }
         if (noServidor === c.valor) return;
         if (noServidor === c.base) { campos[k] = c; return; }
-        conflitos.push({
+        saida.conflitos.push({
           chave: k,
           entrada: c,
           rotulo: rotuloDoCampo(servidor, c),
@@ -499,113 +553,140 @@
 
       /* Pontuais: na ordem, sobre o estado que o servidor teria depois de
          cada uma reaplicada. */
-      var reaplicadas = [];
-      var devolver = [];
-      (pontuaisEnviados || []).concat(pontuais.splice(0, pontuais.length)).forEach(function (p) {
-        var op = p.op;
-        var atual = T().aplicar(servidor, reaplicadas.map(function (x) { return x.op; }));
-
-        function cai(texto) {
-          if (texto) avisos.push(texto);
-          if (p.resolver) p.resolver({ ok: false, erro: "conflito" });
-        }
-        function jaEsta() { if (p.resolver) p.resolver({ ok: true, jaEstava: true }); }
-        function volta(novoOp) {
-          var registro = { op: novoOp || op, base: p.base, resolver: p.resolver };
-          reaplicadas.push(registro);
-          devolver.push(registro);
-        }
-
-        if (op.tipo === "adicionar") {
-          var faltam = (op.participantes || []).filter(function (x) {
-            if (acharParticipante(atual, x.id)) return false;
-            return !(x.tipo === "personagem" && (atual.participantes || []).some(function (y) {
-              return y.tipo === "personagem" && String(y.personagemId) === String(x.personagemId);
-            }));
-          });
-          if (!faltam.length) jaEsta(); else volta(Object.assign({}, op, { participantes: faltam }));
-          return;
-        }
-
-        if (op.tipo === "remover") {
-          if (!acharParticipante(atual, op.participanteId)) jaEsta(); else volta();
-          return;
-        }
-
-        /* A ocorrência saiu do combate em outro lugar: o ajuste dela não
-           tem mais onde cair. */
-        if (op.tipo === "criatura_instancia") {
-          if (!acharParticipante(atual, op.participanteId)) cai(); else volta();
-          return;
-        }
-
-        if (op.tipo === "turno") {
-          var mesmoTurno = atual.estado === "ativo" && p.base &&
-            atual.turno.rodada === p.base.rodada && String(atual.turno.ativoId) === String(p.base.ativoId);
-          if (mesmoTurno) volta();
-          else cai("O turno mudou em outro lugar antes do seu clique chegar. O seu \"" +
-            (op.direcao === "anterior" ? "Voltar turno" : "Próximo turno") + "\" não foi aplicado — confira a vez e clique de novo.");
-          return;
-        }
-
-        if (op.tipo === "estado") {
-          if (atual.estado === op.valor) jaEsta();
-          else if (atual.estado === p.base) volta();
-          else cai("O combate mudou de situação em outro lugar; a sua mudança não foi aplicada.");
-          return;
-        }
-
-        if (op.tipo === "renomear") {
-          if (atual.nome === op.nome) jaEsta();
-          else if (atual.nome === p.base) volta();
-          else cai("O nome do combate foi trocado em outro lugar (agora \"" + atual.nome + "\"). O seu não foi aplicado.");
-          return;
-        }
-
-        if (op.tipo === "config") {
-          var agora = !!(atual.config && atual.config.mostrarVidaCriaturas);
-          if (agora === op.mostrarVidaCriaturas) jaEsta();
-          else if (agora === p.base) volta();
-          else cai("\"Mostrar vida das criaturas\" foi mudado em outro lugar. A sua escolha não foi aplicada.");
-          return;
-        }
-
-        if (op.tipo === "visiveis") {
-          if (mesmaLista(atual.visiveis, op.lista)) jaEsta();
-          else if (mesmaLista(atual.visiveis, p.base)) volta();
-          else cai("\"Quem pode ver\" foi alterado em outro lugar. A sua lista não foi aplicada — abra de novo e confira.");
-          return;
-        }
-
-        volta();
+      (pontuaisEnviados || []).concat(pontuais).forEach(function (p) {
+        conferirPontual(p, T().aplicar(servidor, saida.ficam.map(function (x) { return x.op; })), saida);
       });
 
-      pontuais = devolver;
-      return { avisos: avisos, conflitos: conflitos };
+      pontuais = saida.ficam;
+      return saida;
+    }
+
+    /* Uma operação pontual diante do estado `atual`: fica na fila, já está
+       feita, cai com aviso ou vira pergunta. */
+    function conferirPontual(p, atual, saida) {
+      var op = p.op;
+
+      function cai(texto) {
+        if (texto && saida.avisos.indexOf(texto) < 0) saida.avisos.push(texto);
+        if (p.resolver) p.resolver({ ok: false, erro: "conflito" });
+      }
+      function jaEsta() { if (p.resolver) p.resolver({ ok: true, jaEstava: true }); }
+      function volta(novoOp, novaBase) {
+        saida.ficam.push({ op: novoOp || op, base: novaBase === undefined ? p.base : novaBase, resolver: p.resolver });
+      }
+
+      if (op.tipo === "adicionar") {
+        var faltam = (op.participantes || []).filter(function (x) {
+          if (acharParticipante(atual, x.id)) return false;
+          return !(x.tipo === "personagem" && (atual.participantes || []).some(function (y) {
+            return y.tipo === "personagem" && String(y.personagemId) === String(x.personagemId);
+          }));
+        });
+        if (!faltam.length) jaEsta(); else volta(Object.assign({}, op, { participantes: faltam }));
+        return;
+      }
+
+      if (op.tipo === "remover") {
+        if (!acharParticipante(atual, op.participanteId)) jaEsta(); else volta();
+        return;
+      }
+
+      if (op.tipo === "criatura_instancia") {
+        var la = valorDaInstancia(atual, op), quer = valorDaInstancia(T().aplicar(atual, [op]), op);
+        var nome = (acharParticipante(atual, op.participanteId) || {}).nome;
+        /* A ocorrência saiu do combate em outro lugar: o ajuste dela não
+           tem mais onde cair. */
+        if (la === undefined) cai(op.chave === "nota" && op.valor ? "A criatura saiu do combate em outro lugar, e a sua anotação não foi salva: “" + op.valor + "”." : "");
+        else if (la === quer || quer === p.base) jaEsta();
+        else if (la === p.base) volta();
+        else if (op.chave !== "nota") cai("Os controles de " + nome + " mudaram em outro lugar. A sua mudança não foi aplicada — confira e repita.");
+        else {
+          var chave = chaveDoCampo("nota", op.participanteId);
+          var mesma = saida.conflitos.filter(function (c) { return c.chave === chave; })[0];
+          if (!mesma) saida.conflitos.push(mesma = { chave: chave, rotulo: "Condições e anotações de " + nome, deles: la, antes: p.base, resolvem: [] });
+          mesma.op = op;
+          mesma.minha = op.valor;
+          mesma.resolvem.push(p.resolver);
+        }
+        return;
+      }
+
+      if (op.tipo === "turno") {
+        var mesmoTurno = atual.estado === "ativo" && p.base &&
+          atual.turno.rodada === p.base.rodada && String(atual.turno.ativoId) === String(p.base.ativoId);
+        if (mesmoTurno) volta();
+        else cai("O turno mudou em outro lugar antes do seu clique chegar. O seu \"" +
+          (op.direcao === "anterior" ? "Voltar turno" : "Próximo turno") + "\" não foi aplicado — confira a vez e clique de novo.");
+        return;
+      }
+
+      if (op.tipo === "estado") {
+        if (atual.estado === op.valor) jaEsta();
+        else if (atual.estado === p.base) volta();
+        else cai("O combate mudou de situação em outro lugar; a sua mudança não foi aplicada.");
+        return;
+      }
+
+      if (op.tipo === "renomear") {
+        if (atual.nome === op.nome) jaEsta();
+        else if (atual.nome === p.base) volta();
+        else cai("O nome do combate foi trocado em outro lugar (agora \"" + atual.nome + "\"). O seu, \"" + op.nome + "\", não foi aplicado.");
+        return;
+      }
+
+      if (op.tipo === "config") {
+        var agora = !!(atual.config && atual.config.mostrarVidaCriaturas);
+        if (agora === op.mostrarVidaCriaturas) jaEsta();
+        else if (agora === p.base) volta();
+        else cai("\"Mostrar vida das criaturas\" foi mudado em outro lugar. A sua escolha não foi aplicada.");
+        return;
+      }
+
+      if (op.tipo === "visiveis") {
+        var lista = comMudancas(atual.visiveis, p.base, op.lista);
+        if (mesmaLista(atual.visiveis, lista)) jaEsta(); else volta({ tipo: "visiveis", lista: lista }, atual.visiveis || []);
+        return;
+      }
+
+      volta();
     }
 
     async function decidir(conflitos) {
-      decidindo = true;
+      decidindo++;
       mudou();
 
-      var escolhas = {};
-      try {
-        escolhas = (o.aoConflito ? await o.aoConflito(conflitos) : null) || {};
-      } catch (e) {
-        escolhas = {};
+      while (conflitos.length && !parado) {
+        var escolhas = {};
+        try {
+          escolhas = (o.aoConflito ? await o.aoConflito(conflitos) : null) || {};
+        } catch (e) {
+          escolhas = {};
+        }
+        conflitos = conflitos.filter(function (c) { return !aplicarEscolha(c, escolhas[c.chave] === "minha"); });
       }
 
-      conflitos.forEach(function (c) {
-        /* Sem escolha explícita, fica o que está no servidor: nunca se
-           sobrescreve a outra pessoa sem ninguém ter decidido. */
-        if (escolhas[c.chave] === "minha") {
-          campos[c.chave] = Object.assign(copiar(c.entrada), { valor: c.minha, base: c.deles });
-        } else {
-          delete campos[c.chave];
-        }
-      });
+      decidindo--;
+    }
 
-      decidindo = false;
+    /* Sem escolha explícita, fica o que está no servidor: nunca se
+       sobrescreve a outra pessoa sem ninguém ter decidido. A escolha vale
+       diante do valor que a pergunta mostrou: se ele mudou de novo com ela
+       aberta, a pergunta se repete (→ false). */
+    function aplicarEscolha(c, minha) {
+      var estado = vistaSemPendentes();
+      var la = c.op ? valorDaInstancia(estado, c.op) : valorDoCampo(estado, c.entrada);
+      if (la === undefined) minha = false;
+      if (minha && la !== c.deles) { c.deles = la; return false; }
+
+      if (!c.op) {
+        if (minha) campos[c.chave] = Object.assign(copiar(c.entrada), { valor: c.minha, base: c.deles });
+        else delete campos[c.chave];
+        return true;
+      }
+      var resolver = function (r) { c.resolvem.forEach(function (fn) { if (fn) fn(r); }); };
+      if (minha) pontuais.push({ op: c.op, base: c.deles, resolver: resolver });
+      else resolver({ ok: false, erro: "conflito" });
+      return true;
     }
 
     /* Um estado mais novo chegou pela sincronização. Mais velho ou igual
@@ -643,22 +724,15 @@
       aplicarRemoto(servidor);
     }
 
-    async function aplicarRemoto(servidor) {
+    function aplicarRemoto(servidor) {
       confirmado = copiar(servidor);
       confirmado.rev = Number(confirmado.rev) || 0;
+      deFora = confirmado.rev;
 
-      var resultado = conciliar(confirmado, [], []);
-      resultado.avisos.forEach(function (t) { avisar(t, "atencao"); });
+      var saida = conciliar(confirmado, [], []);
       mudou();
-
-      if (resultado.conflitos.length) {
-        await decidir(resultado.conflitos);
-        if (parado) return;
-        programar();
-        mudou();
-      } else if (pontuais.length) {
-        programar();
-      }
+      if (pontuais.length) programar();
+      encaminhar(saida);
     }
 
     /* =================================================================
@@ -680,7 +754,8 @@
         iniciativasPendentes: chaves.filter(function (k) { return campos[k].tipo === "iniciativa"; }).length,
         enviando: !!voo,
         programadoPara: programadoPara,
-        decidindo: decidindo,
+        decidindo: !!decidindo,
+        deFora: deFora,
         erro: erro ? copiar(erro) : null,
       };
     }
@@ -699,16 +774,17 @@
     var api = {
       vista: vista,
       confirmado: function () { return copiar(confirmado); },
+      noAr: function () { return voo ? voo.opId : ""; },
       estado: estado,
-      definirIniciativa: function (participanteId, valor) { return definirCampo("iniciativa", participanteId, null, valor); },
-      definirStatusCriatura: function (participanteId, statusId, valor) { return definirCampo("criatura_status", participanteId, statusId, valor); },
+      definirIniciativa: function (participanteId, valor, visto) { return definirCampo("iniciativa", participanteId, null, valor, visto); },
+      definirStatusCriatura: function (participanteId, statusId, valor, visto) { return definirCampo("criatura_status", participanteId, statusId, valor, visto); },
       /* Fase, uso, marcador, Enigma e anotação de UMA ocorrência (v2.28).
-         Vai como operação pontual: cada clique é uma intenção, e a
-         última a chegar vale. */
-      definirInstanciaCriatura: function (participanteId, chave, valor) {
-        return enfileirar({ tipo: "criatura_instancia", participanteId: String(participanteId), chave: String(chave), valor: valor });
+         Vai como operação pontual: cada clique é uma intenção. */
+      definirInstanciaCriatura: function (participanteId, chave, valor, visto) {
+        return enfileirar({ tipo: "criatura_instancia", participanteId: String(participanteId), chave: String(chave), valor: valor }, visto);
       },
       enfileirar: enfileirar,
+      pendentes: pendentes,
       salvarAgora: salvarAgora,
       tentarAgora: tentarAgora,
       receberRemoto: receberRemoto,

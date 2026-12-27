@@ -1,5 +1,33 @@
 # O banco
 
+## Hora de Aventura — schema 42 (entrega em desenvolvimento)
+
+Uma aba nova, criada por `setupRama()` (repetir não muda nada):
+
+**CAMPANHA_HDA** — `campanhaId · atualizadoEm · rev · opsJson · dadosJson · pendentesJson`,
+uma linha por campanha. `dadosJson` é a Mesa de Ooo normalizada por `RAMAHdAMesa` (cópia fiel
+de `js/hda/mesa.js` em `HoraDeAventura.gs`): `tempo` (aventura, sessão, cena, combate, rodada
+e a vez), `iniciativa`, `areas`, `participantes` (as fichas vinculadas e os locais do mestre,
+com bloco próprio), `resolucoes` (com os dados já rolados), `competicoes`, `config` (áreas
+`abstrato` ou `controlado`, economia de ações ligada ou não), `registro`, `privado` (as notas do
+mestre), `seq` e `mudou` (a revisão e o `opId` da última decisão sobre cada assunto, até 40: é o que
+recusa uma ação pedida antes dela). `opsJson`: os últimos 200 `opId`. `pendentesJson`: o
+diário das operações que mudam fichas, até todas receberem. Se a célula passar do limite, o
+registro e as resoluções encerradas cedem primeiro; uma resolução que ainda espera decisão
+nunca é descartada (com pendências demais, a nova é recusada antes). Trocar o sistema da campanha não apaga a
+linha.
+
+- As fichas continuam em `PERSONAGENS`: o bloco `hda` guarda a definição e o estado atual do
+  herói (dano, PH, estados) e `operacoes`, os `opId` já aplicados. A projeção do painel ganha o
+  bloco `hda` (`RAMAHdA.resumoParaMesa`).
+- As rolagens da mesa vão para `CAMPANHA_ROLAGENS` com `tipo: "hda"` e `id`
+  `hda-<opId>-<n>` (repetir a operação não duplica).
+- `HOMEBREW`: a coluna `tipo` aceita `defeito`, `estado` e `acao` (estruturais de Hora de
+  Aventura). A criatura nativa tem `sistema: "hda"` e o bloco `hda` (classificação, tamanho,
+  atributos, proezas, ajuste de saúde, defeito); o resumo da lista traz classificação e
+  tamanho.
+- A sincronia da campanha ganha a parte `hda` (`PARTES_DA_MESA`).
+
 ## Console administrativo — entrega em desenvolvimento
 
 Duas abas, criadas por `configurarAdministrador()` ou `setupRama()`:
@@ -14,6 +42,26 @@ Nenhuma das duas guarda senha, token, código completo ou conteúdo de ficha.
 Propriedades do script: `RAMA_ADMIN_CONTA` (o id da conta), `RAMA_ADMIN_CREDENCIAL` (a senha
 derivada, com salt próprio), `RAMA_ADMIN_ELEVACOES`, `RAMA_ADMIN_FREIO` e `RAMA_ACESSO_SKINS`
 (o acesso das skins mudado pelo console; vale sobre o catálogo).
+
+### O que `/conta excluir` tira e o que fica
+
+Nenhuma aba, coluna ou propriedade nova. As abas saem do esquema de `Dados.gs`, pela coluna que cita a conta, a
+ficha ou a campanha; uma aba nova entra sozinha, e o teste (`testes/executar-conta-exclusao.js`) obriga a dizer
+o destino dela.
+
+| Sai | Fica |
+|---|---|
+| A linha em `USUARIOS`, o perfil, as sessões, as pastas, os favoritos, os resgates, os tutoriais e as linhas da conta em `ORGANIZACAO_CONTAS` | A auditoria e as operações do console |
+| As fichas dela, com fotos, imagens, blocos e compartilhamentos | As fichas das outras pessoas. As que estavam numa campanha dela ficam sem `campanhaId` |
+| As campanhas que ela criou, para todo mundo, com tudo o que é da mesa (“Excluir uma campanha”, abaixo), inclusive uma que já estava sendo excluída | O que ela deixou em campanhas de outras pessoas: as rolagens, que ficam sem nome, e as notas e combates que citam uma ficha dela |
+| As criações e os pacotes, com as imagens e os recibos | As cópias que outras pessoas fizeram ou importaram. O favorito de uma criação dela vira “indisponível” |
+
+- Primeiro sai o que mostra a coisa a outras pessoas (participantes, compartilhamentos), e por último a linha da coisa:
+  é por ela que uma exclusão interrompida acha o que falta. A linha da conta é a última de todas.
+- As linhas são **esvaziadas**, sem deslocar as das outras contas: quem estava lendo não recebe a linha de outra pessoa. A
+  exceção são `PERSONAGENS` e `USUARIOS`, em que a linha é apagada, como já acontece ao excluir uma ficha. As vagas de
+  `SESSOES` são recolhidas por `/manutencao limpar-sessoes`.
+- Apagar a linha de `USUARIOS` à mão não faz nada disso: sobram as fichas, as campanhas e o Homebrew, sem dono.
 
 ## Regras da mesa (Ordem I) — entrega em desenvolvimento
 
@@ -72,7 +120,8 @@ Opcional.
 Nenhuma aba nova. Registros do tipo `habilidade`: subtipo `magia`
 (`modelo.def` = `{ r0..r3, e0..e3 }`, o texto e o efeito de cada
 resultado) e `tecnica` (`{ uso }`, com o texto na descrição). Na ficha de
-Goblins, `goblins.tecnicasHb` lista as técnicas concedidas;
+Goblins, `goblins.tecnicasHb` lista as técnicas concedidas (a referência
+fica mesmo sem a definição à mão, sem valer nada);
 `goblins.homebrew.magias` e `goblins.homebrew.tecnicas` guardam as
 cópias; `escolhas.magias` aceita as chaves `hbgm-…`. Opcional.
 
@@ -199,7 +248,7 @@ Na ficha, um item do inventário pode trazer `universal`, com
 
 | Aba | O que guarda |
 |---|---|
-| `PACOTES_HOMEBREW` | Metadados leves: `id, ownerId, sistema, nome, visibilidade, estado, rev, qtd, tiposJson, temCapa, codigoHash, codigoEm, opCriacao, criadoEm, atualizadoEm`. As pesadas são `descricao` e `opsJson`. `codigoHash` é só o hash do código. `estado` = `montando` enquanto uma gravação troca as entradas. |
+| `PACOTES_HOMEBREW` | Metadados leves: `id, ownerId, sistema, nome, visibilidade, estado, rev, qtd, tiposJson, temCapa, codigoHash, codigoEm, opCriacao, criadoEm, atualizadoEm`. As pesadas são `descricao` e `opsJson`. `codigoHash` é só o hash do código. `estado`: `montando` enquanto uma gravação troca as entradas, `pronto`, ou `excluindo` (abaixo). |
 | `PACOTES_HOMEBREW_ENTRADAS` | Uma linha por entrada: `id, pacoteId, ownerId, tipo, nome, ordem, origemId, copiadoEm, origemAtualizadaEm, dadosJson` (a cópia). |
 | `PACOTES_HOMEBREW_IMAGENS` | A imagem copiada da criação (`imagem` + `imagemCont` + `miniatura`; de qualquer tipo desde a v9.14), lida por `ler_imagens_pacote` pela entrada — nunca pela original. |
 | `PACOTES_HOMEBREW_CAPAS` | A capa 320 × 480 (`imagem` + `imagemCont`). |
@@ -208,6 +257,14 @@ Na ficha, um item do inventário pode trazer `universal`, com
 As cópias importadas são linhas novas do `HOMEBREW` (privadas) com
 `dadosJson.pacote = { id, entradaId, nome, rev, importadoEm }`. Nada
 existente muda, e `PLANOS_EVOLUCAO` continua igual.
+
+**Excluir um pacote** (entrega em desenvolvimento) é uma célula: `estado` passa a `excluindo`, e daí em diante ele não existe para
+ninguém. As entradas, imagens, capa e recibos saem depois, e a linha do pacote, por último: enquanto está lá, é ela que diz o que
+falta. Interrompida, a exclusão termina na próxima vez em que o dono lista, salva, importa, exclui ou mexe no código de um pacote. As cinco abas
+nunca têm linhas deslocadas: a que sai fica **vaga**, com a hora na coluna da data, e só é ocupada 35 minutos depois (na de recibos, que se lê de uma vez, na hora). Uma linha
+`excluindo` não precisa de cuidado manual.
+
+O que exclusões e importações interrompidas deixaram sem dono até a v10.0 é contado por `/manutencao homebrew` e recolhido por `/manutencao limpar-homebrew`.
 
 ## Ordem Paranormal · Ramificação — v9.5
 
@@ -248,21 +305,27 @@ antigas normalizam com os blocos vazios (nada migra nem se perde).
 ## Ordem Paranormal RPG II · procedimentos — v9.1
 
 Nenhuma aba nova (**`setupRama()` não é necessário**). `CAMPANHA_ORDEM2.dadosJson`
-ganha o campo `proc` (versão 1): o pacote e a cena carregados, a rodada da cena
-e as já encerradas, presentes, número de jogadores, pontos anunciados, flags,
-pistas do grupo, ligações de anexos, itens de cena, posse e cargas das
+ganha o campo `proc` (versão 1): a rodada da cena e as já encerradas, presentes,
+número de jogadores, pontos anunciados, pistas do grupo, posse e cargas das
 ferramentas, compêndio (portador, permitidos, marcas), as instâncias de desafio
 (com o `segredo` — senha, resposta, ordem — que só o Mestre recebe), tabelas por
-rodada, quem causou dano em cada rodada, agarres, encontro (ondas geradas,
-bloqueio), perseguição, esconderijo e recursos de cena. O **conteúdo** do
-pacote (pontos, pistas, contexto, soluções) não é gravado: é hidratado do
-arquivo `Ordem2Pacotes` do Apps Script a cada leitura/operação; só os pontos
-que o Mestre editou ficam no estado (`editado: true`). As descobertas guardam
-também `anexo`, `ferramenta`, `conjuntos` (rádio), `area` (laser) e `sucesso`
-(laboratório). Revelar uma pista com anexo ligado a um documento acrescenta
+rodada, quem causou dano em cada rodada, agarres, encontro (ondas geradas),
+perseguição e esconderijo. As descobertas guardam também `ferramenta`,
+`conjuntos` (rádio), `area` (laser) e `sucesso` (laboratório). Uma pista pode ter
+`documentoId`, copiado na descoberta; o que vale é o do ponto enquanto ele existe.
+Só um compartilhamento confirmado pelo Mestre acrescenta
 contas ao `CAMPANHA_DOCUMENTOS.visiveisJson` daquele documento (nunca remove;
 `rev` sobe). Uma criatura de Homebrew pode ter `sistema: "ordem2"` com o bloco
 `ordem2` (o resumo da biblioteca leva os PV).
+
+Desde 26/12/2026, `proc.preparados` guarda o que o Mestre montou: `efeitos` (até
+12) e `encontros` (até 6, cada um com até 8 etapas e as fichas de Homebrew que
+usa), com `versao` em cada um e 10.000 caracteres no total. Só o Mestre recebe.
+Mesas antigas normalizam com as listas vazias; nada migra.
+
+Desde 27/12/2026 não há missões prontas nem o arquivo `Ordem2Pacotes`. Uma mesa
+antiga perde ao ser lida o que era do pacote (referência, pontos, tabelas, encontro
+dele) e guarda o resto; a linha só é regravada na próxima operação.
 
 ## Ordem Paranormal RPG II — v9.0
 
@@ -275,9 +338,11 @@ contas ao `CAMPANHA_DOCUMENTOS.visiveisJson` daquele documento (nunca remove;
 (leves: as três primeiras; pesada: `dadosJson`). `dadosJson` é a mesa
 normalizada por `RAMAOrdem2Mesa` (cópia fiel de `js/ordem2/mesa.js` em
 `Ordem2.gs`): perfil e ambientação, missão e cena, combate em fases (NPCs com
-bloco próprio), investigação (pistas e notas privadas), pedidos, ajudas, testes
+bloco próprio, e um `id` do combate), investigação (pistas e notas privadas), pedidos, ajudas, testes
 aguardando escolhas, reserva do grupo, rolagens e registros. `opsJson`: os
-últimos 160 `opId`. As fichas continuam em `PERSONAGENS` (bloco `ordem2`), e o
+últimos 160 `opId` e, enquanto uma ação que mexe em fichas não chega à mesa,
+`comecou:<opId>`, gravado antes da primeira: com ele, a repetição a termina em
+vez de a dar por feita. As fichas continuam em `PERSONAGENS` (bloco `ordem2`), e o
 que a mesa muda nelas leva o `opId` no bloco; a projeção do painel ganha o
 bloco `ordem2` (`resumoParaMesa`, calculado no servidor). A parte de
 sincronia é `ordem2`.
@@ -321,7 +386,9 @@ Diretora, o Descarte, as lacunas configuradas, as Vantagens da mesa, o estado
 de jogo de cada Sobrevivente (por id da ficha), o Encontro, testes pedidos,
 decisões, rolagens e os registros público e privado. `opsJson` guarda os
 últimos 120 `opId` aplicados. Quando não cabe na célula, registros e rolagens
-mais antigos cedem primeiro. Trocar o sistema não apaga a linha.
+mais antigos cedem primeiro. Trocar o sistema não apaga a linha. O Encontro
+leva um `id` próprio (entrega em desenvolvimento); um aberto antes não tem, e
+continua valendo.
 
 As fichas continuam em `PERSONAGENS` (o bloco `brutal`: quem a Sobrevivente é,
 não o jogo); a projeção do painel ganha `tipo: "brutal"` e o bloco `brutal`
@@ -417,14 +484,17 @@ dadosJson`. Uma linha por campanha, criada na primeira operação do mestre.
 `dadosJson` é o estado normalizado por `RAMAViagens` (cópia fiel de
 `js/ordem/viagens.js` dentro de `Ordem.gs`): até 8 viagens (etapas, veículos com
 vínculo opcional a um veículo operacional de ficha, encontros, acidentes,
-registros de perda e dano, testes estendidos, trechos; numa delas, `carcacas`)
+registros de perda e dano, testes estendidos, trechos)
 e até 100 linhas de histórico com autor, efeitos e o resultado gravado. Cede o
 histórico e os encontros de viagens antigas quando não cabe na célula.
 `opsJson` guarda os últimos 80 `opId`. A campanha ganha `limiteDeDados` no
 `dadosJson` (Limite de Dados nas ameaças).
 
-Nas fichas: `ordem.arquivo11` (temporários do Sonnenblume com origem e missão,
-o Apfelstrudel) — schema 38.
+Desde 27/12/2026 a missão pronta do livro não existe mais. Uma viagem com o bloco
+`carcacas` perde ao ser lida o bloco, as cenas que faltavam e as notas da missão;
+ficam nome, veículos, ocupantes, perdas, encontros e as etapas já percorridas. Nas
+fichas, `ordem.arquivo11` (temporários que a missão dava) sai, com o valor
+correspondente dos temporários; os de outras fontes ficam. O schema não muda.
 
 ## Arquivos Secretos 5 e perigos complexos — v2.48
 
@@ -717,6 +787,9 @@ cópia por conta no navegador (`rama.pref.<userId>.exibicaoPastas`). É
 apresentação: pasta aberta, busca e filtros continuam no endereço da página, e
 nada da organização (pastas, sistema das fichas) muda com ela.
 
+`preferenciasJson.bibliotecaNoComputador` e `.bibliotecaNoCelular` (entrega em desenvolvimento) dizem se a biblioteca de Homebrew aparece em `"lista"` ou em `"grade"` em cada
+tamanho de tela. Sem valor gravado, lista no computador e grade no celular.
+
 `preferenciasJson.estiloInterface` (v2.49) é o estilo da interface da conta:
 `"legacy"` (a aparência da v2.48.4; padrão desde a v2.49.2, ausente vale isto) ou `"modern20"`.
 É linguagem visual, não cor — o tema continua em `tema`/`temas`. Mesmo remendo,
@@ -834,24 +907,31 @@ nunca dado. A ficha continua sendo a fonte.
 
 | Coluna         | Conteúdo                                                   |
 |----------------|------------------------------------------------------------|
-| `id`           | chave, do servidor; renomear não muda                      |
+| `id`           | chave; renomear não muda. Começa por `hb-` nas pastas do Homebrew |
 | `ownerId`      | a conta dona — só ela vê e altera                          |
-| `nome`         | 1 a 60 caracteres, único por conta                         |
+| `nome`         | 1 a 60 caracteres, único por conta; no Homebrew, único dentro da mesma pasta |
 | `operacao`     | o id da criação: a mesma criação repetida devolve esta     |
 | `criadoEm`     | ISO 8601                                                   |
 | `atualizadoEm` | ISO 8601                                                   |
+| `posicao`      | número: o lugar na tela inicial; vazio = nunca organizada (entrega em desenvolvimento) |
+| `movimento`    | número da última operação que a moveu por vontade de alguém (entrega em desenvolvimento) |
+| `movidoPor`    | as últimas 4 operações que a moveram ou lhe deram nome, `resumo.número`; numa pasta do Homebrew, também a última de cada tipo (entrega em desenvolvimento) |
+| `paiId`        | só no Homebrew: a pasta em que ela está; vazio = a raiz (entrega em desenvolvimento) |
 
 ## PERSONAGENS_ORGANIZACAO (v2.26)
 
-O índice da página Personagens: uma linha por personagem, toda leve.
+O índice da página Personagens: uma linha por personagem, toda leve. Guarda também o lugar das criações do Homebrew (abaixo).
 
 | Coluna         | Conteúdo                                                   |
 |----------------|------------------------------------------------------------|
-| `personagemId` | chave                                                      |
-| `ownerId`      | o dono da ficha                                            |
-| `sistema`      | o `tipoFicha` da ficha como estava; vazio = ficha antiga   |
+| `personagemId` | chave; numa linha do Homebrew, o id da criação             |
+| `ownerId`      | o dono da ficha (ou da criação)                            |
+| `sistema`      | o `tipoFicha` da ficha como estava; vazio = ficha antiga; `homebrew` = é uma criação |
 | `pastaId`      | a pasta, ou vazio (Sem pasta)                              |
 | `atualizadoEm` | ISO 8601                                                   |
+| `posicao`      | número: o lugar dentro da pasta ou, sem pasta, na tela inicial (entrega em desenvolvimento) |
+| `movimento`    | como em `PASTAS` (entrega em desenvolvimento) |
+| `movidoPor`    | como em `PASTAS` (entrega em desenvolvimento) |
 
 **Metadado próprio.** A pasta não está na ficha nem na linha de `PERSONAGENS`:
 salvar a ficha não reescreve esta aba (só cria a linha que falta, sem pasta), então
@@ -861,6 +941,89 @@ da original); fichas anteriores entram na primeira listagem da conta ou por
 `indexarPersonagens()`. Excluir a pasta esvazia o `pastaId` das linhas dela;
 excluir o personagem apaga a linha. `setupRama()` cria as duas abas sem mexer nas
 outras, e pode ser rodado de novo.
+
+**A ordem manual** (entrega em desenvolvimento, `js/ordem-manual.js` = cópia em `Codigo.gs`). As pastas e os
+personagens soltos dividem uma sequência só; cada pasta tem a dela. O número só tem sentido comparado
+com os do mesmo lugar, e há folga entre vizinhos: pôr algo no meio costuma gravar uma linha. Quando a folga acaba,
+aquele lugar é renumerado. Vazio vale assim: numa conta sem número nenhum, a ordem é a de sempre
+(pastas por nome, depois fichas da mais recente); numa conta já organizada, é item novo e vai para o fim. Nada é
+preenchido ao abrir: a primeira gravação sai do primeiro gesto. `setupRama()` cria a coluna no fim das duas
+abas, sem tocar nas linhas. Sem ela, pastas e vínculos seguem funcionando.
+
+**Quem se moveu, e quando** (entrega em desenvolvimento). `movimento` só cresce, e só muda quando alguém move o item: ser empurrado ou
+renumerado não conta. Um item que vai e volta ao mesmo lugar tem outro número, e é assim que um pedido antigo se denuncia. `movidoPor` reconhece a
+repetição de um pedido já feito. Os dois moram na linha do item: não há histórico por conta, nem prazo para ele vencer.
+
+Mover um item costuma mudar uma linha só, numa gravação só. As operações que mexem em mais linhas passam antes por `ORGANIZACAO_CONTAS`.
+
+## ORGANIZACAO_CONTAS (entrega em desenvolvimento)
+
+Uma linha por conta e por área (Personagens, Homebrew) que já precisou de uma operação de várias linhas (excluir ou criar pasta com algo dentro, a primeira
+ordem, renumerar, mover um conjunto). A planilha não tem transação: a operação inteira é escrita aqui antes de tocar nas outras abas, e sai ao terminar. Interrompida, a
+próxima execução da conta a termina. O texto do começo da seção “A operação de organização”, em `Codigo.gs`, explica os passos.
+
+| Coluna | Conteúdo |
+|--------|----------|
+| `id`   | `personagens:<conta>`, `homebrew:<conta>`, `excluidas:<conta>:<n>` ou `evidencia:<conta>:<resumo>` |
+| `ownerId`, `area` | a conta; `personagens`, `homebrew`, `excluidas` ou `evidencia`. As linhas de uma conta saem com ela |
+| `sequencia` | o maior número já dado; a `marca` das respostas é o maior entre ele e os `movimento` da conta |
+| `base` | até este número não se sabe quem moveu o quê (conta vinda do registro antigo) |
+| `atualizadoEm`, `aviso` | ISO 8601; o que não pôde ser concluído com certeza |
+| `resumo`, `operacao` … `operacao6` | a operação por terminar, com o antes e o depois de cada linha, e o resumo que a confere; vazias quando não há |
+| `antigas`, `origem` | em Personagens, as operações que o registro antigo lembrava, e qual já foi trazido; no Homebrew, as últimas 120 operações cujas linhas saíram da planilha |
+
+Não conseguir ler a linha não é ela estar errada: nada é gravado (`organizacao_indisponivel`) e a operação fica onde está. Só o que foi lido e não confere
+vira uma linha `evidencia`, que nada regrava: serve para investigar, e pode ser apagada à mão depois. Apagar a linha de uma conta com `operacao`
+preenchida pode deixar a organização pela metade.
+
+**O que foi excluído.** A linha `excluidas:<conta>:<n>` guarda, nas mesmas células `operacao` … `operacao6`, a impressão digital de cada criação que a conta excluiu, e de cada
+pacote: 53 bits calculados do id, até 12 caracteres com o separador. Nem nome, nem conteúdo, nem data. É o que faz um pedido antigo (a criação cuja resposta se perdeu, a edição
+presa em outro aparelho) ser recusado em vez de trazer a criação de volta, sem prazo.
+- Entra **antes** de a criação sair, na mesma operação anotada. Interrompida, a próxima execução da conta faz as duas coisas.
+- Só cresce com exclusões: 11,6 caracteres por exclusão, em média. Cabem mais de 20 mil numa linha; cheia, a conta ganha outra (`:2`, `:3`…). Nada é partido nem descartado.
+- Não apague essas linhas. Sem elas nada se perde do que existe, mas um pedido antigo daquela conta volta a valer.
+- Quem foi excluído antes desta versão do servidor não tem impressão. Sem a aba (falta rodar `setupRama()`), resta uma marca no cache, por até seis horas.
+
+**O registro antigo.** Uma versão de desenvolvimento guardava isto em propriedades do script (`RAMA_ORG.<conta>`, `.1`, `.2`…, `.ilegivel`), que dividem
+500 KB com a instalação inteira. `setupRama()` passa todas para esta aba, e a primeira operação de cada conta passa a dela; a propriedade só sai depois de a
+linha estar gravada. Interrompido, é só rodar de novo. Nenhuma propriedade nova é criada.
+
+## A biblioteca de Homebrew, nas mesmas abas (entrega em desenvolvimento)
+
+| O que é | Onde mora |
+|---|---|
+| pasta | `PASTAS`, id `hb-…`, com `paiId` |
+| lugar de uma criação própria | `PERSONAGENS_ORGANIZACAO`, `sistema` = `homebrew`; sem linha, está na raiz, sem lugar escolhido |
+| favorito | `HOMEBREW_FAVORITOS` (abaixo) |
+| operação por terminar | `ORGANIZACAO_CONTAS`, linha `homebrew:<conta>` |
+| o que foi excluído | `ORGANIZACAO_CONTAS`, linhas `excluidas:<conta>:<n>` (acima) |
+| lista ou grade | `PERFIS.preferenciasJson`: `bibliotecaNoComputador` e `bibliotecaNoCelular` (`"lista"` ou `"grade"`) |
+
+Cada área lê só as suas linhas. Mover, renomear, ordenar e favoritar não tocam `HOMEBREW`: conteúdo, revisão, visibilidade e datas ficam. A conta da árvore é
+`js/homebrew-arvore.js`, copiada para `HomebrewBiblioteca.gs`.
+
+- **As pastas de antes** têm `paiId` vazio: já são pastas da raiz, sem conversão. Um pai que não existe, ou um círculo feito à mão na planilha, vale como raiz: nada some.
+- **`posicao`** só tem sentido entre irmãos. Quem tem número vem primeiro; o resto, pela ordem natural (pastas e conteúdos por nome). Ninguém é numerado ao abrir.
+- **`atualizadoEm` de uma pasta** (`hb-…`) é quando ela ganhou o nome que tem; mover não o muda. Em `movidoPor`, dar nome tem marca própria (`r…`, e não `o…`): é assim que
+  renomear num aparelho e mover em outro convivem, e que voltar a um nome antigo conta como troca.
+- **Mover uma pasta** muda a linha dela e mais nenhuma: o que está dentro vai junto porque aponta para ela.
+- **Linhas vagas**: excluir esvazia as linhas, sem apagar, para nenhuma mudar de número enquanto alguém lê. Uma nova ocupa a vaga depois de 35 minutos em
+  `HOMEBREW`, `CRIATURAS_IMAGENS` e nas abas de pacotes, e na hora nas abas de organização. A quantidade de vagas para no que se exclui em 35 minutos.
+
+`setupRama()` cria a aba e as colunas que faltam no fim das que existem, sem tocar nas linhas, e pode ser rodado de novo. Sem elas, a biblioteca funciona com pastas de um nível.
+
+### HOMEBREW_FAVORITOS (entrega em desenvolvimento)
+
+| Coluna | Conteúdo |
+|--------|----------|
+| `id` | `fv-…`, calculado da conta e da criação: a mesma não entra duas vezes |
+| `ownerId` | a conta que favoritou |
+| `homebrewId` | a criação original, de outra conta |
+| `pastaId`, `posicao`, `movimento`, `movidoPor` | como no índice acima |
+| `criadoEm`, `atualizadoEm` | ISO 8601; `criadoEm` distingue um favorito removido e posto de novo |
+
+É uma referência: nem conteúdo, nem nome, nem autor moram aqui. O conteúdo é lido do original a cada consulta, só se ele ainda for público. Tornar privada ou excluir a original não
+mexe nesta aba; o favorito fica indisponível até ela voltar a ser pública, ou até a pessoa o remover.
 
 ## PERSONAGENS_FOTOS
 
@@ -877,6 +1040,16 @@ imagem inteira — e a célula tem limite.
 
 O `ownerId` é repetido para a conferência de permissão não precisar consultar a
 aba de personagens antes de decidir.
+
+**A linha é a decisão.** Tirar a foto deixa a linha, com a imagem vazia. A foto
+que nasce com a ficha tem `atualizadoEm` igual ao `criadoEm` do personagem, e
+toda escolha seguinte recebe uma data posterior: é assim que o servidor
+reconhece a foto da criação chegando de novo, sem ler imagem nenhuma.
+
+Depois dos milésimos vêm quinze algarismos, a marca da escolha que a gravou
+(`2026-12-26T01:02:03.123` + 15 algarismos + `Z`): é por eles que um envio repetido se
+reconhece. Para comparar datas, use `instanteDe`, que tira a marca antes: `Date.parse`
+direto erra em até um segundo quando os milésimos começam por zero.
 
 ## PERSONAGENS_IMAGENS — retratos e imagens das anotações (v9.13)
 
@@ -936,6 +1109,7 @@ vale e como conferi-la:
   "hash": "sha256:…",             // SHA-256 do texto inteiro, em UTF-8
   "rev": 9,                       // a revisão da linha quando o manifesto foi escrito
   "operacao": "op-…",             // o id da última gravação que subiu a revisão
+  "criacao": "op-…",              // o id de quem criou a ficha; nenhuma gravação o troca
   "gravadoEm": "2026-09-18T…",
   "local": { "linha": 214, "blocos": 4 },   // onde ela foi escrita (v2.16) — pista, não prova
   "anterior": { "geracao": "g-…", "blocos": 3, "tamanho": 131002, "hash": "sha256:…",
@@ -1056,8 +1230,8 @@ rede), o navegador repete o **mesmo** pedido — mesma ficha, mesma revisão, me
 O manifesto guarda o id da última gravação que subiu a revisão e a revisão que ela
 produziu: se os dois batem, a gravação já está aplicada, e o servidor responde
 `{ ok: true, repetida: true }` sem aplicar de novo — em vez de acusar conflito com a
-própria gravação. Criar e duplicar guardam o id no manifesto do personagem criado (e,
-por dez minutos, no cache): a mesma criação chegando de novo devolve o personagem
+própria gravação. Criar e duplicar guardam o id no manifesto do personagem criado, em
+`criacao`, que as gravações seguintes não trocam (e, por dez minutos, no cache): a mesma criação chegando de novo devolve o personagem
 que a primeira criou.
 
 ### A migração
@@ -1156,6 +1330,14 @@ restauração e limpeza só rodam no editor do Apps Script.
 | `atualizadoEm` | ISO 8601                                   |
 | `rev`          | inteiro                                    |
 | `dadosJson`    | o item completo                            |
+| `resumo`       | a versão leve, para a lista da biblioteca (entrega em desenvolvimento) |
+| `gravacao`     | quem fez a última gravação: a impressão da operação e o número do rascunho (entrega em desenvolvimento) |
+
+**`gravacao`** (até 20 caracteres) não é histórico: cada gravação do conteúdo troca a anterior, e mudar a visibilidade a apaga. É por ela que uma correção reconhece
+o próprio rascunho cuja resposta se perdeu, sem comparar textos. Vazia, ou sem a coluna (falta `setupRama()`), a dúvida é da pessoa: ela é avisada e decide.
+
+**`resumo`** começa por um carimbo (`|id curto.rev.data|`) e traz o que a lista mostra, busca e filtra (`js/homebrew-leve.js`). É gravado junto com o conteúdo, nunca decide nada e
+pode ser apagado: vazio, ou com o carimbo de outra revisão, a lista lê `dadosJson`. `setupRama()` prepara os que faltam, por até 90 segundos de cada vez.
 
 A relação com o inventário de uma ficha é de **modelo e cópia**, nunca de
 vínculo vivo: o item na ficha guarda `origemHomebrewId` só como rastro. Editar o
@@ -1170,9 +1352,9 @@ modelo aqui não muda, semanas depois, a espada de um personagem em jogo.
 | `nome`         | espelho                        |
 | `criadoEm`     | ISO 8601                       |
 | `atualizadoEm` | ISO 8601                       |
-| `visibilidade` | `privado` (padrão) / `publico` |
+| `visibilidade` | `privado` (padrão) / `publico` / `excluindo` (abaixo) |
 | `rev`          | inteiro                        |
-| `dadosJson`    | `{ descricao, rolagensMestreOcultas, ocultarStatusJogadores }` |
+| `dadosJson`    | `{ descricao, rolagensMestreOcultas, ocultarStatusJogadores }`, mais `rolagensLimpasEm` (a hora da última limpeza do histórico, uma só, sempre um milissegundo à frente do relógio e da anterior), `decisoes`, `entradas` e `sairam` (abaixo) |
 
 O que cresce, tem permissão própria ou carrega imagem NÃO fica aqui: mora em
 tabela própria. Ver `CAMPANHA_MEMBROS` e as demais, abaixo.
@@ -1181,9 +1363,79 @@ tabela própria. Ver `CAMPANHA_MEMBROS` e as demais, abaixo.
 Guardar dos dois lados exigiria manter dois lugares em sincronia, e a primeira
 gravação que falhasse deixaria um personagem numa campanha que não sabe dele.
 
+### Excluir uma campanha (entrega em desenvolvimento)
+
+Cada aba diz no esquema (`Dados.gs`, chave `campanha`) o que acontece com o que é dela. É o mesmo contrato para a exclusão
+na tela, para a da conta pelo console e para a procura de sobras. Vale o que está na planilha, e não o sistema de agora: a mesa de um sistema
+que a campanha já deixou e a mecânica desligada também saem.
+
+| `campanha` | Abas | Na exclusão |
+|---|---|---|
+| `raiz` | `CAMPANHAS` | É marcada primeiro e sai por último |
+| `sai` | `CAMPANHA_MEMBROS`, `_ROLAGENS`, `_DOCUMENTOS`, `_DOCUMENTOS_IMAGENS`, `_NOTAS`, `_COMBATES`, `_COMBATES_BLOCOS`, `_CAPAS`; as mesas `_HEXATOMBE`, `_HACKING`, `_PERIGOS`, `_VIAGENS`, `_OBLIVIO`, `_VAMPIRO`, `_GOBLINS`, `_BRUTAL`, `_TORMENTA20`, `_ORDEM2` e `_HDA` | Todas as linhas da campanha saem |
+| `solta` | `PERSONAGENS` | A ficha fica inteira e perde só o `campanhaId` |
+| `fica` | `ADMIN_OPERACOES`, `ADMIN_AUDITORIA`, `PERSONAGENS_BLOCOS` | Nada muda: registro administrativo, e o conteúdo da ficha |
+
+- A imagem de um documento e os blocos de um combate são achados também pelo registro de cima (`pai`), para a linha que não diz a campanha.
+- **Uma aba nova com `campanhaId`, ou que se ache por uma dessas, precisa dizer o destino.** Sem isso, `testes/executar-campanha-exclusao.js` falha.
+- As outras abas (contas, fotos e imagens das fichas, Homebrew, pacotes, organização) não citam campanha e não entram.
+- O que as fichas guardam por escolha do sistema continua nelas: em que Hexatombe a ficha participou, ou a missão em que ganhou uma recompensa.
+
+**Antes de aceitar**, o servidor confere que acha, em cada aba, a coluna que diz de que campanha é a linha. A que só perdeu o nome no cabeçalho continua sendo achada pela posição. Se há outra coluna no lugar
+dela, a resposta é `instalacao_incompleta`, com `detalhe: "ABA.coluna"`, e nada muda: “nenhuma linha” ali não provaria nada. Se isso acontece depois de aceita, a limpeza para e continua quando o cabeçalho for consertado.
+
+**Quando ela é aceita**: numa gravação só, `visibilidade` passa a `excluindo`. Antes dela nada mudou. Depois dela a campanha não existe para
+ninguém, e como toda gravação de mesa confere isso dentro da trava, o que é dela só diminui.
+
+**Quem termina**: o próprio pedido, por até 15 s, soltando a trava a cada 4 s. O que sobrar é de quem vier depois: pedir de novo, a lista de
+campanhas de quem excluiu, em qualquer aparelho (até 3 s por visita), a exclusão da conta dela e `/manutencao limpar-campanhas`. Não há
+registro à parte: cada um olha o que ainda existe e segue. Por isso a linha da campanha sai por último, e uma linha `excluindo` não precisa de
+cuidado manual.
+
+Quando o que sai de uma aba está em até 25 trechos, as linhas saem da planilha. Acima disso ficam vazias, porque cada trecho apagado é uma ida à
+planilha: `/manutencao limpar-campanhas` as recolhe. Os blocos de combate são sempre esvaziados, sem mover linha.
+
+**O que versões anteriores deixaram.** Até a v10.0 a linha da campanha saía primeiro, e as onze mesas dos sistemas ficavam. `/manutencao campanhas` conta, por
+aba, sem mudar nada. `/manutencao limpar-campanhas` mostra o que vai sair, pede confirmação e recolhe em lotes, continuáveis. A prova de que uma linha sobrou é o id que ela cita não
+existir numa leitura inteira de `CAMPANHAS`. Se essa leitura falha, se a aba está vazia ou tem linha sem id, ou se a linha não diz de
+que campanha é, nada é autorizado: a linha fica, e o diagnóstico a conta à parte. A campanha em exclusão existe, e o que é dela não é sobra. Cada lote prova de
+novo, com a trava. Nada disso roda sozinho, nem no `setupRama()`.
+
+### O que cada decisão do mestre guarda (entrega em desenvolvimento)
+
+`decisoes: { rev, inicio, de: { assunto: [versão, operação] } }`, no `dadosJson` da campanha. Os assuntos são `config` (nome, descrição, visibilidade e rolagens do
+mestre), `sistema`, `suplementos`, `regras`, `limite`, `status`, `membros`, `capa` e as mecânicas que se ligam e desligam (`hexatombe`, `hacking`, `perigos`, `viagens`).
+
+- Quem grava diz a versão que tinha na frente. Se ela já é outra, alguém decidiu depois: nada entra. A `rev` nova da campanha não serve no lugar dela,
+  porque a página a recebe sozinha, sem ninguém ter decidido nada.
+- De cada assunto fica só a última decisão, então o registro não cresce com o uso: 182 caracteres com sessenta rodadas sobre todos os assuntos.
+- Uma campanha antiga não tem o registro, e vale a revisão dela em todos. Ele nasce na primeira decisão; abrir, sincronizar e rolar não o criam.
+- `rev` diz com que revisão isso foi escrito. Um servidor anterior grava sem conhecer as versões, e a diferença conta como mudança em todos os assuntos.
+
+`entradas: { "1a2b3c4d": 57 }` é a revisão com que cada ficha entrou na mesa, pelo começo do id: um pedido antigo de tirá-la não alcança a
+volta dela. Quem saiu some do registro na entrada seguinte. `sairam` guarda a impressão digital (12 caracteres) dos últimos 40 documentos, notas e combates
+excluídos, para uma criação antiga repetida não os trazer de volta. **O conteúdo da campanha vem antes disso tudo**: se os dois não cabem nos 45.000 caracteres da célula, `entradas` e `sairam` saem, e as versões viram uma só, a
+maior. Nenhuma decisão antiga passa sem conferir; as que esperavam em outra tela são conferidas de novo (`textoDaCampanha`, em `Campanhas.gs`). A da campanha inteira vai para `ORGANIZACAO_CONTAS`, com as das criações de Homebrew (13 caracteres por campanha excluída).
+
+### O que uma ação em várias partes guarda (entrega em desenvolvimento)
+
+Em Malditos Goblins, Tormenta20, Vampiro e Oblívio, uma ação do servidor grava cada ficha e, às vezes, a mesa. Todas guardam o `opId` nas próprias operações (`operacoes`, no bloco
+do sistema; `opsJson`, na mesa), na mesma gravação do efeito. A que ainda tem outra depois dela diz também quais vinham, e a operação que cada uma tinha por último (`marcarParte`, em `Dados.gs`):
+
+```
+parte:<opId>|<quem>:<última>,<quem>:<última>        // de cada id, os 8 últimos caracteres; "mesa" é a mesa
+```
+
+A repetição lê isso com `andamentoDaAcao`, e só completa o que se prova que faltou: a parte que uma marca cita, que se vê sem o `opId` e ainda com aquela última operação. Sem essa prova, a ação passa
+por terminada: a ficha saiu da campanha, a lista dela já deu a volta, ou a ação é de antes desta entrega. Ninguém recebe duas vezes.
+
+- Cada lista guarda as marcas das 12 últimas ações em várias partes, de 60 a 230 caracteres cada: menos de 3 KB numa mesa de dez fichas. Os `opId` seguem o limite de sempre da lista, e nenhuma é cortada antes de 80.
+- Em Ordem II, a mesa guarda só o começo da ação em andamento, com os dados que ela rolou: `comecou:<opId>|<faces>.<valor>,…`. Refeita, ela vale com os mesmos dados. A entrada sai quando a ação termina. Uma ação com relação leva também, depois de outro `|`, um JSON com o pedido, a cena e o combate, e o que falta entregar; ficam no máximo 12 começos. O uso de um item, de um preparado, da cura por teste ou de um ritual leva o mesmo, com o item como estava, os bônus e o efeito. Se a célula encher, os mais antigos ficam só com os dados. `volta:<opId>`, em `operacoes` da ficha, diz que a relação ou o item já foi devolvido.
+- Nenhuma coluna nova. Em Goblins, Tormenta20, Vampiro e Oblívio, nenhuma gravação a mais; em Ordem II, uma célula antes da primeira ficha.
+
 ## As tabelas da campanha
 
-Sete, e nenhuma delas cabia no `dadosJson`: rolagens crescem sem fim, documentos
+Além das mesas dos sistemas, são sete, e nenhuma delas cabia no `dadosJson`: rolagens crescem sem fim, documentos
 e a capa carregam imagem, notas e combates têm permissão própria e são editados de
 forma independente. Enfiados num só JSON, abrir a campanha baixaria tudo e uma nota
 nova reescreveria o histórico inteiro.
@@ -1266,7 +1518,10 @@ quando ele cabe inteiro em `dadosJson` — ver o topo deste documento.
 - `turno` — `{ rodada, ativoId }`, o turno pelo **id** do participante (v2.12).
   Ausente num combate antigo: em andamento vale rodada 1 e o primeiro da ordem;
 - `ops` — os `{ id, rev }` dos últimos 40 lotes aplicados por `atualizar_combate`,
-  para reconhecer um lote repetido (v2.12).
+  para reconhecer um lote repetido (v2.12). Só o último leva também `em`, `turnos` (os
+  que começaram e acabaram nele, até 20) e `sairam` (os personagens que ele tirou do combate): se a
+  execução acabou antes das fichas, a repetição os conta nas que não foram gravadas desde `em`
+  (entrega em desenvolvimento).
 
 `salvar_combate` (a gravação completa) preserva `turno` e `ops` que já estavam lá.
 
@@ -1289,6 +1544,8 @@ tamanho e de quando sem ler a imagem. `imagem` é uma data URL WebP, JPEG, PNG o
 cabe na célula; acima disso a gravação é recusada, nunca truncada. Excluir a
 campanha apaga a linha.
 
+A capa não tem revisão: quem protege a troca é a decisão `capa`, na linha da campanha (acima).
+
 ### CRIATURAS_IMAGENS
 
 `criaturaId · ownerId · imagem · atualizadoEm · imagemCont · miniatura`
@@ -1302,6 +1559,11 @@ que as listas pedem em lote (`ler_miniaturas_homebrew`, até 40 ids, só as que 
 conta alcança); um retrato antigo sem ela devolve a imagem inteira. Gravar e
 remover (`salvar_imagem_criatura`, imagem vazia remove) é do dono do registro;
 ler, de quem lê o registro.
+
+Remover não deixa a criação igual a uma que nunca teve imagem: a mesma linha passa a dizer
+`criaturaId = "<id>#retirada"`, com a hora em `atualizadoEm` e sem imagem nenhuma (uns 105 caracteres). É a
+versão que faz um envio atrasado ser recusado. Há no máximo uma por criação, que volta a ser a linha da
+imagem quando a pessoa põe outra e sai quando a criação é excluída. Nada a apagar à mão. (Entrega em desenvolvimento.)
 
 ---
 
@@ -1406,6 +1668,202 @@ mostra `03/09/2026 13:30`.
 Nunca grave data já formatada como valor principal: `03/09/26` não diz o
 século, nem o fuso, e não ordena.
 
+## Texto continua texto (entrega em desenvolvimento)
+
+`setValues` e `appendRow` entregam o valor à planilha como se alguém o tivesse digitado
+na célula: “=Luz do Farol” vira fórmula, “0042” vira 42, “01/02” vira data. E não só no
+campo que mudou, porque gravar uma coluna regrava as vizinhas. A proteção fica em
+`gravarFaixa` e `inserir` (`backend/Dados.gs`), a última linha antes da planilha. Por isso
+vale para toda gravação: uma linha, um lote ou a retomada de uma operação interrompida,
+com ou sem o serviço avançado, e de qualquer versão do site.
+
+**O contrato.** Uma coluna de texto devolve o texto que recebeu, por quantas gravações
+passar. Toda coluna é de texto, a não ser que o esquema (`ABAS`) diga outra coisa:
+
+| no esquema | o que guarda | o que a planilha recebe |
+|---|---|---|
+| `numeros` | revisões, posições, contagens, medidas, épocas | o número |
+| `logicos` | `ativo` | verdadeiro ou falso |
+| nome terminado em `Em`, e `quando` | as datas do sistema, em ISO 8601 | o texto ISO, que ela não lê como data |
+| `somenteTexto` | blocos, continuações de imagem, diários do sistema | texto, protegido como os outros; o `setupRama()` põe a coluna em texto simples (“@”), como defesa a mais |
+| todas as outras | o que alguém escreveu, ids, JSON, imagens | texto, protegido |
+
+Uma coluna nova que guarde número ou verdadeiro/falso **precisa** entrar em `numeros` ou
+em `logicos`.
+
+**Como.** O texto vai com um apóstrofo na frente, a forma da própria planilha de dizer
+“isto é texto”. Ele não faz parte do valor: não há o que tirar ao ler, nada se acumula ao
+regravar, e um backend anterior lê as mesmas células. Um texto que já começa com apóstrofo
+vai com dois e volta com o dele. Nada é proibido, cortado ou trocado.
+
+As células que recebem o apóstrofo recebem junto o formato `0.###############`. Numa célula
+em texto simples o apóstrofo pode ficar à vista, e nem ela impede que “+2 de Defesa” vire
+fórmula. O formato não muda a aparência de um texto, e as células vizinhas ficam com o delas.
+
+**O formato que a célula já tem não conta.** A decisão sai só do texto que vai ser gravado,
+também em `somenteTexto`. Contar com o “@” dessas colunas falhava: o primeiro texto protegido
+trocava o formato da célula, e o “0042” seguinte virava 42.
+
+Só vai sem ele o que a planilha não converte em idioma nenhum: JSON, bloco de ficha,
+continuação de imagem, imagem em data URL, UUID e resumo SHA-256. Quais outros textos seriam inofensivos
+depende do idioma da planilha (“Maio 2026”, “1,5”), então tudo o mais vai protegido.
+
+`ADMIN_AUDITORIA` recebe linhas também de quem não está com a trava, por `appendRow`, sem
+como formatar a célula antes. Cada texto dela começa por uma palavra do sistema (“conta …”,
+“ficha …”), nunca pelo que alguém escreveu. A linha é nova e nunca é regravada, então ali o
+“@” da coluna está inteiro, e é a única situação em que ele ainda conta.
+
+**Em que isso se baseia**
+
+| o quê | fonte |
+|---|---|
+| texto que começa com `=` vira fórmula em `setValue` e em `appendRow`; nenhum dos dois tem modo literal | [Range](https://developers.google.com/apps-script/reference/spreadsheet/range), [Sheet](https://developers.google.com/apps-script/reference/spreadsheet/sheet) |
+| gravar sem interpretar (`RAW`) só existe na API do Sheets, que aqui é o serviço avançado, opcional | [ValueInputOption](https://developers.google.com/sheets/api/reference/rest/v4/ValueInputOption) |
+| o apóstrofo do começo não faz parte do valor de texto | [ExtendedValue](https://developers.google.com/sheets/api/reference/rest/v4/spreadsheets/other) |
+| “+…” vira fórmula até em coluna de texto simples; o apóstrofo pode ficar à vista nela | relatos no fórum do Google (discuss.google.dev, 73811, 104160, 173773 e 67937). São relatos, não documentação |
+
+**O que o simulador prova.** `testes/apps-script-simulado.js` converte pela pior leitura, em
+português e em inglês: fórmula para `=`, `+`, `-` e `@`; número, data, hora, mês por extenso,
+vírgula decimal, porcentagem, moeda e booleano; o apóstrofo; o texto simples com as duas
+falhas relatadas; `getFormulas`; e o `batchGet`, que não enxerga o que ainda não foi enviado.
+**O que ele não prova**: que no Google `getValues` devolve sem o apóstrofo o que `setValues`
+gravou com ele, e o resultado exato de cada conversão. Quem responde isso é
+`testarPlanilha()`, abaixo.
+
+### Os dados de antes
+
+Abrir uma página, entrar na conta ou rodar `setupRama()` não converte nem conserta nada.
+
+| o que há na célula | como fica |
+|---|---|
+| **texto íntegro**, que é quase tudo, inclusive o que começa com apóstrofo (é de quem escreveu) | lido como sempre; ganha a proteção na próxima gravação da linha |
+| **número, data ou verdadeiro/falso** numa coluna de texto (“0042” que virou 42) | **o original se perdeu.** Aparece e é regravado como está, sem adivinhação. O nome de uma ficha também está dentro da ficha, e o de uma criação, no `dadosJson`: os dois voltam ao certo quando ela é salva. Campanha, pasta, nome de exibição, nota e documento só existem na coluna, e quem escreveu precisa escrever de novo |
+| **fórmula** (“=Luz do Farol” mostrando `#ERROR!`) | vira texto **inteira, com o “=”**, quando a linha for regravada, ou de uma vez com `recuperarTextosDeFormulas()`. Nunca volta a ser fórmula |
+
+**A fórmula nem sempre diz o que foi digitado.** “+2 de Defesa” e “=+2 de Defesa” ficavam
+iguais na planilha. O sinal não é retirado por suposição: só uma outra fonte decide, e a única
+é o nome (ou a classe, a origem) guardado no conteúdo do **mesmo registro**, quando ele é um dos
+textos que dariam naquela fórmula.
+
+| o que a célula tem | há conteúdo que confirme? | vira o texto |
+|---|---|---|
+| `=Luz do Farol`, `=1+1` | não precisa: só um texto dá nela | `=Luz do Farol`, `=1+1` |
+| `=+2 de Defesa` | não (pasta, campanha, nota, documento, nome de exibição) | `=+2 de Defesa`, **para conferir** |
+| `=-Força`, `=@FOR` | não | `=-Força`, `=@FOR`, **para conferir** |
+| `=+2 de Defesa` | sim, a ficha ou a criação diz “+2 de Defesa” | `+2 de Defesa` |
+| `=+2 de Defesa` | sim, diz “=+2 de Defesa” | `=+2 de Defesa` |
+| `=A2`, `=soma(1;2)` | não: a planilha pode tê-la reescrito | como está hoje, **para conferir** |
+
+“Para conferir” quer dizer que nada foi perdido nem adivinhado, e que quem escreveu precisa
+dizer se o “=” é dele. `recuperarTextosDeFormulas()` diz a coluna e as linhas;
+`conferirInstalacao()`, a coluna e quantas são. A lista sai do texto que está na célula, sem
+guardar nada: some quando alguém corrige o nome, e inclui também um nome que a pessoa quis
+começar por “=+”. Nesse caso, está certo.
+
+**A fórmula que resulta num texto comum** (`="oi"` mostra “oi”) não se distingue, ao ler, de um
+texto. Por isso, até a recuperação terminar uma vez, quem **regrava** uma linha com texto
+escrito por alguém pergunta antes à planilha se há fórmula ali: uma consulta por faixa
+regravada, nunca por célula, e nenhuma ao ler ou ao criar. Terminada, a propriedade
+`RAMA_TEXTOS_CONFERIDOS` guarda o id desta planilha e ninguém pergunta mais. Uma instalação
+nova já nasce com ela. Se `RAMA_PLANILHA_ID` mudar, a anotação deixa de valer.
+
+O que continua sem volta:
+
+- o original de um número, uma data ou um verdadeiro/falso, como acima;
+- uma fórmula que mostra um **texto** diferente a cada cálculo e é regravada antes da
+  recuperação: o valor lido não bate com o da hora de gravar, e passa por texto novo;
+- um texto que a planilha mudou sem deixar sinal (na v10.0, “'Relíquias” perdia o apóstrofo):
+  nenhum diagnóstico o acha;
+- uma cópia antiga trazida pelo histórico de versões, **no mesmo arquivo**: a anotação
+  continua lá, então rode `recuperarTextosDeFormulas()` de novo.
+
+**Para saber o que há**: `conferirInstalacao()` no editor, ou `/diagnostico instalacao` no
+console. Só leem, e dizem a coluna e quantas células (“PASTAS.nome (2)”), nunca o conteúdo.
+
+**Para recuperar**: `recuperarTextosDeFormulas()`, à mão, no editor, **sempre uma vez depois de
+publicar a versão nova**, mesmo que nada seja listado. Espere uns minutos depois de publicar:
+uma execução da versão anterior ainda no ar poderia gravar outra fórmula. Só toca em célula que
+hoje é fórmula, 40 por vez na trava. Se parar no meio, o que foi feito está feito: rode de novo
+e ela continua do que falta. Rodar outra vez, sem haver o que fazer, não grava nenhuma célula.
+
+### Conferir no Google de verdade
+
+`testarPlanilha()` usa 37 textos inventados e os mesmos caminhos do site. Cria uma aba com nome
+próprio (`RAMA_TESTE` e oito letras ou números) e apaga essa, e só essa, no fim. Uma aba que já
+existia com nome parecido não é tocada, só citada. O registro separa sete coisas:
+
+| | o que é | reprova? |
+|---|---|---|
+| 1 | **proteção**: cada texto volta igual, por todas as portas, também na célula que acabou de guardar outro tipo | sim |
+| 2 | **linha certa**: uma linha que muda de lugar no meio da leitura não traz o conteúdo de outra | sim |
+| 3 | por onde se leu de verdade: caminho comum e serviço avançado | não |
+| 4 | o que **esta** planilha faz com um texto sem proteção, como na v10.0 | não: diferente do simulador é só observação |
+| 5 | **diagnóstico**: achou o que ela converteu, e nada mais | sim |
+| 6 | **recuperação**: cada fórmula virou texto, inteira, e uma vez só | sim |
+| 7 | os textos diferentes que ela guardou iguais | não |
+
+**Num projeto separado do site:**
+
+1. No Google Drive, crie uma planilha vazia chamada **RAMA teste** e copie o id dela (o
+   trecho do endereço entre `/d/` e `/edit`).
+2. Em script.google.com, crie um **projeto novo** e cole nele `backend/Dados.gs` e
+   `backend/Codigo.gs`. Os dois bastam.
+3. Em Configurações do projeto → Propriedades do script, ponha `RAMA_PLANILHA_ID` com o id
+   copiado.
+4. Escolha `testarPlanilha`, rode e autorize. O registro tem de terminar em **RESULTADO: TUDO
+   CERTO**. Não é preciso rodar `setupRama()` nem ter outra aba.
+5. Se o site usa o serviço avançado: em Serviços, adicione a Google Sheets API (v4,
+   identificador `Sheets`) e rode de novo. O item 3 tem de dizer “serviço avançado, 9 vez(es)”.
+   Se disser que ele não respondeu, o resultado só vale para o caminho comum.
+6. Apague o projeto e a planilha.
+
+Se terminar em **NÃO ATUALIZE O SITE**, não atualize, e guarde o registro: ele só tem os
+exemplos inventados. Se o editor interromper o teste no meio, a aba dele pode sobrar; é só
+apagá-la.
+
+> **Nunca troque `RAMA_PLANILHA_ID` no projeto do site.** O site inteiro passaria a gravar na
+> outra planilha. A função recusa uma planilha sem “teste” ou “cópia” no nome.
+
+Para ver antes o que aconteceria com os dados de antes: faça uma cópia da planilha (Arquivo →
+Fazer uma cópia), aponte o projeto de teste para ela e rode ali `conferirInstalacao()` e
+`recuperarTextosDeFormulas()`. As pendências sobre arquivos que faltam e sobre `RAMA_PEPPER`
+são do projeto de teste, e não contam. A cópia tem os dados de todo mundo: não a compartilhe,
+e apague-a no fim.
+
+## A linha certa (entrega em desenvolvimento)
+
+Achar a linha de um registro e ler o que há nela são duas idas à planilha. Entre uma e outra,
+outra execução pode excluir um registro mais acima: as linhas sobem, e o número guardado passa
+a ser o do vizinho, talvez de outra pessoa. **O número da linha diz onde procurar, e nunca quem
+está lá.**
+
+- **A regra** (`lerColunas`, `acharPor`). Quem lê conteúdo por número de linha lê também, na
+  mesma faixa ou depois dele, o id e as colunas que decidem o acesso (`COLUNAS_DE_ACESSO`:
+  dono, campanha, ficha, papel, visibilidade, quem pode ver), e compara com o registro que
+  tinha. Uma linha só sobe; então, se o registro estava nela antes e está nela depois, estava
+  nela no meio. Conferir antes do conteúdo não provaria nada.
+- **Quando não confere, nada sai.** `refazendoSeMudou()` refaz a ação inteira, com o acesso e
+  as linhas de agora: o registro que só mudou de lugar é achado onde está; o que foi excluído,
+  não; o que deixou de ser da pessoa é recusado. Três vezes. Depois, `ocupado`, que se tenta de
+  novo. Uma execução que já gravou alguma coisa não é refeita.
+- **Imagem e versão saem da mesma leitura**, e uma imagem em várias células é lida inteira de
+  uma vez: o começo de uma nunca é colado no fim de outra.
+- **O que foi gravado depois que a leitura começou** faz a ação recomeçar, com a permissão de
+  agora (`conferirMomento`): quem perdeu o acesso não recebe a imagem trocada depois disso.
+- **Uma falha de leitura não é resposta.** Só a falta da aba (o `setupRama()` ainda não rodou)
+  vale como “não há”; qualquer outro erro sobe. Tomado por “campanha sem mesa”, ele deixaria a
+  gravação seguinte começar do zero por cima do jogo que existe.
+- **Ler não pega a trava.** Dentro da trava ninguém mais escreve, e nada disso é preciso.
+
+Não passa por aí o que já se confere sozinho: a varredura, que é uma faixa só; os blocos de
+ficha e de combate, por dono, geração, posição e SHA-256; e o resumo das criações, que diz de
+que criação e de que revisão é.
+
+**Vale enquanto** uma faixa lida for de um momento só, ninguém inserir nem reordenar linhas à
+mão com o site em uso, e os relógios das execuções do Apps Script andarem juntos. E quem
+participa de uma campanha é decidido no começo do pedido: quem sai dela no meio de uma leitura
+pode receber o que já estava sendo lido, e é recusado na seguinte.
+
 ## Concorrência
 
 Dois mecanismos, para dois problemas:
@@ -1416,6 +1874,9 @@ Dois mecanismos, para dois problemas:
 | **`rev`** | alguém salvando por cima de uma versão que já mudou |
 | **id da operação** | a mesma gravação chegando duas vezes porque a resposta se perdeu — o `id` da rolagem em `CAMPANHA_ROLAGENS`, o `opId` do lote em `CAMPANHA_COMBATES`, o `operacaoId` da ficha no manifesto (v2.15) |
 | **`SpreadsheetApp.flush()`** | a trava solta com escritas ainda no buffer do Apps Script, e a próxima execução lendo a planilha sem elas (v2.15) |
+| **versão do assunto** | um pedido antigo do mestre, com valores de antes, usando a revisão nova que a página recebeu sozinha (`decisoes`, em CAMPANHAS; entrega em desenvolvimento) |
+| **identidade da linha** | uma leitura trazendo o conteúdo de outro registro porque as linhas subiram no meio dela (“A linha certa”, acima) |
+| **selo da prévia** | excluir uma pasta com o que há dentro depois de outra tela ter mudado algo ali: o selo do que a pessoa conferiu é refeito dentro da trava, e diferente nada sai (entrega em desenvolvimento) |
 | **linha que não se mexe** | um número de linha guardado (o localizador de blocos, o índice do histórico) apontando para outra coisa depois que alguém apagou uma linha acima. A gravação de ficha deixa em branco em vez de apagar (v2.16); quem apaga é a manutenção, e toda pista é conferida antes de ser usada |
 
 Nenhum substitui os outros. Sem trava, duas gravações simultâneas podem corromper

@@ -71,10 +71,12 @@
     async function carregar(segundoPlano) {
       var vez = leituras.pedir();
       var r = await global.RAMAApi.lerHacking(ctx.campanhaId, { segundoPlano: !!segundoPlano });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.rev)) return;
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.rev)) return r;
       receber(r);
       if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      mesa.conferir();
+      return r;
     }
     function receber(r) {
       memoria.rev = U.inteiro(r.rev, 0);
@@ -83,45 +85,33 @@
       memoria.vista = memoria.mestre ? null : r.dados.vista;
     }
 
-    ctx.aoAtualizar("hacking", function () { if (!memoria.ocupado) carregar(true); });
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return mesa.ocupada() ? global.RAMASincronia.OCUPADA : carregar(true); }
+    ctx.aoAtualizar("hacking", reler);
+
+    /* A gravação do estado inteiro, e o que ela faz sem resposta (js/fila.js). */
+    var mesa = global.RAMAFila.mesa({
+      chave: "hacking:" + ctx.campanhaId, raiz: alvo, contexto: "gravação do Hacking",
+      outra: "Outra janela mudou o Hacking antes. A tela foi atualizada: confira e refaça.",
+      rev: function () { return memoria.rev; },
+      novoId: function () { return "hk-" + U.uuid().replace(/-/g, "").slice(0, 20); },
+      salvar: function (rev, id, estado) { return global.RAMAApi.salvarHacking(ctx.campanhaId, rev, id, estado); },
+      /* Só uma revisão mais nova já aceita fica no lugar do estado desta resposta. */
+      receber: function (g) { if (leituras.gravou(g.rev)) receber(g); },
+      reler: function () { return carregar(true); }, pintar: pintar,
+    });
 
     /* Uma operação: cópia → regra → gravação. `fn(copia)` devolve
        { ok, motivo } — a cena da cópia já vem achada quando há id. */
-    async function operar(cenaId, fn, sucesso) {
-      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
-      U.tentarGravar(alvo);
-      if (memoria.ocupado) return false;
-      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
-         ação partiu. */
-      if (U.restaurandoRascunhos()) return false;
-      var envio = U.prepararEnvio(alvo);
-      var copia = H().normalizar(U.copiar(memoria.estado));
-      var c = cenaId ? H().cena(copia, cenaId) : null;
-      if (cenaId && !c) { UI.avisoAtencao("A cena não existe mais."); return false; }
-      var r = fn(copia, c);
-      if (!r || !r.ok) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return false; }
-      memoria.ocupado = true;
-      try {
-        var g = await global.RAMAApi.salvarHacking(ctx.campanhaId, memoria.rev, "hk-" + U.uuid().replace(/-/g, "").slice(0, 20), copia);
-        if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) {
-            if (leituras.gravou(g.rev)) receber(g);
-            U.manterRascunhos(alvo, pintar);
-            UI.avisoAtencao("Outra janela mudou o Hacking antes. A tela foi atualizada: confira e refaça.");
-            return false;
-          }
-          UI.avisoDeFalha(g, "gravação do Hacking");
-          return false;
-        }
-        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
-        if (leituras.gravou(g.rev)) receber(g);
-        U.confirmarEnvio(envio);
-        if (sucesso) sucesso(r);
-        U.manterRascunhos(alvo, pintar, { envio: envio });
-        return true;
-      } finally {
-        memoria.ocupado = false;
-      }
+    function operar(cenaId, fn, sucesso) {
+      return mesa.operar(function () {
+        var copia = H().normalizar(U.copiar(memoria.estado));
+        var c = cenaId ? H().cena(copia, cenaId) : null;
+        if (cenaId && !c) { UI.avisoAtencao("A cena não existe mais."); return null; }
+        var r = fn(copia, c);
+        if (!r || !r.ok) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return null; }
+        return { estado: copia, r: r };
+      }, sucesso);
     }
 
     function pintar() {
@@ -161,15 +151,8 @@
 
     function marcaLigar(e) {
       return el("label.r-marca", {}, [
-        el("input", { type: "checkbox", checked: e.ativo, onchange: function (ev) {
-          var sim = ev.target.checked;
-          operar("", function (copia) { return H().ligar(copia, sim); }).then(function (ok) {
-            if (!ok) { ev.target.checked = !sim; return; }
-            /* Desligada, a aba some para todos (v2.47). */
-            if (!sim) UI.aviso("Hacking desligado: a aba saiu da campanha. Nada foi apagado — para ligar de novo, Configurações → Mecânicas opcionais.", { duracao: 9000 });
-            if (ctx.definirMecanica) ctx.definirMecanica("hacking", sim);
-          });
-        } }),
+        /* Desligada, a aba some para todos (v2.47). */
+        el("input", { type: "checkbox", checked: e.ativo, onchange: function (ev) { ctx.ligarMecanica("hacking", ev.target.checked, ev.target); } }),
         el("span", { texto: "Usar a regra de Hacking nesta campanha" }),
       ]);
     }
@@ -291,11 +274,15 @@
         }, "Anotar");
       }));
       b.push(mini("Editar…", function () {
-        formulario("Editar " + c.nome, [
+        var campos = [
           campo("nome", { rotulo: "Sistema-alvo", limite: 80, valor: c.nome }),
           campo("notas", { rotulo: "Notas do mestre (só você vê)", tipo: "area", linhas: 3, limite: 1000, valor: c.notas }),
           marcaCheck("psVisivel", "Mostrar os PS aos jogadores", c.psVisivel),
-        ], function (v) { return operar(c.id, function (copia, cc) { return H().editarCena(cc, v); }); }, "Salvar");
+        ], edicao = UI.edicao(c, campos);
+        formulario("Editar " + c.nome, campos, function (v) {
+          v = edicao.conferir(v, H().cena(memoria.estado, c.id));
+          return !!v && operar(c.id, function (copia, cc) { return H().editarCena(cc, v); });
+        }, "Salvar");
       }));
       b.push(mini("Apagar", function () {
         UI.confirmar({ titulo: "Apagar a cena", texto: "Apaga a cena de hacking " + c.nome + ", com histórico, backdoors e vírus.", rotuloConfirmar: "Apagar", perigo: true })
@@ -434,22 +421,16 @@
     return alvo;
   }
 
-  /* Ligar ou desligar a regra de fora da aba — Configurações → Mecânicas
-     opcionais (v2.47). Lê, aplica a mesma regra e grava pelo caminho de
-     sempre; um conflito relê e tenta mais uma vez. Só o mestre grava: o
-     servidor confere. */
-  async function definirAtivo(campanhaId, ativo) {
-    for (var tentativa = 0; tentativa < 2; tentativa++) {
-      var r = await global.RAMAApi.lerHacking(campanhaId);
-      if (!r.ok) return r;
-      if (!r.dados || !r.dados.mestre) return { ok: false, erro: "sem_permissao" };
-      var estado = H().normalizar(r.dados.estado);
-      if (!!estado.ativo === !!ativo) return { ok: true };
+  /* Ligar ou desligar de fora da aba (Configurações → Mecânicas opcionais).
+     `decisao` é a de quem clicou (js/api.js): repetir usa a mesma. Só o mestre
+     grava: o servidor confere. */
+  function definirAtivo(campanhaId, ativo, decisao) {
+    return global.RAMAApi.ligarMecanica(campanhaId, "hacking", decisao, function (bruto) {
+      var estado = H().normalizar(bruto);
+      if (!!estado.ativo === !!ativo) return null;
       H().ligar(estado, ativo);
-      var g = await global.RAMAApi.salvarHacking(campanhaId, U.inteiro(r.rev, 0), "hk-" + U.uuid().replace(/-/g, "").slice(0, 20), estado);
-      if (g.ok || g.erro !== "conflito") return g;
-    }
-    return g;
+      return estado;
+    });
   }
 
   global.RAMACampanhaHacking = { aba: aba, definirAtivo: definirAtivo };

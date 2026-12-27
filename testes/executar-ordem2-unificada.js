@@ -13,7 +13,7 @@
    investigação num fluxo só. Dados: FILA combinada.
    ===================================================================== */
 
-const ARQUIVOS = ["catalogo", "regras", "motor", "mesa", "ameacas", "procedimentos", "evolucao", "paranormal"].map((n) => "js/ordem2/" + n + ".js").concat(["testes/fixtures/ordem2-pacote-sintetico.js"]);
+const ARQUIVOS = ["catalogo", "gamma", "regras", "motor", "mesa", "ameacas", "procedimentos", "evolucao", "paranormal"].map((n) => "js/ordem2/" + n + ".js");
 globalThis.window = globalThis;
 for (const caminho of ARQUIVOS) {
   const codigo = await Deno.readTextFile(new URL("../" + caminho, import.meta.url));
@@ -28,7 +28,6 @@ const t = {
   iguais(n, a, b) { const x = JSON.stringify(a), y = JSON.stringify(b); t.ok(n, x === y, `obtido ${x}, esperado ${y}`); },
 };
 const K = globalThis.RAMAOrdem2Catalogo, R = globalThis.RAMAOrdem2, MO = globalThis.RAMAOrdem2Motor, ME = globalThis.RAMAOrdem2Mesa, P = globalThis.RAMAOrdem2Proc, EV = globalThis.RAMAOrdem2Evolucao, PA = globalThis.RAMAOrdem2Paranormal;
-const PAC = globalThis.PACOTE_SINTETICO_ORDEM2;
 function fila(...faces) { const q = faces.flat(); return (n) => { if (!q.length) throw new Error("fila vazia (d" + n + ")"); return q.shift(); }; }
 const nada = (n) => { throw new Error("rolou sem esperar (d" + n + ")"); };
 const MESTRE = { mestre: true, pode: [] };
@@ -37,17 +36,16 @@ const copia = (x) => JSON.parse(JSON.stringify(x));
 function novaMesa(amb, presets) {
   const fichas = {};
   (presets || []).forEach((id) => { fichas[id] = { nome: K.preset(id).nome, bloco: R.dePreset(id) }; });
-  return { estado: ME.estadoVazio(amb || "contemporaneo"), fichas, pacotes: PAC };
+  return { estado: ME.estadoVazio(amb || "contemporaneo"), fichas };
 }
 function operar(m, op, papel, rolar) {
   const e = ME.normalizar(copia(m.estado));
-  P.hidratar(e, m.pacotes);
   Object.keys(m.fichas).forEach((k) => { m.fichas[k].bloco = R.normalizar(m.fichas[k].bloco); });
-  const r = ME.aplicar(e, m.fichas, op, papel || MESTRE, rolar || nada, { pacotes: m.pacotes });
-  if (r.ok) m.estado = copia(P.desidratar(ME.normalizar(e)));
+  const r = ME.aplicar(e, m.fichas, op, papel || MESTRE, rolar || nada, {});
+  if (r.ok) m.estado = copia(ME.normalizar(e));
   return r;
 }
-const lido = (m) => { const e = ME.normalizar(copia(m.estado)); P.hidratar(e, m.pacotes); return e; };
+const lido = (m) => { const e = ME.normalizar(copia(m.estado)); return e; };
 const bl = (m, pid) => m.fichas[pid].bloco;
 
 /* Uma ficha como a v9.3 gravava (o formato antigo, para a migração). */
@@ -73,7 +71,7 @@ t.grupo("1. Uma regra: a mesma rolagem, o mesmo resultado");
   t.iguais("Alan (Alpha) e Muirenn (Beta): mesmos dados → mesmo total, RA, RB e crítico", [ra.total, ra.ra, ra.rb, ra.critico], [rm.total, rm.ra, rm.rb, rm.critico]);
   t.iguais("  pontuação no crítico: as duas maiores para os dois", [MO.pontuacao(ra), MO.pontuacao(rm)], [12, 12]);
   a.estado.caido = true; m.estado.caido = true;
-  t.iguais("  caído: −1 passo em Físico para os dois", [MO.montar(a, { atributo: "fisico" }).montagem.dados[0].faces, MO.montar(m, { atributo: "fisico" }).montagem.dados[0].faces], [6, 6]);
+  t.iguais("  caído: −1 passo só no ataque corpo a corpo (Gamma), para os dois", [a, m].map((b) => { const q = MO.montar(b, { pericia: "luta", tipo: "ataque" }).montagem; return [MO.montar(b, { atributo: "fisico" }).montagem.dados[0].faces, q.dados[0].faces + q.dados[1].faces]; }), [[8, 12], [8, 12]]);
   const da = MO.aplicarDano(R.dePreset("alan"), { valor: 99, tipo: "fisico" }), dm = MO.aplicarDano(R.dePreset("muirenn"), { valor: 99, tipo: "fisico" });
   t.ok("  0 PV: teste de lesão para os dois", da.some((x) => /lesão/.test(x.texto)) && dm.some((x) => /lesão/.test(x.texto)));
   /* Mesma campanha, mesma rolagem; trocar só a ambientação não muda nada. */
@@ -95,13 +93,13 @@ t.grupo("2. Habilidades de perfil com o efeito mais recente");
 {
   const val = R.dePreset("val"), rowan = R.dePreset("rowan"), amanda = R.dePreset("amanda"), rhiona = R.dePreset("rhiona");
   t.iguais("Prontidão em Val e Rowan: a mesma (2 PD, rolar de novo, 1×/rodada)", [R.motorDe(R.habilidadesDoTipo(val, "prontidao")[0]), R.motorDe(R.habilidadesDoTipo(rowan, "prontidao")[0])].map((x) => x.pd + ":" + x.limite), ["2:rodada", "2:rodada"]);
-  t.iguais("Avaliação em Amanda e Rhiona: o efeito da Análise", [amanda, rhiona].map((b) => { const h = R.habilidadesDoTipo(b, "analise")[0]; return h.ref + ":" + h.nome + ":" + R.motorDe(h).maximo; }), ["avaliacao:Avaliação:4", "avaliacao:Avaliação:4"]);
+  t.iguais("Avaliação em Amanda e Rhiona: o efeito da Análise", [amanda, rhiona].map((b) => { const h = R.habilidadesDoTipo(b, "analise")[0]; return h.ref + ":" + h.nome + ":" + R.motorDe(h).maximo; }), ["avaliacao:Análise:4", "avaliacao:Análise:4"]);
   t.iguais("Rhiona 22 PV / 12 PD; Val 18 PV / 32 PD", [rhiona.recursos.pv.max, rhiona.recursos.pd.max, val.recursos.pv.max, val.recursos.pd.max], [22, 12, 18, 32]);
   t.ok("Varredura Ampla (Val) e Antecipação Tática (Sira) continuam à parte", R.habilidadesDoTipo(val, "duasPericias").length === 1 && R.habilidadesDoTipo(R.dePreset("sira"), "rodadaAntecipada").length === 1 && !R.habilidadesDoTipo(val, "rodadaAntecipada").length);
   /* Executor antigo: ficha da v9.3 com o Ímpeto de 3 espaços (Alan) e de 5 (Heitor). */
   const alanV = R.normalizar(legada("alan", (b) => { b.habilidades.find((h) => h.ref === "impeto_alpha3").estado.espacos = 3; }));
   const imp = R.habilidadesDoTipo(alanV, "impeto")[0];
-  t.iguais("Ímpeto moderno num Executor antigo (Alan): mesmo id de instância, 3 espaços mantidos, limite 5", [imp.ref, imp.estado.espacos, R.motorDe(imp).espacos, R.motorDe(imp).zeraFimCena], ["impeto", 3, 5, true]);
+  t.iguais("Ímpeto moderno num Executor antigo (Alan): mesmo id de instância, 3 espaços mantidos, limite 3", [imp.ref, imp.estado.espacos, R.motorDe(imp).espacos, R.motorDe(imp).zeraFimCena], ["impeto", 3, 3, true]);
   t.ok("  o texto antigo fica na procedência", alanV.procedencia.habilidadesOriginais.some((o) => o.ref === "impeto_alpha3" && /3 espaços/.test(o.texto)));
   const heitorV = R.normalizar(legada("heitor", (b) => { const h = b.habilidades.find((x) => x.ref === "impeto_alpha5"); h.estado.espacos = 5; h.id = "inst-heitor"; }));
   t.iguais("Heitor: barra cheia compatível (5) fica; o id da instância é o mesmo", [R.habilidadesDoTipo(heitorV, "impeto")[0].id, R.habilidadesDoTipo(heitorV, "impeto")[0].estado.espacos], ["inst-heitor", 5]);
@@ -187,7 +185,8 @@ t.grupo("4. Mesa: investigação, combate, tabelas e campanha antiga");
 
   /* Tabelas por rodada: exploração → combate → exploração, sem dobrar. */
   const mt = novaMesa("contemporaneo", ["alan"]);
-  operar(mt, { tipo: "tabela", acao: "criar", tabela: { id: "sob", nome: "Sobrecarga", tipo: "sobrecarga", ativa: true, inicio: 1, linhas: [{ de: 1, ate: 99, pd: "1" }] } });
+  operar(mt, { tipo: "tabela", acao: "sobrecarga", ambiente: "perturbador" });
+  mt.estado.proc.tabelas[0].linhas = [{ de: 1, ate: 99, pd: "1" }];
   const pd0 = bl(mt, "alan").recursos.pd.atual;
   operar(mt, { tipo: "encerrarRodada", rodada: 1 });
   operar(mt, { tipo: "iniciarCombate", personagens: ["alan"], antecipar: false });

@@ -15,7 +15,7 @@ const ler = (c) => Deno.readTextFile(new URL("../" + c, import.meta.url));
 const ARQ = ["js/config.js", "js/util.js", "js/sistemas.js", "js/dados.js", "js/habilidades.js",
   "js/ordem/catalogo.js", "js/ordem/elementos.js", "js/ordem/pericias-usos.js", "js/ordem/poderes.js", "js/ordem/opcionais.js", "js/ordem/efeitos.js", "js/ordem/condicoes.js",
   "js/ordem/consumo.js", "js/ordem/inventario.js", "js/testes-universais.js", "js/ficha.js", "js/ordem/personalizacao.js", "js/ordem/aprendizado.js", "js/ordem/progressao.js", "js/ordem/ramificacao.js",
-  "js/ordem/habilidades-classe.js", "js/ordem/homebrew-ordem.js", "js/ordem/biblioteca.js", "js/ordem/mesa-regras.js", "js/ordem/regras.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js", "js/organizar.js", "js/ordem/itens.js", "js/ordem/itens-dados.js", "js/criaturas.js", "js/validacao.js"];
+  "js/ordem/habilidades-classe.js", "js/ordem/homebrew-ordem.js", "js/ordem/biblioteca.js", "js/ordem/mesa-regras.js", "js/ordem/arquivo5.js", "js/ordem/regras.js", "js/ordem/rituais-dados.js", "js/ordem/rituais.js", "js/organizar.js", "js/ordem/itens.js", "js/ordem/itens-dados.js", "js/criaturas.js", "js/validacao.js"];
 for (const c of ARQ) {
   try { (0, eval)(await ler(c)); } catch (e) { console.error("Falhou ao carregar " + c + ": " + e.message); Deno.exit(1); }
 }
@@ -112,6 +112,130 @@ t.iguais("adquirido duas vezes, +2 uma vez só", ver(R.normalizar(copia(ninja)),
 const extra = ordem({ extras: [{ ref: "xteste", tipo: "poder", chave: "ninjaUrbano", opcoes: {} }] });
 t.iguais("por aquisição extra, os dois benefícios", ver(extra, "tatica", "disparo"), [true, "2"]);
 t.iguais("sem o poder, nada", ver(ordem(), "tatica", "corpoACorpo"), [false, ""]);
+
+t.grupo("Golpe de Sorte: o crítico de todos os ataques");
+{
+  const agente = (extra) => ordem(Object.assign({ classe: "combatente", nex: 99, afinidade: { elemento: "energia", nomeOutro: "", adiada: false } }, extra || {}));
+  const transcender = (o, etapa, chave) => E.registrar(o, E.vagas(o).find((v) => v.id === etapa || v.etapa === etapa || (v.etapaId || "") === etapa), { valor: "transcender", opcoes: { poder: { valor: chave, opcoes: {} } } });
+  const crit = (o, mais) => { const a = Object.assign(arma("g", "simples", "corpoACorpo"), mais || {}); const e = R.armaEfetiva(o, { itens: [a] }, a); return [e.margem, e.multiplicador]; };
+  const o = agente();
+  transcender(o, "d3.poderClasse", "afortunado");
+  t.iguais("sem o poder, o da arma", [crit(o), crit(o, { critico: 19, multiplicador: 3 })], [[20, 2], [19, 3]]);
+  transcender(o, "d6.poderClasse", "golpeDeSorte");
+  t.iguais("com o poder, +1 na margem e o multiplicador igual", [crit(o), crit(o, { critico: 19, multiplicador: 3 })], [[19, 2], [18, 3]]);
+  const tiro = arma("t", "simples", "fogo");
+  t.iguais("vale também à distância", R.armaEfetiva(o, { itens: [tiro] }, tiro).margem, 19);
+  t.iguais("arma sem crítico continua sem", crit(o, { critico: 0 }), [0, 2]);
+  const pred = arma("p", "simples", "corpoACorpo"); pred.critico = 19; pred.ordem.modificacoes = [{ id: "x", nome: "Predadora", natureza: "maldicao", calculo: { margemDobra: true } }];
+  t.iguais("soma depois de dobrar: 19 vira 17, e 16 com o poder", R.armaEfetiva(o, { itens: [pred] }, pred).margem, 16);
+  const antes = copia(R.armaEfetiva(o, { itens: [tiro] }, tiro));
+  o.opcionais.afinidadeSegundaEscolha = true;
+  transcender(o, "d12.poderClasse", "golpeDeSorte");
+  t.iguais("com a afinidade, +1 na margem e +1 no multiplicador", [crit(o), crit(o, { critico: 19, multiplicador: 3 })], [[19, 3], [18, 4]]);
+  const dep = R.armaEfetiva(o, { itens: [tiro] }, tiro);
+  t.iguais("ataque e dano não mudam", [dep.ataque.total, dep.extra.total, dep.dano, dep.dado], [antes.ataque.total, antes.extra.total, antes.dano, antes.dado]);
+  t.iguais("a origem de cada parcela é dita", [dep.criticoDosPoderes.margem.length, dep.criticoDosPoderes.multiplicador.length, /Golpe de Sorte/.test(dep.criticoDosPoderes.margem[0].fonte)], [1, 1, true]);
+  t.iguais("reabrir a ficha mantém a conta", crit(R.normalizar(copia(o))), [19, 3]);
+  const sem = agente({ extras: [{ ref: "xa", tipo: "poder", chave: "golpeDeSorte", opcoes: {} }] });
+  delete o.opcionais.afinidadeSegundaEscolha;
+  t.iguais("  com a afinidade automática, a segunda escolha não soma de novo", crit(o), [19, 3]);
+  t.iguais("sem cumprir Energia 1, o poder não entra na conta", crit(sem), [20, 2]);
+  const avulso = agente({ extras: [{ ref: "xe", tipo: "poder", chave: "afortunado", opcoes: {} }, { ref: "xa", tipo: "poder", chave: "golpeDeSorte", opcoes: {} }, { ref: "xb", tipo: "poder", chave: "golpeDeSorte", opcoes: {} }] });
+  t.iguais("recebido da biblioteca vale; o segundo é o da afinidade", crit(avulso), [19, 3]);
+  t.iguais("a etiqueta é “entra na conta”", G.RAMAOrdemPoderes.poder("golpeDeSorte").automacao, "calculo");
+}
+
+t.grupo("Afinidade automática (padrão) e pela segunda escolha (regra opcional)");
+{
+  const OP = G.RAMAOrdemOpcionais;
+  const novo = (el, extra) => ordem(Object.assign({ classe: "combatente", nex: 99, afinidade: { elemento: el, nomeOutro: "", adiada: false } }, extra || {}));
+  const vaga = (o, id) => E.vagas(o).find((v) => v.id === id);
+  const poe = (o, id, chave, op) => E.registrar(o, vaga(o, id), { valor: "transcender", opcoes: { poder: { valor: chave, opcoes: op || {} } } });
+  const tem = (o, chave) => E.estado(o, null).adquiridos.filter((a) => a.chave === chave).map((a) => !!a.comAfinidade);
+  const crit = (o) => { const a = arma("g", "simples", "corpoACorpo"); const e = R.armaEfetiva(o, { itens: [a] }, a); return [e.margem, e.multiplicador]; };
+  t.ok("a regra existe, do livro básico (p. 114), e começa desligada", OP.regra("afinidadeSegundaEscolha").pagina === 114 && !OP.ligada(R.fichaVazia(), "afinidadeSegundaEscolha"));
+
+  const o = novo("energia");
+  poe(o, "d3.poderClasse", "afortunado"); poe(o, "d6.poderClasse", "golpeDeSorte"); poe(o, "d9.poderClasse", "encararAMorte");
+  t.iguais("só a conexão (antes de transcender em NEX 50%+): sem a versão com afinidade", [tem(o, "golpeDeSorte"), crit(o)], [[false], [19, 2]]);
+  poe(o, "d12.poderClasse", "campoProtetor");
+  t.iguais("desenvolvida, os que já tinha e o novo vão para a afinidade", ["golpeDeSorte", "afortunado", "campoProtetor"].map((k) => tem(o, k)), [[true], [true], [true]]);
+  t.iguais("  outro elemento não", tem(o, "encararAMorte"), [false]);
+  t.iguais("  e a conta segue, uma vez, com uma escolha só", crit(o), [19, 3]);
+  poe(o, "d15.poderClasse", "manipularEntropia");
+  t.iguais("  um poder escolhido depois já vem com a afinidade", [tem(o, "manipularEntropia"), crit(o)], [[true], [19, 3]]);
+  t.iguais("  reabrir mantém", crit(R.normalizar(copia(o))), [19, 3]);
+  const antes = E.estadoAntes ? E.estadoAntes(o, "d12.poderClasse", null) : null;
+  t.ok("  o retrato de antes da etapa não vaza", !antes || antes.adquiridos.every((a) => !a.comAfinidade));
+  const cand = (x, id, k) => E.candidatosParanormais(x, id, null).find((c) => c.entrada.chave === k);
+  t.ok("a lista não oferece o mesmo poder outra vez, e diz por quê", !cand(o, "d18.poderClasse", "golpeDeSorte").disponivel && /afinidade/.test(cand(o, "d18.poderClasse", "golpeDeSorte").motivos.join(" ")) && !cand(o, "d18.poderClasse", "golpeDeSorte").segundaComAfinidade);
+  t.ok("  e marca os que virão com a afinidade", cand(o, "d18.poderClasse", "causalidadeFortuita").jaComAfinidade && !cand(o, "d18.poderClasse", "escaparDaMorte").jaComAfinidade);
+
+  OP.definir(o, "afinidadeSegundaEscolha", true);
+  t.iguais("ligar a regra tira a afinidade dos escolhidos uma vez", [tem(o, "golpeDeSorte"), crit(o)], [[false], [19, 2]]);
+  t.ok("  e a lista volta a oferecer a segunda escolha", cand(o, "d18.poderClasse", "golpeDeSorte").disponivel && cand(o, "d18.poderClasse", "golpeDeSorte").segundaComAfinidade);
+  poe(o, "d18.poderClasse", "golpeDeSorte");
+  t.iguais("  que dá o benefício, só do poder repetido", [crit(o), tem(o, "afortunado")], [[19, 3], [false]]);
+  OP.definir(o, "afinidadeSegundaEscolha", false);
+  const reg = o.escolhas.find((r) => r.etapa === "d18.poderClasse"), av = E.estado(o, null).avaliacoes[reg.id];
+  t.ok("desligar de novo: nada some, nada soma duas vezes, e a tela avisa", av.valido && av.avisos.length === 1 && crit(o).join() === "19,3" && E.estado(o, null).pendencias.every((p) => p.id !== "d18.poderClasse"));
+
+  /* Ficha antiga em que a segunda escolha foi a que desenvolveu a afinidade. */
+  const velha = novo("sangue");
+  const furt = () => R.bonusDePericia(velha, "furtividade", null).total, zero = furt();
+  poe(velha, "d3.poderClasse", "espreitarDaBesta"); poe(velha, "d12.poderClasse", "espreitarDaBesta");
+  t.iguais("ficha antiga com a segunda escolha: o mesmo total", furt() - zero, 10);
+  const pe = novo("morte"), pe0 = R.calcular(novo("morte"), null).pe.total;
+  poe(pe, "d3.poderClasse", "potencialAprimorado"); const pe1 = R.calcular(pe, null).pe.total; poe(pe, "d12.poderClasse", "encararAMorte");
+  t.iguais("Potencial Aprimorado passa a +2 por NEX", R.calcular(pe, null).pe.total - pe0, 2 * (pe1 - pe0));
+  const res = novo("morte");
+  poe(res, "d3.poderClasse", "resistirAElemento", { elemento: "morte" }); poe(res, "d6.poderClasse", "resistirAElemento", { elemento: "sangue" }); poe(res, "d12.poderClasse", "encararAMorte");
+  t.iguais("Resistir a Elemento: só o do elemento da afinidade sobe", tem(res, "resistirAElemento"), [true, false]);
+  const outro = novo("outro"); outro.afinidade.nomeOutro = "Vazio";
+  poe(outro, "d3.poderClasse", "afortunado"); poe(outro, "d12.poderClasse", "encararAMorte");
+  t.ok("elemento Homebrew: nenhum poder é levado", E.estado(outro, null).adquiridos.every((a) => !a.comAfinidade));
+  const desl = novo("energia");
+  poe(desl, "d3.poderClasse", "afortunado"); poe(desl, "d6.poderClasse", "golpeDeSorte"); poe(desl, "d12.poderClasse", "campoProtetor");
+  const id = E.estado(desl, null).adquiridos.find((a) => a.chave === "golpeDeSorte").id;
+  desl.personalizacoes = [{ aquisicao: id, efeitos: "desativados" }];
+  t.iguais("com os efeitos do poder desativados, a afinidade dele também não conta", crit(desl), [20, 2]);
+
+  /* Os efeitos desligados na SEGUNDA escolha não voltam pela primeira. */
+  const seg = novo("energia"); OP.definir(seg, "afinidadeSegundaEscolha", true);
+  poe(seg, "d3.poderClasse", "afortunado"); poe(seg, "d6.poderClasse", "golpeDeSorte"); poe(seg, "d12.poderClasse", "golpeDeSorte");
+  const comAs2 = crit(seg), idSeg = E.estado(seg, null).adquiridos.find((a) => a.chave === "golpeDeSorte" && a.afinidade).id;
+  seg.personalizacoes = [{ aquisicao: idSeg, efeitos: "desativados" }];
+  const totaisSeg = [comAs2, crit(seg)]; [false, true, false].forEach((v) => { OP.definir(seg, "afinidadeSegundaEscolha", v); totaisSeg.push(crit(seg)); });
+  t.iguais("segunda escolha com os efeitos desativados: alternar a regra não os religa", totaisSeg, [[19, 3], [19, 2], [19, 2], [19, 2], [19, 2]]);
+  seg.personalizacoes = [];
+  t.iguais("  ligados de novo, a afinidade volta", crit(seg), [19, 3]);
+
+  /* Os poderes de uso leem a mesma marca. */
+  const ac = novo("energia"); poe(ac, "d3.poderClasse", "acidoCorrosivo"); poe(ac, "d12.poderClasse", "afortunado");
+  if (G.RAMAOrdemArquivo5) t.ok("os poderes de uso leem a mesma marca (Ácido Corrosivo)", G.RAMAOrdemArquivo5.comAfinidade(ac, "acidoCorrosivo"));
+
+  /* Expansão de Conhecimento: a afinidade abre uma escolha. */
+  const ex = novo("conhecimento", { atributos: { agi: 3, for: 3, int: 3, pre: 3, vig: 3 } });
+  const pend = () => E.estado(ex, null).pendencias.map((p) => p.id).filter((x) => /^af\./.test(x));
+  poe(ex, "d3.poderClasse", "sensitivo"); poe(ex, "d6.poderClasse", "expansaoDeConhecimento", { poder: { valor: "balisticaAvancada", opcoes: {} } });
+  t.iguais("Expansão de Conhecimento: antes da afinidade, nada a escolher", pend(), []);
+  poe(ex, "d12.poderClasse", "precognicao");
+  t.iguais("  com ela, abre a escolha do segundo poder", pend(), ["af.expansaoDeConhecimento"]);
+  const livre = E.candidatosOutraClasse(ex, "af.expansaoDeConhecimento", null).filter((c) => c.disponivel && !c.entrada.opcoes.length)[0];
+  E.registrar(ex, vaga(ex, "af.expansaoDeConhecimento"), { valor: "", opcoes: { poder: { valor: livre.entrada.chave, opcoes: {} } } });
+  t.ok("  escolhido, o poder entra na ficha e a pendência some", pend().length === 0 && E.estado(ex, null).adquiridos.some((a) => a.chave === livre.entrada.chave && a.valido), livre.entrada.nome);
+  const exN = R.normalizar(copia(ex));
+  t.ok("  e continua ao reabrir", E.estado(exN, null).adquiridos.some((a) => a.chave === livre.entrada.chave && a.valido));
+  OP.definir(ex, "afinidadeSegundaEscolha", true);
+  t.ok("  com a regra ligada fica guardada, sem valer", ex.escolhas.some((r) => r.etapa === "af.expansaoDeConhecimento") && !E.estado(ex, null).adquiridos.some((a) => a.chave === livre.entrada.chave) && E.estado(ex, null).fora.length === 1);
+  OP.definir(ex, "afinidadeSegundaEscolha", false);
+  t.ok("  desligada de novo, a mesma escolha volta a valer, uma vez", E.estado(ex, null).adquiridos.filter((a) => a.chave === livre.entrada.chave && a.valido).length === 1 && !E.estado(ex, null).fora.length && pend().length === 0);
+
+  /* A Faca do catálogo, passo a passo. */
+  const fc = novo("energia"), faca = () => { const a = Object.assign(arma("f", "simples", "corpoACorpo"), { critico: 19, multiplicador: 2 }); const e = R.armaEfetiva(fc, { itens: [a] }, a); return e.margem + "/x" + e.multiplicador; };
+  const passos = [faca()]; poe(fc, "d3.poderClasse", "afortunado"); poe(fc, "d6.poderClasse", "golpeDeSorte"); passos.push(faca()); poe(fc, "d12.poderClasse", "campoProtetor"); passos.push(faca());
+  t.iguais("Faca: 19/x2, 18/x2 com o poder, 18/x3 com a afinidade", passos, ["19/x2", "18/x2", "18/x3"]);
+}
 
 t.grupo("Amaldiçoar Arma");
 const ID = "op.ritual.amaldicoar-arma";

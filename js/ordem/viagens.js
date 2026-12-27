@@ -2,12 +2,11 @@
    R.A.M.A. — Ordem Paranormal · viagens nas estradas (Arquivos Secretos 11)
    =====================================================================
    Arquivos Secretos 11 (v1.0, “Gaudérios e as Estradas”): as regras
-   opcionais de viagem (Mestrando nas Estradas, p. 36–55), as regalias
-   novas (p. 56–57) e a missão Carcaças Vermelhas (p. 60–91), como
-   FERRAMENTA OPCIONAL da campanha de Ordem. Desligada por padrão: o
-   mestre liga em Configurações → Mecânicas opcionais e, dentro dela,
-   prepara uma viagem livre ou inicia os controles da missão. Liberar o
-   suplemento não liga nada.
+   opcionais de viagem (Mestrando nas Estradas, p. 36–55) e as regalias
+   novas (p. 56–57), como FERRAMENTA OPCIONAL da campanha de Ordem.
+   Desligada por padrão: o mestre liga em Configurações → Mecânicas
+   opcionais e prepara as próprias viagens. Liberar o suplemento não liga
+   nada.
 
    As viagens do AS11 não precisam de Veículos Operacionais (AS3,
    p. 125): os 17 modelos daqui têm proporções, vagas, autonomia e
@@ -19,22 +18,19 @@
    TRÊS COISAS SEPARADAS, SEMPRE:
      preparação   origem, destino, itinerário, veículos, ocupantes,
                   motorista, navegador, velocidade, encontros fixos
-     rolagem      o SERVIDOR rola (d100, d20, dados de perda, dados de
-                  caçada…) e grava junto com a operação: repetir a
+     rolagem      o SERVIDOR rola (d100, d20, dados de perda…) e grava junto com a operação: repetir a
                   operação (mesmo opId) devolve o MESMO resultado, e
                   reabrir a tela nunca rola de novo
      aplicação    toda consequência fica pendente até o mestre confirmar
                   (acidente, encontros a mais, perda de recurso, estado do
                   veículo). Perda e dano de personagem são REGISTRADOS
                   com a natureza e o tipo; cada um aplica na ficha com a
-                  própria confirmação. As únicas escritas em ficha são as
-                  do cardápio do Sonnenblume (pontos temporários com a
-                  origem, que expiram no fim da missão).
+                  própria confirmação. A viagem não escreve em ficha.
 
    Toda operação vira uma linha do histórico com autor, hora e os
    EFEITOS que causou; desfazer devolve esses efeitos (deltas nos
    contadores, estados antigos nos campos, registros marcados como
-   desfeitos) e também o que foi escrito nas fichas.
+   desfeitos).
 
    Este arquivo é copiado em backend/Ordem.gs (entre os marcadores
    ">>> js/ordem/viagens.js" e "<<<"): o servidor aplica as operações com
@@ -52,7 +48,7 @@
   var MAX_ACIDENTES = 30;
   var MAX_TRECHOS = 40;
   var MAX_HISTORICO = 100;
-  var MAX_AGENTES = 12;
+  var MAX_NOTAS = 6000;
   var ID = /^[A-Za-z0-9_.:-]{1,80}$/;
 
   function texto(v, n) { return String(v === undefined || v === null ? "" : v).replace(/[\u0000-\u001F]/g, " ").slice(0, n || 120); }
@@ -447,102 +443,6 @@
   }
 
   /* =================================================================
-     CARCAÇAS VERMELHAS (p. 60–91)
-     ================================================================= */
-
-  var MISSAO = {
-    nome: "Carcaças Vermelhas", paginas: "60–91",
-    orientacao: "Missão para quatro agentes de NEX 20% (operadores), com 20 pontos de prestígio. Usa as regras de Mestrando nas Estradas (p. 34) com os encontros já fixados; funciona melhor só com o livro básico (p. 62).",
-    perseguicaoInicial: 6,
-    roteiro: { padrao: [1, 2, 3, 4, 5, 6, 7], imprudente: [1, 2, 3, 4, 7] },
-  };
-
-  var CENAS = [
-    { n: 1, nome: "Cena 1 · A largada", paginas: "67–68", decisoes: [
-      { chave: "padrao", rotulo: "Saíram na velocidade padrão", perseguicao: -1 },
-      { chave: "imprudente", rotulo: "Saíram na velocidade imprudente", perseguicao: 1, caca: 1 },
-    ] },
-    { n: 2, nome: "Cena 2 · Caranchos do Asfalto e Nicole", paginas: "69–75", decisoes: [
-      { chave: "ignorar", rotulo: "Ignoraram o encontro", perseguicao: 1, caca: 1 },
-      { chave: "parar", rotulo: "Pararam", perseguicao: -1 },
-      { chave: "infoIrmaos", rotulo: "Informações de Bruna e Rômulo", perseguicao: 1, caca: 2 },
-      { chave: "infoNicole", rotulo: "Informações de Nicole", perseguicao: 1, caca: 2 },
-      { chave: "pessoaQuerida", rotulo: "Confirmaram a pessoa querida entre os reféns", caca: 1 },
-      { chave: "nicoleSegura", rotulo: "Deixaram Nicole em segurança", caca: 1 },
-      { chave: "tresAliados", rotulo: "Levaram os três aliados na perseguição", perseguicao: 1 },
-    ] },
-    { n: 3, nome: "Cena 3 · Posto Sonnenblume e a tempestade", paginas: "75–78", decisoes: [
-      { chave: "interludio", rotulo: "Interlúdio no posto (padrão)", perseguicao: -1, condicao: "fracos e frustrados até dormir, alimentar-se ou relaxar" },
-      { chave: "imprudente", rotulo: "Imprudente: passaram pelo posto", perseguicao: 1, condicao: "fracos e frustrados até o fim da missão" },
-      { chave: "semAcidenteComEstepe", rotulo: "Chuva forte (DT 30) e pneu (DT 20): sem acidente, com estepe", perseguicao: 1, caca: 1 },
-      { chave: "semAcidenteSemEstepe", rotulo: "Sem acidente e sem estepe", perseguicao: -1, caca: 1 },
-      { chave: "acidente", rotulo: "Houve acidente", perseguicao: -1, acidente: true },
-    ] },
-    { n: 4, nome: "Cena 4 · A viatura e Fredy", paginas: "79–82", decisoes: [
-      { chave: "ignorar", rotulo: "Ignoraram a fumaça", perseguicao: 1, caca: 1, nota: "Seguir para a Cena 5 (padrão) ou a Cena 7 (imprudente) — interpretação do RAMA: a volta à Cena 3 indicada na p. 79 contradiz o itinerário e a conclusão da p. 82." },
-      { chave: "parar", rotulo: "Pararam", perseguicao: -1 },
-      { chave: "infoFredy", rotulo: "Informações de Fredy", perseguicao: 1, caca: 2 },
-      { chave: "resgate", rotulo: "Priorizaram o resgate (com atraso)", perseguicao: -1, caca: 1 },
-      { chave: "perseguicao", rotulo: "Priorizaram a perseguição", perseguicao: 1 },
-    ] },
-    { n: 5, nome: "Cena 5 · A barreira", paginas: "83", decisoes: [
-      { chave: "parar", rotulo: "Pararam regularmente", perseguicao: -1 },
-    ], estendido: { chave: "barreira", rotulo: "Enfrentar a barreira", dt: 30, sucessos: 3, falhas: 3, derrotaPerseguicao: -1, porFalha: "tiros" } },
-    { n: 6, nome: "Cena 6 · O caminhoneiro desgovernado", paginas: "84–85", decisoes: [
-      { chave: "civis", rotulo: "Priorizaram os civis", perseguicao: -1, caca: 1 },
-      { chave: "perseguicao", rotulo: "Priorizaram a perseguição", perseguicao: 1 },
-      { chave: "continuar", rotulo: "Depois do acidente, continuaram", perseguicao: -1 },
-    ], estendido: { chave: "desastre", rotulo: "Evitar o desastre (inclui a Pilotagem do motorista)", dt: 30, sucessos: 5, falhas: 3, porFalha: "impacto", derrotaAcidente: "caminhao" } },
-    { n: 7, nome: "Cena 7 · O confronto final", paginas: "86–91", decisoes: [] },
-  ];
-  var POR_CENA = {};
-  CENAS.forEach(function (c) { POR_CENA[c.n] = c; });
-
-  var CARDAPIO = [
-    { chave: "apfelstrudel", nome: "Apfelstrudel", efeito: "+1d4 nos testes de resistência até o fim da missão", dado: "", recurso: "", pagina: 77 },
-    { chave: "biscoito", nome: "Biscoito amanteigado", efeito: "1d4 PE temporários", dado: "1d4", recurso: "pe", pagina: 77 },
-    { chave: "cuca", nome: "Cuca", efeito: "2d4 PV temporários", dado: "2d4", recurso: "pv", pagina: 77 },
-    { chave: "tortaMartaRocha", nome: "Torta Marta Rocha", efeito: "1d4 SAN temporários", dado: "1d4", recurso: "san", pagina: 77 },
-  ];
-  var POR_CARDAPIO = porChave(CARDAPIO);
-
-  var REMISSOES = [
-    { quem: "Carcaças Vermelhas (membros)", pagina: 93, como: "Transtornado assecla (Arquivos Secretos 1, p. 28) ou cultista investido (Ordem Paranormal RPG, p. 286), com rituais de Sangue." },
-    { quem: "Emanuel Schneider", pagina: 94, como: "Transtornado investido (Arquivos Secretos 1, p. 29) ou líder de culto (Ordem Paranormal RPG, p. 286), com rituais de Sangue." },
-    { quem: "Valentina Schneider", pagina: 98, como: "Transtornado investido (Arquivos Secretos 1, p. 29) ou líder de culto (Ordem Paranormal RPG, p. 286), com rituais de Sangue." },
-    { quem: "Bruna e Rômulo Machado", pagina: 92, como: "Policial de elite (Ordem Paranormal RPG, p. 287), com soqueira e revólver (Bruna) ou faca e revólver (Rômulo). Como aliados: perfis na biblioteca de Ordem." },
-    { quem: "Nicole Oliva da Silva", pagina: 96, como: "Civil; como aliada, perfil na biblioteca de Ordem." },
-    { quem: "Fredy e Letícia", pagina: 95, como: "Sem ficha numérica no pacote." },
-  ];
-
-  /* Reféns (p. 89): 14 vivos ao preparar (Nicole já foi resgatada); o
-     contador decide as mortes anteriores e o dado da pessoa querida. */
-  var REFENS_TOTAL = 14;
-  function refensPeloContador(c) {
-    var n = inteiro(c, 1, 10, 6);
-    if (n === 1) return { mortos: 10, vivos: 4, dado: 4 };
-    if (n <= 3) return { mortos: 8, vivos: 6, dado: 6 };
-    if (n <= 5) return { mortos: 6, vivos: 8, dado: 8 };
-    if (n <= 7) return { mortos: 4, vivos: 10, dado: 10 };
-    if (n <= 9) return { mortos: 2, vivos: 12, dado: 12 };
-    return { mortos: 0, vivos: 14, dado: 0 };
-  }
-
-  /* Falha de passageiro no confronto final (p. 87). */
-  var FALHAS_DO_PASSAGEIRO = [
-    { de: 1, ate: 4, nome: "Ritual ou poder paranormal", partes: [{ dado: "6d8", tipo: "Sangue" }], resistencia: { pericia: "fortitude", dt: 25, texto: "reduz à metade" } },
-    { de: 5, ate: 8, nome: "Taco com pregos ou pregador pneumático", partes: [{ dado: "3d6", tipo: "perfuração" }, { dado: "3d6", tipo: "Sangue" }], resistencia: { pericia: "reflexos", dt: 25, texto: "reduz à metade" } },
-    { de: 9, ate: 12, nome: "Corrente farpada ou serra", partes: [{ dado: "3d4", tipo: "corte" }, { dado: "3d4", tipo: "Sangue" }], resistencia: { pericia: "reflexos", dt: 25, texto: "reduz à metade" } },
-  ];
-  function falhaDoPassageiro(d12) {
-    var n = inteiro(d12, 1, 12, 1);
-    for (var i = 0; i < FALHAS_DO_PASSAGEIRO.length; i++) if (n >= FALHAS_DO_PASSAGEIRO[i].de && n <= FALHAS_DO_PASSAGEIRO[i].ate) return FALHAS_DO_PASSAGEIRO[i];
-    return FALHAS_DO_PASSAGEIRO[0];
-  }
-
-  var CONFRONTO = { dtPassageiro: 35, dtMotorista: 25, reducaoPorSucesso: 5, sucessos: 7, falhas: 3, carroceriaFechada: 5 };
-
-  /* =================================================================
      ESTADO
      ================================================================= */
 
@@ -620,11 +520,11 @@
   function normalizarEtapa(b) {
     var x = obj(b);
     var id = idOk(x.id);
-    if (!id || ["partida", "encontro", "fixo", "parada", "chegada", "cena"].indexOf(x.tipo) < 0) return null;
+    if (!id || ["partida", "encontro", "fixo", "parada", "chegada"].indexOf(x.tipo) < 0) return null;
     return {
       id: id, tipo: x.tipo, periodo: texto(x.periodo, 20), rotulo: texto(x.rotulo, 80),
       nota: texto(x.nota, 600), revelada: x.revelada === true, feita: x.feita === true,
-      origem: texto(x.origem, 120), cena: inteiro(x.cena, 0, 7, 0), desfeita: x.desfeita === true,
+      origem: texto(x.origem, 120), desfeita: x.desfeita === true,
     };
   }
 
@@ -658,11 +558,9 @@
       id: id, rotulo: texto(x.rotulo, 120), dt: inteiro(x.dt, 0, 99, 30), sucessos: inteiro(x.sucessos, 1, 20, 3), falhas: inteiro(x.falhas, 1, 20, 3),
       feitos: inteiro(x.feitos, 0, 20, 0), errados: inteiro(x.errados, 0, 20, 0),
       testes: lista(x.testes).map(normalizarTeste).slice(-40),
-      porFalha: ["", "tiros", "pe", "impacto"].indexOf(x.porFalha) >= 0 ? x.porFalha : "",
       vitoria: lista(x.vitoria).map(obj).slice(0, 6), derrota: lista(x.derrota).map(obj).slice(0, 6),
       fim: ["", "vitoria", "derrota"].indexOf(x.fim) >= 0 ? x.fim : "",
-      origem: texto(x.origem, 80), encontroId: idOk(x.encontroId), cena: inteiro(x.cena, 0, 7, 0), desfeito: x.desfeito === true,
-      derrotaPerseguicao: inteiro(x.derrotaPerseguicao, -3, 3, 0), derrotaAcidente: x.derrotaAcidente === "caminhao" ? "caminhao" : "",
+      origem: texto(x.origem, 80), encontroId: idOk(x.encontroId), desfeito: x.desfeito === true,
     };
   }
 
@@ -720,7 +618,7 @@
     if (outro && x.outro.d100) outro.d100 = inteiro(x.outro.d100, 1, 100, 1);
     var causa = obj(x.causa);
     return {
-      id: id, veiculoId: idOk(x.veiculoId), encontroId: idOk(x.encontroId), cena: inteiro(x.cena, 0, 7, 0),
+      id: id, veiculoId: idOk(x.veiculoId), encontroId: idOk(x.encontroId),
       causa: { imprudente: causa.imprudente === true, intoxicado: causa.intoxicado === true, semFreio: causa.semFreio === true, paranormal: causa.paranormal === true },
       outro: outro, semOutro: x.semOutro === true,
       pilotagem: x.pilotagem === null || x.pilotagem === undefined ? null : inteiro(x.pilotagem, -99, 999, 0),
@@ -741,75 +639,15 @@
     };
   }
 
-  function normalizarCarcacas(b) {
-    if (!b || typeof b !== "object") return null;
-    var x = obj(b);
-    var caca = {};
-    Object.keys(obj(x.caca)).forEach(function (k) { if (idOk(k)) caca[k] = inteiro(x.caca[k], 0, 99, 0); });
-    var decisoes = {};
-    Object.keys(obj(x.decisoes)).forEach(function (k) { if (/^c[1-7]\.[A-Za-z]{1,40}$/.test(k) && idOk(x.decisoes[k])) decisoes[k] = x.decisoes[k]; });
-    var son = {};
-    Object.keys(obj(x.sonnenblume)).forEach(function (k) {
-      var q = obj(x.sonnenblume[k]);
-      if (idOk(k) && POR_CARDAPIO[q.item]) son[k] = { item: q.item, valor: inteiro(q.valor, 0, 99, 0), op: idOk(q.op) };
-    });
-    var ex = x.explosao && typeof x.explosao === "object" ? x.explosao : null;
+  /* Uma viagem de quando o RAMA conduzia a missão pronta do livro: ficam a
+     viagem, o que já aconteceu nela e o que o mestre escreveu; o roteiro e os
+     contadores da missão saem. */
+  function semMissao(x) {
+    var velha = obj(x.carcacas), citadas = lista(x.encontros).map(function (e) { return obj(e).etapaId; });
     return {
-      id: idOk(x.id) || "cv",
-      iniciada: carimbo(x.iniciada), velocidade: x.velocidade === "imprudente" ? "imprudente" : "padrao",
-      agentes: lista(x.agentes).map(idOk).filter(Boolean).filter(function (v, i, t) { return t.indexOf(v) === i; }).slice(0, MAX_AGENTES),
-      perseguicao: inteiro(x.perseguicao, 1, 10, MISSAO.perseguicaoInicial),
-      caca: caca, cena: inteiro(x.cena, 1, 7, 1), cenasVistas: lista(x.cenasVistas).map(function (n) { return inteiro(n, 1, 7, 1); }).filter(function (v, i, t) { return t.indexOf(v) === i; }),
-      decisoes: decisoes, sonnenblume: son,
-      explosao: ex ? {
-        contador: inteiro(ex.contador, 0, 10, 10),
-        acoes: lista(ex.acoes).map(function (a) { var q = obj(a); return { id: idOk(q.id) || idOk(q.op), quem: texto(q.quem, 80), tipo: ["padrao", "movimento", "completa"].indexOf(q.tipo) >= 0 ? q.tipo : "padrao", op: idOk(q.op) }; }).slice(-40),
-        registro: idOk(ex.registro),
-      } : null,
-      estendidos: lista(x.estendidos).map(normalizarEstendido).filter(Boolean).slice(-12),
-      confronto: normalizarConfronto(x.confronto),
-      encerrada: carimbo(x.encerrada),
-      desfecho: x.desfecho && typeof x.desfecho === "object" ? { resultado: x.desfecho.resultado === "vitoria" ? "vitoria" : "derrota", texto: texto(x.desfecho.texto, 1200), em: carimbo(x.desfecho.em) } : null,
-      notas: texto(x.notas, 2000),
-    };
-  }
-
-  function normalizarConfronto(b) {
-    if (!b || typeof b !== "object") return null;
-    var x = obj(b);
-    var r = obj(x.refens);
-    var prog = {};
-    Object.keys(obj(x.progresso)).forEach(function (k) { if (idOk(k)) prog[k] = { sucessos: inteiro(x.progresso[k].sucessos, 0, 20, 0), falhas: inteiro(x.progresso[k].falhas, 0, 20, 0) }; });
-    var querida = {};
-    Object.keys(obj(x.querida)).forEach(function (k) {
-      var q = obj(x.querida[k]);
-      if (!idOk(k)) return;
-      querida[k] = { dado: inteiro(q.dado, 0, 12, 0), escolhido: q.escolhido === null || q.escolhido === undefined ? null : inteiro(q.escolhido, 1, 12, 1), rolado: q.rolado === null || q.rolado === undefined ? null : inteiro(q.rolado, 1, 12, 1),
-        estado: ["pendente", "viva", "morta"].indexOf(q.estado) >= 0 ? q.estado : "pendente", quando: texto(q.quando, 60) };
-    });
-    return {
-      preparado: carimbo(x.preparado), contador: inteiro(x.contador, 1, 10, 6),
-      refens: { total: REFENS_TOTAL, mortosAntes: inteiro(r.mortosAntes, 0, 14, 0), vivos: inteiro(r.vivos, 0, 14, 0) },
-      carroceriaAberta: x.carroceriaAberta === true, sacrificiosAtivos: x.sacrificiosAtivos !== false,
-      rodada: inteiro(x.rodada, 1, 99, 1),
-      rodadas: lista(x.rodadas).map(function (rd) {
-        var q = obj(rd);
-        var nr = inteiro(q.n, 1, 99, 1);
-        return {
-          id: "r" + nr, n: nr,
-          passageiros: lista(q.passageiros).map(function (p) {
-            var y = obj(p);
-            return { id: idOk(y.id), personagemId: idOk(y.personagemId), nome: texto(y.nome, 80), pericia: texto(y.pericia, 40), total: inteiro(y.total, -99, 999, 0), dt: inteiro(y.dt, 0, 99, 35),
-              sucesso: y.sucesso === true, impedir: y.impedir === true, registro: idOk(y.registro), desfeito: y.desfeito === true, d12: inteiro(y.d12, 0, 12, 0) };
-          }).filter(function (p) { return p.id; }).slice(0, 20),
-          motoristas: lista(q.motoristas).map(function (p) {
-            var y = obj(p);
-            return { id: idOk(y.id), veiculoId: idOk(y.veiculoId), total: inteiro(y.total, -99, 999, 0), dt: inteiro(y.dt, -99, 99, 25), sucesso: y.sucesso === true, desfeito: y.desfeito === true };
-          }).filter(function (p) { return p.id; }).slice(0, 8),
-          fim: q.fim && typeof q.fim === "object" ? { op: idOk(q.fim.op), sacrificado: q.fim.sacrificado === true, d4: inteiro(q.fim.d4, 0, 4, 0), querida: idOk(q.fim.querida), desfeito: q.fim.desfeito === true } : null,
-        };
-      }).slice(-40),
-      progresso: prog, querida: querida,
+      notas: [x.notas, velha.notas, obj(velha.desfecho).texto].map(function (t) { return texto(t, 2000).trim(); }).filter(Boolean).join(" · "),
+      etapas: lista(x.etapas).filter(function (e) { return obj(e).tipo !== "cena" || e.feita === true || citadas.indexOf(e.id) >= 0; })
+        .map(function (e) { return obj(e).tipo === "cena" ? Object.assign({}, e, { tipo: "fixo" }) : e; }),
     };
   }
 
@@ -818,6 +656,7 @@
     var id = idOk(x.id);
     if (!id) return null;
     var gr = x.granular && typeof x.granular === "object" ? x.granular : null;
+    if (x.carcacas) x = Object.assign({}, x, semMissao(x));
     return {
       id: id, nome: texto(x.nome, 80) || "Viagem", origem: texto(x.origem, 80), destino: texto(x.destino, 80),
       metodo: x.metodo === "granular" ? "granular" : "itinerario",
@@ -833,9 +672,8 @@
         trechos: unicoPorId(lista(gr.trechos).map(normalizarTrecho).filter(Boolean)).slice(-MAX_TRECHOS) } : null,
       pressagios: inteiro(x.pressagios, 0, 9, 0),
       emboscada: x.emboscada === true,
-      notas: texto(x.notas, 2000),
+      notas: texto(x.notas, MAX_NOTAS),
       criada: carimbo(x.criada), concluida: carimbo(x.concluida),
-      carcacas: normalizarCarcacas(x.carcacas),
     };
   }
 
@@ -846,7 +684,7 @@
     return {
       id: id, tipo: texto(x.tipo, 40), texto: texto(x.texto, 400), autor: texto(x.autor, 80), autorNome: texto(x.autorNome, 80),
       em: carimbo(x.em), viagem: idOk(x.viagem), privado: x.privado === true,
-      efeitos: lista(x.efeitos).map(function (e) { var q = obj(e); return q.tipo ? copia(q) : null; }).filter(Boolean).slice(0, 160),
+      efeitos: lista(x.efeitos).map(function (e) { var q = obj(e); return q.tipo && q.tipo !== "ficha" && String(q.caminho || "").indexOf("/carcacas") < 0 ? copia(q) : null; }).filter(Boolean).slice(0, 160),
       resultado: x.resultado && typeof x.resultado === "object" ? copia(x.resultado) : null,
       desfeitoEm: carimbo(x.desfeitoEm), desfeitoPor: texto(x.desfeitoPor, 80), desfaz: idOk(x.desfaz),
     };
@@ -933,8 +771,6 @@
        { tipo: "set", caminho, antes, depois }  campo
        { tipo: "marca", caminho }          registro adicionado: desfazer
                                            marca `desfeito`
-       { tipo: "ficha", personagemId, id } escrita numa ficha (o servidor
-                                           desfaz na ficha)
      O caminho é montado AQUI, nunca recebido do navegador.
      ================================================================= */
 
@@ -958,7 +794,6 @@
     return true;
   }
 
-  var LIMITES = { perseguicao: [1, 10] };
   function somar(estado, efeitos, caminho, delta, min, max) {
     var atual = Number(ler(estado, caminho)) || 0;
     var novo = atual + delta;
@@ -995,7 +830,6 @@
   }
 
   function desfazerEfeitos(estado, efeitos) {
-    var fichas = [];
     efeitos.slice().reverse().forEach(function (e) {
       if (e.tipo === "delta") {
         var atual = Number(ler(estado, e.caminho)) || 0;
@@ -1014,11 +848,8 @@
       } else if (e.tipo === "marca") {
         var alvo = ler(estado, e.caminho);
         if (alvo && typeof alvo === "object") alvo.desfeito = true;
-      } else if (e.tipo === "ficha") {
-        fichas.push({ personagemId: e.personagemId, id: e.id });
       }
     });
-    return fichas;
   }
 
   /* =================================================================
@@ -1029,16 +860,16 @@
        personagens: [{ id, nome }]  (da campanha),
        vinculados (veículos do AS3, lidos das fichas),
        rolar(faces) → 1..faces, agora (ISO), opId }
-     Devolve { ok, motivo, resultado, fichas: [{ personagemId, acao,
-     dados }], privado } e muda `estado`. O histórico ganha a linha.
+     Devolve { ok, motivo, resultado, privado } e muda `estado`. O histórico
+     ganha a linha.
+
+     A operação que escreve por cima de um valor (notas, ocupantes) leva em `antes` o que a pessoa tinha na frente. Se já é outro,
+     outra tela mudou no meio, e volta { ok: false, conflito: true }.
      ================================================================= */
 
   var OPS_DO_MESTRE = ["ligar", "nova_viagem", "preparar", "selecionar", "veiculo", "etapa", "avancar", "revelar", "encontro", "encontro_teste",
     "encontro_decisao", "encontro_substituir", "consequencia", "estendido_teste", "acidente", "acidente_pilotagem", "acidente_aplicar",
-    "trecho", "consumo", "abastecer", "reserva", "resistencia", "concluir", "carcacas_iniciar", "perseguicao", "cena", "decisao",
-    "cena_estendido", "caca_conceder", "explosao", "explosao_acao", "explosao_atingidos", "confronto_preparar", "carroceria", "motorista", "rodada_fim",
-    "desfecho", "missao_encerrar", "notas", "desfazer"];
-  var OPS_DO_JOGADOR = ["caca_gastar", "sonnenblume", "passageiro", "querida"];
+    "trecho", "consumo", "abastecer", "reserva", "resistencia", "concluir", "notas", "desfazer"];
 
   function rolarExpr(rolar, expr) {
     var m = /^(\d{1,2})d(\d{1,3})$/.exec(String(expr || ""));
@@ -1055,15 +886,54 @@
   }
 
   function falha(m) { return { ok: false, motivo: m }; }
+
+  /* O texto de um valor, igual para o mesmo conteúdo em qualquer ordem. */
+  function canonico(v) {
+    if (Array.isArray(v)) return "[" + v.map(canonico).join(",") + "]";
+    if (v && typeof v === "object") return "{" + Object.keys(v).sort().map(function (k) { return k + ":" + canonico(v[k]); }).join(",") + "}";
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  var DO_PREPARO = ["nome", "origem", "destino", "notas", "emboscada", "modulo", "velocidade", "dias", "metodo"];
+  /* { caminho: valor } do que esta operação vai escrever por cima, na viagem
+     que a pessoa está vendo, e qual é ela: as operações valem para a atual. */
+  function antesDe(vg, op) {
+    var saida = {}, base = vg ? "viagens/" + vg.id + "/" : "", x;
+    function por(alvo, caminho, chaves) { chaves.forEach(function (k) { if (alvo && alvo[k] !== undefined) saida[base + caminho + k] = copia(alvo[k]); }); }
+    function daLista(l, id) { return lista(l).filter(function (i) { return i.id === id; })[0]; }
+    if (!vg) return saida;
+    saida.atual = vg.id;
+    if (op.tipo === "notas") por(vg, "", ["notas"]);
+    else if (op.tipo === "preparar") {
+      por(vg, "", DO_PREPARO.filter(function (k) { return op[k] !== undefined; }));
+      if (op.distancia !== undefined) por(vg.granular, "granular/", ["distancia"]);
+    } else if (op.tipo === "veiculo" && op.dados) por(daLista(vg.veiculos, op.veiculoId), "veiculos/" + op.veiculoId + "/", Object.keys(op.dados));
+    else if (op.tipo === "etapa" && op.acao === "editar") {
+      x = daLista(vg.etapas, op.etapaId);
+      por(x, "etapas/" + op.etapaId + "/", ["rotulo", "nota"].filter(function (k) { return op[k] !== undefined; }).concat(op.etapa !== undefined ? ["tipo"] : []));
+    } else if (op.tipo === "revelar") por(daLista(vg.etapas, op.etapaId), "etapas/" + op.etapaId + "/", ["revelada"]);
+    else if (op.tipo === "concluir") por(vg, "", ["concluida"]);
+    return saida;
+  }
+  function mudouNoMeio(estado, antes) {
+    return Object.keys(obj(antes)).slice(0, 20).some(function (c) { return canonico(ler(estado, c)) !== canonico(antes[c]); });
+  }
+  /* A operação `opId` já tinha valido, e um destes valores, que ela trocou, é
+     outro agora? */
+  function mudouDepois(estado, opId, caminhos) {
+    var h = estado.historico.filter(function (x) { return x.id === opId; })[0];
+    return !!h && h.efeitos.some(function (e) { return e.tipo === "set" && caminhos.indexOf(e.caminho) >= 0 && canonico(ler(estado, e.caminho)) !== canonico(e.depois); });
+  }
+
   function novoIdDe(ctx, sufixo) { return (String(ctx.opId || "op").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60) + "-" + sufixo).slice(0, 80); }
 
   function aplicar(estado, op, ctx) {
     var o = obj(op);
     var tipo = String(o.tipo || "");
     var mestre = ctx.papel === "mestre";
-    if (OPS_DO_MESTRE.indexOf(tipo) < 0 && OPS_DO_JOGADOR.indexOf(tipo) < 0) return falha("Operação desconhecida.");
-    if (OPS_DO_MESTRE.indexOf(tipo) >= 0 && !mestre) return falha("Só o mestre faz isso.");
+    if (OPS_DO_MESTRE.indexOf(tipo) < 0) return falha("Operação desconhecida.");
+    if (!mestre) return falha("Só o mestre faz isso.");
     if (tipo !== "ligar" && tipo !== "desfazer" && !estado.ativo) return falha("As viagens estão desligadas nesta campanha.");
+    if (mudouNoMeio(estado, o.antes)) return { ok: false, conflito: true, motivo: "Mudou em outra tela." };
     var efeitos = [];
     var r = OPS[tipo](estado, o, ctx, efeitos);
     if (!r || !r.ok) return r || falha("Não deu para aplicar.");
@@ -1074,11 +944,10 @@
       }));
       estado.historico = estado.historico.slice(-MAX_HISTORICO);
     }
-    return { ok: true, resultado: r.resultado || null, texto: r.texto || "", fichas: r.fichas || [], privado: !!r.privado };
+    return { ok: true, resultado: r.resultado || null, texto: r.texto || "", privado: !!r.privado };
   }
 
   function exigirViagem(estado) { var v = viagemAtual(estado); return v; }
-  function exigirMissao(estado) { var v = viagemAtual(estado); return v && v.carcacas ? v : null; }
   function caminhoDaViagem(estado) { return "viagens/" + estado.atual; }
 
   var OPS = {
@@ -1129,7 +998,7 @@
         if (o.metodo === "granular" && !vg.granular) definir(estado, efeitos, base + "/granular", { distancia: inteiro(o.distancia, 0, 99999, 0), percorrido: 0, dt: 10, trechos: [] });
       }
       if (o.distancia !== undefined && vg.granular) definir(estado, efeitos, base + "/granular/distancia", inteiro(o.distancia, 0, 99999, 0));
-      if (remontar && !vg.carcacas) {
+      if (remontar) {
         var feitas = vg.etapas.filter(function (e) { return e.feita; });
         var novas = montarEtapas(vg, ctx).filter(function (e) { return !feitas.length || e.tipo !== "partida"; });
         vg.etapas.filter(function (e) { return !e.feita && e.tipo !== "fixo"; }).map(function (e) { return e.id; }).forEach(function (id) { retirar(estado, efeitos, base + "/etapas", id); });
@@ -1369,16 +1238,6 @@
       var feitos = x.feitos + (sucesso ? 1 : 0), errados = x.errados + (sucesso ? 0 : 1);
       var resultado = { sucesso: sucesso, feitos: feitos, errados: errados };
       var txt = x.rotulo + ": " + (o.por ? texto(o.por, 40) + " " : "") + total + " contra DT " + x.dt + " — " + (sucesso ? "sucesso" : "falha") + " (" + feitos + "/" + x.sucessos + " sucessos, " + errados + "/" + x.falhas + " falhas).";
-      /* Falha que custa (missão): cada falha, uma perda ou dano para
-         todos os agentes, rolada aqui. */
-      if (!sucesso && x.porFalha && vg.carcacas) {
-        var porFalha = x.porFalha === "impacto" ? { tipo: "dano", partes: [{ dado: "2d6", tipo: "impacto" }], rotulo: "2d6 de impacto" }
-          : x.porFalha === "tiros" ? { tipo: "perda", partes: [{ dado: o.semTiros ? "1d6" : "1d8", recurso: o.semTiros ? "pe" : "pv" }], rotulo: o.semTiros ? "1d6 PE" : "1d8 PV (com tiros)" }
-          : { tipo: "perda", partes: [{ dado: "1d6", recurso: "pe" }], rotulo: "1d6 PE" };
-        var reg = registrarPerda(estado, efeitos, vg, { tipo: porFalha.tipo, origem: x.rotulo + " · falha", alvo: "agentes", partes: porFalha.partes }, ctx);
-        resultado.registro = reg.id;
-        txt += " Cada agente: " + porFalha.rotulo + ".";
-      }
       if (feitos >= x.sucessos) {
         definir(estado, efeitos, achado.caminho + "/fim", "vitoria");
         proporDoEstendido(estado, efeitos, vg, x, x.vitoria, ctx);
@@ -1386,9 +1245,7 @@
       } else if (errados >= x.falhas) {
         definir(estado, efeitos, achado.caminho + "/fim", "derrota");
         proporDoEstendido(estado, efeitos, vg, x, x.derrota, ctx);
-        if (vg.carcacas && x.derrotaPerseguicao) { somar(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/perseguicao", x.derrotaPerseguicao, 1, 10); txt += " Contador de perseguição " + x.derrotaPerseguicao + "."; }
-        txt += " Fracasso total." + (x.derrotaAcidente ? " Acidente contra um caminhão: abra a resolução do acidente (e, se continuarem, −1 no contador)." : "");
-        resultado.acidente = x.derrotaAcidente || "";
+        txt += " Fracasso total.";
       }
       return { ok: true, texto: txt, resultado: resultado };
     },
@@ -1402,7 +1259,7 @@
       if (o.outro === "sortear") outro = outroEnvolvido(ctx.rolar(100));
       else if (o.outro) outro = outroPorChave(o.outro);
       var c = obj(o.causa);
-      var acid = normalizarAcidente({ id: novoIdDe(ctx, "ac"), veiculoId: v.id, encontroId: o.encontroId, cena: o.cena,
+      var acid = normalizarAcidente({ id: novoIdDe(ctx, "ac"), veiculoId: v.id, encontroId: o.encontroId,
         causa: { imprudente: c.imprudente !== undefined ? c.imprudente === true : vg.velocidade === "imprudente", intoxicado: c.intoxicado !== undefined ? c.intoxicado === true : v.intoxicado,
           semFreio: c.semFreio !== undefined ? c.semFreio === true : v.penalidades.some(function (p) { return p.chave === "semFreio"; }), paranormal: c.paranormal === true },
         outro: outro, semOutro: !outro });
@@ -1519,346 +1376,29 @@
 
     notas: function (estado, o, ctx, efeitos) {
       var vg = exigirViagem(estado); if (!vg) return falha("Nenhuma viagem.");
-      if (vg.carcacas && o.missao) definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/notas", texto(o.texto, 2000));
-      else definir(estado, efeitos, caminhoDaViagem(estado) + "/notas", texto(o.texto, 2000));
+      definir(estado, efeitos, caminhoDaViagem(estado) + "/notas", texto(o.texto, MAX_NOTAS));
       return { ok: true, texto: "Notas do mestre atualizadas.", privado: true };
     },
 
-    /* ---------------- Carcaças Vermelhas ---------------- */
-
-    carcacas_iniciar: function (estado, o, ctx, efeitos) {
-      var vel = o.velocidade === "imprudente" ? "imprudente" : "padrao";
-      var id = novoIdDe(ctx, "cv");
-      var vg = normalizarViagem({ id: id, nome: MISSAO.nome, origem: texto(o.origem, 80) || "Serra Gaúcha", destino: texto(o.destino, 80), modulo: "longa", velocidade: vel, criada: ctx.agora, etapas: [] });
-      vg.etapas = [normalizarEtapa({ id: id + "-p", tipo: "partida", rotulo: "Partida", revelada: true })].concat(MISSAO.roteiro[vel].map(function (n) {
-        return normalizarEtapa({ id: id + "-c" + n, tipo: "cena", cena: n, rotulo: POR_CENA[n].nome, origem: ref(POR_CENA[n].paginas) });
-      }));
-      var agentes = lista(o.agentes).map(idOk).filter(function (pid) { return lista(ctx.personagens).some(function (p) { return p.id === pid; }); }).slice(0, MAX_AGENTES);
-      var caca = {};
-      agentes.forEach(function (pid) { caca[pid] = 0; });
-      vg.carcacas = normalizarCarcacas({ id: id, iniciada: ctx.agora, velocidade: vel, agentes: agentes, perseguicao: MISSAO.perseguicaoInicial, caca: caca, cena: 1, cenasVistas: [1] });
-      adicionar(estado, efeitos, "viagens", vg, null, MAX_VIAGENS);
-      definir(estado, efeitos, "atual", vg.id);
-      return { ok: true, texto: "Carcaças Vermelhas iniciada (" + (vel === "imprudente" ? "velocidade imprudente: cenas 1, 2, 3, 4 e 7" : "velocidade padrão: cenas 1 a 7") + "). Contador de perseguição em 6." };
-    },
-
-    perseguicao: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      var d = inteiro(o.delta, -9, 9, 0);
-      if (!d) return falha("Informe o aumento ou a redução.");
-      var real = somar(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/perseguicao", d, 1, 10);
-      var atual = vg.carcacas.perseguicao;
-      return { ok: true, texto: "Contador de perseguição " + (d > 0 ? "+" : "") + d + (real !== d ? " (limitado: " + (real > 0 ? "+" : "") + real + ")" : "") + " → " + atual + (o.origem ? " · " + texto(o.origem, 120) : "") + "." };
-    },
-
-    cena: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      var n = inteiro(o.cena, 1, 7, 1);
-      definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/cena", n);
-      if (vg.carcacas.cenasVistas.indexOf(n) < 0) definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/cenasVistas", vg.carcacas.cenasVistas.concat([n]));
-      var et = vg.etapas.filter(function (e) { return e.tipo === "cena" && e.cena === n; })[0];
-      if (et) {
-        vg.etapas.forEach(function (e) { if ((e.tipo === "partida" || (e.tipo === "cena" && e.cena < n && MISSAO.roteiro[vg.carcacas.velocidade].indexOf(e.cena) < MISSAO.roteiro[vg.carcacas.velocidade].indexOf(n))) && !e.feita) definir(estado, efeitos, caminhoDaViagem(estado) + "/etapas/" + e.id + "/feita", true); });
-        definir(estado, efeitos, caminhoDaViagem(estado) + "/etapas/" + et.id + "/revelada", true);
-      }
-      return { ok: true, texto: "Cena atual: " + POR_CENA[n].nome + " (" + ref(POR_CENA[n].paginas) + ")." };
-    },
-
-    /* Uma escolha do roteiro de apoio: os efeitos dela, uma vez só. */
-    decisao: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      var cena = POR_CENA[inteiro(o.cena, 1, 7, 1)];
-      var d = cena && cena.decisoes.filter(function (x) { return x.chave === o.decisao; })[0];
-      if (!d) return falha("Escolha desconhecida.");
-      var chave = "c" + cena.n + "." + d.chave;
-      if (vg.carcacas.decisoes[chave]) return falha("Essa escolha já foi registrada. Desfaça para corrigir.");
-      var base = caminhoDaViagem(estado) + "/carcacas";
-      definir(estado, efeitos, base + "/decisoes/" + chave, ctx.opId);
-      var partes = [];
-      if (d.perseguicao) { var real = somar(estado, efeitos, base + "/perseguicao", d.perseguicao, 1, 10); partes.push("perseguição " + (d.perseguicao > 0 ? "+" : "") + d.perseguicao + (real !== d.perseguicao ? " (limite)" : "") + " → " + vg.carcacas.perseguicao); }
-      if (d.caca) { vg.carcacas.agentes.forEach(function (pid) { somar(estado, efeitos, base + "/caca/" + pid, d.caca, 0, 99); }); partes.push("+" + d.caca + " dado(s) de caçada por agente"); }
-      if (d.condicao) partes.push("agentes " + d.condicao);
-      if (d.nota) partes.push(d.nota);
-      return { ok: true, texto: cena.nome + " — " + d.rotulo + (partes.length ? ": " + partes.join("; ") : "") + ".", resultado: { acidente: !!d.acidente } };
-    },
-
-    /* O teste estendido em grupo de uma cena (5: a barreira; 6: o
-       caminhoneiro), com o custo de cada falha. */
-    cena_estendido: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      var cena = POR_CENA[inteiro(o.cena, 1, 7, 1)];
-      if (!cena || !cena.estendido) return falha("Essa cena não tem teste estendido.");
-      if (vg.carcacas.estendidos.some(function (x) { return x.cena === cena.n && !x.desfeito; })) return falha("O teste estendido desta cena já começou.");
-      var e = cena.estendido;
-      var x = criarEstendido(estado, efeitos, vg, { rotulo: e.rotulo, dt: e.dt, sucessos: e.sucessos, falhas: e.falhas, porFalha: e.porFalha, cena: cena.n, carcacas: true,
-        derrotaPerseguicao: e.derrotaPerseguicao || 0, derrotaAcidente: e.derrotaAcidente || "" }, null, ctx);
-      return { ok: true, texto: cena.nome + ": " + e.rotulo + " — teste estendido em grupo, DT " + e.dt + ", " + e.sucessos + " sucessos antes de " + e.falhas + " falhas.", resultado: { estendidoId: x.id } };
-    },
-
-    caca_conceder: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      var n = inteiro(o.quantidade, -20, 20, 0); if (!n) return falha("Informe a quantidade.");
-      var alvos = o.personagemId ? [o.personagemId] : vg.carcacas.agentes;
-      alvos = alvos.filter(function (pid) { return vg.carcacas.agentes.indexOf(pid) >= 0; });
-      if (!alvos.length) return falha("Nenhum agente da missão.");
-      alvos.forEach(function (pid) { somar(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/caca/" + pid, n, 0, 99); });
-      return { ok: true, texto: (n > 0 ? "+" : "") + n + " dado(s) de caçada para " + (o.personagemId ? nomeDe(ctx, o.personagemId) : "cada agente") + (o.origem ? " · " + texto(o.origem, 120) : "") + "." };
-    },
-
-    /* O agente gasta dados de caçada num teste (p. 62): +1d4 cada, ou
-       +1d6 contra um Carcaça Vermelha. O servidor rola; repetir a mesma
-       operação devolve o resultado gravado. */
-    caca_gastar: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      var pid = idOk(o.personagemId);
-      if (vg.carcacas.agentes.indexOf(pid) < 0) return falha("Esse personagem não é agente da missão.");
-      if (ctx.papel !== "mestre" && lista(ctx.meus).indexOf(pid) < 0) return falha("Só o dono do agente (ou o mestre) gasta os dados dele.");
-      if (vg.carcacas.encerrada) return falha("A missão terminou.");
-      var q = inteiro(o.quantidade, 1, 20, 1);
-      var saldo = vg.carcacas.caca[pid] || 0;
-      if (q > saldo) return falha("Saldo insuficiente: " + saldo + " dado(s) de caçada.");
-      var faces = o.contraCarcaca === true ? 6 : 4;
-      var rol = rolarExpr(ctx.rolar, q + "d" + faces);
-      somar(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/caca/" + pid, -q, 0, 99);
-      var teste = texto(o.teste, 80);
-      return { ok: true, texto: nomeDe(ctx, pid) + " gastou " + q + " dado(s) de caçada" + (teste ? " em " + teste : "") + (o.contraCarcaca ? " contra um Carcaça Vermelha" : "") + ": +" + q + "d" + faces + " = " + rol.total + " (" + rol.valores.join(", ") + "). Saldo: " + (saldo - q) + ".",
-        resultado: { personagemId: pid, quantidade: q, faces: faces, valores: rol.valores, total: rol.total, saldo: saldo - q, teste: teste, rolagem: texto(o.rolagem, 80) } };
-    },
-
-    /* Cardápio do Sonnenblume (p. 77): uma escolha por agente. Os pontos
-       temporários vão para a ficha, com a origem, e expiram no fim da
-       missão (ou ao serem consumidos). */
-    sonnenblume: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      var pid = idOk(o.personagemId);
-      if (vg.carcacas.agentes.indexOf(pid) < 0) return falha("Esse personagem não é agente da missão.");
-      if (ctx.papel !== "mestre" && lista(ctx.meus).indexOf(pid) < 0) return falha("Só o dono do agente (ou o mestre) escolhe por ele.");
-      if (vg.carcacas.encerrada) return falha("A missão terminou.");
-      var item = POR_CARDAPIO[o.item]; if (!item) return falha("Item desconhecido do cardápio.");
-      if (vg.carcacas.sonnenblume[pid]) return falha(nomeDe(ctx, pid) + " já se alimentou no Sonnenblume.");
-      var rol = item.dado ? rolarExpr(ctx.rolar, item.dado) : null;
-      var idFicha = novoIdDe(ctx, "sb");
-      definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/sonnenblume/" + pid, { item: item.chave, valor: rol ? rol.total : 0, op: ctx.opId });
-      var origem = "Sonnenblume · " + item.nome + " (" + ref(77) + ")";
-      var ficha = item.recurso
-        ? { personagemId: pid, acao: "temporario", dados: { id: idFicha, recurso: item.recurso, valor: rol.total, origem: origem, missao: vg.carcacas.id } }
-        : { personagemId: pid, acao: "efeito", dados: { id: idFicha, chave: item.chave, origem: origem, missao: vg.carcacas.id } };
-      efeitos.push({ tipo: "ficha", personagemId: pid, id: idFicha });
-      return { ok: true, texto: nomeDe(ctx, pid) + " comeu " + item.nome + ": " + (rol ? rol.total + " " + item.recurso.toUpperCase() + " temporários (" + item.dado + " = " + rol.valores.join(" + ") + "), até o fim da missão" : item.efeito) + ".",
-        fichas: [ficha], resultado: { item: item.chave, valor: rol ? rol.total : 0 } };
-    },
-
-    /* A explosão da Cena 4 (p. 79–80). */
-    explosao: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      if (vg.carcacas.explosao && !o.reiniciar) return falha("A contagem já começou.");
-      definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/explosao", { contador: 10, acoes: [], registro: "" });
-      return { ok: true, texto: "A viatura vai explodir: contador em 10 (ação padrão ou de movimento −1, completa −2)." };
-    },
-
-    explosao_acao: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg || !vg.carcacas.explosao) return falha("A contagem da explosão não começou.");
-      var ex = vg.carcacas.explosao;
-      if (ex.contador <= 0) return falha("Já explodiu.");
-      var tipoA = ["padrao", "movimento", "completa"].indexOf(o.acao) >= 0 ? o.acao : "padrao";
-      var base = caminhoDaViagem(estado) + "/carcacas/explosao";
-      var real = somar(estado, efeitos, base + "/contador", tipoA === "completa" ? -2 : -1, 0, 10);
-      adicionar(estado, efeitos, base + "/acoes", { id: ctx.opId, quem: texto(o.quem, 80), tipo: tipoA, op: ctx.opId }, null, 40);
-      var restante = ex.contador;
-      return { ok: true, texto: "Explosão: " + (texto(o.quem, 40) || "alguém") + " usou uma ação " + ({ padrao: "padrão", movimento: "de movimento", completa: "completa" })[tipoA] + " (" + real + ") → " + restante + (restante <= 0 ? ". BUM! Escolha quem estava no raio de 6 m." : ".") };
-    },
-
-    explosao_atingidos: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg || !vg.carcacas.explosao) return falha("A contagem da explosão não começou.");
-      var ex = vg.carcacas.explosao;
-      if (ex.contador > 0) return falha("Ainda não explodiu.");
-      if (ex.registro) return falha("O dano da explosão já foi rolado. Desfaça para refazer.");
-      var alvos = lista(o.personagens).map(idOk).filter(Boolean);
-      var nomes = lista(o.outros).map(function (n) { return texto(n, 80); }).filter(Boolean).slice(0, 12);
-      if (!alvos.length && !nomes.length) return falha("Escolha quem estava no raio de 6 m.");
-      var reg = registrarPerda(estado, efeitos, vg, { tipo: "dano", origem: "Explosão da viatura (" + ref(80) + ")", alvosExplicitos: alvos, nomes: nomes, unico: true,
-        partes: [{ dado: "6d6", tipo: "fogo" }, { dado: "6d6", tipo: "impacto" }], condicao: "em chamas", resistencia: { pericia: "reflexos", dt: 25, texto: "reduz à metade e evita em chamas" } }, ctx);
-      definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/explosao/registro", reg.id);
-      return { ok: true, texto: "Explosão: 12d6 (6d6 de fogo + 6d6 de impacto) e em chamas para quem estava no raio; Reflexos DT 25 reduz à metade e evita a condição.", resultado: { registro: reg.id } };
-    },
-
-    /* O confronto final (p. 86–91). */
-    confronto_preparar: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      if (vg.carcacas.confronto) return falha("O confronto final já foi preparado (os reféns não são sorteados de novo).");
-      var cont = vg.carcacas.perseguicao;
-      var r = refensPeloContador(cont);
-      var querida = {};
-      vg.carcacas.agentes.forEach(function (pid) { querida[pid] = { dado: r.dado, escolhido: null, rolado: null, estado: r.dado ? "pendente" : "viva", quando: r.dado ? "" : "contador 10: ninguém foi sacrificado ainda" }; });
-      var prog = {};
-      vg.veiculos.forEach(function (v) { prog[v.id] = { sucessos: 0, falhas: 0 }; });
-      definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/confronto", normalizarConfronto({ preparado: ctx.agora, contador: cont, refens: { mortosAntes: r.mortos, vivos: r.vivos },
-        carroceriaAberta: false, sacrificiosAtivos: r.vivos > 0, rodada: 1, rodadas: [{ id: "r1", n: 1, passageiros: [], motoristas: [] }], progresso: prog, querida: querida }));
-      if (vg.carcacas.cena !== 7) definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/cena", 7);
-      return { ok: true, texto: "Confronto final preparado com o contador em " + cont + ": " + r.mortos + " reféns já sacrificados, " + r.vivos + " vivos" + (r.dado ? " (pessoa querida: d" + r.dado + ")" : " (ninguém foi sacrificado ainda)") + "." };
-    },
-
-    querida: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg || !vg.carcacas.confronto) return falha("O confronto final não foi preparado.");
-      var pid = idOk(o.personagemId);
-      var q = vg.carcacas.confronto.querida[pid]; if (!q) return falha("Esse personagem não é agente da missão.");
-      if (ctx.papel !== "mestre" && lista(ctx.meus).indexOf(pid) < 0) return falha("Só o dono do agente (ou o mestre) rola por ele.");
-      if (q.estado !== "pendente" || q.rolado !== null) return falha("A pessoa querida de " + nomeDe(ctx, pid) + " já foi verificada.");
-      var esc = inteiro(o.escolhido, 1, q.dado, 1);
-      var rolado = ctx.rolar(q.dado);
-      var morta = rolado === esc;
-      var base = caminhoDaViagem(estado) + "/carcacas/confronto/querida/" + pid;
-      definir(estado, efeitos, base, { dado: q.dado, escolhido: esc, rolado: rolado, estado: morta ? "morta" : "viva", quando: morta ? "antes do confronto" : "" });
-      return { ok: true, texto: nomeDe(ctx, pid) + " escolheu " + esc + " no d" + q.dado + " e saiu " + rolado + ": a pessoa querida " + (morta ? "já foi sacrificada." : "está viva na carroceria."), resultado: { rolado: rolado, morta: morta } };
-    },
-
-    carroceria: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg || !vg.carcacas.confronto) return falha("O confronto final não foi preparado.");
-      definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/confronto/carroceriaAberta", o.aberta === true);
-      if (o.sacrificios !== undefined) definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/confronto/sacrificiosAtivos", o.sacrificios === true);
-      return { ok: true, texto: (o.aberta ? "Carroceria aberta: impedir os sacrifícios volta à DT 35." : "Carroceria fechada: impedir os sacrifícios tem +5 na DT.") + (o.sacrificios === false ? " Sacrifícios interrompidos." : "") };
-    },
-
-    /* Um passageiro, uma vez por rodada (p. 86): DT 35, perícia
-       justificada, não repete a da rodada anterior. */
-    passageiro: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg || !vg.carcacas.confronto) return falha("O confronto final não foi preparado.");
-      var cf = vg.carcacas.confronto;
-      if (cf.desfecho || vg.carcacas.desfecho) return falha("O confronto terminou.");
-      var pid = idOk(o.personagemId);
-      if (vg.carcacas.agentes.indexOf(pid) < 0) return falha("Esse personagem não é agente da missão.");
-      if (ctx.papel !== "mestre" && lista(ctx.meus).indexOf(pid) < 0) return falha("Só o dono do agente (ou o mestre) registra o teste dele.");
-      var pericia = texto(o.pericia, 40).trim();
-      if (!pericia) return falha("Diga a perícia (e como ela protege o grupo ou ataca os Carcaças).");
-      var rodada = rodadaAtual(cf);
-      var ja = rodada.passageiros.filter(function (p) { return p.personagemId === pid && !p.desfeito; })[0];
-      if (ja) return falha(nomeDe(ctx, pid) + " já agiu como passageiro nesta rodada.");
-      var anterior = cf.rodadas.filter(function (r) { return r.n === rodada.n - 1; })[0];
-      var repetida = anterior && anterior.passageiros.some(function (p) { return p.personagemId === pid && !p.desfeito && p.pericia.toLowerCase() === pericia.toLowerCase(); });
-      if (repetida) return falha(pericia + " foi usada por " + nomeDe(ctx, pid) + " na rodada anterior: escolha outra perícia (p. 86).");
-      var impedir = o.impedir === true && cf.sacrificiosAtivos;
-      var dt = CONFRONTO.dtPassageiro + (impedir && !cf.carroceriaAberta ? CONFRONTO.carroceriaFechada : 0);
-      var total = inteiro(o.total, -99, 999, 0);
-      var sucesso = total >= dt;
-      var reg = { id: novoIdDe(ctx, "ps"), personagemId: pid, nome: nomeDe(ctx, pid), pericia: pericia, total: total, dt: dt, sucesso: sucesso, impedir: impedir, registro: "", d12: 0 };
-      var txt = reg.nome + " (passageiro, " + pericia + "): " + total + " contra DT " + dt + (impedir ? " para impedir os sacrifícios" + (!cf.carroceriaAberta ? " (+5, carroceria fechada)" : "") : "") + " — " + (sucesso ? "sucesso: a DT do motorista cai 5 nesta rodada" : "falha");
-      var base = caminhoDaViagem(estado) + "/carcacas/confronto";
-      if (!sucesso) {
-        var d12 = ctx.rolar(12);
-        var f = falhaDoPassageiro(d12);
-        var alvos = vg.carcacas.agentes;
-        var alvo = alvos[ctx.rolar(alvos.length) - 1];
-        var r = registrarPerda(estado, efeitos, vg, { tipo: "dano", origem: "Confronto final · falha de " + reg.nome + " (d12 " + d12 + "): " + f.nome, alvosExplicitos: [alvo], partes: f.partes.map(function (p) { return { dado: p.dado, tipo: p.tipo }; }), resistencia: f.resistencia }, ctx);
-        reg.registro = r.id; reg.d12 = d12;
-        txt += ". d12 " + d12 + ": " + f.nome + " em " + nomeDe(ctx, alvo) + " (" + f.partes.map(function (p) { return p.dado + " " + p.tipo; }).join(" + ") + "; " + f.resistencia.pericia + " DT " + f.resistencia.dt + " " + f.resistencia.texto + ")";
-      }
-      if (sucesso && impedir) { definir(estado, efeitos, base + "/sacrificiosAtivos", false); txt += ". Os sacrifícios param"; }
-      adicionar(estado, efeitos, base + "/rodadas/r" + rodada.n + "/passageiros", reg);
-      var sucessos = rodada.passageiros.filter(function (p) { return p.sucesso && !p.desfeito; }).length + (sucesso ? 1 : 0);
-      return { ok: true, texto: txt + ".", resultado: { sucesso: sucesso, dtMotorista: dtDoMotorista(sucessos) } };
-    },
-
-    motorista: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg || !vg.carcacas.confronto) return falha("O confronto final não foi preparado.");
-      var cf = vg.carcacas.confronto;
-      var v = veiculo(vg, o.veiculoId) || vg.veiculos[0]; if (!v) return falha("Nenhum veículo na viagem.");
-      var rodada = rodadaAtual(cf);
-      if (rodada.motoristas.some(function (m) { return m.veiculoId === v.id && !m.desfeito; })) return falha("O motorista de " + v.nome + " já testou nesta rodada.");
-      var prog = cf.progresso[v.id] || { sucessos: 0, falhas: 0 };
-      if (prog.sucessos >= CONFRONTO.sucessos || prog.falhas >= CONFRONTO.falhas) return falha("O teste estendido de " + v.nome + " já terminou.");
-      var sucessosP = rodada.passageiros.filter(function (p) { return p.sucesso && !p.desfeito; }).length;
-      var dt = dtDoMotorista(sucessosP);
-      var total = inteiro(o.total, -99, 999, 0);
-      var sucesso = total >= dt;
-      var base = caminhoDaViagem(estado) + "/carcacas/confronto";
-      if (!cf.progresso[v.id]) definir(estado, efeitos, base + "/progresso/" + v.id, { sucessos: 0, falhas: 0 });
-      somar(estado, efeitos, base + "/progresso/" + v.id + (sucesso ? "/sucessos" : "/falhas"), 1, 0, 20);
-      adicionar(estado, efeitos, base + "/rodadas/r" + rodada.n + "/motoristas", { id: novoIdDe(ctx, "mt"), veiculoId: v.id, total: total, dt: dt, sucesso: sucesso });
-      var p2 = cf.progresso[v.id];
-      var fim = p2.sucessos >= CONFRONTO.sucessos ? " Sete sucessos: vitória possível — o mestre confirma o desfecho." : p2.falhas >= CONFRONTO.falhas ? " Três falhas: derrota possível — o mestre confirma o desfecho." : "";
-      return { ok: true, texto: "Motorista de " + v.nome + ": Pilotagem " + total + " contra DT " + dt + (sucessosP ? " (25 − " + (sucessosP * 5) + " pelos passageiros)" : "") + " — " + (sucesso ? "sucesso" : "falha") + " (" + p2.sucessos + "/7 sucessos, " + p2.falhas + "/3 falhas)." + fim,
-        resultado: { sucesso: sucesso, dt: dt, progresso: p2 } };
-    },
-
-    /* Fim da rodada (p. 89): com reféns vivos e sacrifícios ativos, morre
-       um; 1 em 1d4 é a pessoa querida de um agente (entre as vivas,
-       sorteada). Uma vez por rodada. */
-    rodada_fim: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg || !vg.carcacas.confronto) return falha("O confronto final não foi preparado.");
-      var cf = vg.carcacas.confronto;
-      var rodada = rodadaAtual(cf);
-      if (o.rodada !== undefined && inteiro(o.rodada, 1, 99, 0) !== rodada.n) return falha("A rodada mudou. Atualize a tela.");
-      if (rodada.fim && !rodada.fim.desfeito) return falha("O fim desta rodada já foi aplicado.");
-      var base = caminhoDaViagem(estado) + "/carcacas/confronto";
-      var fim = { op: ctx.opId, sacrificado: false, d4: 0, querida: "" };
-      var txt = "Fim da rodada " + rodada.n;
-      if (cf.sacrificiosAtivos && cf.refens.vivos > 0) {
-        somar(estado, efeitos, base + "/refens/vivos", -1, 0, 14);
-        fim.sacrificado = true;
-        fim.d4 = ctx.rolar(4);
-        var vivas = Object.keys(cf.querida).filter(function (pid) { return cf.querida[pid].estado === "viva"; });
-        if (fim.d4 === 1 && vivas.length) {
-          fim.querida = vivas[ctx.rolar(vivas.length) - 1];
-          var q = cf.querida[fim.querida];
-          definir(estado, efeitos, base + "/querida/" + fim.querida, Object.assign({}, q, { estado: "morta", quando: "rodada " + rodada.n }));
-        }
-        txt += ": um refém foi sacrificado (" + cf.refens.vivos + " vivos). d4 " + fim.d4 + (fim.querida ? ": era a pessoa querida de " + nomeDe(ctx, fim.querida) + "." : vivas.length ? ": não era uma pessoa querida." : ".");
-      } else txt += cf.refens.vivos > 0 ? ": os sacrifícios estão interrompidos." : ": não há reféns vivos.";
-      definir(estado, efeitos, base + "/rodadas/r" + rodada.n + "/fim", fim);
-      adicionar(estado, efeitos, base + "/rodadas", { id: "r" + (rodada.n + 1), n: rodada.n + 1, passageiros: [], motoristas: [], fim: null }, null, 40);
-      somar(estado, efeitos, base + "/rodada", 1, 1, 99);
-      return { ok: true, texto: txt, resultado: { vivos: cf.refens.vivos, d4: fim.d4, querida: fim.querida } };
-    },
-
-    desfecho: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      var res = o.resultado === "vitoria" ? "vitoria" : "derrota";
-      definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/desfecho", { resultado: res, texto: texto(o.texto, 1200), em: ctx.agora });
-      return { ok: true, texto: res === "vitoria" ? "Desfecho: os agentes derrotam os Carcaças Vermelhas (p. 90). Sobreviventes: orientação de +5% de NEX e prestígio conforme as ações — aplique pelo fluxo de progressão de cada ficha." :
-        "Desfecho: derrota (p. 90–91). Resolva o acidente; o mestre confirma os destinos de personagens e reféns." };
-    },
-
-    /* Fim da missão: os temporários do Sonnenblume e o Apfelstrudel
-       expiram nas fichas. */
-    missao_encerrar: function (estado, o, ctx, efeitos) {
-      var vg = exigirMissao(estado); if (!vg) return falha("Nenhuma missão Carcaças Vermelhas.");
-      if (vg.carcacas.encerrada) return falha("A missão já foi encerrada.");
-      definir(estado, efeitos, caminhoDaViagem(estado) + "/carcacas/encerrada", ctx.agora);
-      var fichas = Object.keys(vg.carcacas.sonnenblume).map(function (pid) {
-        efeitos.push({ tipo: "ficha", personagemId: pid, id: "expirar:" + vg.carcacas.id });
-        return { personagemId: pid, acao: "expirar", dados: { missao: vg.carcacas.id, quando: ctx.agora, op: ctx.opId } };
-      });
-      return { ok: true, texto: "Missão encerrada. Os pontos temporários do Sonnenblume e o Apfelstrudel expiram.", fichas: fichas };
-    },
-
-    /* Desfazer uma operação: os efeitos dela voltam (e o que ela escreveu
-       nas fichas). A linha original fica, marcada. */
+    /* Desfazer uma operação: os efeitos dela voltam. A linha original
+       fica, marcada. */
     desfazer: function (estado, o, ctx) {
       var h = estado.historico.filter(function (x) { return x.id === o.alvo; })[0];
       if (!h) return falha("Operação desconhecida.");
       if (h.desfeitoEm) return falha("Essa operação já foi desfeita.");
       if (h.tipo === "desfazer") return falha("Desfazer um desfazer não é permitido: refaça a operação.");
       if (h.tipo === "ligar") return falha("Ligue ou desligue de novo pelas configurações.");
-      var fichas = desfazerEfeitos(estado, h.efeitos);
+      if (OPS_DO_MESTRE.indexOf(h.tipo) < 0) return falha("Essa ação era de uma parte que saiu do RAMA: fica só o registro.");
+      desfazerEfeitos(estado, h.efeitos);
       h.desfeitoEm = ctx.agora;
       h.desfeitoPor = texto(ctx.autorNome, 80);
-      return { ok: true, texto: "Desfeito: " + h.texto, desfaz: h.id,
-        fichas: fichas.map(function (f) { return { personagemId: f.personagemId, acao: String(f.id).indexOf("expirar:") === 0 ? "reverterExpiracao" : "desfazer", dados: { id: String(f.id).replace(/^expirar:/, ""), op: ctx.opId } }; }) };
+      return { ok: true, texto: "Desfeito: " + h.texto, desfaz: h.id };
     },
   };
 
-  function rodadaAtual(cf) {
-    var r = cf.rodadas.filter(function (x) { return x.n === cf.rodada; })[0];
-    if (!r) { r = { id: "r" + cf.rodada, n: cf.rodada, passageiros: [], motoristas: [], fim: null }; cf.rodadas.push(r); }
-    return r;
-  }
-  function dtDoMotorista(sucessosDosPassageiros) {
-    return CONFRONTO.dtMotorista - CONFRONTO.reducaoPorSucesso * Math.max(0, sucessosDosPassageiros || 0);
-  }
-
   function rotuloDaEtapa(e) {
     if (e.rotulo) return e.rotulo;
-    var nomes = { partida: "Partida", encontro: "Encontro aleatório", fixo: "Encontro fixo", parada: "Parada", chegada: "Chegada", cena: "Cena" };
+    var nomes = { partida: "Partida", encontro: "Encontro aleatório", fixo: "Encontro fixo", parada: "Parada", chegada: "Chegada" };
     return (nomes[e.tipo] || e.tipo) + (e.periodo ? " (" + e.periodo + ")" : "");
   }
 
@@ -1975,10 +1515,6 @@
   function acharEstendido(estado, vg, id) {
     var x = vg.estendidos.filter(function (e) { return e.id === id; })[0];
     if (x) return { x: x, caminho: "viagens/" + vg.id + "/estendidos/" + x.id };
-    if (vg.carcacas) {
-      x = vg.carcacas.estendidos.filter(function (e) { return e.id === id; })[0];
-      if (x) return { x: x, caminho: "viagens/" + vg.id + "/carcacas/estendidos/" + x.id };
-    }
     return null;
   }
 
@@ -1995,11 +1531,9 @@
   }
 
   function criarEstendido(estado, efeitos, vg, def, liga, ctx) {
-    var x = normalizarEstendido({ id: novoIdDe(ctx, "x" + (vg.estendidos.length + (vg.carcacas ? vg.carcacas.estendidos.length : 0) + 1)), rotulo: def.rotulo, dt: def.dt, sucessos: def.sucessos, falhas: def.falhas || 3,
-      vitoria: def.vitoria, derrota: def.derrota, porFalha: def.porFalha || "", encontroId: liga && liga.encontroId, cena: def.cena || 0,
-      derrotaPerseguicao: def.derrotaPerseguicao || 0, derrotaAcidente: def.derrotaAcidente || "" });
-    if (def.carcacas && vg.carcacas) adicionar(estado, efeitos, "viagens/" + vg.id + "/carcacas/estendidos", x, null, 12);
-    else adicionar(estado, efeitos, "viagens/" + vg.id + "/estendidos", x, null, 20);
+    var x = normalizarEstendido({ id: novoIdDe(ctx, "x" + (vg.estendidos.length + 1)), rotulo: def.rotulo, dt: def.dt, sucessos: def.sucessos, falhas: def.falhas || 3,
+      vitoria: def.vitoria, derrota: def.derrota, encontroId: liga && liga.encontroId });
+    adicionar(estado, efeitos, "viagens/" + vg.id + "/estendidos", x, null, 20);
     if (liga && liga.encontroId) {
       var cam = "viagens/" + vg.id + "/encontros/" + liga.encontroId + "/eventos/" + liga.indice + "/estendidos";
       var atual = lista(ler(estado, cam));
@@ -2009,10 +1543,6 @@
   }
 
   function proporDoEstendido(estado, efeitos, vg, x, cons, ctx) {
-    if (!x.encontroId) {
-      /* Da missão: só registra; o mestre aplica pelo roteiro. */
-      return;
-    }
     var enc = vg.encontros.filter(function (e) { return e.id === x.encontroId; })[0];
     if (!enc) return;
     var i = 0;
@@ -2026,14 +1556,11 @@
   function registrarPerda(estado, efeitos, vg, def, ctx) {
     var alvos = [];
     var v = def.veiculo || null;
-    if (def.alvosExplicitos) def.alvosExplicitos.forEach(function (pid) { alvos.push({ personagemId: pid, nome: nomeDe(ctx, pid) }); });
-    else if (def.alvo === "motorista") { var mv = v || vg.veiculos[0]; if (mv && (mv.motorista.personagemId || mv.motorista.nome)) alvos.push({ personagemId: mv.motorista.personagemId, nome: mv.motorista.personagemId ? nomeDe(ctx, mv.motorista.personagemId, mv.motorista.nome) : mv.motorista.nome }); }
-    else if (def.alvo === "agentes" && vg.carcacas) vg.carcacas.agentes.forEach(function (pid) { alvos.push({ personagemId: pid, nome: nomeDe(ctx, pid) }); });
+    if (def.alvo === "motorista") { var mv = v || vg.veiculos[0]; if (mv && (mv.motorista.personagemId || mv.motorista.nome)) alvos.push({ personagemId: mv.motorista.personagemId, nome: mv.motorista.personagemId ? nomeDe(ctx, mv.motorista.personagemId, mv.motorista.nome) : mv.motorista.nome }); }
     else {
       var vs = v ? [v] : vg.veiculos;
       vs.forEach(function (x) { x.ocupantes.forEach(function (p) { if (def.alvo === "agentes" && !p.personagemId) return; alvos.push({ personagemId: p.personagemId, nome: p.personagemId ? nomeDe(ctx, p.personagemId, p.nome) : p.nome }); }); });
     }
-    lista(def.nomes).forEach(function (n) { alvos.push({ personagemId: "", nome: n }); });
     if (!alvos.length) alvos.push({ personagemId: "", nome: def.alvo === "motorista" ? "Motorista" : "Ocupantes (sem lista)" });
     var unico = def.unico ? def.partes.map(function (p) { return rolarExpr(ctx.rolar, p.dado); }) : null;
     var registro = normalizarRegistroDeEfeito({
@@ -2140,13 +1667,12 @@
      A VISTA DO JOGADOR
      -----------------------------------------------------------------
      Sem notas do mestre, sem encontros futuros, sem etapas fixas ainda
-     não reveladas, sem as remissões da missão e sem as linhas privadas
+     não reveladas e sem as linhas privadas
      do histórico. Os registros que não envolvem personagem do jogador
      continuam (a mesa vê o que aconteceu na estrada).
      ================================================================= */
 
-  function vistaDoJogador(estado, meus) {
-    var mine = lista(meus);
+  function vistaDoJogador(estado) {
     var vg = viagemAtual(estado);
     var saida = { ativo: estado.ativo, viagem: null, historico: [] };
     if (!estado.ativo || !vg) return saida;
@@ -2155,9 +1681,9 @@
     var etapasVistas = vg.etapas.filter(function (e, i) {
       if (e.desfeita) return false;
       if (i <= idxAtual) return true;
-      return e.tipo === "partida" || e.tipo === "parada" || e.tipo === "chegada" || ((e.tipo === "fixo" || e.tipo === "cena") && e.revelada);
+      return e.tipo === "partida" || e.tipo === "parada" || e.tipo === "chegada" || (e.tipo === "fixo" && e.revelada);
     }).map(function (e) {
-      var esconder = (e.tipo === "fixo" || e.tipo === "cena") && !e.revelada;
+      var esconder = e.tipo === "fixo" && !e.revelada;
       return { id: e.id, tipo: esconder ? "encontro" : e.tipo, periodo: e.periodo, rotulo: esconder ? "Encontro" : e.rotulo, feita: e.feita, atual: e === atual, nota: e.revelada && e.tipo === "fixo" ? e.nota : "" };
     });
     var visiveis = {};
@@ -2171,20 +1697,9 @@
       registros: vg.registros.filter(function (r) { return !r.desfeito; }).map(function (r) { return copia(r); }),
       estendidos: vg.estendidos.filter(function (x) { return !x.desfeito; }).map(function (x) { return copia(x); }),
       granular: vg.granular ? { distancia: vg.granular.distancia, percorrido: vg.granular.percorrido, dt: vg.granular.dt, trechos: copia(vg.granular.trechos) } : null,
-      carcacas: null,
     };
-    if (vg.carcacas) {
-      var cv = vg.carcacas;
-      saida.viagem.carcacas = {
-        id: cv.id, iniciada: cv.iniciada, velocidade: cv.velocidade, agentes: cv.agentes.slice(), meus: cv.agentes.filter(function (pid) { return mine.indexOf(pid) >= 0; }),
-        perseguicao: cv.perseguicao, caca: copia(cv.caca), cena: cv.cena, cenasVistas: cv.cenasVistas.slice(),
-        sonnenblume: copia(cv.sonnenblume), explosao: cv.explosao ? { contador: cv.explosao.contador, acoes: copia(cv.explosao.acoes), registro: cv.explosao.registro } : null,
-        estendidos: cv.estendidos.filter(function (x) { return !x.desfeito; }).map(function (x) { return copia(x); }),
-        confronto: cv.confronto ? copia(cv.confronto) : null, encerrada: cv.encerrada, desfecho: cv.desfecho ? copia(cv.desfecho) : null,
-      };
-    }
     saida.historico = estado.historico.filter(function (h) { return !h.privado && (!h.viagem || h.viagem === vg.id); }).slice(-60).map(function (h) {
-      return { id: h.id, tipo: h.tipo, texto: h.texto, autorNome: h.autorNome, em: h.em, desfeitoEm: h.desfeitoEm, resultado: h.tipo === "caca_gastar" ? copia(h.resultado) : null };
+      return { id: h.id, tipo: h.tipo, texto: h.texto, autorNome: h.autorNome, em: h.em, desfeitoEm: h.desfeitoEm };
     });
     return saida;
   }
@@ -2195,120 +1710,15 @@
     return h ? { texto: h.texto, resultado: h.resultado } : null;
   }
 
-  /* =================================================================
-     NA FICHA (`ordem.arquivo11`): os temporários do Sonnenblume e o
-     Apfelstrudel, com a origem e a missão. Usado pelo servidor (que
-     escreve) e pela ficha (que normaliza e mostra).
-     ================================================================= */
-
-  var RECURSOS_TEMP = ["pv", "pe", "san"];
-
-  function normalizarArquivo11(bruto) {
-    var b = obj(bruto);
-    return {
-      temporarios: unicoPorId(lista(b.temporarios).map(function (t) {
-        var x = obj(t);
-        var id = idOk(x.id);
-        if (!id || RECURSOS_TEMP.indexOf(x.recurso) < 0) return null;
-        return { id: id, recurso: x.recurso, valor: inteiro(x.valor, 0, 999, 0), origem: texto(x.origem, 120), missao: idOk(x.missao),
-          expirado: carimbo(x.expirado), expirou: inteiro(x.expirou, 0, 999, 0), desfeito: x.desfeito === true };
-      }).filter(Boolean)).slice(-24),
-      efeitos: unicoPorId(lista(b.efeitos).map(function (t) {
-        var x = obj(t);
-        var id = idOk(x.id);
-        if (!id || !POR_CARDAPIO[x.chave]) return null;
-        return { id: id, chave: x.chave, origem: texto(x.origem, 120), missao: idOk(x.missao), expirado: carimbo(x.expirado), desfeito: x.desfeito === true };
-      }).filter(Boolean)).slice(-12),
-      usos: lista(b.usos).map(idOk).filter(Boolean).slice(-60),
-    };
-  }
-
-  /* Aplica numa ficha de Ordem (o bloco `ordem`) o que a operação pediu.
-     Devolve true se mudou. A mesma escrita duas vezes (id repetido) não
-     muda nada. */
-  function aplicarNaFicha(ordem, pedido) {
-    if (!ordem || typeof ordem !== "object") return false;
-    ordem.arquivo11 = normalizarArquivo11(ordem.arquivo11);
-    if (!ordem.temporarios || typeof ordem.temporarios !== "object") ordem.temporarios = { pv: 0, pe: 0, san: 0, defesa: 0, capacidade: 0 };
-    var a = ordem.arquivo11;
-    var d = obj(pedido.dados);
-    var t;
-    if (pedido.acao === "temporario") {
-      if (a.temporarios.some(function (x) { return x.id === d.id; })) return false;
-      var valor = inteiro(d.valor, 0, 999, 0);
-      ordem.temporarios[d.recurso] = Math.min(999, (inteiro(ordem.temporarios[d.recurso], 0, 999, 0)) + valor);
-      a.temporarios.push({ id: d.id, recurso: d.recurso, valor: valor, origem: texto(d.origem, 120), missao: idOk(d.missao), expirado: "", expirou: 0, desfeito: false });
-      return true;
-    }
-    if (pedido.acao === "efeito") {
-      if (a.efeitos.some(function (x) { return x.id === d.id; })) return false;
-      a.efeitos.push({ id: d.id, chave: d.chave, origem: texto(d.origem, 120), missao: idOk(d.missao), expirado: "", desfeito: false });
-      return true;
-    }
-    /* Expirar no fim da missão: sai o menor entre o que a origem deu e
-       os temporários daquele recurso que a ficha ainda tem (o consumido
-       já saiu; os permanentes não são tocados). */
-    if (pedido.acao === "expirar") {
-      var mudou = false;
-      a.temporarios.forEach(function (x) {
-        if (x.missao !== d.missao || x.expirado || x.desfeito) return;
-        var pool = inteiro(ordem.temporarios[x.recurso], 0, 999, 0);
-        var tira = Math.min(x.valor, pool);
-        ordem.temporarios[x.recurso] = pool - tira;
-        x.expirado = carimbo(d.quando) || new Date().toISOString();
-        x.expirou = tira;
-        mudou = true;
-      });
-      a.efeitos.forEach(function (x) { if (x.missao === d.missao && !x.expirado && !x.desfeito) { x.expirado = carimbo(d.quando) || new Date().toISOString(); mudou = true; } });
-      return mudou;
-    }
-    /* Desfazer o encerramento: o que expirou volta. */
-    if (pedido.acao === "reverterExpiracao") {
-      var m2 = false;
-      a.temporarios.forEach(function (x) {
-        if (x.missao !== d.id || !x.expirado || x.desfeito) return;
-        ordem.temporarios[x.recurso] = Math.min(999, inteiro(ordem.temporarios[x.recurso], 0, 999, 0) + x.expirou);
-        x.expirado = ""; x.expirou = 0; m2 = true;
-      });
-      a.efeitos.forEach(function (x) { if (x.missao === d.id && x.expirado && !x.desfeito) { x.expirado = ""; m2 = true; } });
-      return m2;
-    }
-    /* Desfazer a concessão: tira o que ainda resta dela. */
-    if (pedido.acao === "desfazer") {
-      t = a.temporarios.filter(function (x) { return x.id === d.id; })[0];
-      if (t && !t.desfeito) {
-        if (!t.expirado) {
-          var p = inteiro(ordem.temporarios[t.recurso], 0, 999, 0);
-          ordem.temporarios[t.recurso] = p - Math.min(t.valor, p);
-        }
-        t.desfeito = true;
-        return true;
-      }
-      var e = a.efeitos.filter(function (x) { return x.id === d.id; })[0];
-      if (e && !e.desfeito) { e.desfeito = true; return true; }
-      return false;
-    }
-    return false;
-  }
-
-  /* O Apfelstrudel vale nesta ficha agora? */
-  function apfelstrudelAtivo(ordem) {
-    var a = ordem && ordem.arquivo11;
-    return !!(a && lista(a.efeitos).some(function (x) { return x.chave === "apfelstrudel" && !x.expirado && !x.desfeito; }));
-  }
-
   global.RAMAViagens = {
     VEICULOS: VEICULOS, POR_VEICULO: POR_VEICULO, MODELOS_AS3: MODELOS_AS3, REGALIAS_NA_VIAGEM: REGALIAS_NA_VIAGEM, CHAVES_AS11: CHAVES_AS11,
     MODULOS: MODULOS, NAVEGACAO: NAVEGACAO, NOMES_PERICIA: NOMES_PERICIA, TABELA_PRINCIPAL: TABELA_PRINCIPAL, NOMES_TABELA: NOMES_TABELA, SUBTABELAS: SUBTABELAS,
-    OUTROS_ENVOLVIDOS: OUTROS_ENVOLVIDOS, RESULTADOS_ACIDENTE: RESULTADOS_ACIDENTE, MISSAO: MISSAO, CENAS: CENAS, POR_CENA: POR_CENA, CARDAPIO: CARDAPIO, REMISSOES: REMISSOES,
-    FALHAS_DO_PASSAGEIRO: FALHAS_DO_PASSAGEIRO, CONFRONTO: CONFRONTO, OPS_DO_MESTRE: OPS_DO_MESTRE, OPS_DO_JOGADOR: OPS_DO_JOGADOR,
+    OUTROS_ENVOLVIDOS: OUTROS_ENVOLVIDOS, RESULTADOS_ACIDENTE: RESULTADOS_ACIDENTE, OPS_DO_MESTRE: OPS_DO_MESTRE, MAX_NOTAS: MAX_NOTAS,
     etapasDoModulo: etapasDoModulo, linhaPrincipal: linhaPrincipal, eventoDaTabela: eventoDaTabela, eventoPorChave: eventoPorChave, aplicabilidade: aplicabilidade,
     outroEnvolvido: outroEnvolvido, outroPorChave: outroPorChave, resultadoDoAcidente: resultadoDoAcidente, composicaoDoAcidente: composicaoDoAcidente,
-    refensPeloContador: refensPeloContador, falhaDoPassageiro: falhaDoPassageiro, dtDoMotorista: dtDoMotorista,
     equipamentoDeSerie: equipamentoDeSerie, autonomiaMaxima: autonomiaMaxima, periciaDeNavegacao: periciaDeNavegacao, notasDoMotorista: notasDoMotorista,
     regaliasDoVinculo: regaliasDoVinculo, temItem: temItem, rotuloDaEtapa: rotuloDaEtapa, perdaEmTexto: perdaEmTexto,
     normalizar: normalizar, normalizarViagem: normalizarViagem, estadoVazio: estadoVazio, viagemAtual: viagemAtual, etapaAtual: etapaAtual, veiculo: veiculo,
-    aplicar: aplicar, vistaDoJogador: vistaDoJogador, resultadoDe: resultadoDe,
-    normalizarArquivo11: normalizarArquivo11, aplicarNaFicha: aplicarNaFicha, apfelstrudelAtivo: apfelstrudelAtivo,
+    aplicar: aplicar, antesDe: antesDe, mudouDepois: mudouDepois, vistaDoJogador: vistaDoJogador, resultadoDe: resultadoDe,
   };
 })(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));

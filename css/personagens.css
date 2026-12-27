@@ -242,3 +242,341 @@ html.arrastando .pasta-lateral--sistema { opacity: .5; }
 .pastas__ajuda { align-self: flex-start; }
 
 :root[data-densidade="compacta"] .registros--personagens > .registro { padding-block: var(--e2); }
+
+/* =====================================================================
+   PERSONAGENS NO CELULAR — a estante de sistemas e as pastas
+   ---------------------------------------------------------------------
+   Pasta é lugar (o ícone é uma pasta, com a gente de dentro); sistema é
+   filtro (o ícone é a capa do livro). As faixas rolam de lado dentro
+   delas mesmas, nunca a página.
+   ===================================================================== */
+/* Tudo cabe mais perto: as seções se separam pelo título, não por vãos. */
+.painel-celular { gap: var(--e4); }
+.estante-pessoal, .pastas-celular { --celular-margem: var(--e4); }
+/* O filtro de sistema e o agrupamento dividem a linha quando cabem. */
+.painel-celular > .filtros--personagens:not(.busca-celular) { flex-wrap: wrap; gap: var(--e1) var(--e3); }
+.painel-celular .filtros--personagens .filtro-sistema { flex: 1 1 10rem; }
+.painel-celular .filtros--personagens .r-marca { flex: 0 1 auto; }
+
+.secao-celular__cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e1) var(--e2); }
+.secao-celular__titulo {
+  margin: 0;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-2);
+}
+/* O título ao lado já diz do que é a escolha; o rótulo fica para o
+   leitor de tela. */
+.secao-celular__cab .exibicao .r-rotulo {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+.estante-pessoal { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
+.estante-pessoal__fila,
+.pastas-celular--fila .grade-pastas,
+.pastas-celular--fila .pastas__lista {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  /* Sangra até a borda da tela: o item cortado diz que há mais. */
+  margin-inline: calc(-1 * var(--celular-margem, 0px));
+  padding-inline: var(--celular-margem, 0px);
+  scroll-padding-inline: var(--celular-margem, 0px);
+}
+.estante-pessoal__fila::-webkit-scrollbar,
+.pastas-celular--fila .grade-pastas::-webkit-scrollbar,
+.pastas-celular--fila .pastas__lista::-webkit-scrollbar { display: none; }
+.estante-pessoal__fila { list-style: none; margin-block: 0; padding-block: 2px 0; gap: var(--e1); }
+.estante-pessoal__fila > li { display: flex; flex: none; }
+.estante-pessoal__opcao {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: calc(76px * var(--escala));
+  padding: var(--e2) 2px var(--e1);
+  background: none;
+  border: var(--borda) solid transparent;
+  color: var(--cor-texto);
+  text-align: center;
+  cursor: pointer;
+}
+.estante-pessoal__opcao .capa-sistema { --capa-largura: calc(38px * var(--escala)); margin-right: 0; }
+.estante-pessoal__nome {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  min-height: 2.5em;
+  align-content: center;
+  overflow-wrap: break-word;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  line-height: 1.25;
+}
+.estante-pessoal__n { color: var(--cor-texto-2); font-size: var(--texto-mini); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.estante-pessoal__opcao:focus-visible { outline: 2px solid var(--cor-foco, var(--cor-traco-forte)); outline-offset: -2px; }
+.estante-pessoal__opcao[aria-pressed="true"] { border-color: var(--cor-traco-forte); background: var(--fundo-superficie-2); }
+.estante-pessoal__opcao[aria-pressed="true"] .estante-pessoal__nome { font-weight: 700; }
+.estante-pessoal__opcao[aria-pressed="true"] .estante-pessoal__n { padding: 0 6px; background: var(--fundo-selecao); color: var(--cor-selecao-texto); font-weight: 700; }
+/* O × da capa aberta: tocar de novo volta à visão geral. */
+.estante-pessoal__fechar {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  background: var(--fundo-selecao);
+  color: var(--cor-selecao-texto);
+}
+.estante-pessoal__opcao--sem-achado { opacity: .5; }
+/* Um atalho não recebe personagem: recua durante o arraste. */
+html.arrastando .estante-pessoal { opacity: .4; }
+
+.pastas-celular { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
+.pastas-celular--fila .grade-pastas { gap: var(--e2); padding-block: 2px 6px; }
+.pastas-celular--fila .grade-pastas > li { flex: none; width: calc(80px * var(--escala)); }
+.pastas-celular--fila .pastas__lista > .pasta { flex: none; }
+.pastas-celular--fila .pastas__ajuda,
+.pastas-celular--fila .pasta--mais,
+.pastas-celular--fila .pastas-icones__mais { display: none; }
+.pasta--mais { background: none; color: var(--cor-texto-2); }
+.pastas-icones__mais { align-self: center; }
+/* Muitas pastas: as dobradas só aparecem a pedido, na fila (que rola) ou
+   durante um arraste. */
+.pastas-celular:not(.pastas-celular--todas, .pastas-celular--fila, .pastas-celular--arraste) .pasta--dobrada { display: none; }
+.pastas-celular--fila.pastas-celular--arraste .grade-pastas { display: grid; margin-inline: 0; padding-inline: 0; }
+.pastas-celular--fila.pastas-celular--arraste .grade-pastas > li { width: auto; }
+.pastas-celular--fila.pastas-celular--arraste .pastas__lista { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
+
+.pastas-icones__mais { min-height: max(36px, var(--alvo-toque) - 8px); }
+.filtros--personagens:empty { display: none; }
+
+:root[data-densidade="compacta"] .estante-pessoal__opcao { padding-block: var(--e1) 2px; }
+:root[data-densidade="compacta"] .grade-pastas { row-gap: var(--e2); }
+
+/* =====================================================================
+   PASTAS EM ÍCONES NO LEGACY — os dossiês
+   ---------------------------------------------------------------------
+   No Legacy a pasta é um dossiê de agentes: silhueta reta, com os cantos
+   e a aba recortados em degraus de pixel; a aba é a etiqueta que diz
+   quantos há dentro; o corpo é a prancha das fotos de identificação,
+   quadradas, entre marcas de corte. O Modern20 não passa por aqui: tem o
+   desenho dele em css/layout.css e css/modern20/layout.css.
+
+   A silhueta são duas camadas com o MESMO recorte — ::before é o traço e
+   ::after, um pixel para dentro, o papel. `--p` é o degrau; `--aba-x` e
+   `--recuo` dizem onde a aba termina em cada camada (o recuo compensa a
+   caixa menor, para o traço ter a mesma espessura dos dois lados).
+   ===================================================================== */
+html:not([data-interface="modern20"]) .pasta-icone {
+  --p: 3px;
+  --aba: calc(5px + var(--texto-mini));
+  --aba-largura: 62%;
+  --aba-parte: .62;
+  --traco: 1px;
+  --pasta-raio: 0px;
+  --pasta-fundo: var(--fundo-superficie-2);
+  --traco-quieto: color-mix(in srgb, var(--cor-traco-media) 60%, var(--cor-traco-fraca));
+  --etiqueta: transparent;
+  --etiqueta-texto: var(--cor-texto);
+  gap: var(--e1);
+  padding: 0 0 2px;
+}
+html:not([data-interface="modern20"]) .pasta-icone__caixa {
+  grid-template-rows: minmax(0, 1fr);
+  width: calc(100% - 6px);
+  aspect-ratio: 1;
+  margin-top: 3px;
+  padding: calc(var(--aba) + 5px) 5px 5px;
+  background: none;
+  border: 0;
+  isolation: isolate;
+  transition: none;
+}
+html:not([data-interface="modern20"]) .pasta-icone .pasta-icone__caixa::before,
+html:not([data-interface="modern20"]) .pasta-icone .pasta-icone__caixa::after {
+  --recuo: 0px;
+  --aba-x: calc(var(--aba-largura) - var(--recuo));
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: var(--pasta-traco);
+  clip-path: polygon(
+    0 var(--p), var(--p) var(--p), var(--p) 0,
+    var(--aba-x) 0,
+    var(--aba-x) var(--p), calc(var(--aba-x) + var(--p)) var(--p),
+    calc(var(--aba-x) + var(--p)) calc(2 * var(--p)), calc(var(--aba-x) + 2 * var(--p)) calc(2 * var(--p)),
+    calc(var(--aba-x) + 2 * var(--p)) var(--aba),
+    calc(100% - var(--p)) var(--aba), calc(100% - var(--p)) calc(var(--aba) + var(--p)), 100% calc(var(--aba) + var(--p)),
+    100% calc(100% - var(--p)), calc(100% - var(--p)) calc(100% - var(--p)), calc(100% - var(--p)) 100%,
+    var(--p) 100%, var(--p) calc(100% - var(--p)), 0 calc(100% - var(--p)));
+}
+/* O papel: a cor da etiqueta na aba, linhas de monitor e as marcas de
+   corte nos quatro cantos do corpo. */
+html:not([data-interface="modern20"]) .pasta-icone .pasta-icone__caixa::after {
+  --recuo: calc(2 * var(--traco) * (1 - var(--aba-parte)));
+  --m: var(--cor-traco-fraca);
+  --topo: calc(var(--aba) + 2px);
+  inset: var(--traco);
+  background:
+    linear-gradient(var(--etiqueta), var(--etiqueta)) 0 0 / 100% var(--aba) no-repeat,
+    linear-gradient(var(--m), var(--m)) 3px var(--topo) / 5px 1px no-repeat,
+    linear-gradient(var(--m), var(--m)) 3px var(--topo) / 1px 5px no-repeat,
+    linear-gradient(var(--m), var(--m)) calc(100% - 3px) var(--topo) / 5px 1px no-repeat,
+    linear-gradient(var(--m), var(--m)) calc(100% - 3px) var(--topo) / 1px 5px no-repeat,
+    linear-gradient(var(--m), var(--m)) 3px calc(100% - 3px) / 5px 1px no-repeat,
+    linear-gradient(var(--m), var(--m)) 3px calc(100% - 3px) / 1px 5px no-repeat,
+    linear-gradient(var(--m), var(--m)) calc(100% - 3px) calc(100% - 3px) / 5px 1px no-repeat,
+    linear-gradient(var(--m), var(--m)) calc(100% - 3px) calc(100% - 3px) / 1px 5px no-repeat,
+    repeating-linear-gradient(to bottom, color-mix(in srgb, var(--cor-texto) 5%, transparent) 0 1px, transparent 1px 3px),
+    var(--pasta-fundo);
+}
+
+/* As fotos, sempre quadradas: uma; duas lado a lado; uma maior e duas;
+   a folha de quatro. */
+html:not([data-interface="modern20"]) .pasta-icone__minis {
+  position: static;
+  inset: auto;
+  gap: 2px;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 1;
+}
+html:not([data-interface="modern20"]) .pasta-icone__minis--2 { width: 100%; height: auto; aspect-ratio: 2 / 1; }
+html:not([data-interface="modern20"]) .pasta-icone__minis--3 { width: 100%; height: auto; aspect-ratio: 3 / 2; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+html:not([data-interface="modern20"]) .pasta-icone__mini {
+  border-radius: 0;
+  border-color: var(--cor-traco-media);
+  background: var(--cor-fundo);
+  color: var(--cor-texto-2);
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  font-weight: 400;
+}
+html:not([data-interface="modern20"]) .pasta-icone__minis--1 .pasta-icone__mini { font-family: var(--fonte-corpo); font-size: var(--texto-medio); font-weight: 700; }
+
+/* A contagem mora na aba, atrás do sinal de estado do terminal (o de
+   .r-estado): cheio com gente dentro, vazado na pasta vazia. */
+html:not([data-interface="modern20"]) .pasta-icone__n {
+  inset: 1px auto auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e1);
+  width: calc(var(--aba-largura) + var(--p));
+  height: var(--aba);
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--etiqueta-texto);
+  font-family: var(--fonte-mini);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1;
+}
+html:not([data-interface="modern20"]) .pasta-icone__n::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border: 1px solid currentColor;
+  background: currentColor;
+}
+html:not([data-interface="modern20"]) .pasta-icone--vazia .pasta-icone__n::before { background: none; }
+/* "12 de 48": a aba cresce para a direita e o sinal dá lugar à conta. */
+html:not([data-interface="modern20"]) .pasta-icone--filtrada { --aba-largura: 84%; --aba-parte: .84; }
+html:not([data-interface="modern20"]) .pasta-icone--filtrada .pasta-icone__n::before { content: none; }
+
+/* Todos: o arquivo geral, uma pilha — a mesma das capas de sistema. */
+html:not([data-interface="modern20"]) .pasta-icone--todos .pasta-icone__caixa {
+  width: calc(100% - 12px);
+  margin: 3px 6px 6px 0;
+  filter:
+    drop-shadow(2px 2px 0 var(--cor-fundo)) drop-shadow(1px 1px 0 var(--pilha, var(--pasta-traco)))
+    drop-shadow(2px 2px 0 var(--cor-fundo)) drop-shadow(1px 1px 0 var(--pilha, var(--pasta-traco)));
+}
+
+/* Vazia, sem achados e Nova pasta: uma marca em pixel no lugar das
+   fotos. */
+html:not([data-interface="modern20"]) .pasta-icone__marca {
+  --desenho: none;
+  display: block;
+  align-self: center;
+  background: currentColor;
+  -webkit-mask: var(--desenho) center / contain no-repeat;
+  mask: var(--desenho) center / contain no-repeat;
+}
+html:not([data-interface="modern20"]) .pasta-icone--vazia { --pasta-fundo: var(--cor-fundo); --pasta-traco: var(--traco-quieto); --etiqueta-texto: var(--cor-texto-3); }
+html:not([data-interface="modern20"]) .pasta-icone--vazia .pasta-icone__marca {
+  --desenho: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 11' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h10v1H2zM1 1h1v4H1zM12 1h1v4h-1zM0 5h4v1H0zM10 5h4v1h-4zM4 6h1v1H4zM9 6h1v1H9zM5 7h4v1H5zM0 6h1v4H0zM13 6h1v4h-1zM1 10h12v1H1z'/%3E%3C/svg%3E");
+  width: 28px;
+  height: 22px;
+  color: var(--cor-texto-3);
+}
+html:not([data-interface="modern20"]) .pasta-icone--nova { --pasta-fundo: var(--cor-fundo); --etiqueta-texto: transparent; color: var(--cor-texto); }
+html:not([data-interface="modern20"]) .pasta-icone--nova .pasta-icone__caixa > svg { display: none; }
+html:not([data-interface="modern20"]) .pasta-icone--nova .pasta-icone__marca {
+  --desenho: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h2v2h2v2H4v2H2V4H0V2h2z'/%3E%3C/svg%3E");
+  width: 24px;
+  height: 24px;
+  color: var(--cor-texto);
+}
+/* Sem achado: o dossiê recua, mas a contagem continua legível. */
+html:not([data-interface="modern20"]) .pasta-icone--sem-achado { --pasta-traco: var(--traco-quieto); --etiqueta-texto: var(--cor-texto-3); color: var(--cor-texto-3); opacity: 1; }
+html:not([data-interface="modern20"]) .pasta-icone--sem-achado:not(.pasta-icone--vazia) .pasta-icone__marca { width: 14px; height: 2px; }
+
+/* Tracejado em pixel: Nova pasta, a que está sendo alterada e os
+   destinos de um arraste. */
+html:not([data-interface="modern20"]) .pasta-icone--nova .pasta-icone__caixa::before,
+html:not([data-interface="modern20"]) .pasta-icone--ocupada .pasta-icone__caixa::before,
+html:not([data-interface="modern20"]).arrastando .pasta-icone[data-arrastar-pasta] .pasta-icone__caixa::before {
+  background: repeating-conic-gradient(var(--pasta-traco) 0 25%, transparent 0 50%) 0 0 / 6px 6px;
+}
+
+/* Escolhida: como todo controle ligado do Legacy, inverte — a etiqueta
+   e o nome —, com a moldura cheia em volta das fotos. */
+html:not([data-interface="modern20"]) .pasta-icone[aria-current="true"] {
+  --traco: 2px;
+  --pasta-traco: var(--cor-selecao);
+  --pilha: var(--cor-traco-media);
+  --etiqueta: var(--fundo-selecao);
+  --etiqueta-texto: var(--cor-selecao-texto);
+}
+html:not([data-interface="modern20"]) .pasta-icone[aria-current="true"] .pasta-icone__caixa { box-shadow: none; }
+html:not([data-interface="modern20"]) .pasta-icone[aria-current="true"] .pasta-icone__nome { font-weight: 400; }
+
+/* Foco do teclado: um contorno em volta do botão inteiro, fora da
+   silhueta. */
+html:not([data-interface="modern20"]) .pasta-icone:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+html:not([data-interface="modern20"]) .pasta-icone:focus-visible .pasta-icone__caixa { outline: none; }
+
+/* Arraste: quem aceita acende; quem recusa, na cor de erro. */
+html:not([data-interface="modern20"]) .pasta-icone.arrastar-alvo-dentro,
+html:not([data-interface="modern20"]) .pasta-icone.arrastar-alvo-recusado { --traco: 3px; --etiqueta: var(--pasta-traco); --etiqueta-texto: var(--cor-fundo); outline: none; }
+html:not([data-interface="modern20"]) .pasta-icone.arrastar-alvo-recusado[data-arrastar-pasta][data-pasta] { --pasta-traco: var(--cor-erro); }
+html:not([data-interface="modern20"]) .pasta-icone.arrastar-alvo-dentro .pasta-icone__caixa { transform: none; }
+html:not([data-interface="modern20"]).arrastando .pasta-icone.arrastar-alvo-dentro[data-arrastar-pasta] .pasta-icone__caixa::before,
+html:not([data-interface="modern20"]).arrastando .pasta-icone.arrastar-alvo-recusado[data-arrastar-pasta] .pasta-icone__caixa::before { background: var(--pasta-traco); }
+
+/* Cores forçadas pelo sistema apagam fundos: volta a moldura simples. */
+@media (forced-colors: active) {
+  html:not([data-interface="modern20"]) .pasta-icone__caixa { border: 1px solid; }
+  html:not([data-interface="modern20"]) .pasta-icone[aria-current="true"] .pasta-icone__caixa { border-width: 3px; }
+  html:not([data-interface="modern20"]) .pasta-icone--nova .pasta-icone__caixa { border-style: dashed; }
+}

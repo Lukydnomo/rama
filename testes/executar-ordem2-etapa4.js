@@ -14,7 +14,7 @@
    exportar/importar no meio de uma pendência. Dados: FILA combinada.
    ===================================================================== */
 
-const ARQUIVOS = ["catalogo", "regras", "motor", "mesa", "ameacas", "procedimentos", "evolucao", "paranormal"].map((n) => "js/ordem2/" + n + ".js").concat(["testes/fixtures/ordem2-pacote-sintetico.js"]);
+const ARQUIVOS = ["catalogo", "gamma", "regras", "motor", "mesa", "ameacas", "procedimentos", "evolucao", "paranormal"].map((n) => "js/ordem2/" + n + ".js");
 globalThis.window = globalThis;
 for (const caminho of ARQUIVOS) {
   const codigo = await Deno.readTextFile(new URL("../" + caminho, import.meta.url));
@@ -28,21 +28,19 @@ const t = {
   ok(nome, c, d) { if (c) { passaram++; console.log(`  ${VERDE}ok${FIM}   ${nome}`); } else { falharam++; falhas.push(nome); console.log(`  ${VERMELHO}FALHOU${FIM} ${nome}${d ? `  ${CINZA}${d}${FIM}` : ""}`); } },
 };
 const K = globalThis.RAMAOrdem2Catalogo, R = globalThis.RAMAOrdem2, ME = globalThis.RAMAOrdem2Mesa, P = globalThis.RAMAOrdem2Proc, EV = globalThis.RAMAOrdem2Evolucao;
-const PAC = globalThis.PACOTE_SINTETICO_ORDEM2;
 const MESTRE = { mestre: true, pode: [] };
 const jog = (...ids) => ({ mestre: false, pode: ids });
 const nada = (n) => { throw new Error("rolou sem esperar (d" + n + ")"); };
 function novaMesa(perfil, presets) {
   const fichas = {};
   (presets || []).forEach((id) => { fichas[id] = { nome: K.preset(id).nome, bloco: R.dePreset(id) }; });
-  return { estado: ME.estadoVazio(perfil || "beta-vigilia"), fichas, pacotes: PAC };
+  return { estado: ME.estadoVazio(perfil || "beta-vigilia"), fichas };
 }
 function operar(m, op, papel) {
   const e = ME.normalizar(JSON.parse(JSON.stringify(m.estado)));
-  P.hidratar(e, m.pacotes);
   Object.keys(m.fichas).forEach((k) => { m.fichas[k].bloco = R.normalizar(m.fichas[k].bloco); });
-  const r = ME.aplicar(e, m.fichas, op, papel || MESTRE, nada, { pacotes: m.pacotes });
-  if (r.ok) m.estado = JSON.parse(JSON.stringify(P.desidratar(ME.normalizar(e))));
+  const r = ME.aplicar(e, m.fichas, op, papel || MESTRE, nada, {});
+  if (r.ok) m.estado = JSON.parse(JSON.stringify(ME.normalizar(e)));
   return r;
 }
 const bl = (m, pid) => m.fichas[pid].bloco;
@@ -53,31 +51,10 @@ t.grupo("Ficha pronta: os números de origem");
   const rh = R.dePreset("rhiona");
   t.ok("Rhiona (Beta) continua com 22 PV / 12 PD", rh.recursos.pv.max === 22 && rh.recursos.pd.max === 12 && rh.ambientacao === "vigilia" && rh.procedencia.origem === "beta");
   const todos = K.PRESETS.every((p) => { const b = R.dePreset(p.id); return b.recursos.pv.max === p.pv && b.recursos.pd.max === p.pd && b.nivel === p.nivel && b.ambientacao === K.PERFIS_REGRAS[p.perfilRegras].ambientacao && b.base.atributos.fisico === p.atributos.fisico; });
-  t.ok("os 14 presets conservam PV, PD, nível, versão e dados de origem", todos && K.PRESETS.length === 14);
+  t.ok("os 19 presets conservam PV, PD, nível, versão e dados de origem", todos && K.PRESETS.length === 19);
   const a = R.dePreset("val"), b = R.dePreset("val");
   t.ok("cada cópia ganha ids próprios", a.base.pericias[0].id !== b.base.pericias[0].id);
   t.ok("a referência 16/12 da guiada não entra em ficha pronta", !a.escolhas || !a.escolhas.pvPdReferencia);
-}
-
-t.grupo("Criação guiada: orçamento, teto, devolução, Aptidão, versão");
-{
-  const base = (o) => Object.assign({ perfilRegras: "beta-vigilia", perfil: "analista", ocupacaoId: "ferreira", ocupacaoNome: "Ferreira", atributos: { fisico: 6, mente: 6, emocao: 6 }, pericias: [], habilidadeOcupacao: "", pv: 16, pd: 12 }, o);
-  t.ok("2 passos de atributo: d8 + d8 cabe", R.conferirGuiada(base({ atributos: { fisico: 8, mente: 8, emocao: 6 } })).ok);
-  t.ok("3 passos de atributo estouram", !R.conferirGuiada(base({ atributos: { fisico: 10, mente: 8, emocao: 6 } })).ok);
-  t.ok("teto d10 por atributo; abaixo de d6 recusado", !R.conferirGuiada(base({ atributos: { fisico: 12, mente: 6, emocao: 6 } })).ok && !R.conferirGuiada(base({ atributos: { fisico: 4, mente: 6, emocao: 6 } })).ok);
-  const p8 = ["atletismo", "luta", "vigor", "percepcao"].map((c) => ({ chave: c, dado: 8 }));
-  t.ok("8 passos de perícia (4 × d8) cabem; teto d8", R.conferirGuiada(base({ pericias: p8 })).ok && !R.conferirGuiada(base({ pericias: [{ chave: "luta", dado: 10 }] })).ok);
-  t.ok("o 9º passo estoura", !R.conferirGuiada(base({ pericias: p8.concat([{ chave: "bruxaria", dado: 6 }]) })).ok);
-  const devolve = R.conferirGuiada(base({ pericias: [{ chave: "luta", dado: 6 }] }));
-  t.ok("tirar um passo devolve (1 usado de 8)", devolve.passosPericia === 1);
-  const apt = R.deGuiada(base({ pericias: [{ chave: "aptidao", especializacao: "Folclore", dado: 6 }] }));
-  t.ok("Aptidão leva a especialização e custa uma vez", apt.ok && apt.bloco.base.pericias.some((p) => p.chave === "aptidao" && p.especializacao === "Folclore" && p.dado === 6) && apt.bloco.escolhas.passosPericia === 1);
-  const g = R.deGuiada(base({}));
-  t.ok("guiada: nível 1, 16 PV / 12 PD de referência, habilidade do perfil", g.ok && g.bloco.nivel === 1 && g.bloco.recursos.pv.max === 16 && g.bloco.habilidades.some((h) => h.ref === K.HABILIDADE_DE_PERFIL.analista));
-  t.ok("passos sobrando são permitidos pelo motor (a tela pede confirmação)", g.ok && g.bloco.escolhas.passosAtributo === 0);
-  const alpha = R.deGuiada(base({ ambientacao: "contemporaneo", ocupacaoId: "cientista", ocupacaoNome: "Cientista", habilidadeOcupacao: "foco_mental" }));
-  t.ok("Alpha: ocupação documentada traz a habilidade dela", alpha.ok && alpha.bloco.habilidades.some((h) => h.ref === "foco_mental"));
-  t.ok("v9.4: uma lista de perícias para todos (Ocultismo, Pesquisar, Tecnologia, Animais)", ["ocultismo", "pesquisar", "tecnologia", "animais"].every((c) => K.listaDePericias().some((p) => p.chave === c)));
 }
 
 t.grupo("Progressão por marcos: do 1 ao 10");
@@ -154,7 +131,7 @@ t.grupo("Progressão por marcos: do 1 ao 10");
   t.ok("no 10: subir recusado e o histórico fica", !operar(m, { tipo: "subirNivel", personagem: "rhiona" }).ok && bl(m, "rhiona").evolucao.registros.length >= 10 - n0);
   const tr = EV.trilha(bl(m, "rhiona"));
   t.ok("a trilha mostra os 10 níveis, um a um", tr.length === 10 && tr[9].estado === "atual" && tr.every((x, i) => x.nivel === i + 1));
-  t.ok("patamar é só sugestão: o registrado na ficha não muda pelo nível", bl(m, "rhiona").patamar === "" && tr[9].patamarSugerido === "lenda");
+  t.ok("a trilha mostra o patamar de cada nível; o da ficha que não segue o Gamma não muda sozinho", bl(m, "rhiona").patamar === "" && R.patamarDe(bl(m, "rhiona")) === "" && tr[9].patamar === "lenda");
 }
 
 t.grupo("Modo livre e fichas antigas");

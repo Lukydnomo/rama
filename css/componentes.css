@@ -614,6 +614,18 @@
   border-top: var(--borda) solid var(--cor-traco-fraca);
 }
 
+/* o que precisa ser lido antes de tocar num botão da janela (UI.recado) */
+.r-modal__recado {
+  flex: none;
+  max-height: 40%;
+  margin: 0;
+  padding: var(--e2) var(--e4);
+  overflow-y: auto;
+  overflow-wrap: break-word;
+  border-left: 3px solid var(--cor-aviso);
+  background: var(--fundo-superficie-2);
+}
+
 /* o registro se abre de cima para baixo, como gaveta de arquivo */
 @keyframes r-abrir {
   from {
@@ -687,7 +699,55 @@
   flex-direction: column;
   gap: var(--e2);
   width: min(440px, calc(100vw - var(--e6)));
+  max-height: 70vh;
   pointer-events: none;
+}
+
+/* Todos à vista, e não cabem: a lista rola. */
+.r-avisos--rola {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.r-avisos--sob-menu {
+  visibility: hidden;
+}
+
+.r-avisos > * {
+  flex: 0 0 auto;
+}
+
+/* Os que não couberam e os recolhidos. */
+.r-avisos__mais {
+  align-self: center;
+  min-height: 36px;
+  background: var(--fundo-superficie-2);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--cor-sombra) 70%, transparent);
+  pointer-events: auto;
+}
+
+.r-avisos__mais--erro {
+  border-left: 3px solid var(--cor-erro);
+}
+
+.r-avisos-folga {
+  flex: 0 0 auto;
+}
+
+/* A janela que os avisos cobririam fica ao lado deles (js/ui.js). */
+:root[data-avisos-janela="pe"] .r-fundo {
+  grid-template-rows: minmax(0, 1fr);
+  padding-bottom: calc(var(--e4) + var(--avisos-altura, 0px));
+}
+
+:root[data-avisos-janela="alto"] .r-fundo {
+  grid-template-rows: minmax(0, 1fr);
+  padding-top: calc(var(--e4) + var(--avisos-altura, 0px));
+}
+
+:root[data-avisos-janela] .r-fundo > .r-modal.r-modal {
+  max-height: 100%;
 }
 
 .r-aviso {
@@ -701,6 +761,11 @@
   box-shadow: 0 6px 20px color-mix(in srgb, var(--cor-sombra) 70%, transparent);
   pointer-events: auto;
   animation: r-entrar var(--tempo-medio) var(--curva);
+}
+
+.r-aviso[hidden],
+.r-avisos__mais[hidden] {
+  display: none;
 }
 
 .r-aviso--ok {
@@ -719,6 +784,29 @@
   flex: 1;
   min-width: 0;
   color: var(--cor-texto-2);
+}
+
+/* Com botão, os dois ficam lado a lado enquanto o texto tiver onde caber:
+   numa tela estreita com letra grande, o botão desce, e o texto usa a linha
+   toda. */
+.r-aviso--acao {
+  flex-wrap: wrap;
+}
+
+.r-aviso--acao .r-aviso__texto {
+  flex: 1 1 8em;
+}
+
+/* O que espera uma decisão traz mais texto, e fica na tela. */
+.r-aviso--fixo .r-aviso__texto {
+  flex-basis: 14em;
+}
+
+.r-aviso__acoes {
+  display: flex;
+  align-items: inherit;
+  gap: var(--e3);
+  margin-left: auto;
 }
 
 @keyframes r-entrar {
@@ -1859,35 +1947,47 @@
    Flutua no canto inferior direito, empilhando as últimas rolagens. Não
    rouba o foco e não bloqueia a ficha: quem está jogando precisa
    continuar mexendo enquanto lê o resultado.
+
+   Quem decide o que encolhe, sai ou rola é arrumar(), em
+   js/paginas/ficha-rolagens.js; o limite de altura é o daqui. Nada
+   depende de overflow para caber: a caixa não corta, e dentro do cartão
+   só o miolo rola — cabeçalho e rodapé ficam sempre à vista.
    ===================================================================== */
 
 .rolagens {
+  --rolagem-largura: calc(300px * var(--escala));
+  --rolagem-largura-larga: calc(420px * var(--escala));
   position: fixed;
   right: var(--e4);
   bottom: var(--e4);
   z-index: var(--z-rolagem);
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   justify-content: flex-end;
   gap: var(--e2);
-  width: min(300px, calc(100vw - var(--e6)));
-  max-height: 70vh;
-  overflow: hidden;
+  width: min(var(--rolagem-largura-larga), 600px, calc(100vw - var(--e6)));
+  max-height: max(80vh, min(420px, calc(100vh - 2 * var(--e4))));
+  max-height: max(80dvh, min(420px, calc(100dvh - 2 * var(--e4))));
   pointer-events: none;
 }
+.rolagens > .rolagem { flex: 0 0 auto; width: min(100%, var(--rolagem-largura)); }
+.rolagens > .rolagem--larga,
+.rolagens > .rolagem--aberta { width: 100%; }
 
 .rolagem {
   display: flex;
   flex-direction: column;
   gap: var(--e2);
+  min-width: 0;
   padding: var(--e3);
+  box-sizing: border-box;
   background: var(--fundo-superficie-2);
   border: var(--borda) solid var(--cor-traco-media);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--cor-sombra) 85%, transparent);
   pointer-events: auto;
   animation: r-rolar var(--tempo-medio) var(--curva);
 }
-.rolagem--antiga { opacity: 0.55; }
 .rolagem--saindo { opacity: 0; transform: translateY(6px); transition: opacity 200ms var(--curva), transform 200ms var(--curva); }
 .rolagem--critico { border-color: var(--cor-paranormal); }
 .rolagem--dano    { border-color: var(--cor-erro); }
@@ -1896,26 +1996,71 @@
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .rolagem { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rolagem { animation: none; } .rolagem--saindo { transform: none; transition: none; } }
 
+.rolagem > * { flex: 0 0 auto; min-width: 0; }
 .rolagem__topo {
   display: flex;
   align-items: center;
   gap: var(--e2);
 }
-.rolagem__topo .rolagem__nome { flex: 1 1 auto; }
-.rolagem__expressao { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* O nome em até duas linhas; a expressão ao lado, ou embaixo quando não
+   couber. O que passar disso está inteiro nos detalhes. */
+.rolagem__titulos {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--e2);
+  min-width: 0;
+}
+.rolagem__expressao { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rolagem__fechar { flex: 0 0 auto; margin: calc(-1 * var(--e1)) calc(-1 * var(--e1)) calc(-1 * var(--e1)) 0; }
+
+/* O miolo e os detalhes rolam por dentro quando o cartão tem de ceder
+   altura; os detalhes cedem primeiro. A folga de 3px é do contorno de
+   foco, que a rolagem cortaria. */
+.rolagem > .rolagem__corpo {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--e2);
+  min-height: calc(56px * var(--escala));
+  margin: -3px;
+  padding: 3px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.rolagem__corpo > * { flex: 0 0 auto; }
+.rolagem > .rolagem__detalhes {
+  display: flex;
+  flex: 0 9999 auto;
+  flex-direction: column;
+  gap: var(--e3);
+  min-height: calc(72px * var(--escala));
+  max-height: 60vh;
+  padding: var(--e2);
+  border: var(--borda) solid var(--cor-traco-fraca);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.rolagem__detalhes > * { flex: 0 0 auto; min-width: 0; }
+.rolagem--aberta .rolagem__so-resumo { display: none; }
 
 .rolagem__nome {
   font-weight: 700;
   letter-spacing: var(--espaco-letra-titulo);
   color: var(--cor-texto);
   text-transform: uppercase;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .rolagem__expressao {
@@ -1933,8 +2078,121 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Total que é frase ("3 sucessos") ou número muito comprido: desce de
+   corpo em vez de quebrar no meio. */
+.rolagem__total--longo { font-size: calc(28px * var(--escala)); }
+.rolagem__total--texto { font-size: calc(20px * var(--escala)); line-height: 1.2; }
+.rolagem__total { max-width: 100%; margin: 0; overflow-wrap: break-word; }
+
+.rolagem__selo {
+  padding: 1px var(--e2);
+  border: var(--borda) solid currentColor;
+  font-size: var(--texto-mini);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rolagem__selo--sucesso { color: var(--cor-texto); }
+.rolagem__selo--falha { color: var(--cor-texto-2); border-style: dashed; }
+.rolagem__contagem { margin: 0; font-size: var(--texto-mini); color: var(--cor-texto-2); text-align: center; }
+
+/* ---------- a rolagem repetida ----------
+   Uma casa numerada por execução, na ordem. O número pequeno é a
+   posição; o grande, o resultado. */
+.rolagem__resultado.rolagem__resultado--repetido { display: flex; flex-direction: column; align-items: stretch; gap: var(--e2); }
+.rolagem__repeticoes-topo { --dado-icone: calc(26px * var(--escala)); display: flex; align-items: center; gap: var(--e2); }
+.rolagem__repeticoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--rep-minimo, 0px), calc((44px + var(--rep-letras, 2) * 12px) * var(--escala)))), 1fr));
+  gap: var(--e1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Poucas execuções em linhas iguais: 2 × 3, 2 × 2 (nunca 5 + 1). */
+.rolagem__repeticoes[data-poucas="3"] { --rep-minimo: 30%; }
+.rolagem__repeticoes[data-poucas="2"] { --rep-minimo: 45%; }
+.rolagem__repeticoes > li { min-width: 0; }
+.rolagem__repeticao {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--e1);
+  width: 100%;
+  min-height: calc(40px * var(--escala));
+  padding: var(--e1);
+  box-sizing: border-box;
+  align-items: center;
+  border: var(--borda) solid var(--cor-traco-media);
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto);
+  font: inherit;
+}
+button.rolagem__repeticao { cursor: pointer; }
+button.rolagem__repeticao:hover { border-color: var(--cor-traco-forte); }
+.rolagem__repeticao-n { font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-2); }
+.rolagem__repeticao-valor { font-size: calc(20px * var(--escala)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.rolagem__repeticao-marca { font-weight: 700; }
+.rolagem__repeticao--falha { border-style: dashed; }
+.rolagem__repeticao--falha .rolagem__repeticao-valor { font-weight: 400; }
+.rolagem__repeticao[aria-pressed="true"] { background: var(--cor-selecao); border-color: var(--cor-selecao); color: var(--cor-selecao-texto); }
+.rolagem__repeticao[aria-pressed="true"] .rolagem__repeticao-n { color: inherit; }
+
+/* ---------- os detalhes ---------- */
+.rolagem__execucoes { display: flex; flex-direction: column; gap: var(--e3); }
+.rolagem__execucao { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
+.rolagem__execucao + .rolagem__execucao { padding-top: var(--e2); border-top: var(--borda) solid var(--cor-traco-fraca); }
+.rolagem__execucao-topo { display: flex; align-items: center; gap: var(--e2); margin: 0; color: var(--cor-texto-2); }
+.rolagem__execucao-topo strong { font-size: calc(18px * var(--escala)); color: var(--cor-texto); }
+.rolagem__grupos { display: flex; flex-direction: column; gap: var(--e2); }
+.rolagem__grupo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rolagem__grupo-nome,
+.rolagem__conta { margin: 0; font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-2); overflow-wrap: break-word; }
+.rolagem__detalhes .rolagem__dados { justify-content: flex-start; }
+.rolagem__detalhes .rolagem__parcelas { padding-top: 0; border-top: 0; }
+.rolagem__ficha { display: flex; flex-direction: column; gap: var(--e1); margin: 0; padding-top: var(--e2); border-top: var(--borda) solid var(--cor-traco-fraca); font-size: var(--texto-mini); }
+.rolagem__ficha dt { color: var(--cor-texto-3); }
+.rolagem__ficha dd { margin: 0; color: var(--cor-texto); overflow-wrap: break-word; }
+.rolagem__todas { align-self: flex-start; }
+
+.rolagem__acoes { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.rolagem__alternar { margin-left: auto; }
+
+/* ---------- a forma de uma linha ----------
+   A rolagem antiga que cedeu lugar: de quem, qual e quanto. */
+.rolagem--compacta { flex-direction: row; align-items: center; padding: var(--e1) var(--e3); }
+.rolagem--compacta .rolagem__topo,
+.rolagem--compacta .rolagem__titulos { display: contents; }
+.rolagem--compacta > .rolagem__corpo,
+.rolagem--compacta > .rolagem__acoes,
+.rolagem--compacta .rolagem__expressao { display: none; }
+.rolagem--compacta .rolagem__autor { order: 1; flex: 0 1 auto; max-width: 35%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rolagem--compacta .rolagem__nome { order: 2; display: block; flex: 1 1 0; white-space: nowrap; text-overflow: ellipsis; }
+.rolagem--compacta .rolagem__fechar { order: 4; margin: 0 calc(-1 * var(--e2)) 0 0; }
+.rolagem > .rolagem__curta {
+  order: 3;
+  flex: 0 1 auto;
+  max-width: 55%;
+  min-height: calc(32px * var(--escala));
+  padding: 0 var(--e2);
+  border: var(--borda) solid var(--cor-traco-media);
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto);
+  font: inherit;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Dentro de outra área (rolagem livre da campanha, histórico). */
+.rolagem--embutida { box-shadow: none; animation: none; }
+
 /* Os dados brutos, com o principal marcado. Ver os dois descartados
    importa: é a diferença entre 2d20 e -2d20 na mesa. */
+/* O texto do leitor de tela é absoluto: sem esta âncora ele escaparia da
+   área que rola e esticaria o cartão. */
+.rolagem__faces { position: relative; min-width: 0; }
 .rolagem__dados { display: flex; flex-wrap: wrap; gap: var(--e1); justify-content: center; }
 
 .face {
@@ -1943,13 +2201,13 @@
   min-width: 26px;
   padding: 2px var(--e1);
   border: var(--borda) solid var(--cor-traco-fraca);
-  color: var(--cor-texto-3);
+  color: var(--cor-texto-2);
   font-variant-numeric: tabular-nums;
 }
-/* v9.21.0 (fórmulas do Rollem): o descartado fica riscado e apagado —
+/* v9.21.0 (fórmulas do Rollem): o descartado fica riscado e tracejado —
    não soma, mas continua à vista; o crítico (c) fica em negrito, com a
    borda mais forte. O texto do leitor de tela diz o mesmo. */
-.face--descartada { text-decoration: line-through; opacity: .55; }
+.face--descartada { text-decoration: line-through; border-style: dashed; color: var(--cor-texto-3); }
 .face--critico { font-weight: 700; border-color: var(--cor-traco-forte); color: var(--cor-texto); }
 .face--principal {
   border-color: var(--cor-traco-forte);
@@ -1969,9 +2227,12 @@
   color: var(--cor-texto-3);
 }
 .rolagem__parcela { display: flex; justify-content: space-between; gap: var(--e2); }
+.rolagem__parcela span { min-width: 0; overflow-wrap: break-word; }
+.rolagem__parcela span:last-child { flex: 0 0 auto; }
 
 .rolagem__notas { margin-top: var(--e1); }
-.rolagem__nota { margin: 0; font-size: var(--texto-mini); color: var(--cor-aviso); }
+.rolagem__nota { margin: 0; font-size: var(--texto-mini); color: var(--cor-aviso); overflow-wrap: break-word; }
+.rolagem__nota--cortada { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 
 /* ---------- o dado ao lado do resultado (v2.40) ----------
    A grade reserva a largura do ícone dos DOIS lados: o total e os
@@ -2042,8 +2303,59 @@
 .rolagem.com-tema-dados { border-color: var(--cor-traco-media); }
 .rolagem.com-tema-dados.rolagem--critico { border-color: var(--cor-paranormal); }
 .rolagem.com-tema-dados.rolagem--dano { border-color: var(--cor-erro); }
-.rolagem.com-tema-dados .rolagem__total,
-.rolagem.com-tema-dados .rolagem__nome { text-shadow: 0 1px 2px color-mix(in srgb, var(--cor-superficie-2) 80%, transparent); }
+
+/* CONTRASTE COM A ARTE DO TEMA
+   As cores de texto do tema foram escolhidas contra a `superficie` dele,
+   não contra a arte. Onde há texto, então, vai uma placa translúcida
+   dessa mesma cor: a arte aparece através dela e inteira nas bordas, nos
+   vãos e em volta do dado. As opacidades foram medidas contra os pixels
+   da arte de cada tema do catálogo (docs/INTERFACE.md): o texto
+   secundário fica em 5,5:1 ou mais no pior ponto. A leitura corrida em
+   letra pequena (contas, notas, linha do histórico) tem a placa densa.
+   As mesmas placas no cartão, no histórico e nas prévias. */
+.com-tema-dados {
+  --placa-dados: color-mix(in srgb, var(--cor-superficie-2) 62%, transparent);
+  --placa-dados-densa: color-mix(in srgb, var(--cor-superficie-2) 74%, transparent);
+}
+/* Nos filhos, porque o tema grava as cores no estilo do próprio cartão. */
+.com-tema-dados > * { --cor-texto-3: var(--cor-texto-2); }
+.com-tema-dados .rolagem__topo,
+.com-tema-dados .rolagem__autor,
+.com-tema-dados .rolagem__numeros,
+.com-tema-dados .rolagem__corpo > .rolagem__faces,
+.com-tema-dados .rolagem__contagem,
+.com-tema-dados .rolagem__marca { background-color: var(--placa-dados); }
+.com-tema-dados .rolagem__parcelas,
+.com-tema-dados .rolagem__notas,
+.com-tema-dados .rolagem__detalhes,
+.rolagem-linha.com-tema-dados .rolagem-linha__corpo { background-color: var(--placa-dados-densa); }
+/* As casas ficam sobre a placa dos números: as duas somam. */
+.com-tema-dados .rolagem__repeticao { background: var(--placa-dados); }
+.com-tema-dados .rolagem__topo { padding: 2px 2px 2px var(--e2); }
+.com-tema-dados .rolagem__fechar { margin: -2px; }
+.com-tema-dados .rolagem__autor { margin: 0; padding: 0 var(--e2) var(--e1); }
+.com-tema-dados .rolagem__numeros,
+.com-tema-dados .rolagem__corpo > .rolagem__faces,
+.com-tema-dados .rolagem__parcelas,
+.com-tema-dados .rolagem__notas { padding: var(--e2); }
+.com-tema-dados .rolagem__contagem,
+.com-tema-dados .rolagem__marca { padding: 2px var(--e2); }
+.com-tema-dados .rolagem__detalhes .rolagem__parcelas,
+.com-tema-dados .rolagem__detalhes .rolagem__notas { padding: 0; background-color: transparent; }
+/* O destaque do tema um pouco para o lado da superfície: em alguns temas a cor de destaque sozinha
+   fica abaixo de 4,5:1 em letra pequena. */
+.com-tema-dados .face--principal,
+.com-tema-dados .rolagem__repeticao[aria-pressed="true"] { background: color-mix(in srgb, var(--cor-selecao) 86%, var(--cor-superficie-2)); }
+/* O dado de Fome segue marcado pela borda dupla; o número fica na cor de
+   texto do tema (o vermelho dele é o da página, não o do cartão). */
+.com-tema-dados .face--fome { color: var(--cor-texto); }
+.rolagem.com-tema-dados .r-botao--fantasma { background: var(--cor-superficie-2); color: var(--cor-texto); border-color: var(--cor-traco-media); }
+.rolagem-linha.com-tema-dados .rolagem-linha__corpo { padding: var(--e1) var(--e2); }
+/* A placa cola no cabeçalho: um bloco só, nome e autor. */
+.rolagem.com-tema-dados:not(.rolagem--compacta) > .rolagem__autor { margin-top: calc(-1 * var(--e2)); }
+.rolagem--compacta.com-tema-dados .rolagem__nome,
+.rolagem--compacta.com-tema-dados .rolagem__autor { padding: 2px var(--e2); background-color: var(--placa-dados); }
+.rolagem--compacta.com-tema-dados .rolagem__fechar { background-color: var(--placa-dados); }
 
 /* =====================================================================
    JANELA "ADICIONAR CONDIÇÃO" (v2.20) — ficha e combate
@@ -2126,7 +2438,10 @@
 
 .rolagem__marca {
   align-self: center;
-  color: var(--cor-paranormal);
+  margin: 0;
+  padding: 2px var(--e2);
+  border: var(--borda) solid var(--cor-paranormal);
+  color: var(--cor-texto);
   font-weight: 700;
   letter-spacing: var(--espaco-letra-titulo);
   text-transform: uppercase;
@@ -2136,6 +2451,7 @@
 
 @media (max-width: 640px) {
   .rolagens { right: var(--e2); left: var(--e2); bottom: var(--e2); width: auto; }
+  .rolagens > .rolagem { width: 100%; }
 }
 
 /* =====================================================================
@@ -2684,7 +3000,16 @@
 .r-ajuda-recolhida > p { margin: 0; max-width: 64ch; }
 
 /* A legenda das siglas da Revisão: sigla e nome lado a lado. */
-.criacao-revisao__legenda { grid-column: 1 / -1; }
+.criacao-revisao__legenda {
+  grid-column: 1 / -1;
+  /* Logo abaixo dos números: a faixa separa as seções com --e4, mas a
+     legenda é parte delas; o resumo já tem a altura do toque. */
+  margin-top: calc(var(--e1) - var(--e4));
+  margin-bottom: calc(0px - var(--e2));
+}
+/* Aqui o resumo é uma linha fina, sem a altura cheia do alvo de toque
+   (que deixava faixas vazias acima e abaixo); o toque continua com 32 px. */
+.criacao-revisao__legenda > summary { min-height: 32px; }
 .criacao-revisao__siglas {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
@@ -3431,6 +3756,20 @@
   background: var(--cor-fundo);
 }
 
+/* Adquirir de novo ou desenvolver a afinidade (e de qual aquisição). */
+.escolha-repeticao { border-width: 0 0 0 3px; border-style: solid; border-color: var(--cor-paranormal); min-width: 0; }
+.escolha-repeticao .escolha-ocorrencias { margin-top: var(--e2); }
+.escolha-repeticao legend { padding: 0; margin-bottom: var(--e1); }
+.escolha-repetir .escolha-sistema__textos { overflow-wrap: break-word; }
+/* A origem e a situação de cada aquisição ficam na linha do cartão
+   fechado: no celular elas quebram, em vez de espremer o nome ou empurrar
+   a página. */
+@media (max-width: 640px) {
+  .ordem-poder > .recolhivel__topo > .recolhivel__extra { flex: 0 1 auto; min-width: 0; max-width: 50%; white-space: normal; text-align: right; }
+}
+.escolha-repetir--impedida { cursor: not-allowed; border-style: dashed; }
+.escolha-repetir--impedida .escolha-sistema__nome { color: var(--cor-texto-3); }
+
 .escolha-opcoes {
   gap: var(--e3);
 }
@@ -4048,161 +4387,6 @@ html.arrastando * {
 .bib-criaturas-janela .r-abas,
 .editar-grade .r-abas { flex-wrap: wrap; overflow-x: visible; }
 
-/* =====================================================================
-   IMPORTAR DO CRIS (v2.34)
-   ---------------------------------------------------------------------
-   O link e o botão quebram linha no celular; a tabela de comparação rola
-   dentro da própria caixa, nunca a página.
-   ===================================================================== */
-.cris-link > .r-entrada { flex: 1 1 16rem; min-width: 0; }
-.cris-decisao { padding: var(--e2) 0; border-bottom: 1px solid var(--cor-traco-fraca); }
-.cris-decisao:last-child { border-bottom: 0; }
-.cris-decisao__titulo { font-weight: 600; margin: 0; }
-.cris-check { display: flex; align-items: flex-start; gap: var(--e2); cursor: pointer; }
-.cris-check > input { margin-top: 0.2em; flex: none; }
-.cris-check--forte { font-weight: 600; }
-.cris-detalhes > summary { cursor: pointer; font-weight: 600; }
-.cris-detalhes[open] > summary { margin-bottom: var(--e2); }
-.cris-tabela__rolagem { overflow-x: auto; max-width: 100%; }
-.cris-tabela__rolagem:focus-visible { outline: 2px solid var(--cor-traco-forte); outline-offset: 2px; }
-.cris-tabela { width: 100%; border-collapse: collapse; font-size: 0.8125rem; table-layout: fixed; }
-.cris-tabela th,
-.cris-tabela td { text-align: left; vertical-align: top; padding: var(--e1) var(--e2); border-bottom: 1px solid var(--cor-traco-fraca); }
-.cris-tabela thead th { border-bottom-color: var(--cor-traco-media); white-space: nowrap; }
-.cris-tabela th[scope="row"] { width: 22%; }
-.cris-tabela td:nth-child(2),
-.cris-tabela td:nth-child(3),
-.cris-tabela td:nth-child(4) { width: 13%; overflow-wrap: break-word; }
-.cris-tabela td:nth-child(5) { width: 11%; }
-.cris-tabela td:nth-child(6) { width: 28%; }
-.cris-tabela__igual { color: var(--cor-texto-3); }
-
-/* No celular, cada linha vira um bloco: o campo em cima e os valores com
-   o próprio rótulo — cinco colunas não cabem em 360 px. */
-@media (max-width: 600px) {
-  .cris-tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); }
-  .cris-tabela tr { display: block; padding: var(--e2) 0; border-bottom: 1px solid var(--cor-traco-fraca); }
-  .cris-tabela th,
-  .cris-tabela td { display: block; border: 0; padding: 0 0 var(--e1) 0; white-space: normal !important; }
-  .cris-tabela { table-layout: auto; }
-  .cris-tabela th, .cris-tabela td { width: auto !important; }
-  .cris-tabela td::before { content: attr(data-rotulo) ": "; font-weight: 600; }
-}
-
-/* Conferência da importação (v2.34.3): situação de cada valor. As cores
-   vêm dos tokens do tema; o rótulo escrito diz a situação sem depender
-   da cor. */
-.cris-contagem { display: flex; flex-wrap: wrap; gap: var(--e2); list-style: none; margin: 0; padding: 0; }
-.cris-situacao { display: inline-block; padding: 0 var(--e1); border: 1px solid currentColor; font-size: 0.75rem; }
-.cris-situacao--divergente { color: var(--cor-erro); font-weight: 600; }
-.cris-situacao--regra { color: var(--cor-azul); }
-.cris-situacao--ajustado { color: var(--cor-aviso); }
-.cris-situacao--conferir { color: var(--cor-texto-3); }
-.cris-situacao--igual { color: var(--cor-ok); }
-.cris-tabela__grupo th { padding-top: var(--e3); border-bottom: 1px solid var(--cor-traco-media); text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.8125rem; }
-.cris-tabela__divergente th[scope="row"] { color: var(--cor-erro); }
-@media (max-width: 600px) {
-  .cris-tabela__grupo th { display: block; }
-}
-
-/* O assistente (v7.2): etapas, seções com progresso e, em cada entrada,
-   o que veio do CRIS → como fica no R.A.M.A. — lado a lado no desktop,
-   empilhado no celular. O estado é sempre escrito, nunca só cor. */
-.cris-passos { display: flex; flex-wrap: wrap; gap: var(--e2); list-style: none; margin: 0; padding: 0; }
-.cris-passos__botao { display: inline-flex; align-items: center; gap: var(--e1); padding: var(--e1) var(--e2); border: 1px solid var(--cor-traco-fraca); background: none; color: var(--cor-texto-2); font: inherit; font-size: 0.875rem; cursor: pointer; }
-.cris-passos__botao:disabled { cursor: default; opacity: 1; }
-.cris-passos__botao:not(:disabled):hover { border-color: var(--cor-traco-forte); color: var(--cor-texto); }
-.cris-passos__item--atual .cris-passos__botao { border-color: var(--cor-traco-forte); color: var(--cor-texto); font-weight: 600; }
-.cris-passos__item:not(.cris-passos__item--atual) .cris-passos__botao:disabled { color: var(--cor-texto-3); }
-.cris-passos__numero { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border: 1px solid currentColor; font-size: 0.75rem; }
-.cris-status:empty { display: none; }
-.cris-carregada__nome { margin: 0; }
-.cris-carregada__resumo { margin: 0; font-weight: 600; }
-
-.cris-secoes ul { display: flex; flex-wrap: wrap; gap: var(--e1); list-style: none; margin: 0; padding: 0; }
-.cris-secoes__botao { display: inline-flex; align-items: baseline; gap: var(--e1); padding: var(--e1) var(--e2); border: 1px solid var(--cor-traco-fraca); background: none; color: var(--cor-texto-2); font: inherit; font-size: 0.8125rem; cursor: pointer; }
-.cris-secoes__botao:hover:not(:disabled) { border-color: var(--cor-traco-forte); color: var(--cor-texto); }
-.cris-secoes__botao:disabled { opacity: 0.5; cursor: default; }
-.cris-secoes__botao--atual { border-color: var(--cor-traco-forte); color: var(--cor-texto); font-weight: 600; }
-.cris-secoes__botao--completa .cris-secoes__conta { color: var(--cor-ok); }
-.cris-secoes__botao--pendente .cris-secoes__conta { color: var(--cor-aviso); }
-.cris-secoes__conta { font-variant-numeric: tabular-nums; color: var(--cor-texto-3); }
-.cris-progresso { display: grid; gap: var(--e1); }
-.cris-progresso progress { width: 100%; height: 0.5rem; accent-color: var(--cor-ok); }
-.cris-progresso p { margin: 0; }
-
-.cris-secao { display: grid; gap: var(--e3); }
-.cris-secao__topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--e2); border-bottom: 1px solid var(--cor-traco-media); padding-bottom: var(--e2); }
-.cris-secao__topo h3 { margin: 0; }
-.cris-secao__topo p { margin: 0; }
-.cris-entradas { display: grid; gap: var(--e2); }
-
-.cris-entrada { display: grid; gap: var(--e2); padding: var(--e2) var(--e3); border: 1px solid var(--cor-traco-fraca); border-left-width: 3px; }
-.cris-entrada:focus-visible { outline: 2px solid var(--cor-foco, var(--cor-traco-forte)); outline-offset: 2px; }
-.cris-entrada.cris-estado--conferida { border-left-color: var(--cor-ok); }
-.cris-entrada.cris-estado--sugerido { border-left-color: var(--cor-traco-media); }
-.cris-entrada.cris-estado--pendente { border-left-color: var(--cor-aviso); }
-.cris-entrada.cris-estado--conflito,
-.cris-entrada.cris-estado--voltou { border-left-color: var(--cor-erro); }
-.cris-entrada__topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--e1) var(--e2); }
-.cris-entrada__nome { margin: 0; font-size: 0.9375rem; overflow-wrap: break-word; }
-.cris-estado { display: inline-block; padding: 0 var(--e1); border: 1px solid currentColor; font-size: 0.75rem; white-space: nowrap; }
-.cris-estado.cris-estado--conferida { color: var(--cor-ok); }
-.cris-estado.cris-estado--sugerido { color: var(--cor-texto-2); }
-.cris-estado.cris-estado--pendente { color: var(--cor-aviso); font-weight: 600; }
-.cris-estado.cris-estado--conflito,
-.cris-estado.cris-estado--voltou { color: var(--cor-erro); font-weight: 600; }
-
-.cris-antes-depois { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--e2); align-items: start; }
-.cris-lado { min-width: 0; }
-.cris-lado__rotulo { display: block; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cor-texto-3); margin: 0; }
-.cris-lado__valor { margin: 0; overflow-wrap: break-word; white-space: pre-line; }
-.cris-lado--cris .cris-lado__valor { color: var(--cor-texto-2); }
-.cris-lado__destino { margin: var(--e1) 0 0; color: var(--cor-texto-3); }
-.cris-seta { color: var(--cor-texto-3); padding-top: 1.1em; }
-.cris-entrada__pergunta { margin: 0; font-weight: 600; }
-.cris-entrada__motivo, .cris-entrada__voltou { margin: 0; }
-.cris-entrada__voltou { color: var(--cor-erro); }
-.cris-entrada__acoes { gap: var(--e1); }
-
-.cris-destino { display: grid; gap: var(--e2); padding: var(--e2) var(--e3); border: 1px dashed var(--cor-traco-media); }
-.cris-destino:focus { outline: none; }
-.cris-destino__titulo, .cris-destino__selecionado { margin: 0; font-weight: 600; }
-.cris-resultados { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 16rem; overflow-y: auto; }
-.cris-resultados__rotulo { margin: 0; }
-.cris-resultados__grupo { display: block; margin-top: var(--e1); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cor-texto-3); }
-.cris-resultado { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--e2); width: 100%; padding: var(--e1) var(--e2); border: 1px solid transparent; background: none; color: var(--cor-texto); font: inherit; text-align: left; cursor: pointer; }
-.cris-resultado:hover { border-color: var(--cor-traco-fraca); }
-.cris-resultado[aria-pressed="true"] { border-color: var(--cor-traco-forte); font-weight: 600; }
-.cris-resultado__detalhe { font-size: 0.75rem; color: var(--cor-texto-3); font-weight: 400; }
-.cris-grade-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--e2); }
-.cris-opcoes { border: 0; margin: 0; padding: 0; display: grid; gap: var(--e1); }
-.cris-opcoes legend { margin-bottom: var(--e1); padding: 0; }
-
-.cris-lote, .cris-voltou, .cris-falta { display: grid; gap: var(--e2); padding: var(--e2) var(--e3); border: 1px solid var(--cor-traco-media); }
-.cris-voltou { border-color: var(--cor-erro); }
-.cris-lote__titulo, .cris-voltou__titulo { margin: 0; font-weight: 600; }
-.cris-falta p { margin: 0; }
-.cris-lote__lista, .cris-voltou ul, .cris-diferencas { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; max-height: 18rem; overflow-y: auto; }
-.cris-lote:focus { outline: none; }
-.cris-link-botao { padding: 0; border: 0; background: none; color: var(--cor-link, var(--cor-texto)); font: inherit; text-decoration: underline; cursor: pointer; }
-.cris-diferencas__secao { margin: 0; font-weight: 600; font-size: 0.875rem; }
-.cris-navegacao { justify-content: space-between; border-top: 1px solid var(--cor-traco-fraca); padding-top: var(--e2); }
-.cris-detalhes__texto p { margin: 0; }
-.cris-tabela--entrada th[scope="row"] { width: 28%; }
-.cris-tabela--entrada td:nth-child(2), .cris-tabela--entrada td:nth-child(3) { width: 20%; }
-.cris-tabela--entrada td:nth-child(4) { width: 32%; }
-
-/* Reconstrução da progressão (v9.16): a visão por etapa, a linha de
-   resumo de cada entrada e o detalhe de cada opção. Estado sempre
-   escrito; a cor só acompanha. */
-.cris-resumo-linha { margin: 0; color: var(--cor-texto-2); overflow-wrap: break-word; }
-.cris-check__detalhe { color: var(--cor-texto-3); }
-.cris-etapas { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 24rem; overflow-y: auto; }
-.cris-etapa { display: grid; grid-template-columns: minmax(10rem, 1.2fr) minmax(0, 1.5fr) auto; gap: var(--e2); align-items: baseline; padding: var(--e1) 0; border-bottom: 1px solid var(--cor-traco-fraca); }
-.cris-etapa__oque { color: var(--cor-texto-2); overflow-wrap: break-word; font-size: 0.875rem; }
-.cris-proc-extra { padding-left: 1.6em; }
-
 /* Aba Progressão (v9.16): etapas do histórico importado e aquisições
    extras — etapa, o que veio, situação escrita e as ações. */
 .ordem-historicos { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -4214,17 +4398,12 @@ html.arrastando * {
 @media (max-width: 640px) {
   .ordem-historico { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 640px) {
-  .cris-etapa { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .cris-proc-extra { padding-left: 0; }
-}
 
-@media (max-width: 640px) {
-  .cris-antes-depois { grid-template-columns: minmax(0, 1fr); gap: var(--e1); }
-  .cris-seta { padding-top: 0; transform: rotate(90deg); justify-self: start; }
-  .cris-entrada { padding: var(--e2); }
-  .cris-navegacao > .r-botao { flex: 1 1 100%; }
-}
+/* Uma caixa de marcar com a frase ao lado, e o detalhe que abre. */
+.ordem-caixa { display: flex; align-items: flex-start; gap: var(--e2); cursor: pointer; }
+.ordem-caixa > input { margin-top: 0.2em; flex: none; }
+.ordem-detalhes > summary { cursor: pointer; font-weight: 600; }
+.ordem-detalhes[open] > summary { margin-bottom: var(--e2); }
 
 /* =====================================================================
    EDITOR DE TEMAS (v2.36)
@@ -4768,6 +4947,8 @@ html.arrastando * {
 }
 .ficha-goblin__rotulo { flex: 1 1 auto; font-family: var(--fonte-mini); font-size: var(--texto-mini); text-transform: uppercase; color: var(--cor-texto-2); }
 .ficha-goblin__valor { font-weight: 700; font-size: var(--texto-grande, 1.3rem); min-width: 1.5ch; text-align: right; }
+/* Hora de Aventura (schema 42): o atributo em destaque na ficha de consulta. */
+.ficha-hda__destaque .ficha-goblin__valor { color: var(--cor-link); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .ficha-goblin__legenda { margin: 0; }
 
 /* =====================================================================
@@ -4986,6 +5167,21 @@ html.arrastando * {
 .mesa-previa__linha--total { border-bottom: none; font-weight: 700; }
 .mesa-editor__problemas { margin: 0; padding: var(--e2) var(--e3) var(--e2) var(--e5, 1.5rem); border-left: 3px solid var(--cor-erro); color: var(--cor-erro); font-size: var(--texto-mini); }
 .mesa-editor__problemas[hidden] { display: none; }
+
+/* O mesmo campo mudou aqui e em outra tela (UI.conferir), e o que ainda não
+   foi salvo ao lado do botão que grava. */
+.conferir { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e2); padding: var(--e2) var(--e3); border-left: 3px solid var(--cor-aviso); background: var(--fundo-superficie-2); }
+.conferir > p { margin: 0; }
+.conferir .faixa { flex-wrap: wrap; gap: var(--e2); }
+.conferir__campos { display: flex; flex-direction: column; gap: var(--e2); width: 100%; margin: 0; }
+.conferir__campos dt { font-weight: 700; }
+.conferir__campos dd { margin: 0; min-width: 0; overflow-wrap: break-word; white-space: pre-wrap; }
+.config-pendente { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e2); }
+
+/* A exclusão de uma campanha que ainda está terminando, em cima da lista. */
+.campanhas-saida { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e2) var(--e3); padding: var(--e2) var(--e3); border-left: 3px solid var(--cor-aviso); background: var(--fundo-superficie-2); }
+.campanhas-saida > p { flex: 1 1 16rem; min-width: 0; margin: 0; overflow-wrap: break-word; }
+
 .mesa-modos { display: flex; flex-direction: column; gap: var(--e1); }
 .mesa-modo {
   display: flex;

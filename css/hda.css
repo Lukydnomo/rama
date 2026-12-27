@@ -1,0 +1,264 @@
+/* =====================================================================
+   R.A.M.A. — Hora de Aventura · as peças do jogo
+   ---------------------------------------------------------------------
+   Dados, reserva, preparo do teste, magia, resultado, magníficos e
+   competições: o que aparece na ficha, na Mesa de Ooo e nas janelas. A
+   organização das telas está em css/hda-ficha.css, que também traz as
+   variáveis --hf-* (o dourado, a letra da folha, a escala).
+
+   Estado nunca é só cor: cada dado tem a face, uma marca (✗ falha,
+   ✓ sucesso, ★ magnífico, ↻ convertido) e o rótulo em texto; as caixas
+   de saúde têm a contagem escrita ao lado.
+   ===================================================================== */
+
+.hda-motivo { margin: 0; color: var(--cor-texto-2); }
+.hda-aviso { margin: 0; padding: 2px 0 2px var(--e3); border-left: 2px solid var(--cor-aviso); color: var(--cor-texto); }
+.hda-aviso--info { border-left-color: var(--cor-traco-media); color: var(--cor-texto-2); }
+.hda-aviso--rede { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e2) var(--e3); padding: var(--e2) var(--e3); background: var(--fundo-superficie); }
+.hda-aviso--rede p { margin: 0; flex: 1 1 calc(18 * var(--hf-u)); }
+/* De onde vem a regra: uma referência, não uma etiqueta. */
+.hda-fonte { font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-3); white-space: nowrap; }
+.hda-erros { list-style: none; margin: 0; padding: 0; color: var(--cor-erro); }
+.hda-cond { display: flex; align-items: flex-start; gap: var(--e2); min-height: var(--alvo-toque); padding-block: var(--e2); cursor: pointer; }
+.hda-cond > input { margin-top: .2em; flex: none; }
+.hda-cond > span { min-width: 0; overflow-wrap: break-word; }
+.hda-estrelas { color: var(--hf-ouro-letra); letter-spacing: 0; }
+
+/* ---------------------------------------------------------------
+   OS DADOS
+   ---------------------------------------------------------------
+   Cheio conta, vazado não: o sucesso é a peça de papel da folha; o
+   magnífico, a dourada; a falha, só o número.
+   --------------------------------------------------------------- */
+.hda-rolagem { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
+.hda-rolagem__dados { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.hda-rolagem__conta { margin: 0; color: var(--cor-texto-2); }
+.hda-dado {
+  --lado-dado: calc(2 * var(--hf-u));
+  position: relative; flex: none; display: inline-grid; place-items: center; width: var(--lado-dado); height: var(--lado-dado); padding: 0;
+  font: 700 calc(var(--lado-dado) * .5)/1 var(--fonte-corpo); font-variant-numeric: tabular-nums;
+  color: var(--cor-texto); background: transparent; border: var(--borda) solid var(--cor-traco-media); border-radius: var(--hf-canto);
+}
+.hda-rolagem--grande .hda-dado { --lado-dado: calc(2.9 * var(--hf-u)); }
+button.hda-dado { cursor: pointer; }
+button.hda-dado:hover { border-color: var(--cor-traco-forte); }
+button.hda-dado:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 3px; }
+.hda-dado__face { transform: translate(-12%, -6%); }
+.hda-dado__marca { position: absolute; right: 9%; bottom: 7%; font: 700 calc(var(--lado-dado) * .27)/1 var(--fonte-corpo); }
+.hda-dado--falha { color: var(--cor-texto-3); border-color: var(--hf-linha); }
+.hda-dado--normal { color: var(--hf-papel-tinta); background: var(--hf-papel); border-color: var(--hf-papel-borda); }
+.hda-dado--magnifico { color: var(--hf-ouro-tinta); background: var(--hf-ouro); border-color: var(--hf-ouro); }
+.hda-dado--convertido { color: var(--cor-texto); background: transparent; border: 2px dashed var(--hf-ouro); }
+.hda-dado--extra::before { content: "+"; position: absolute; left: 9%; top: 6%; font-size: calc(var(--lado-dado) * .27); line-height: 1; }
+.hda-dado--sel { outline: 2px solid var(--cor-texto); outline-offset: 3px; }
+.hda-placar { display: flex; flex-wrap: wrap; gap: 0 var(--e4); margin: 0; }
+.hda-placar__item--magnifico { color: var(--hf-ouro-letra); font-weight: 700; }
+.hda-placar__item--falha { color: var(--cor-texto-3); }
+
+/* ---------------------------------------------------------------
+   A RESERVA: quantos dados, e por quê
+   --------------------------------------------------------------- */
+.hda-reserva-linha, .hda-reserva-linha > p, .hda-reserva__total { margin: 0; }
+.hda-reserva-linha > strong, .hda-reserva-linha > p > strong { font-size: var(--texto-medio); }
+.hda-reserva-linha span, .hda-reserva__total span { color: var(--cor-texto-2); }
+.hda-reserva { display: flex; flex-direction: column; gap: var(--e2); }
+.hda-reserva__partes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--e4); color: var(--cor-texto-2); }
+.hda-reserva__partes li { min-width: 0; overflow-wrap: break-word; }
+.hda-reserva__partes li > strong { margin-left: .4em; color: var(--cor-texto); }
+.hda-orcamento { margin: 0; font-weight: 700; }
+
+/* ---------------------------------------------------------------
+   PREPARAR O TESTE
+   --------------------------------------------------------------- */
+.hda-preparo { display: flex; flex-direction: column; gap: var(--e4); min-width: 0; }
+.hda-preparo__cabeca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); }
+.hda-preparo__cabeca > .r-botao { margin-left: auto; }
+.hda-preparo__cabeca > .hda-emblema { --lado: calc(3.6 * var(--hf-u)); }
+.hda-preparo__titulos { flex: 1 1 calc(5.4 * var(--hf-u)); min-width: 0; }
+.hda-preparo__titulo { margin: 0; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.35 * var(--hf-u)); line-height: 1.2; overflow-wrap: break-word; }
+.hda-preparo__sub { margin: 0; color: var(--cor-texto-2); }
+.hda-preparo__sub > .hda-fonte { margin-left: .5em; }
+.hda-preparo__linha { display: flex; flex-direction: column; gap: var(--e2); }
+.hda-preparo__avisos { display: flex; flex-direction: column; gap: var(--e2); }
+.hda-preparo__acoes { display: flex; flex-direction: column; gap: var(--e3); padding-top: var(--e3); border-top: var(--borda) solid var(--hf-linha); }
+.hda-preparo__custo { margin: 0; color: var(--cor-texto-2); }
+.hda-preparo__falta { color: var(--cor-texto); }
+.hda-preparo__botoes, .hda-resolucao__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+/* O botão do momento: o principal da interface, com altura de jogo. */
+.hda-botao-rolar { flex: 1 1 calc(12 * var(--hf-u)); white-space: nowrap; min-height: calc(var(--alvo-toque) + 6px); font-size: var(--texto-medio); justify-content: center; }
+@media (max-width: 640px) { .hda-botao-rolar { flex-basis: 100%; } }
+.hda-gratuitas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+.hda-gratuitas__rotulo { color: var(--cor-texto-2); }
+
+/* A regra, para quem quiser ler: abre no lugar. */
+.hda-regra > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--cor-texto-2); cursor: pointer; }
+.hda-regra > summary::-webkit-details-marker { display: none; }
+.hda-regra > summary > span { text-decoration: underline; text-decoration-color: var(--cor-texto-3); text-underline-offset: 3px; }
+.hda-regra > summary:hover { color: var(--cor-texto); }
+.hda-regra > summary:focus-visible, .hda-ajustes > summary:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.hda-regra p { margin: 0 0 var(--e2); }
+.hda-regra__lista { list-style: none; margin: 0 0 var(--e2); padding: 0; display: flex; flex-direction: column; gap: var(--e1); color: var(--cor-texto-2); }
+@media (pointer: coarse) { .hda-regra > summary { min-height: var(--alvo-toque); } }
+
+/* O ocasional, recolhido numa linha. */
+.hda-ajustes { border-top: var(--borda) solid var(--hf-linha); }
+.hda-ajustes > summary { display: flex; align-items: center; gap: var(--e2); min-height: var(--alvo-toque); cursor: pointer; font-weight: 700; list-style: none; }
+.hda-ajustes > summary::-webkit-details-marker { display: none; }
+.hda-ajustes > summary::after { content: ""; flex: none; width: .5em; height: .5em; margin: 0 var(--e2) 0 auto; border: solid var(--cor-texto-3); border-width: 0 1.5px 1.5px 0; transform: translateY(-25%) rotate(45deg); }
+.hda-ajustes[open] > summary::after { transform: translateY(25%) rotate(-135deg); }
+.hda-ajustes__conta { font-weight: 400; color: var(--cor-texto-2); }
+.hda-ajustes__conta::before { content: "("; }
+.hda-ajustes__conta::after { content: ")"; }
+.hda-ajustes__resumo { margin: 0 0 var(--e2); color: var(--cor-texto-2); }
+.hda-ajustes__corpo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e3); padding-block: var(--e2) var(--e1); }
+.hda-ajustes__corpo > * { max-width: 100%; }
+.hda-ajustes__corpo > .hda-campo { align-self: stretch; }
+.hda-dificuldade__areas { list-style: none; margin: 0; padding: 0; }
+
+/* ---------------- a magia e a poção ---------------- */
+.hda-magia-livre { display: flex; flex-direction: column; gap: var(--e4); }
+.hda-cartao-magia { padding-block: var(--e3); border-block: var(--borda) solid var(--hf-linha); }
+.hda-cartao-magia > p { margin: 0; }
+.hda-cartao-magia__nome { font-weight: 700; font-size: var(--texto-medio); }
+.hda-cartao-magia__meta { color: var(--cor-texto-2); }
+.hda-cartao-magia > .hda-cartao-magia__efeito { margin-top: var(--e2); }
+
+.hda-nivel__regua { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: var(--borda) solid var(--cor-traco-media); border-radius: var(--hf-canto); overflow: hidden; }
+.hda-nivel__opcao { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: calc(var(--alvo-toque) + 8px); padding: var(--e1) 2px; font: inherit; line-height: 1.15; color: var(--cor-texto); background: transparent; border: 0; border-left: var(--borda) solid var(--hf-linha); cursor: pointer; }
+.hda-nivel__opcao:first-child { border-left: 0; }
+.hda-nivel__opcao > strong { font-size: var(--texto-medio); }
+.hda-nivel__opcao > span { font-family: var(--fonte-mini); font-size: var(--texto-mini); }
+.hda-nivel__opcao:hover { background: var(--fundo-superficie-2); }
+.hda-nivel__opcao[aria-pressed="true"], .hda-nivel__opcao[aria-pressed="true"]:hover { color: var(--hf-marcado-tinta); background: var(--hf-marcado); }
+.hda-nivel__opcao:focus-visible { outline-offset: -4px; }
+.hda-nivel__explica > p { margin: 0; }
+.hda-nivel__numeros { display: flex; flex-wrap: wrap; gap: 0 var(--e5); margin: var(--e2) 0 0; }
+.hda-nivel__numeros > div { display: flex; gap: var(--e2); }
+.hda-nivel__numeros dt { color: var(--cor-texto-3); }
+.hda-nivel__numeros dd { margin: 0; font-weight: 700; }
+.hda-niveis-tabela { margin: 0 0 var(--e3); }
+.hda-niveis-tabela > div { display: grid; grid-template-columns: 1.5em minmax(0, 1fr); padding-block: var(--e2); border-top: var(--borda) solid var(--hf-linha); }
+.hda-niveis-tabela dt { font-weight: 700; }
+.hda-niveis-tabela dd { margin: 0; color: var(--cor-texto-2); }
+
+/* ---------------------------------------------------------------
+   O TESTE NA MESA
+   --------------------------------------------------------------- */
+.hda-resolucao { display: flex; flex-direction: column; gap: var(--e4); min-width: 0; }
+.hda-resolucao__topo { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem estado" "nome nome" "meta meta"; gap: 0 var(--e3); align-items: baseline; }
+.hda-resolucao__quem { grid-area: quem; color: var(--cor-texto-2); overflow-wrap: break-word; }
+.hda-resolucao__nome { grid-area: nome; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.35 * var(--hf-u)); line-height: 1.25; overflow-wrap: break-word; }
+.hda-resolucao__meta { grid-area: meta; color: var(--cor-texto-2); overflow-wrap: break-word; }
+.hda-selo-estado { grid-area: estado; font-family: var(--fonte-mini); font-size: var(--texto-mini); letter-spacing: var(--espaco-letra); color: var(--cor-texto-3); }
+.hda-resolucao__espera { margin: 0; color: var(--cor-texto-2); }
+.hda-resolucao__espera--minha { font-weight: 700; color: var(--hf-ouro-letra); }
+.hda-resolucao__seis { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+.hda-ajuda { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); }
+.hda-ajuda p { margin: 0; }
+.hda-resolucao--aplicada, .hda-resolucao--cancelada, .hda-resolucao--abandonada { gap: var(--e3); }
+
+/* O veredito: a palavra que decide e, ao lado, a conta. */
+.hda-resultado { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e3); margin: 0; }
+.hda-resultado__quem { flex: 1 1 100%; font-weight: 700; }
+.hda-resultado__palavra { font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.7 * var(--hf-u)); line-height: 1.2; }
+.hda-resultado--ok .hda-resultado__palavra { color: var(--cor-ok); }
+.hda-resultado--falha .hda-resultado__palavra { color: var(--cor-erro); }
+.hda-resultado--ok .hda-resultado__palavra::before { content: "✓ "; font-family: var(--fonte-corpo); font-size: .8em; }
+.hda-resultado--falha .hda-resultado__palavra::before { content: "✗ "; font-family: var(--fonte-corpo); font-size: .8em; }
+.hda-resultado__conta { flex: 1 1 calc(10 * var(--hf-u)); }
+
+.hda-reacoes { gap: 0; }
+.hda-reacao { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); padding-block: var(--e3); border-top: var(--borda) solid var(--hf-linha); }
+.hda-reacao--minha { flex-direction: column; align-items: stretch; }
+.hda-reacao__pergunta { margin: 0; color: var(--cor-texto-2); }
+
+/* Os magníficos: uma lista de efeitos para gastar o saldo. */
+.hda-magnificos__cabeca { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--e3); }
+.hda-magnificos__titulo { margin: 0; font-weight: 700; }
+.hda-magnificos__titulo::before { content: "★ "; color: var(--hf-ouro-letra); }
+.hda-saldo { color: var(--cor-texto-2); font-variant-numeric: tabular-nums; }
+.hda-saldo--estourado { color: var(--cor-erro); font-weight: 700; }
+.hda-magnificos__opcoes, .hda-magnificos__feitas { list-style: none; margin: var(--e2) 0 0; padding: 0; }
+.hda-magnificos__opcoes { border-top: var(--borda) solid var(--hf-linha); }
+/* Sem largura para o texto (letra ampliada no celular), o controle desce
+   para a linha de baixo em vez de espremer a frase. */
+.hda-mag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e2); min-height: calc(var(--alvo-toque) + var(--e2)); padding-block: var(--e1); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-mag__custo { flex: none; width: 2.2em; color: var(--hf-ouro-letra); }
+.hda-mag__texto { flex: 1 1 calc(6.5 * var(--hf-u)); min-width: 0; overflow-wrap: break-word; }
+.hda-mag > :nth-child(3) { flex: none; margin-left: auto; }
+.hda-mag > .hda-chip { min-width: 6.4em; justify-content: center; }
+.hda-mag--marcado > .hda-mag__texto { font-weight: 700; }
+.hda-mag--fora > :is(.hda-mag__custo, .hda-mag__texto) { color: var(--cor-texto-3); }
+.hda-mag__escolha { flex: 1 1 100%; padding: 0 0 var(--e2) calc(2.2em + var(--e2)); }
+
+.hda-decisoes { gap: var(--e2); }
+/* A prévia do que «Aplicar» faz. */
+.hda-previa__titulo { margin: 0 0 var(--e1); font-size: var(--texto-base); font-weight: 700; }
+.hda-previa ul { list-style: none; margin: 0; padding: 0; }
+.hda-previa p { margin: 0; }
+/* Quem recebe o quê: o nome à esquerda, os efeitos ao lado (embaixo em
+   tela estreita). O que fica para a mesa vem por último, sem cor de ficha. */
+.hda-recebe { border-top: var(--borda) solid var(--hf-linha); }
+.hda-recebe__pessoa { display: flex; flex-wrap: wrap; gap: 0 var(--e3); padding-block: var(--e2); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-recebe__quem { flex: 0 1 calc(7 * var(--hf-u)); min-width: 0; overflow-wrap: break-word; }
+.hda-recebe__pessoa > ul { flex: 1 1 calc(12 * var(--hf-u)); min-width: 0; }
+.hda-recebe__pessoa li { overflow-wrap: break-word; }
+/* "custo", "estimativa": uma palavra ao lado, no tom do texto de apoio. */
+.hda-recebe__etiqueta { margin-inline-end: var(--e1); color: var(--cor-texto-2); font-size: var(--texto-mini); font-weight: 400; }
+.hda-recebe__quem .hda-recebe__etiqueta { display: block; margin: 0; }
+.hda-recebe__etiqueta::after { content: ":"; }
+.hda-recebe__quem .hda-recebe__etiqueta::after { content: none; }
+.hda-recebe__nada, .hda-recebe__pessoa--mesa { color: var(--cor-texto-2); }
+.hda-previa .hda-recebe + p { margin-top: var(--e2); }
+
+/* Antes de rolar: a quem o efeito se destina. */
+.hda-destino { margin: 0; padding: 0; border: 0; min-width: 0; }
+.hda-destino > legend { padding: 0; font-weight: 700; }
+.hda-chip--mesa:not([aria-pressed="true"]) { border-style: dashed; }
+/* Um teste que ficou para a mesa ainda pode ganhar destinatário. */
+.hda-sem-alvo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e2) var(--e3); padding-block: var(--e2); border-block: var(--borda) solid var(--hf-linha); }
+.hda-sem-alvo p { margin: 0; flex: 1 1 calc(12 * var(--hf-u)); }
+/* Cantar: um par de escolhas por ouvinte. */
+.hda-ouvinte { margin: 0; padding: var(--e2) 0 0; border: 0; border-top: var(--borda) solid var(--hf-linha); min-width: 0; }
+.hda-ouvinte > legend { padding: 0; font-weight: 700; }
+
+/* ---------------- competições (p. 65) ---------------- */
+.hda-competicao { display: flex; flex-direction: column; gap: var(--e3); }
+.hda-competicao + .hda-competicao { margin-top: var(--e3); padding-top: var(--e3); border-top: var(--borda) solid var(--hf-linha); }
+.hda-competicao__vagas { list-style: none; margin: 0; padding: 0; border-top: var(--borda) solid var(--hf-linha); }
+.hda-competicao__vaga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e1) var(--e3); min-height: var(--alvo-toque); padding-block: var(--e1); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-competicao__venceu { font-weight: 700; color: var(--hf-ouro-letra); }
+
+/* ---------------------------------------------------------------
+   ESTADOS E SAÚDE (na mesa e nos textos)
+   --------------------------------------------------------------- */
+.hda-estados__lista { display: flex; flex-wrap: wrap; gap: var(--e1) var(--e3); }
+.hda-estado { display: inline-flex; align-items: center; gap: var(--e1); max-width: 100%; }
+.hda-estado > span { overflow-wrap: break-word; }
+.hda-estado--suspenso { color: var(--cor-texto-3); text-decoration: line-through; }
+.hda-estado__x { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0; font: inherit; font-size: var(--texto-medio); line-height: 1; color: var(--cor-texto-2); background: none; border: 0; cursor: pointer; }
+.hda-estado__x:hover { color: var(--cor-texto); }
+.hda-estado__x:focus-visible { outline: 2px solid var(--cor-foco); }
+.hda-saude { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+.hda-saude__caixas { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.hda-caixa { width: calc(1.05 * var(--hf-u)); height: calc(1.05 * var(--hf-u)); border: 2px solid var(--cor-vida, var(--cor-ok)); background: var(--cor-vida, var(--cor-ok)); }
+.hda-caixa--marcada { background: transparent; border-color: var(--cor-traco-media); }
+.hda-saude__texto { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------
+   JANELAS
+   --------------------------------------------------------------- */
+.hda-alvos, .hda-modo, .hda-acoes-item { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; min-width: 0; }
+:is(.hda-alvos, .hda-modo, .hda-acoes-item) > legend { padding: 0; font-weight: 700; }
+.hda-acoes-item { max-height: calc(14 * var(--hf-u)); overflow-y: auto; }
+.hda-alvo { display: flex; align-items: center; gap: var(--e2); min-height: var(--alvo-toque); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-registro { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hda-registro li { padding-block: var(--e2); border-bottom: var(--borda) solid var(--hf-linha); overflow-wrap: break-word; }
+.hda-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--e1) var(--e4); margin: 0; }
+.hda-dl dt { color: var(--cor-texto-3); }
+.hda-dl dd { margin: 0; overflow-wrap: break-word; }
+@media (max-width: 480px) { .hda-dl { grid-template-columns: minmax(0, 1fr); } .hda-dl dd { margin-bottom: var(--e2); } }
+
+/* Densidade compacta (preferência da conta). */
+:root[data-densidade="compacta"] .hda-rolagem--grande .hda-dado { --lado-dado: calc(2.4 * var(--hf-u)); }
+:root[data-densidade="compacta"] :is(.hda-preparo, .hda-resolucao, .hda-magia-livre) { gap: var(--e3); }

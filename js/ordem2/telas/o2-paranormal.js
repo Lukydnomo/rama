@@ -32,6 +32,7 @@
   function J() { return global.RAMAOrdem2Jogo; }
   function EV() { return global.RAMAOrdem2Evolucao; }
   function P() { return global.RAMAOrdem2Paranormal; }
+  function ME() { return global.RAMAOrdem2Mesa; }
   function botao(t, fn, o) { return T().botao(t, fn, o); }
   function linha(t) { return el("p.t-mini", { texto: t }); }
   function selo(t) { return el("p.o2-selo", {}, [el("strong", { texto: P().SELO }), t ? el("span", { texto: " · " + t }) : null]); }
@@ -89,7 +90,8 @@
   }
   function par(dt, dd) { return el("div", {}, [el("dt", { texto: dt }), el("dd", { texto: dd })]); }
 
-  /* O editor de uma entrada (biblioteca do Mestre ou ficha local). */
+  /* O editor de uma entrada (biblioteca do Mestre ou ficha local). A janela só
+     fecha quando a gravação de `aoSalvar` valeu. */
   function abrirEditor(entrada, aoSalvar) {
     var st = P().normalizarEntrada(entrada ? copiar(entrada) : { nome: "Novo ritual" });
     var corpo = el("div.pilha.o2-editor-ritual");
@@ -181,7 +183,7 @@
     desenhar();
     UI().modal({ titulo: entrada ? "Editar — " + st.nome : "Nova entrada paranormal", classe: "o2-janela", largo: true, conteudo: [corpo], botoes: [
       { rotulo: "Cancelar", classe: "r-botao--fantasma" },
-      { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (f) { var n = P().normalizarEntrada(st); if (!n) { UI().avisoAtencao("Dê um nome."); return; } f(); aoSalvar(n); } },
+      { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (f) { var n = P().normalizarEntrada(st); if (!n) { UI().avisoAtencao("Dê um nome."); return; } return aoSalvar(n).then(T().seValeu(f)); } },
     ] });
   }
 
@@ -227,10 +229,9 @@
         var pv = P().previa(e, x, ritual, { forcar: st.forcar });
         if (!pv.ok) { UI().avisoAtencao(pv.problemas[0]); return; }
         if (ritual.alvo === "varios" && !st.alvos.length && !final) { UI().avisoAtencao("Escolha os alvos."); return; }
-        f();
         var o = final ? { tipo: "ritualEtapa", etapa: em.etapa, confirmar: true } : { tipo: "conjurar", ritual: ritual.id, alvos: ritual.alvo === "proprio" ? [] : st.alvos, confirmar: true };
         if (st.forcar) o.forcar = { dado: st.dado };
-        J().operar(ctx, o);
+        return J().operar(ctx, o).then(T().seValeu(f));
       } },
     ] });
   }
@@ -258,9 +259,10 @@
     var em = p.emAndamento;
     var ritEm = em ? p.rituais.filter(function (r) { return r.id === em.ritual; })[0] : null;
     var partes = [];
+    partes.push(T().usosParados(ctx, ["conjurar", "ritualEtapa"]));
     partes.push(el("div.o2-paranormal-cab", {}, [
       selo(cfg.ativo ? "módulo LIGADO " + (local ? "nesta ficha" : "pelo Mestre") : "módulo DESLIGADO"),
-      linha("Os playtests anunciam rituais, poderes e objetos amaldiçoados, mas não os publicam (Beta p. 2). Procedimentos de missão, como as runas de uma gruta, jogam-se pela cena e não pela conjuração livre. Este módulo é uma proposta da mesa: teste de " + K().ATRIBUTOS[cfg.atributo].nome + " + " + K().nomeDaPericia(x.perfilRegras, cfg.pericia, x.ambientacao) + ", DT/custo " + cfg.dts.simples + "/" + cfg.custos.simples + ", " + cfg.dts.intermediario + "/" + cfg.custos.intermediario + " e " + cfg.dts.complexo + "/" + cfg.custos.complexo + " PD (simples, intermediário, complexo)."),
+      linha("Os playtests anunciam rituais e poderes paranormais, mas não os publicam (Gamma p. 2). Procedimentos de missão, como as runas de uma gruta, jogam-se pela cena e não pela conjuração livre. Este módulo é uma proposta da mesa: teste de " + K().ATRIBUTOS[cfg.atributo].nome + " + " + K().nomeDaPericia(x.perfilRegras, cfg.pericia, x.ambientacao) + ", DT/custo " + cfg.dts.simples + "/" + cfg.custos.simples + ", " + cfg.dts.intermediario + "/" + cfg.custos.intermediario + " e " + cfg.dts.complexo + "/" + cfg.custos.complexo + " PD (simples, intermediário, complexo)."),
     ]));
     if (em) {
       var total = ritEm ? Math.max(1, ritEm.etapas.length) : 1;
@@ -280,7 +282,7 @@
     partes.push(UI().painel("Rituais conhecidos", p.rituais.length ? el("div.o2-rituais", {}, p.rituais.map(function (r) {
       var acoes = el("div.faixa", {}, [
         r.classe === "experimental" && pode ? botao(r.modo === "elaborado" ? "Começar…" : "Conjurar…", function () { abrirConjuracao(ctx, r, false); }, { classe: "r-botao--principal", motivo: !cfg.ativo ? "O módulo experimental está desligado." : em && !em.interrompido ? "Há um ritual em andamento." : "" }) : null,
-        local && ctx.podeEditar() ? botao("Editar", function () { abrirEditor(r, function (n) { n.id = r.id; n.origem = r.origem; x.paranormal.rituais = x.paranormal.rituais.map(function (y) { return y.id === r.id ? n : y; }); ctx.alterou(); ctx.atualizar(["bloco", "conteudo"]); }); }) : null,
+        local && ctx.podeEditar() ? botao("Editar", function () { abrirEditor(r, function (n) { n.id = r.id; n.origem = r.origem; x.paranormal.rituais = x.paranormal.rituais.map(function (y) { return y.id === r.id ? n : y; }); ctx.alterou(); ctx.atualizar(["bloco", "conteudo"]); return Promise.resolve({ ok: true }); }); }) : null,
         local && ctx.podeEditar() ? botao("Remover", function () { UI().confirmar({ titulo: "Remover " + r.nome, texto: "Tira a entrada desta ficha (o histórico fica).", rotuloConfirmar: "Remover", perigo: true }).then(function (s) { if (s) { x.paranormal.rituais = x.paranormal.rituais.filter(function (y) { return y.id !== r.id; }); ctx.alterou(); ctx.atualizar(["bloco", "conteudo"]); } }); }, { classe: "r-botao--perigo" }) : null,
       ]);
       return fichaDoRitual(r, cfg, acoes);
@@ -291,7 +293,7 @@
     if (local && ctx.podeEditar()) partes.push(configuracaoLocal(ctx, e, cfg));
     var pend = (e.paranormal && e.paranormal.pendentes || []).filter(function (q) { return q.estado === "pendente" || q.resposta; });
     if (pend.length) partes.push(UI().painel("Com o Mestre", el("ul.pilha.pilha--curta", {}, pend.slice(-8).reverse().map(function (q) {
-      return el("li", {}, [el("span", { texto: q.ritual + (q.resultado ? " (" + (NOMES_RES[q.resultado] || q.resultado).toLowerCase() + ")" : "") + ": " + (q.estado === "resolvido" ? q.resposta : q.texto || "aguardando o Mestre") }), local && q.estado === "pendente" ? botao("Resolver", function () { pedirResposta(function (t) { J().operar(ctx, { tipo: "pendenteRitual", id: q.id, resposta: t }); }); }) : null]);
+      return el("li", {}, [el("span", { texto: q.ritual + (q.resultado ? " (" + (NOMES_RES[q.resultado] || q.resultado).toLowerCase() + ")" : "") + ": " + (q.estado === "resolvido" ? q.resposta : q.texto || "aguardando o Mestre") }), local && q.estado === "pendente" ? botao("Resolver", function () { pedirResposta(function (t) { return J().operar(ctx, { tipo: "pendenteRitual", id: q.id, resposta: t }); }); }) : null]);
     }))));
     if (p.historico.length) partes.push(UI().recolhivel({ titulo: "Histórico paranormal (" + p.historico.length + ")", conteudo: el("ol.o2-historico", {}, p.historico.slice().reverse().map(function (h) { return el("li", {}, [el("span.t-mini", { texto: data(h.quando) + " · " }), el("span", { texto: h.texto })]); })) }));
     return el("div.o2-aba", {}, partes);
@@ -302,8 +304,9 @@
       formConfigParanormal(cfg, function (c) { return J().operar(ctx, { tipo: "paranormalConfigurar", config: c }); }),
       botao("+ Nova entrada (ritual, poder ou objeto)", function () {
         abrirEditor(null, function (n) {
-          J().operar(ctx, { tipo: "ritualSalvar", ritual: n }).then(function (r) {
+          return J().operar(ctx, { tipo: "ritualSalvar", ritual: n }).then(function (r) {
             if (r && r.ok !== false) J().operar(ctx, { tipo: "ritualEnsinar", ritual: (r.resultado && r.resultado.ritual) || n.id, para: [J().pid(ctx)] }, { silencioso: true });
+            return r;
           });
         });
       }, { classe: "r-botao--principal" }),
@@ -312,7 +315,7 @@
   function pedirResposta(fn) {
     var st = { t: "" };
     UI().modal({ titulo: "Resolver a pendência", classe: "o2-janela", conteudo: [UI().campo({ rotulo: "O que acontece", tipo: "area", linhas: 3, limite: 600, aoDigitar: true, aoMudar: function (v) { st.t = v; } })],
-      botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Resolver", classe: "r-botao--principal", aoClicar: function (f) { f(); fn(st.t); } }] });
+      botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Resolver", classe: "r-botao--principal", aoClicar: function (f) { return fn(st.t).then(T().seValeu(f)); } }] });
   }
 
   /* O formulário da configuração do módulo (Mestre e ficha local). */
@@ -325,7 +328,7 @@
         marca("Ligar o módulo paranormal experimental", st.ativo, function (v) { st.ativo = v; }),
         el("div.o2-criar__campos", {}, [
           UI().campo({ rotulo: "Atributo do teste", tipo: "selecao", valor: st.atributo, opcoes: K().ORDEM_ATRIBUTOS.map(function (k) { return { valor: k, rotulo: K().ATRIBUTOS[k].nome }; }), aoMudar: function (v) { st.atributo = v; } }),
-          UI().campo({ rotulo: "Perícia do teste (chave)", valor: st.pericia, limite: 40, ajuda: "ocultismo = Ocultismo (Alpha) / Bruxaria (Beta)", aoDigitar: true, aoMudar: function (v) { st.pericia = v; } }),
+          UI().campo({ rotulo: "Perícia do teste (chave)", valor: st.pericia, limite: 40, ajuda: "Ocultismo é a do playtest", aoDigitar: true, aoMudar: function (v) { st.pericia = v; } }),
         ]),
         el("div.o2-criar__campos", {}, ["simples", "intermediario", "complexo"].map(function (k) {
           return el("div.o2-criar__campos", {}, [
@@ -352,7 +355,7 @@
 
   /* =================================================================
      NA CAMPANHA (o Mestre)
-     m = { estado, mestre, pcs, operar }
+     m = { estado, agora(), mestre, pcs, operar }: o estado desenhado e o atual
      ================================================================= */
   function mestreConfig(m) {
     return UI().painel("Módulo paranormal", el("div.pilha", {}, [
@@ -365,20 +368,32 @@
     var par = e.paranormal || { biblioteca: [], pendentes: [], historico: [] };
     var cfg = P().configDaMesa(e);
     var pend = par.pendentes.filter(function (q) { return q.estado === "pendente"; });
+    /* Vai com a versão que está na tela: se a entrada já é outra, nada entra. */
+    function guardar(n) { return m.operar(ME().daqui(m.agora(), { tipo: "ritualSalvar", ritual: n })); }
+    function editarEntrada(r) {
+      var n;
+      function ler(x) { return x && { entrada: Object.assign({}, P().normalizarEntrada(x), { versao: 0, historico: [] }) }; }
+      var edicao = UI().edicao(ler(r), [{ chave: "entrada", rotulo: "A entrada", valor: function () { return ler(n || r).entrada; }, mostrar: function (x) { return x.nome; } }]);
+      abrirEditor(r, function (novo) {
+        n = novo;
+        var v = edicao.conferir(edicao.valores(), ler(m.agora().paranormal.biblioteca.filter(function (x) { return x.id === r.id; })[0]));
+        return v ? guardar(v.entrada) : Promise.resolve({ ok: false });
+      });
+    }
     function nomePc(id) { var p = m.pcs.filter(function (x) { return x.id === id; })[0]; return p ? p.nome : "?"; }
     return el("div.pilha", {}, [
       selo(cfg.ativo ? "módulo ligado" : "módulo desligado (a biblioteca e as cópias nas fichas ficam)"),
       pend.length ? UI().painel("Pendências de rituais (" + pend.length + ")", el("ul.pilha.pilha--curta", {}, pend.map(function (q) {
-        return el("li.o2-pendente", {}, [el("span", { texto: nomePc(q.quem) + " · " + q.ritual + " (" + (NOMES_RES[q.resultado] || q.resultado) + "): " + q.texto + (q.alvos.length ? " Alvos: " + q.alvos.map(nomePc).join(", ") + "." : "") }), botao("Resolver…", function () { pedirResposta(function (t) { m.operar({ tipo: "pendenteRitual", id: q.id, resposta: t }); }); }, { classe: "r-botao--principal" })]);
+        return el("li.o2-pendente", {}, [el("span", { texto: nomePc(q.quem) + " · " + q.ritual + " (" + (NOMES_RES[q.resultado] || q.resultado) + "): " + q.texto + (q.alvos.length ? " Alvos: " + q.alvos.map(nomePc).join(", ") + "." : "") }), botao("Resolver…", function () { pedirResposta(function (t) { return m.operar({ tipo: "pendenteRitual", id: q.id, resposta: t }); }); }, { classe: "r-botao--principal" })]);
       }))) : null,
       UI().painel("Biblioteca da campanha (só o Mestre vê)", el("div.pilha", {}, [
-        botao("+ Nova entrada", function () { abrirEditor(null, function (n) { m.operar({ tipo: "ritualSalvar", ritual: n }); }); }, { classe: "r-botao--principal" }),
+        botao("+ Nova entrada", function () { abrirEditor(null, function (n) { return guardar(n); }); }, { classe: "r-botao--principal" }),
         par.biblioteca.length ? el("div.o2-rituais", {}, par.biblioteca.map(function (r) {
           return fichaDoRitual(r, cfg, el("div.faixa", {}, [
             el("span.t-mini", { texto: "v" + r.versao }),
-            botao("Editar", function () { abrirEditor(r, function (n) { n.id = r.id; m.operar({ tipo: "ritualSalvar", ritual: n }); }); }),
+            botao("Editar", function () { editarEntrada(r); }),
             botao("Ensinar…", function () { ensinar(m, r); }, { motivo: m.pcs.length ? "" : "Nenhum personagem na campanha." }),
-            botao("Remover", function () { UI().confirmar({ titulo: "Remover " + r.nome, texto: "Sai da biblioteca; as cópias já ensinadas ficam nas fichas.", rotuloConfirmar: "Remover", perigo: true }).then(function (s) { if (s) m.operar({ tipo: "ritualRemover", id: r.id }); }); }, { classe: "r-botao--perigo" }),
+            botao("Remover", function () { UI().confirmar({ titulo: "Remover " + r.nome, texto: "Sai da biblioteca; as cópias já ensinadas ficam nas fichas.", rotuloConfirmar: "Remover", perigo: true }).then(function (s) { if (s) m.operar(ME().daqui(e, { tipo: "ritualRemover", id: r.id })); }); }, { classe: "r-botao--perigo" }),
           ]));
         })) : linha("Vazia. Procedimentos de missão (runas, chamas, objetos) podem entrar como \"procedimento\" ou \"consulta\": ficam registrados sem virar conjuração."),
       ])),
@@ -388,7 +403,7 @@
   function ensinar(m, r) {
     var st = { para: [] };
     UI().modal({ titulo: "Ensinar " + r.nome, classe: "o2-janela", conteudo: [el("div.pilha", {}, [linha("Uma CÓPIA vai para cada ficha (exporta junto); mudar a biblioteca depois não muda a cópia — ensine de novo para atualizar.")].concat(m.pcs.map(function (p) { return marca(p.nome, false, function (v) { st.para = st.para.filter(function (y) { return y !== p.id; }); if (v) st.para.push(p.id); }); })))],
-      botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Ensinar", classe: "r-botao--principal", aoClicar: function (f) { if (!st.para.length) { UI().avisoAtencao("Para quem?"); return; } f(); m.operar({ tipo: "ritualEnsinar", ritual: r.id, para: st.para }); } }] });
+      botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Ensinar", classe: "r-botao--principal", aoClicar: function (f) { if (!st.para.length) { UI().avisoAtencao("Para quem?"); return; } return m.operar({ tipo: "ritualEnsinar", ritual: r.id, para: st.para }).then(T().seValeu(f)); } }] });
   }
   /* O bloco de cada personagem na aba Personagens do Mestre. */
   function mestrePersonagem(m, p) {

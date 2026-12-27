@@ -27,6 +27,8 @@
                          visualmente uma aba da anterior quando o grupo muda.
      ficha.resumo        o resumo que a mesa lê sem abrir a ficha: o campo
                          e a função do motor que o calcula antes de gravar.
+     ficha.modoSoNaFaixa  trocar de modo não abre o aviso flutuante: a
+                         faixa e o seletor dizem, e o leitor de tela ouve.
      ficha.modulosConfiguraveis  o modelo deixa ligar e desligar abas.
      ficha.periciasPadrao  nasce com a lista de perícias do modelo.
      ficha.pontos        o que a escolha do tipo de ficha diz do sistema.
@@ -101,7 +103,7 @@
           { chave: "perigos", nome: "Perigos complexos", fonte: "Arquivos Secretos 5",
             texto: "Cenas de ação que não são combate — explosão, fuga de horda, naufrágio, prédio tomado, chuva de Sangue — com rodadas, sucessos e falhas guardados entre sessões. Ligada, a aba Perigos aparece para você e para os jogadores (cada um vê os perigos em que está)." },
           { chave: "viagens", nome: "Viagens nas estradas", fonte: "Arquivos Secretos 11",
-            texto: "Viagens com itinerário, veículos, navegação, encontros aleatórios e acidentes — e, dentro dela, os controles da missão Carcaças Vermelhas (contador de perseguição, dados de caçada, cenas, confronto final e reféns). Ligada, a aba Viagens aparece para você e para os jogadores (cada um vê só o que foi liberado)." },
+            texto: "Viagens com itinerário, veículos, navegação, encontros aleatórios e acidentes. Ligada, a aba Viagens aparece para você e para os jogadores (cada um vê só o que foi liberado)." },
         ],
       },
     },
@@ -296,10 +298,51 @@
       },
     },
     {
+      id: "hda", nome: "Hora de Aventura", curto: "Hora de Aventura", edicao: "Roleplaying Game",
+      capa: "assets/sistemas/hda-capa.webp", capaAlt: "Capa de Hora de Aventura, Roleplaying Game: o título com uma espada sobre o céu de Ooo, com Finn erguendo a espada ao centro, Jake, a Princesa Jujuba, o Rei Gelado, Marceline e outros personagens ao redor",
+      resumo: "Roleplaying Game: os nove atributos, 182 proezas, 48 ações, estados, magia das oito escolas e a Mesa de Ooo.",
+      ficha: {
+        bloco: "hda", motor: "RAMAHdA",
+        resumo: { campo: "resumoHda", calcular: "resumoParaMesa", normalizarAntes: true },
+        pontos: [
+          "Criação guiada: atributos 5/4/3 ou alternativa, proezas por espaço e defeito",
+          "Rolagens de d6 com magníficos, conversão de 6, reações e pontos de Herói",
+          "Estados com duração, capacidade e cancelamento; saúde por tamanho",
+          "Magia das oito escolas, poções, experiência e compras com histórico",
+        ],
+        blocoSuperior: "RAMASecaoHda",
+        /* A identidade própria da ficha: o módulo que dá a classe da raiz
+           (docs/INTERFACE.md, "Identidade própria"). */
+        apresentacao: "RAMAHdATela",
+        rolagemLivre: "propria",
+        /* A faixa de decisões do topo depende da aba aberta. */
+        topoSegueAba: true,
+        /* O modo Edição já se diz no seletor (sempre à vista) e na faixa:
+           sem um terceiro aviso flutuando por cima dos controles. */
+        modoSoNaFaixa: true,
+        abas: [
+          { chave: "geral",       rotulo: "Aventura",     curto: "Aventura", secao: "RAMASecaoHda", grupo: "jogo" },
+          { chave: "proezas",     rotulo: "Proezas",      curto: "Proezas", secao: "RAMASecaoHdaProezas", grupo: "personagem" },
+          { chave: "equipamento", rotulo: "Equipamento e magia", curto: "Itens", secao: "RAMASecaoHdaEquipamento", grupo: "personagem" },
+          { chave: "personagem",  rotulo: "Personagem e diário", curto: "Diário", secao: "RAMASecaoHdaPersonagem", grupo: "personagem" },
+          { chave: "evolucao",    rotulo: "Experiência",  curto: "XP", secao: "RAMASecaoHdaEvolucao", grupo: "preparo" },
+          { chave: "anotacoes",   rotulo: "Anotações",    curto: "Notas", secao: "RAMASecaoAnotacoes", independente: true, grupo: "preparo" },
+        ],
+      },
+      campanha: {
+        mestre: "Mestre",
+        descricao: "A Mesa de Ooo: aventura, sessão e cena, combate com iniciativa, áreas, participantes da ficha e do mestre, ações com reações, magníficos e pontos de Herói, e as notas privadas do mestre.",
+        ferramentas: ["mesaHda"],
+        mecanicas: [],
+      },
+    },
+    {
       id: "universal", nome: "Universal", curto: "Universal",
       resumo: "O modelo flexível do R.A.M.A., para qualquer sistema.",
       ficha: {
         bloco: "", motor: "", modulosConfiguraveis: true,
+        /* O aviso flutuante cobria o Aplicar das janelas de edição. */
+        modoSoNaFaixa: true,
         pontos: [
           "Atributos, perícias e status que você define",
           "Seções e rótulos com o nome da sua mesa",

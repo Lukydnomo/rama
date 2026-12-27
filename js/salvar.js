@@ -97,6 +97,7 @@
   var ERROS_QUE_PARAM = {
     ficha_grande_demais: true,
     ficha_ilegivel: true,
+    marca_pendente: true,
     dados_grandes: true,
     /* Sem permissão (v2.44): o acesso de Editor foi rebaixado ou retirado,
        ou a ficha foi excluída. Insistir não devolve o acesso — e mandar o
@@ -170,8 +171,12 @@
     var emVoo = false;
     var travado = false;
     var conflitoAberto = false;
+    /* A resposta de conflito à espera de uma decisão, e se a janela dela
+       está na tela agora. */
+    var aResolver = null, resolvendo = false;
     var tentativa = 0;
     var conciliacoes = 0;
+    var insistiu = false;     // parou por ter conciliado vezes demais
     var timer = null;
 
     /* O pedido que falhou no caminho e vai de novo, igual. */
@@ -311,7 +316,7 @@
         o.aoConflito(r, envio.dados);
         return;
       }
-      if (r && r.erro === "conflito") { conciliar(r, envio.dados); return; }
+      if (r && r.erro === "conflito") { conciliar(r); return; }
 
       if (r && global.RAMAApi.ehErroDeSessao(r.erro)) {
         travado = true;
@@ -361,8 +366,16 @@
        CONCILIAÇÃO
        ================================================================= */
 
-    function conciliar(resposta, instantaneo) {
+    /* O lado de cá é a tela de AGORA, não o que tinha sido enviado: o que
+       se digitou enquanto o pedido voava, ou depois de "resolver mais
+       tarde", também é trabalho de quem está aqui. */
+    function deAgora() {
+      return JSON.parse(JSON.stringify(o.instantaneo()));
+    }
+
+    function conciliar(resposta) {
       var servidor = resposta && resposta.dados;
+      var instantaneo = deAgora();
 
       /* Sem o estado do servidor não dá para comparar nada. Parar é
          mais honesto do que adivinhar. */
@@ -392,34 +405,68 @@
         else global.RAMAUI.avisoAtencao(m.avisos.join(" "), { duracao: 12000 });
       }
 
-      if (!m.conflitos.length) {
-        if (m.concluir) m.concluir();
+      /* Sem nada em disputa e sem pendência, a mescla já se concluiu. */
+      if (m.concluida) {
+        aResolver = null;
         avisar();
         aplicarConciliado(m.estado, resposta.rev, m.automaticos.length, servidor);
         return;
       }
 
+      /* Falta uma decisão: nada sobe e nada muda na tela até ela vir. */
       conflitoAberto = true;
+      pendente = true;
+      aResolver = resposta;
+      resolvendo = true;
       estadoVira("conflito");
 
-      global.RAMASync.abrirConflito({
-        conflitos: m.conflitos,
-        automaticos: m.automaticos,
-        aoResolver: function (escolhas) {
-          global.RAMASync.aplicarEscolhas(m.conflitos, escolhas);
-          if (m.concluir) m.concluir();
-          avisar();
-          conflitoAberto = false;
-          aplicarConciliado(m.estado, resposta.rev, m.automaticos.length, servidor);
-        },
-        aoCancelar: function () {
+      global.RAMASync.decidir(m).then(function (sim) {
+        return sim && !travado && aResolver === resposta ? comOQueMudou(m.estado, instantaneo) : null;
+      }).then(function (estado) {
+        resolvendo = false;
+        if (travado || aResolver !== resposta) return;
+        if (!estado) {
           estadoVira("conflito");
           global.RAMAUI.avisoAtencao(
-            "Conflito guardado. Nada foi perdido — resolva para voltar a salvar.",
-            { acao: { rotulo: "Resolver", aoClicar: function () { conciliar(resposta, instantaneo); } } }
+            "Conflito guardado. Nada foi perdido nem gravado: resolva para voltar a salvar.",
+            { duracao: 15000, acao: { rotulo: "Resolver", aoClicar: retomar } }
           );
-        },
+          return;
+        }
+        aResolver = null;
+        conflitoAberto = false;
+        avisar();
+        conciliacoes = 0;      // uma decisão da pessoa não é ida e volta de gravação
+        aplicarConciliado(estado, resposta.rev, m.automaticos.length, servidor);
       });
+    }
+
+    /* A tela mudou enquanto a janela estava aberta: o que mudou entra por
+       cima do resultado, em vez de sumir. Se ISSO trouxer outra dúvida (uma
+       fórmula nova que não cabe com o nome que acabou de ficar), ela é
+       perguntada também: nada sobe com uma pendência. null se a pessoa
+       deixar para depois. */
+    async function comOQueMudou(resultado, antes) {
+      for (;;) {
+        var atual = deAgora();
+        if (textoComparavel(atual, ignorar) === textoComparavel(antes, ignorar)) return resultado;
+        var m = global.RAMASync.mesclar(antes, atual, resultado, o.esquema);
+        global.RAMASync.aplicarEscolhas(m.conflitos, m.conflitos.map(function () { return "local"; }));
+        if (!m.concluida && !(await global.RAMASync.decidir(m, { conflitosResolvidos: true }))) return null;
+        resultado = m.estado;
+        antes = atual;
+      }
+    }
+
+    /* Volta à decisão que ficou para depois; sem nenhuma, grava agora. A
+       pergunta é refeita com a tela de agora. Se o servidor já andou de
+       novo, a gravação seguinte recebe outro conflito, contra o estado
+       novo, e a decisão é conferida de novo. */
+    function retomar() {
+      if (resolvendo || travado) return;
+      if (conflitoAberto && aResolver) { conciliar(aResolver); return; }
+      if (conflitoAberto && insistiu) { conflitoAberto = false; insistiu = false; conciliacoes = 0; pendente = true; }
+      return agora();
     }
 
     /* A BASE DEPOIS DE CONCILIAR é o que o servidor TEM na revisão
@@ -436,9 +483,12 @@
       conciliacoes++;
       if (conciliacoes > MAX_CONCILIACOES) {
         conflitoAberto = true;
+        insistiu = true;
+        pendente = true;
         estadoVira("conflito");
         global.RAMAUI.avisoAtencao(
-          "Este registro continua sendo alterado em outro aparelho. Confira antes de salvar de novo."
+          "Este registro continua sendo alterado em outro aparelho. Confira antes de salvar de novo.",
+          { acao: { rotulo: "Salvar de novo", aoClicar: retomar } }
         );
         return;
       }
@@ -495,6 +545,8 @@
     function assumir(estado, novaRev) {
       clearTimeout(timer);
       conflitoAberto = false;
+      aResolver = null;
+      insistiu = false;
       pendente = false;
       pendenteDesde = 0;
       novidades = false;
@@ -507,6 +559,7 @@
     return {
       alterou: alterou,
       agora: agora,
+      retomar: retomar,
       assumir: assumir,
       definirBase: definirBase,
       revisao: revisaoAtual,

@@ -36,6 +36,8 @@
 
   var ui = { aba: "vantagens", estilo: "" };
   function op(ctx, o, opcoes) { return TH().operar(ctx, o, opcoes); }
+  /* A janela só fecha quando a ação valeu: o que se escolheu nela fica. */
+  function opNaJanela(ctx, fechar, o) { return op(ctx, o).then(function (r) { if (r && r.ok) fechar(); return r; }); }
   function botao(t, fn, o) { return T().botao(t, fn, o); }
   function nomeEstilo(k) { return T().nomeEstilo(k); }
 
@@ -289,7 +291,7 @@
       return [el("ol.brt-iniciativa", {}, e.encontro.ordem.map(function (id) {
         var y = id === "assassino" ? null : e.sobreviventes[id];
         var nome = id === "assassino" ? "Assassino" : (y ? y.nome + " (" + ((K().ARQUETIPOS[y.arquetipo] || {}).nome || "?") + ")" : "?");
-        var sit = y && y.situacao !== "viva" ? (y.situacao === "morta" ? " ☠" : " 🏃") : "";
+        var sit = y && y.situacao !== "viva" ? (y.situacao === "morta" ? " ☠" : " 🏃") : y && y.foraDaCampanha ? " · saiu da campanha" : "";
         return el("li" + (vez === id ? ".brt-iniciativa--vez" : "") + (y && y.id === s.id ? ".brt-iniciativa--eu" : ""), { texto: nome + sit + (vez === id ? " — vez" : "") });
       })), el("p.t-mini", { texto: "Rodada " + e.encontro.rodada + "." })];
     }
@@ -494,8 +496,7 @@
       botoes: [
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
         { rotulo: "Rolar", classe: "r-botao--principal", aoClicar: function (f) {
-          f();
-          op(ctx, { tipo: "teste", dados: st.dados, estilo: st.estilo, recursos: st.recursos, complexo: st.complexo, susto: st.susto, pedido: p ? p.id : "" }).then(function (r) { mostrarRolagem(r); });
+          return opNaJanela(ctx, f, { tipo: "teste", dados: st.dados, estilo: st.estilo, recursos: st.recursos, complexo: st.complexo, susto: st.susto, pedido: p ? p.id : "" }).then(mostrarRolagem);
         } },
       ],
     });
@@ -544,8 +545,7 @@
       botoes: [
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
         { rotulo: acao === "arriscarTudo" ? "Arriscar Tudo" : "Rolar", classe: "r-botao--principal", aoClicar: function (f) {
-          f();
-          op(ctx, { tipo: "acaoEncontro", acao: acao, dados: st.dados, estilo: st.estilo, recursos: st.recursos, alvo: st.alvo, manterUm: st.manterUm }).then(mostrarRolagem);
+          return opNaJanela(ctx, f, { tipo: "acaoEncontro", acao: acao, dados: st.dados, estilo: st.estilo, recursos: st.recursos, alvo: st.alvo, manterUm: st.manterUm }).then(mostrarRolagem);
         } },
       ],
     });
@@ -560,7 +560,7 @@
         el("p.t-mini", { texto: v.texto }),
         UI().campo({ rotulo: "Para quem", tipo: "selecao", valor: st.alvo, opcoes: outras.map(function (y) { return { valor: y.id, rotulo: y.nome + " (" + y.pt + " PT)" }; }), aoMudar: function (val) { st.alvo = val; } }),
         UI().campo({ rotulo: "Quantos PT (você tem " + x.s.pt + ")", tipo: "numero", valor: 1, aoMudar: function (val) { st.valor = U.inteiro(val, 1); } }),
-      ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Transferir", classe: "r-botao--principal", aoClicar: function (f) { f(); op(ctx, { tipo: "vantagem", chave: chave, alvo: st.alvo, valor: st.valor }); } }] });
+      ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Transferir", classe: "r-botao--principal", aoClicar: function (f) { return opNaJanela(ctx, f, { tipo: "vantagem", chave: chave, alvo: st.alvo, valor: st.valor }); } }] });
     }
     if (v.efeito === "recuperarEstilo") {
       var alvos = [x.s].concat(outras).filter(function (y) { return y.incapacitados.length; });
@@ -568,11 +568,11 @@
       var st2 = { alvo: alvos[0].id, estilo: alvos[0].incapacitados[0] };
       return UI().modal({ titulo: v.nome, classe: "brt-janela", conteudo: [el("div.pilha", {}, [
         UI().campo({ rotulo: "Recuperar o Estilo de", tipo: "selecao", valor: st2.alvo + "|" + st2.estilo, opcoes: alvos.reduce(function (l, y) { return l.concat(y.incapacitados.map(function (k) { return { valor: y.id + "|" + k, rotulo: (y.id === x.s.id ? "Eu" : y.nome) + ": " + nomeEstilo(k) }; })); }, []), aoMudar: function (val) { var p = val.split("|"); st2.alvo = p[0]; st2.estilo = p[1]; } }),
-      ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Usar (" + v.custo + " PT)", classe: "r-botao--principal", aoClicar: function (f) { f(); op(ctx, { tipo: "vantagem", chave: chave, alvo: st2.alvo, estilo: st2.estilo }); } }] });
+      ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Usar (" + v.custo + " PT)", classe: "r-botao--principal", aoClicar: function (f) { return opNaJanela(ctx, f, { tipo: "vantagem", chave: chave, alvo: st2.alvo, estilo: st2.estilo }); } }] });
     }
     if (v.efeito === "recurso") {
       var nome = UI().campo({ rotulo: "Que Recurso ela encontrou?", limite: 80, dica: "faz sentido na narrativa" });
-      return UI().modal({ titulo: v.nome, classe: "brt-janela", conteudo: [el("div.pilha", {}, [el("p.t-mini", { texto: v.texto }), nome])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Usar (" + v.custo + " PT)", classe: "r-botao--principal", aoClicar: function (f) { f(); op(ctx, { tipo: "vantagem", chave: chave, nome: nome.entrada.value }); } }] });
+      return UI().modal({ titulo: v.nome, classe: "brt-janela", conteudo: [el("div.pilha", {}, [el("p.t-mini", { texto: v.texto }), nome])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Usar (" + v.custo + " PT)", classe: "r-botao--principal", aoClicar: function (f) { return opNaJanela(ctx, f, { tipo: "vantagem", chave: chave, nome: nome.entrada.value }); } }] });
     }
     UI().confirmar({ titulo: v.nome, texto: v.texto + (v.custo ? " Custa " + v.custo + " PT." : ""), rotuloConfirmar: "Usar" }).then(function (sim) { if (sim) op(ctx, { tipo: "vantagem", chave: chave }); });
   }
@@ -581,7 +581,7 @@
     var ap = K().APEGOS[k];
     var desc = UI().campo({ rotulo: k === "item" ? "Como ela usa o Item Icônico" : k === "relacao" ? "O momento com a Relação Afetiva" : "O que ela revela", limite: 120 });
     UI().modal({ titulo: ap.nome, classe: "brt-janela", conteudo: [el("div.pilha", {}, [el("p.t-mini", { texto: ap.texto }), desc, k === "desejo" ? el("p.brt-alerta", { texto: "Revelado, o Desejo Obscuro não pode ser usado de novo — em nenhum Thriller." }) : null])],
-      botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Confirmar (+" + ap.pt + " PT)", classe: "r-botao--principal", aoClicar: function (f) { f(); op(ctx, { tipo: "apego", apego: k, descricao: desc.entrada.value }); } }] });
+      botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Confirmar (+" + ap.pt + " PT)", classe: "r-botao--principal", aoClicar: function (f) { return opNaJanela(ctx, f, { tipo: "apego", apego: k, descricao: desc.entrada.value }); } }] });
   }
 
   function confirmarDado(ctx, acao) {
@@ -595,7 +595,7 @@
       el("p.t-mini", { texto: "Desafios: um shot, uma ação clichê arriscada… (p. 5). Máximo de 10 PT." }),
       UI().campo({ rotulo: "Quantos PT", tipo: "numero", valor: 1, aoMudar: function (v) { st.valor = U.inteiro(v, 1); } }),
       UI().campo({ rotulo: "Motivo", valor: "Desafio", limite: 80, aoMudar: function (v) { st.motivo = v; } }),
-    ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Dar PT", classe: "r-botao--principal", aoClicar: function (f) { f(); op(ctx, { tipo: "darPt", alvo: s.id, valor: st.valor, motivo: st.motivo }); } }] });
+    ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Dar PT", classe: "r-botao--principal", aoClicar: function (f) { return opNaJanela(ctx, f, { tipo: "darPt", alvo: s.id, valor: st.valor, motivo: st.motivo }); } }] });
   }
 
   function abrirMarcador(ctx, s) {
@@ -604,7 +604,7 @@
       el("p.t-mini", { texto: "Uma condição (infecção, possessão…): quanto maior, mais grave. Um marcador para a mesma condição substitui o antigo (p. 3). Ferida é à parte." }),
       UI().campo({ rotulo: "Condição", limite: 60, aoMudar: function (v) { st.nome = v; } }),
       UI().campo({ rotulo: "Valor (1 a 6)", tipo: "numero", valor: 1, aoMudar: function (v) { st.valor = U.inteiro(v, 1); } }),
-    ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Dar o marcador", classe: "r-botao--principal", aoClicar: function (f) { f(); op(ctx, { tipo: "marcador", alvo: s.id, nome: st.nome, valor: st.valor }); } }] });
+    ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Dar o marcador", classe: "r-botao--principal", aoClicar: function (f) { return opNaJanela(ctx, f, { tipo: "marcador", alvo: s.id, nome: st.nome, valor: st.valor }); } }] });
   }
 
   /* =================================================================

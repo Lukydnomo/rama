@@ -57,6 +57,20 @@ var MAX_OPS_BRUTAL = 120;
 /* Operações em que um estado velho não deve sobrescrever o novo: com
    `rev`, o servidor recusa se a mesa mudou desde que a tela leu. */
 var OPS_BRUTAL_COM_REV = ['configurarAssassino', 'configurarLacunas', 'vantagemDaMesa', 'novoThriller'];
+/* Estas partem do que a tela mostrava (`de`): o valor do marcador que o − e
+   o + ajustam, de quem é a vez que se passa, a sessão que acaba, o
+   Encontro que se encerra (também pelo ESCAPAR do Assassino). Se outra
+   tela já mudou isso, valeriam para o que veio depois. */
+function jaMudouEmBrutal(estado, op) {
+  if (op.de === undefined) return false;
+  if (op.tipo === 'passarVez') return RAMABrutalMesa.daVez(estado) !== op.de;
+  if (op.tipo === 'encerrarEncontro' || op.tipo === 'escapar') return RAMABrutalMesa.qualEncontro(estado) !== op.de;
+  if (op.tipo === 'novaSessao') return estado.sessao !== op.de;
+  if (op.tipo !== 'marcador') return false;
+  var s = estado.sobreviventes[String(op.alvo)];
+  var m = s && s.marcadores.filter(function (x) { return x.id === op.marcador; })[0];
+  return !!m && m.valor !== op.de;
+}
 
 function roladorDeBrutal(faces) {
   var f = Math.max(1, Math.floor(Number(faces) || 1));
@@ -66,20 +80,10 @@ function roladorDeBrutal(faces) {
   return (n % f) + 1;
 }
 
-function brutalTemMesa(campanhaId) {
-  try { return lerLeves(ABAS.CAMPANHA_BRUTAL).some(function (r) { return String(r.campanhaId) === String(campanhaId); }); }
-  catch (erro) { return false; }
-}
+function brutalTemMesa(campanhaId) { return !!mesaLeveDaCampanha(ABAS.CAMPANHA_BRUTAL, campanhaId); }
+function registroDoThriller(campanhaId) { return mesaDaCampanha(ABAS.CAMPANHA_BRUTAL, campanhaId); }
 
-function registroDoThriller(campanhaId) {
-  try { return acharPor(ABAS.CAMPANHA_BRUTAL, 'campanhaId', String(campanhaId)); }
-  catch (erro) { return null; }
-}
-
-function instalacaoDoThriller() {
-  try { aba(ABAS.CAMPANHA_BRUTAL); return null; }
-  catch (erro) { return { ok: false, erro: 'instalacao_incompleta', detalhe: 'CAMPANHA_BRUTAL' }; }
-}
+function instalacaoDoThriller() { return faltaAba(ABAS.CAMPANHA_BRUTAL); }
 
 /* As Sobreviventes da campanha: id, nome, dona e o resumo (projeção). */
 function personagensDeBrutal(campanhaId) {
@@ -105,8 +109,11 @@ function papelNoThriller(ctx, usuario, personagens) {
 function thrillerParaCliente(ctx, registro, estado, papel, personagens, usuario) {
   var rev = registro ? Number(registro.rev) || 0 : 0;
   var lista = personagens.map(function (p) { return { id: p.id, nome: p.nome, meu: p.ownerId === String(usuario.id), resumo: p.resumo }; });
-  if (ctx.mestre) return { mestre: true, rev: rev, estado: estado, personagens: lista, pode: papel.pode };
-  return { mestre: false, rev: rev, vista: RAMABrutalMesa.vista(estado, papel), personagens: lista, pode: papel.pode };
+  var dados = ctx.mestre ? { mestre: true, rev: rev, estado: estado, personagens: lista, pode: papel.pode }
+    : { mestre: false, rev: rev, vista: RAMABrutalMesa.vista(estado, papel), personagens: lista, pode: papel.pode };
+  var faltam = desejosPorGravar(estado, personagens, papel);
+  if (faltam.length) dados.fichasPendentes = faltam;
+  return dados;
 }
 
 function acaoLerBrutal(corpo, usuario) {
@@ -119,8 +126,23 @@ function acaoLerBrutal(corpo, usuario) {
   var registro = registroDoThriller(ctx.campanha.id);
   var estado = estadoDoThriller(registro, personagens);
   var papel = papelNoThriller(ctx, usuario, personagens);
-  var dados = thrillerParaCliente(ctx, registro, estado, papel, personagens, usuario);
-  return { ok: true, rev: dados.rev, dados: dados };
+  function resposta(c, r, e, p, ps) { var d = thrillerParaCliente(c, r, e, p, ps, usuario); return { ok: true, rev: d.rev, dados: d }; }
+  if (desejosPorGravar(estado, personagens, papel).length) {
+    /* Uma execução acabou entre a mesa e a ficha: termina agora, lendo tudo
+       de novo na trava. Sem conseguir, a mesa é lida assim mesmo. */
+    try {
+      var feito = comTrava(function () {
+        var c = contextoDaCampanha(corpo.campanhaId, usuario);
+        if (!c.ok || exigirFerramenta(c, 'diretora')) return { ok: false };
+        var ps = personagensDeBrutal(c.campanha.id), r = registroDoThriller(c.campanha.id);
+        var e = estadoDoThriller(r, ps), p = papelNoThriller(c, usuario, ps);
+        completarDesejos(c.campanha.id, desejosPorGravar(e, ps, p), ps);
+        return resposta(c, r, e, p, ps);
+      }, ESPERA_DO_DESEJO_MS);
+      if (feito.ok) return feito;
+    } catch (erro) { /* continua por gravar: a leitura diz isso */ }
+  }
+  return resposta(ctx, registro, estado, papel, personagens);
 }
 
 function gravarThriller(ctx, registro, estado, revAtual, feitas) {
@@ -162,33 +184,118 @@ function registrarRolagensDeBrutal(ctx, usuario, rolagens, opId) {
         visibilidade: visibilidade, criadoEm: new Date().toISOString(), dadosJson: JSON.stringify(dados),
       });
     });
-    marcarMesa(ctx.campanha.id, ['rolagens']);
+    marcarMesa(ctx.campanha.id, ['rolagens'], config.rolagensLimpasEm || 0);
   } catch (erro) { /* o histórico é bônus: a operação já valeu */ }
 }
 
-/* O Desejo Obscuro revelado vai para a ficha (vale em qualquer Thriller).
-   Repetir não muda nada: a ficha já está revelada. */
+/* O DESEJO OBSCURO, NA MESA E NA FICHA
+   ---------------------------------------------------------------------
+   Revelado, vale em qualquer Thriller: a mesa grava primeiro (o Desejo, os PT
+   e a operação, de uma vez), e a ficha recebe só a marca. Se a execução acabar
+   entre as duas, ou a ficha não se deixar ler ou gravar, o que falta se vê nas
+   próprias abas: revelado na mesa, e no resumo da ficha ainda não. Quem pode
+   agir por ela completa, repetindo a ação, fazendo outra ou só abrindo a mesa.
+   E a ficha não deixa a campanha sem ela (desejoAoSair, desejosAoSair): fora
+   dali ninguém mais saberia que o Desejo já foi usado. Pela mesma razão, a
+   cópia de uma ficha já nasce com ela (desejoNaCopia).
+   A marca é tudo o que entra: PT nenhum, e nada do que a ficha mudou desde lá. */
+var ESPERA_DO_DESEJO_MS = 3000;
+function desejosPorGravar(estado, personagens, papel) {
+  return personagens.filter(function (p) {
+    var s = estado.sobreviventes[p.id];
+    return !!s && s.desejoRevelado && !!p.resumo && p.resumo.desejoRevelado !== true && (papel.diretora || papel.pode.indexOf(p.id) >= 0);
+  }).map(function (p) { return p.id; });
+}
+function completarDesejos(campanhaId, ids, personagens, opId) {
+  personagens.forEach(function (p) { if (ids.indexOf(p.id) >= 0 && gravarDesejoNaFicha(campanhaId, p.id, opId) && p.resumo) p.resumo.desejoRevelado = true; });
+}
+/* → { ok, ficha }: a ficha como está, mais a marca, por gravar. Sem `ficha`, ela
+   já a tem, ou não é de BRUTAL (`outra`). */
+function fichaComODesejo(reg, opId) {
+  var lido = lerFichaDoPersonagem(reg);
+  if (!lido.ok) return { ok: false };
+  var ficha = comVinculoDaColuna(lido.ficha, reg);
+  if (String(ficha.tipoFicha || '') !== 'brutal') return { ok: true, outra: true };
+  ficha.brutal = RAMABrutal.normalizar(ficha.brutal);
+  if (ficha.brutal.apegos.desejo.revelado) return { ok: true };
+  if (opId && ficha.brutal.operacoes.indexOf(opId) < 0) ficha.brutal.operacoes.push(opId);
+  marcarODesejo(ficha);
+  return { ok: true, ficha: ficha };
+}
+function marcarODesejo(ficha) {
+  ficha.brutal.apegos.desejo.revelado = true;
+  ficha.brutal.apegos.desejo.reveladoEm = new Date().toISOString();
+  try { ficha.resumoBrutal = RAMABrutal.resumoParaMesa(ficha.brutal); } catch (erro) { /* o painel recalcula */ }
+}
+/* `ficha` é a de `reg`, já lida, e vai virar uma cópia: se a mesa já revelou o
+   Desejo, ela sai daqui com a marca. A original não muda, e nada da mesa sai no
+   que se devolve. Falso: a mesa não se deixou ler, e a cópia não pode nascer com
+   o Desejo livre. Só DENTRO da trava. */
+function desejoNaCopia(ficha, reg) {
+  if (!reg.campanhaId || String(ficha.tipoFicha || '') !== 'brutal') return true;
+  var bloco = RAMABrutal.normalizar(ficha.brutal);
+  if (bloco.apegos.desejo.revelado) return true;
+  var mesa = registroDoThriller(reg.campanhaId);
+  if (!mesa || !reveladosNaMesa(mesa, [reg]).length) return true;
+  if (!lerJson(mesa.dadosJson, null)) return false;
+  ficha.brutal = bloco;
+  marcarODesejo(ficha);
+  return true;
+}
+/* Pela projeção: a ficha pode ainda não ter a marca? Sem projeção, pode. */
+function podeFaltarODesejo(resumo) {
+  var p = projecaoGuardada(resumo);
+  return !p || (p.tipo === 'brutal' && !(p.brutal && p.brutal.desejoRevelado === true));
+}
+/* Destas fichas, as que podem levar daqui um Desejo já revelado, pela mesa
+   guardada: a campanha pode nem ser mais de BRUTAL. A mesa que não se lê não
+   prova que ele está livre, e responde por todas. */
+function reveladosNaMesa(mesa, fichas) {
+  var e = lerJson(mesa.dadosJson, null), delas = (e && e.sobreviventes) || {};
+  return !e ? fichas : fichas.filter(function (f) { var s = delas[String(f.id)]; return !!s && s.desejoRevelado === true; });
+}
+function semAMarca(ficha) {
+  return { ok: false, erro: 'marca_pendente', motivo: 'A ficha de ' + String(ficha.nome || 'um personagem').slice(0, 120) + ' tem uma mudança desta campanha que ainda não foi guardada, e agora não foi possível guardá-la. Por isso ela continua na campanha, e nada mudou. Tente de novo; se repetir, quem administra o R.A.M.A. pode recuperá-la.' };
+}
+/* Uma ficha vai trocar de campanha ou sair da dela. `reg` inteiro, ainda com o
+   vínculo de antes. → { ok, ficha }: com `ficha`, quem chamou a grava JUNTO com o
+   vínculo novo; ou a recusa, e nada muda. Só DENTRO da trava, como a seguinte. */
+function desejoAoSair(reg) {
+  if (!reg.campanhaId || !podeFaltarODesejo(reg.resumo)) return { ok: true };
+  var mesa = registroDoThriller(reg.campanhaId);
+  if (!mesa || !reveladosNaMesa(mesa, [reg]).length) return { ok: true };
+  var m = lerJson(mesa.dadosJson, null) ? fichaComODesejo(reg) : { ok: false };
+  return m.ok ? { ok: true, ficha: m.ficha } : semAMarca(reg);
+}
+/* As fichas que vão sair juntas (`sai` diz quais, pelas colunas leves): a marca
+   de cada uma é gravada antes. → { ok } ou a recusa. */
+function desejosAoSair(campanhaId, sai) {
+  var mesa = registroDoThriller(campanhaId);
+  if (!mesa) return { ok: true };
+  var fichas = reveladosNaMesa(mesa, daCampanhaLeves(ABAS.PERSONAGENS, campanhaId).filter(sai));
+  if (!fichas.length) return { ok: true };
+  var textos = lerCelulas(ABAS.PERSONAGENS, fichas, 'resumo'), legivel = !!lerJson(mesa.dadosJson, null);
+  var falhou = fichas.filter(function (f) { return podeFaltarODesejo(textos[f._linha]) && !(legivel && gravarDesejoNaFicha(campanhaId, f.id)); })[0];
+  return falhou ? semAMarca(falhou) : { ok: true };
+}
+/* → a ficha tem a marca (repetir não muda nada). Falso: não deu para ler ou
+   gravar, ou ela já não é desta campanha. */
 function gravarDesejoNaFicha(campanhaId, personagemId, opId) {
   try {
     var reg = acharPor(ABAS.PERSONAGENS, 'id', String(personagemId));
-    if (!reg || String(reg.campanhaId || '') !== String(campanhaId)) return;
-    var lido = lerFichaDoPersonagem(reg);
-    if (!lido.ok) return;
-    var ficha = comVinculoDaColuna(lido.ficha, reg);
-    if (String(ficha.tipoFicha || '') !== 'brutal') return;
-    ficha.brutal = RAMABrutal.normalizar(ficha.brutal);
-    if (ficha.brutal.apegos.desejo.revelado) return;
-    ficha.brutal.apegos.desejo.revelado = true;
-    ficha.brutal.apegos.desejo.reveladoEm = new Date().toISOString();
-    if (ficha.brutal.operacoes.indexOf(opId) < 0) ficha.brutal.operacoes.push(opId);
-    try { ficha.resumoBrutal = RAMABrutal.resumoParaMesa(ficha.brutal); } catch (erro) { /* o painel recalcula */ }
+    if (!reg || String(reg.campanhaId || '') !== String(campanhaId)) return false;
+    var m = fichaComODesejo(reg, opId);
+    if (!m.ok || m.outra) return false;
+    var ficha = m.ficha;
+    if (!ficha) return true;
     var quando = new Date().toISOString();
     ficha.atualizadoEm = quando;
     reg.atualizadoEm = quando;
     reg.rev = (Number(reg.rev) || 0) + 1;
-    publicarFicha(reg, ficha, { operacao: opId });
+    if (!publicarFicha(reg, ficha, { operacao: opId }).ok) return false;
     marcarMesa(campanhaId, ['personagens']);
-  } catch (erro) { /* o Thriller já registrou; a ficha pode ser corrigida à mão */ }
+    return true;
+  } catch (erro) { return false; }
 }
 
 function acaoBrutalOperar(corpo, usuario) {
@@ -216,11 +323,13 @@ function acaoBrutalOperar(corpo, usuario) {
     var estado = estadoDoThriller(registro, personagens);
     var papel = papelNoThriller(ctx, usuario, personagens);
 
-    /* Repetição (clique duplo, reconexão, outra aba): nada de novo. */
+    /* Repetição (clique duplo, reconexão, outra aba): nada de novo, a não
+       ser a marca do Desejo que não chegou à ficha. */
     if (feitas.indexOf(opId) >= 0) {
+      completarDesejos(ctx.campanha.id, desejosPorGravar(estado, personagens, papel), personagens);
       return { ok: true, repetida: true, rev: revAtual, dados: thrillerParaCliente(ctx, registro, estado, papel, personagens, usuario) };
     }
-    if (OPS_BRUTAL_COM_REV.indexOf(tipo) >= 0 && corpo.rev !== undefined && corpo.rev !== null && Number(corpo.rev) !== revAtual) {
+    if ((OPS_BRUTAL_COM_REV.indexOf(tipo) >= 0 && corpo.rev !== undefined && corpo.rev !== null && Number(corpo.rev) !== revAtual) || jaMudouEmBrutal(estado, op)) {
       return { ok: false, erro: 'conflito', rev: revAtual, dados: thrillerParaCliente(ctx, registro, estado, papel, personagens, usuario) };
     }
 
@@ -231,7 +340,10 @@ function acaoBrutalOperar(corpo, usuario) {
     var g = gravarThriller(ctx, registro, RAMABrutalMesa.normalizar(estado), revAtual, feitas);
     if (!g.ok) return g;
     registrarRolagensDeBrutal(ctx, usuario, r.rolagens, opId);
-    (r.fichas || []).forEach(function (f) { if (f.desejoRevelado) gravarDesejoNaFicha(ctx.campanha.id, f.id, opId); });
+    /* A desta ação, com o id dela; e a de outra que tenha ficado no meio. */
+    var desta = (r.fichas || []).filter(function (f) { return f.desejoRevelado; }).map(function (f) { return String(f.id); });
+    completarDesejos(ctx.campanha.id, desta, personagens, opId);
+    completarDesejos(ctx.campanha.id, desejosPorGravar(estado, personagens, papel).filter(function (id) { return desta.indexOf(id) < 0; }), personagens);
 
     var registroNovo = registroDoThriller(ctx.campanha.id);
     var estadoNovo = estadoDoThriller(registroNovo, personagens);
@@ -1052,6 +1164,7 @@ function acaoBrutalOperar(corpo, usuario) {
     if (b.encontro && typeof b.encontro === "object") {
       var en = b.encontro;
       e.encontro = {
+        id: texto(en.id, 40),
         rodada: Math.max(1, inteiro(en.rodada, 1)),
         participantes: lista(en.participantes).map(String).filter(function (id) { return !!e.sobreviventes[id]; }),
         ordem: lista(en.ordem).map(String),
@@ -1133,8 +1246,18 @@ function acaoBrutalOperar(corpo, usuario) {
   function sob(e, id) { return e.sobreviventes[String(id)] || null; }
   function elenco(e) { return Object.keys(e.sobreviventes).map(function (id) { return e.sobreviventes[id]; }).filter(function (s) { return !s.foraDaCampanha; }); }
   function naCena(e) { return elenco(e).filter(function (s) { return s.presente && s.situacao !== "morta"; }); }
-  function emEncontro(e, s) { return !!(e.encontro && s && e.encontro.participantes.indexOf(s.id) >= 0 && s.situacao === "viva"); }
-  function restantesNoEncontro(e) { return e.encontro ? e.encontro.participantes.map(function (id) { return e.sobreviventes[id]; }).filter(function (s) { return s && s.situacao === "viva"; }) : []; }
+  /* Quem saiu da campanha continua em `participantes` (volta ao lugar dela, se
+     voltar), mas enquanto isso não age, não é alvo e ninguém espera por ela. */
+  function emEncontro(e, s) { return !!(e.encontro && s && !s.foraDaCampanha && e.encontro.participantes.indexOf(s.id) >= 0 && s.situacao === "viva"); }
+  function restantesNoEncontro(e) { return e.encontro ? e.encontro.participantes.map(function (id) { return e.sobreviventes[id]; }).filter(function (s) { return emEncontro(e, s); }) : []; }
+  /* O 6 do FERIR que espera a decisão. Contra quem saiu, fica guardado sem
+     parar a mesa: se ela voltar, a decisão volta com ela. */
+  function seisAberto(e) { return e.seis && !(sob(e, e.seis.alvo) || {}).foraDaCampanha ? e.seis : null; }
+  function motivoDeQuemSaiu(e, s) { return s && s.foraDaCampanha ? nomeDe(e, s.id) + " saiu da campanha." : ""; }
+  /* Qual Encontro está aberto ("": nenhum). É o que a tela manda (`de`) ao
+     encerrar: o de antes não encerra o que começou depois, nem com as mesmas
+     participantes. O que foi gravado antes de haver `id` diz só "encontro". */
+  function qualEncontro(e) { return e.encontro ? e.encontro.id || "encontro" : ""; }
   function daVez(e) { return e.encontro ? e.encontro.ordem[e.encontro.vez] || "" : ""; }
   function vezDoAssassino(e) { return daVez(e) === "assassino"; }
   function temAcao(e, chave) { return e.assassino.acoesUnicas.indexOf(chave) >= 0; }
@@ -1182,7 +1305,7 @@ function acaoBrutalOperar(corpo, usuario) {
     if (s.foraDaCampanha) return "Esta ficha não está mais na campanha.";
     if (s.situacao === "morta") return "Ela está morta.";
     if (s.teste) return "Confirme o teste que está esperando.";
-    if (e.seis) return "A Diretora está decidindo um 6 do FERIR.";
+    if (seisAberto(e)) return "A Diretora está decidindo um 6 do FERIR.";
     return "";
   }
 
@@ -1261,10 +1384,20 @@ function acaoBrutalOperar(corpo, usuario) {
     return "";
   }
 
+  /* Quem a operação diz que recebe. Sem dizer (undefined), vale a regra da
+     ação (null aqui); uma lista vazia é ninguém, e nunca vira "todas". */
+  function idsDitos(ids) { return ids === undefined ? null : lista(ids).map(String); }
+  function quemEntra(e, ids) {
+    var l = idsDitos(ids);
+    return (l ? l.map(function (id) { return sob(e, id); }) : naCena(e)).filter(function (s) { return s && !s.foraDaCampanha && s.situacao === "viva" && s.presente; });
+  }
+
   /* O Encontro pode começar? (p. 21) */
   function motivoDoEncontro(e, ids) {
     if (e.encontro) return "Já há um Encontro em andamento.";
-    var part = (ids && ids.length ? ids.map(function (id) { return sob(e, id); }) : naCena(e)).filter(function (s) { return s && !s.foraDaCampanha && s.situacao === "viva" && s.presente; });
+    var l = idsDitos(ids);
+    if (l && !l.length) return "Escolha ao menos uma Sobrevivente para o Encontro.";
+    var part = quemEntra(e, ids);
     if (!part.length) return "Nenhuma Sobrevivente viva na cena.";
     var menor = Math.min.apply(null, part.map(function (s) { return s.pilha; }));
     if (!(e.diretora.pilha > menor)) return "A Pilha da Diretora (" + e.diretora.pilha + ") precisa superar a de alguma Sobrevivente (a menor tem " + menor + ").";
@@ -1314,8 +1447,12 @@ function acaoBrutalOperar(corpo, usuario) {
     return true;
   }
 
+  /* O tempo do Thriller passa para todas, também para quem está fora da
+     campanha (elenco não a traz): recarga não pede que ela participe, como já
+     não pedia de quem está fora da cena. Só os usos voltam; o resto fica. */
+  function todas(e) { return Object.keys(e.sobreviventes).map(function (id) { return e.sobreviventes[id]; }); }
   function recarregar(e, tipo) {
-    elenco(e).forEach(function (s) {
+    todas(e).forEach(function (s) {
       Object.keys(s.usos).forEach(function (k) {
         var chave = k.slice(2), rec = null;
         if (k.indexOf("v:") === 0) rec = recargaDaVantagem(e, chave);
@@ -1456,7 +1593,8 @@ function acaoBrutalOperar(corpo, usuario) {
     var restantes = restantesNoEncontro(e);
     if (!restantes.length) {
       var fugiram = e.encontro.participantes.some(function (id) { var s = sob(e, id); return s && s.situacao === "fugiu"; });
-      encerrarEncontro(c, fugiram ? "Todas as Sobreviventes escaparam ou morreram." : "Todas as Sobreviventes presentes morreram.");
+      var sairam = e.encontro.participantes.some(function (id) { var s = sob(e, id); return s && s.foraDaCampanha && s.situacao === "viva"; });
+      encerrarEncontro(c, sairam ? "Nenhuma Sobrevivente da campanha continua nele." : fugiram ? "Todas as Sobreviventes escaparam ou morreram." : "Todas as Sobreviventes presentes morreram.");
       return true;
     }
     return false;
@@ -1494,10 +1632,9 @@ function acaoBrutalOperar(corpo, usuario) {
 
   function iniciarEncontro(c, op) {
     var e = c.e;
-    var ids = lista(op.participantes).map(String);
-    var motivo = motivoDoEncontro(e, ids);
+    var motivo = motivoDoEncontro(e, op.participantes);
     if (motivo) return { ok: false, motivo: motivo };
-    var part = (ids.length ? ids.map(function (id) { return sob(e, id); }) : naCena(e)).filter(function (s) { return s && s.situacao === "viva" && s.presente && !s.foraDaCampanha; });
+    var part = quemEntra(e, op.participantes);
     var meta = op.meta === undefined || op.meta === null || op.meta === "" ? null : inteiro(op.meta, 0);
     if (!meta || meta < 1 || meta > 6) return { ok: false, motivo: "Escolha o tamanho da Pilha de Fuga (1 a 6): o Corte Rápido não traz o valor de cada Assassino." };
     var custo = 0;
@@ -1513,6 +1650,7 @@ function acaoBrutalOperar(corpo, usuario) {
       if (e.diretora.usos.suaHoraChegou) return { ok: false, motivo: "Sua Hora Chegou! já foi usado — volta no fim de um Encontro." };
       var alvoH = sob(e, hora.alvo), mH = alvoH ? alvoH.marcadores.filter(function (m) { return m.id === hora.marcador; })[0] : null;
       if (!mH) return { ok: false, motivo: "Escolha um Dado Marcador (não vale o de Ferida)." };
+      if (alvoH.foraDaCampanha) return { ok: false, motivo: motivoDeQuemSaiu(e, alvoH) };
       custo += 3;
     }
     if (custo > e.diretora.ph) return { ok: false, motivo: "Faltam Pontos de Horror: custa " + custo + ", há " + e.diretora.ph + "." };
@@ -1524,7 +1662,7 @@ function acaoBrutalOperar(corpo, usuario) {
     if (op.dificultar) { meta += 1; log(c, "DIFICULTAR (4 PH): a Pilha de Fuga aumenta em 1.", true); }
     e.lacunas.ultimaMeta = op.dificultar ? meta - 1 : meta;
     e.encontro = {
-      rodada: 1, participantes: ordem.slice(), ordem: ordem.concat(["assassino"]), vez: 0, meta: meta,
+      id: novoId("en"), rodada: 1, participantes: ordem.slice(), ordem: ordem.concat(["assassino"]), vez: 0, meta: meta,
       sustos: e.assassino.sustosPorEncontro || 0, distrair: 0, arriscarTudo: "", acaoFeita: false, ferido: "",
       primeiraMorte: false, cheiro: false, revelada: {}, acoesRodada1: {}, primeiroTurnoConferido: false,
     };
@@ -1691,7 +1829,7 @@ function acaoBrutalOperar(corpo, usuario) {
           ganharPh(c, 1, "Intento Horrível: " + nome + " falhou num Teste de Susto");
           if (p.assustar && temAmeaca(e, "assombracao")) ganharPh(c, 1, "Intento Único (Assombração): " + nome + " falhou no Susto imposto");
         }
-        if (p.alvos.every(function (id) { return p.respostas[id] || !sob(e, id) || sob(e, id).situacao === "morta"; })) p.aberto = false;
+        if (p.alvos.every(function (id) { return p.respostas[id] || !sob(e, id) || sob(e, id).situacao === "morta" || sob(e, id).foraDaCampanha; })) p.aberto = false;
       }
     }
     if (t.acao === "partirParaCima" && !n.superado && temAmeaca(e, "brutamontes")) ganharPh(c, 2, "Intento Único (Brutamontes): " + nome + " falhou em Partir Para Cima");
@@ -1705,6 +1843,8 @@ function acaoBrutalOperar(corpo, usuario) {
 
   function efeitoDaAcao(c, s, t, n) {
     var e = c.e, nome = nomeDe(e, s.id);
+    /* O teste esperou a decisão dela, e o Encontro acabou antes. */
+    if (t.acao && !emEncontro(e, s)) { log(c, nome + " não está mais no Encontro: a ação não tem efeito."); return null; }
     if (t.acao === "partirParaCima") {
       if (n.superado) {
         if (e.diretora.pilha > 0) { e.diretora.pilha -= 1; e.descarte += 1; log(c, "PARTIR PARA CIMA: a Diretora descarta um dado."); }
@@ -1731,7 +1871,7 @@ function acaoBrutalOperar(corpo, usuario) {
     }
     if (t.acao === "ajudarAlguem") {
       var alvo = sob(e, t.alvo);
-      if (!alvo || n.sucessos < 1) { log(c, "AJUDAR ALGUÉM: nenhum dado doado."); return null; }
+      if (!alvo || alvo.foraDaCampanha || n.sucessos < 1) { log(c, "AJUDAR ALGUÉM: nenhum dado doado" + (motivoDeQuemSaiu(e, alvo) ? ", porque " + motivoDeQuemSaiu(e, alvo) : ".")); return null; }
       var doar = Math.min(n.sucessos, Math.max(0, K().LIMITES.pilha - alvo.pilha));
       if (doar < n.sucessos) log(c, (n.sucessos - doar) + " sucesso(s) não couberam na Pilha de " + nomeDe(e, alvo.id) + " (limite 6) e ficam com " + nome + ".");
       var doDescarte = 0;
@@ -1760,7 +1900,7 @@ function acaoBrutalOperar(corpo, usuario) {
     }
     if (t.acao === "livrarAliada") {
       var presa = sob(e, t.alvo);
-      if (presa && n.superado && presa.segurada) { presa.segurada = false; log(c, nome + " livrou " + nomeDe(e, presa.id) + " das mãos do Assassino."); }
+      if (presa && !presa.foraDaCampanha && n.superado && presa.segurada) { presa.segurada = false; log(c, nome + " livrou " + nomeDe(e, presa.id) + " das mãos do Assassino."); }
       return null;
     }
     return null;
@@ -1796,6 +1936,7 @@ function acaoBrutalOperar(corpo, usuario) {
       var s = sob(estado, o.quem);
       if (!s) return { ok: false, motivo: "Sobrevivente fora deste Thriller." };
       if (!pp.diretora && lista(pp.pode).indexOf(s.id) < 0) return { ok: false, motivo: "Você só age pelas suas Sobreviventes." };
+      if (s.foraDaCampanha) return { ok: false, motivo: motivoDeQuemSaiu(estado, s) };
       return fechar(c, opsDaSobrevivente(c, tipo, o, s));
     }
     return { ok: false, motivo: "Operação desconhecida." };
@@ -1817,6 +1958,8 @@ function acaoBrutalOperar(corpo, usuario) {
   function opsDaDiretora(c, tipo, o) {
     var e = c.e;
     var s = o.alvo !== undefined ? sob(e, o.alvo) : null;
+    /* Nenhuma ação daqui alcança quem saiu: confere antes de qualquer custo. */
+    if (s && s.foraDaCampanha) return { ok: false, motivo: motivoDeQuemSaiu(e, s) + " Escolha outra Sobrevivente." };
     switch (tipo) {
       case "configurarAssassino": {
         /* v9.32: os modelos Homebrew vêm junto (o servidor não tem a biblioteca). */
@@ -1911,7 +2054,7 @@ function acaoBrutalOperar(corpo, usuario) {
       case "novaSessao": {
         if (e.encontro) return { ok: false, motivo: "Encerre o Encontro antes." };
         e.sessao += 1;
-        elenco(e).forEach(function (x) { x.sessaoUsos = {}; });
+        todas(e).forEach(function (x) { x.sessaoUsos = {}; });
         recarregar(e, "inicioSessao");
         log(c, "Sessão " + e.sessao + " do Thriller.");
         return { ok: true };
@@ -2010,23 +2153,25 @@ function acaoBrutalOperar(corpo, usuario) {
       case "encerrarEncontro": if (!e.encontro) return { ok: false, motivo: "Não há Encontro." }; encerrarEncontro(c, texto(o.motivo, 120) || "decisão da Diretora."); return { ok: true };
       case "passarVez": {
         if (!e.encontro) return { ok: false, motivo: "Não há Encontro." };
-        if (e.seis) return { ok: false, motivo: "Resolva o 6 do FERIR antes." };
+        if (seisAberto(e)) return { ok: false, motivo: "Resolva o 6 do FERIR antes." };
         var quem = daVez(e);
-        log(c, (quem === "assassino" ? "O Assassino" : nomeDe(e, quem)) + " passa a vez.");
-        if (quem === "assassino") { irParaVez(c, e.encontro.ordem.length); return { ok: true }; }
+        log(c, quem === "assassino" ? "O Assassino passa a vez." : motivoDeQuemSaiu(e, sob(e, quem)) ? motivoDeQuemSaiu(e, sob(e, quem)) + " A vez dela passa." : nomeDe(e, quem) + " passa a vez.");
+        if (quem === "assassino") { if (!verificarFim(c)) irParaVez(c, e.encontro.ordem.length); return { ok: true }; }
         terminarVez(c, quem, "passou");
         return { ok: true };
       }
       case "fimDoTurno": {
         if (!e.encontro || !vezDoAssassino(e)) return { ok: false, motivo: "Não é a vez do Assassino." };
-        if (e.seis) return { ok: false, motivo: "Resolva o 6 do FERIR antes." };
-        irParaVez(c, e.encontro.ordem.length);
+        if (seisAberto(e)) return { ok: false, motivo: "Resolva o 6 do FERIR antes." };
+        if (!verificarFim(c)) irParaVez(c, e.encontro.ordem.length);
         return { ok: true };
       }
       case "assustar": {
         if (e.cena === "suspense") return { ok: false, motivo: "ASSUSTAR é das cenas Livre e Encontro (p. 13)." };
-        var alvosS = (lista(o.alvos).length ? lista(o.alvos).map(String) : (e.encontro ? restantesNoEncontro(e).map(function (x) { return x.id; }) : naCena(e).map(function (x) { return x.id; })))
-          .filter(function (id) { var x = sob(e, id); return x && x.situacao === "viva" && (!e.encontro || emEncontro(e, x)); });
+        var ditas = idsDitos(o.alvos);
+        if (ditas && !ditas.length) return { ok: false, motivo: "Escolha quem leva o susto." };
+        var alvosS = (ditas || (e.encontro ? restantesNoEncontro(e) : naCena(e)).map(function (x) { return x.id; }))
+          .filter(function (id) { var x = sob(e, id); return x && x.situacao === "viva" && !x.foraDaCampanha && (!e.encontro || emEncontro(e, x)); });
         if (!alvosS.length) return { ok: false, motivo: "Ninguém para assustar." };
         if (e.encontro) {
           var m1 = motivoDoTurnoDoAssassino(e); if (m1) return { ok: false, motivo: m1 };
@@ -2058,6 +2203,7 @@ function acaoBrutalOperar(corpo, usuario) {
       case "resolverSeis": {
         if (!e.seis) return { ok: false, motivo: "Não há 6 para resolver." };
         var alvo6 = sob(e, e.seis.alvo);
+        if (!seisAberto(e)) return { ok: false, motivo: motivoDeQuemSaiu(e, alvo6) + " A decisão espera por ela, e a mesa pode seguir." };
         e.seis = null;
         if (o.escolha === "mutilar") {
           sofrerSequela(c, alvo6, 3, "MUTILAR");
@@ -2106,6 +2252,7 @@ function acaoBrutalOperar(corpo, usuario) {
         var possuida = sob(e, o.possuida);
         var mp = possuida ? marcadorDe(possuida, "possessao") : null;
         if (!mp || mp.valor < 6) return { ok: false, motivo: "A possessão precisa estar em 6." };
+        if (possuida.foraDaCampanha) return { ok: false, motivo: motivoDeQuemSaiu(e, possuida) };
         if (!s || s.situacao === "morta" || s.id === possuida.id) return { ok: false, motivo: "Escolha a vítima." };
         if (e.encontro && emEncontro(e, possuida) && daVez(e) !== possuida.id) return { ok: false, motivo: "Num Encontro, isso acontece na vez da possuída." };
         possuida.marcadores = possuida.marcadores.filter(function (x) { return x !== mp; });
@@ -2175,7 +2322,7 @@ function acaoBrutalOperar(corpo, usuario) {
   function motivoDoTurnoDoAssassino(e) {
     if (!e.encontro) return "Só durante um Encontro.";
     if (!vezDoAssassino(e)) return "Ainda não é a vez do Assassino.";
-    if (e.seis) return "Resolva o 6 do FERIR antes.";
+    if (seisAberto(e)) return "Resolva o 6 do FERIR antes.";
     if (e.encontro.acaoFeita) return "O Assassino já fez a ação dele nesta vez.";
     return "";
   }
@@ -2194,10 +2341,11 @@ function acaoBrutalOperar(corpo, usuario) {
     sofrerSequela(c, s, 1, "alvo de " + origem);
     if (e.encontro) e.encontro.ferido = s.id;
     if (v === 6) {
+      if (e.seis) log(c, motivoDeQuemSaiu(e, sob(e, e.seis.alvo)) + " O 6 que esperava por ela fica sem decisão.", true);
       e.seis = { alvo: s.id, origem: origem };
       log(c, "6! A Diretora decide: a morte instantânea ou MUTILAR.");
     } else aplicarFerida(c, s, v, "(" + origem + ")");
-    if (e.encontro && !e.seis) verificarFim(c);
+    if (e.encontro && !seisAberto(e)) verificarFim(c);
     return { ok: true, valor: v };
   }
 
@@ -2271,7 +2419,7 @@ function acaoBrutalOperar(corpo, usuario) {
         };
         var d = defs[acao];
         if (acao === "ajudarAlguem") { var aj = sob(e, o.alvo); if (!aj || aj.id === s.id || !emEncontro(e, aj)) return { ok: false, motivo: "Escolha outra Sobrevivente do Encontro." }; }
-        if (acao === "livrarAliada") { var pr = sob(e, o.alvo); if (!pr || !pr.segurada || pr.id === s.id) return { ok: false, motivo: "Escolha quem está SEGURADA." }; }
+        if (acao === "livrarAliada") { var pr = sob(e, o.alvo); if (!pr || !pr.segurada || pr.foraDaCampanha || pr.id === s.id) return { ok: false, motivo: "Escolha quem está SEGURADA." }; }
         return testar(c, s, { dados: o.dados, estilo: d.estilo, recursos: o.recursos, complexo: !!d.complexo, acao: acao, alvo: o.alvo ? String(o.alvo) : "", rotulo: d.rotulo, destino: "descartar" });
       }
       case "habilidade": {
@@ -2360,6 +2508,7 @@ function acaoBrutalOperar(corpo, usuario) {
     var v = definicaoDaVantagem(e, chave);
     var custo = v.custo || 0;
     var alvo = o.alvo ? sob(e, o.alvo) : s;
+    if (motivoDeQuemSaiu(e, alvo)) return { ok: false, motivo: motivoDeQuemSaiu(e, alvo) + " Escolha outra Sobrevivente." };
     switch (v.efeito) {
       case "transferirPt": {
         if (!alvo || alvo.id === s.id || alvo.situacao === "morta") return { ok: false, motivo: "Escolha outra Sobrevivente viva." };
@@ -2445,7 +2594,7 @@ function acaoBrutalOperar(corpo, usuario) {
     estadoVazio: estadoVazio, sobreviventeVazio: sobreviventeVazio, normalizar: normalizar, sincronizarElenco: sincronizarElenco,
     aplicar: aplicar, vista: vista, treino: treino,
     OPS_DA_DIRETORA: OPS_DA_DIRETORA, OPS_DA_SOBREVIVENTE: OPS_DA_SOBREVIVENTE,
-    sob: sob, elenco: elenco, naCena: naCena, emEncontro: emEncontro, restantesNoEncontro: restantesNoEncontro, daVez: daVez, vezDoAssassino: vezDoAssassino,
+    sob: sob, elenco: elenco, naCena: naCena, emEncontro: emEncontro, restantesNoEncontro: restantesNoEncontro, qualEncontro: qualEncontro, seisAberto: seisAberto, daVez: daVez, vezDoAssassino: vezDoAssassino,
     dificuldade: dificuldade, forcadoComplexo: forcadoComplexo, vantagensDe: vantagensDe, definicaoDaVantagem: definicaoDaVantagem, recargaDaVantagem: recargaDaVantagem,
     marcadorDe: marcadorDe, marcadoresDaAtleta: marcadoresDaAtleta, opcoesReativas: opcoesReativas, contar: contar,
     motivoDaVantagem: motivoDaVantagem, motivoDoTeste: motivoDoTeste, motivoDaAcao: motivoDaAcao, motivoDaHabilidade: motivoDaHabilidade,

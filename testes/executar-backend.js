@@ -11,9 +11,10 @@
    não é dele, mesmo mandando o pedido direto, sem passar pela interface.
    ===================================================================== */
 
+import vm from "node:vm";
 import { instalarAmbiente, chamar, comoOSheetsGuarda } from "./apps-script-simulado.js";
 
-const ARQUIVOS = ["backend/Dados.gs", "backend/Codigo.gs", "backend/Campanhas.gs", "backend/Sistemas.gs", "backend/Ordem.gs", "backend/Universal.gs", "backend/Cris.gs", "backend/Feedback.gs", "backend/Oblivio.gs", "backend/Vampiro.gs", "backend/Goblins.gs", "backend/Brutal.gs", "backend/Tormenta20Dados.gs", "backend/Tormenta20.gs", "backend/Ordem2.gs", "backend/HomebrewPacotes.gs", "backend/Admin.gs"];
+const ARQUIVOS = ["backend/Dados.gs", "backend/Codigo.gs", "backend/Campanhas.gs", "backend/Sistemas.gs", "backend/Ordem.gs", "backend/Universal.gs", "backend/Feedback.gs", "backend/Oblivio.gs", "backend/Vampiro.gs", "backend/Goblins.gs", "backend/Brutal.gs", "backend/HoraDeAventura.gs", "backend/Tormenta20Dados.gs", "backend/Tormenta20.gs", "backend/Ordem2.gs", "backend/HomebrewPacotes.gs", "backend/HomebrewBiblioteca.gs", "backend/Admin.gs"];
 
 /* O simulador silencia o console para o backend não encher a saída com
    os avisos do setupRama. O relatório dos testes precisa de uma porta
@@ -97,6 +98,14 @@ const comoFn = (conta) => (corpo) => chamar(globalThis, Object.assign({ token: c
    ===================================================================== */
 
 t.grupo("Instalação");
+
+/* O Apps Script não garante a ordem dos arquivos: nenhum pode precisar de
+   outro para carregar. */
+ARQUIVOS.forEach((caminho) => {
+  let erro = "";
+  try { vm.runInNewContext(Deno.readTextFileSync(new URL("../" + caminho, import.meta.url)), {}); } catch (e) { erro = e.message; }
+  t.igual(caminho.replace("backend/", "") + " carrega antes de qualquer outro", erro, "");
+});
 
 preparar();
 
@@ -2310,7 +2319,7 @@ t.grupo("Marcas da mesa — sincronização leve");
 
   const marcas = (como) => comoFn(como)({ acao: "sincronizar_campanha", campanhaId: mesa });
   const m0 = marcas(ana);
-  t.ok("a jogadora recebe as marcas da mesa", m0.ok && m0.dados.papel === "jogador" && Object.keys(m0.dados.marcas).length === 15); // + oblivio (v3.0), vampiro (v4.1), goblins (v6.0), brutal (v7.0), tormenta20 (v8.0), ordem2 (v9.0)
+  t.ok("a jogadora recebe as marcas da mesa", m0.ok && m0.dados.papel === "jogador" && Object.keys(m0.dados.marcas).length === 18); // + oblivio (v3.0), vampiro (v4.1), goblins (v6.0), brutal (v7.0), tormenta20 (v8.0), ordem2 (v9.0), hda, limpeza
   t.iguais("ler_campanha traz as mesmas marcas como ponto de partida", comoAna({ acao: "ler_campanha", campanhaId: mesa }).dados.marcas, m0.dados.marcas);
 
   const contador = ambiente.contador;
@@ -2365,7 +2374,13 @@ t.grupo("Marcas da mesa — sincronização leve");
   t.recusa("tirada da campanha, a jogadora deixa de receber marcas na próxima pergunta", marcas(ana), "nao_encontrado");
 
   ambiente.cache.clear();
+  const criadas = marcas(mestra).dados.marcas;
+  t.ok("com o cache vazio, a pergunta cria as marcas, e a seguinte traz as mesmas", /^t/.test(criadas.personagens) && JSON.stringify(Object.entries(marcas(mestra).dados.marcas).sort()) === JSON.stringify(Object.entries(criadas).sort()));
+  ambiente.cache.clear();
+  const servico = globalThis.CacheService;
+  globalThis.CacheService = { getScriptCache: () => ({ get: () => null, getAll: () => ({}), put() {}, putAll() {}, remove() {}, removeAll() {} }) };
   const reserva = marcas(mestra).dados.marcas;
+  globalThis.CacheService = servico;
   t.ok("sem cache, as marcas caem na reserva por minuto — nada quebra", /^r\d+$/.test(reserva.personagens) && /^r\d+$/.test(reserva.combates));
 })();
 
@@ -2649,7 +2664,8 @@ t.grupo("Blocos — o simulador faz o que o Google faz");
   try { f.appendRow(["x", "g", 0, 1, 1, "agora", "y".repeat(50001)]); } catch (e) { recusou = e.message; }
   t.ok("uma célula com 50.001 caracteres é recusada, como no Google", /50000 characters/.test(recusou));
   t.igual("  e nada da linha entra", f.linhas.length, 1);
-  t.igual("texto '=...' vira fórmula (aqui, #ERROR!)", comoOSheetsGuarda("=\"a\""), "#ERROR!");
+  t.igual("texto '=...' vira fórmula: a que não se entende dá erro", comoOSheetsGuarda("=a b"), "#ERROR!");
+  t.igual("  e a de um texto entre aspas resulta nele", comoOSheetsGuarda("=\"a\""), "a");
   t.igual("texto só de dígitos vira número", comoOSheetsGuarda("0012345"), 12345);
   t.igual("'TRUE' vira booleano", comoOSheetsGuarda("TRUE"), true);
   t.igual("o apóstrofo do começo some", comoOSheetsGuarda("'abc"), "abc");
@@ -4758,7 +4774,7 @@ await (async () => {
   operar([{ tipo: "estado", valor: "ativo" }]);
   const img = comoLia({ acao: "ler_imagem_do_turno", campanhaId: mesa, combateId: combate });
   t.ok("iniciado, o jogador recebe quem tem o turno", img.ok && img.dados.participanteId === "pt-lia" && img.dados.tipo === "personagem");
-  t.ok("  e só o necessário: sem ficha, sem status", Object.keys(img.dados).sort().join(",") === "imagem,nome,participanteId,tipo");
+  t.ok("  e só o necessário: sem ficha, sem status", Object.keys(img.dados).sort().join(",") === "imagem,participanteId,tipo,versao");
   t.ok("quem não vê o combate não recebe a imagem", !comoIntrusa({ acao: "ler_imagem_do_turno", campanhaId: mesa, combateId: combate }).ok);
 })();
 
@@ -4829,8 +4845,11 @@ const { testarGifBackend } = await import("./imagens-backend.js");
 testarGifBackend({ t, preparar, novaConta, comoFn });
 const { testarTemaBackend } = await import("./tema-backend.js");
 testarTemaBackend({ t, preparar, novaConta, comoFn, chamar });
-const { testarPastasBackend } = await import("./pastas-backend.js");
+const { testarPastasBackend, testarPastasDoHomebrew } = await import("./pastas-backend.js");
 testarPastasBackend({ t, preparar, novaConta, comoFn, ambiente });
+testarPastasDoHomebrew({ t, preparar, novaConta, comoFn, ambiente });
+const { testarOrdemManualBackend } = await import("./ordem-manual-backend.js");
+testarOrdemManualBackend({ t, preparar, novaConta, comoFn, ambiente });
 const { testarCriaturasBackend } = await import("./criaturas-backend.js");
 testarCriaturasBackend({ t, preparar, novaConta, comoFn, ambiente });
 const { testarHexatombeBackend } = await import("./hexatombe-backend.js");
@@ -4839,8 +4858,8 @@ const { testarHackingBackend } = await import("./hacking-backend.js");
 await testarHackingBackend({ t, preparar, novaConta, comoFn });
 const { testarDadosBackend } = await import("./dados-backend.js");
 await testarDadosBackend({ t, preparar, novaConta, comoFn });
-const { testarCrisBackend } = await import("./cris-backend.js");
-await testarCrisBackend({ t, preparar, novaConta, comoFn, chamar });
+const { testarImportadasBackend } = await import("./importadas-backend.js");
+await testarImportadasBackend({ t, preparar, novaConta, comoFn });
 const { testarOblivioBackend } = await import("./oblivio-backend.js");
 await testarOblivioBackend({ t, preparar, novaConta, comoFn, chamar });
 /* A plataforma e os sistemas (v4.0): o registro do site entra para o
@@ -4855,6 +4874,8 @@ const { testarGoblinsBackend } = await import("./goblins-backend.js");
 await testarGoblinsBackend({ t, preparar, novaConta, comoFn });
 const { testarBrutalBackend } = await import("./brutal-backend.js");
 await testarBrutalBackend({ t, preparar, novaConta, comoFn });
+const { testarHdaBackend } = await import("./hda-backend.js");
+await testarHdaBackend({ t, preparar, novaConta, comoFn });
 const { testarTormenta20Backend } = await import("./tormenta20-backend.js");
 await testarTormenta20Backend({ t, preparar, novaConta, comoFn });
 const { testarOrdem2Backend } = await import("./ordem2-backend.js");

@@ -215,9 +215,11 @@
     var antes = global.RAMAFichaPainel && global.RAMAFichaPainel.salvarAgora ? global.RAMAFichaPainel.salvarAgora() : Promise.resolve();
     return Promise.resolve(antes).then(function () { return global.RAMAApi.tormenta20Operar(cid, id, Object.assign({ quem: ctx.personagemId }, operacao)); }).then(function (r) {
       if (!r.ok) { UI().avisoDeFalha(r, "ação na mesa"); return r; }
+      var repetida = UI().avisoDeRepetida(r);
       carregar(ctx, true);
       if (global.RAMAFichaPainel && global.RAMAFichaPainel.recarregarSeLivre) global.RAMAFichaPainel.recarregarSeLivre();
-      return r;
+      /* Numa repetição, o que a primeira deu não volta. */
+      return repetida ? { ok: false, repetida: true } : r;
     }).then(soltar, function (e) { soltar(); throw e; });
   }
 

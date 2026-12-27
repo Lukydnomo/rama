@@ -390,14 +390,25 @@ button.mesa-recurso__valor { cursor: text; }
 }
 .rolagem-linha.com-tema-dados { border-color: var(--cor-traco-media); }
 
-.rolagem-livre__saida { text-align: center; }
-.rolagem-livre__total {
-  font-weight: 700;
-  font-size: var(--texto-numero);
-  line-height: 1;
-  color: var(--cor-texto);
-  font-variant-numeric: tabular-nums;
-}
+/* Os detalhes abertos na linha são o cartão da notificação sem moldura
+   nem cabeçalho: a linha já diz o nome, o total e a hora. */
+.rolagem-linha__topo { flex-wrap: wrap; }
+.rolagem-linha__topo > .t-forte { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+.rolagem-linha .rolagem__repeticao { min-height: calc(30px * var(--escala)); }
+.rolagem-linha .rolagem__repeticao-valor { font-size: var(--texto-medio); }
+.rolagem-linha .rolagem__repeticoes--linha { margin: var(--e1) 0; }
+.rolagem-linha__abrir { align-self: flex-start; margin-top: var(--e1); }
+.rolagem-linha__detalhes { min-width: 0; max-width: calc(560px * var(--escala)); margin-top: var(--e1); }
+.rolagem-linha__detalhes > .rolagem { padding: 0; border: 0; border-radius: 0; background: none !important; }
+/* Na lista, quem rola é a página: sem rolagem dentro de rolagem. */
+.rolagem-linha__detalhes .rolagem__detalhes { max-height: none; }
+.rolagem-linha__detalhes .rolagem__topo,
+.rolagem-linha__detalhes .rolagem__autor,
+.rolagem-linha__detalhes .rolagem__acoes,
+.rolagem-linha__detalhes .rolagem__repeticoes-topo,
+.rolagem-linha__detalhes .rolagem__ficha { display: none; }
+
+.rolagem-livre__saida { max-width: calc(480px * var(--escala)); }
 
 /* A lista de iniciativa do combate (.combate-linha) mora na seção
    COMBATE, mais abaixo. */

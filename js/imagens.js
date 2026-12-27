@@ -66,6 +66,9 @@
 
   };
 
+  /* As falhas que passam sozinhas: não dizem que a imagem não existe. */
+  var PASSAGEIRAS = { ocupado: 1, servidor_falhou: 1, sem_conexao: 1, sem_resposta: 1, prazo: 1, erro_interno: 1, parcial: 1 };
+
   var memoria = {};
   var esperando = {};   /* chave → [resolve] */
   var pendentes = {};
@@ -173,6 +176,7 @@
     }
 
     var dados = (r && r.ok && r.dados) || {};
+    var falhou = !r || (!r.ok && (!r.erro || !!PASSAGEIRAS[r.erro]));
 
     lote.forEach(function (p) {
       var vinda = dados[p.id];
@@ -187,11 +191,12 @@
       }
 
       /* Sem imagem também é resposta: guardar o vazio na memória evita
-         pedir de novo a cada redesenho. */
-      if (!imagem) memoria[chaveDe(tipo, p.id, p.versao)] = "";
+         pedir de novo a cada redesenho. Uma leitura que não chegou ao fim, no
+         servidor ou na rede, não é: o próximo desenho pede de novo. */
+      if (!imagem && !falhou) memoria[chaveDe(tipo, p.id, p.versao)] = "";
 
-      responder(chaveDe(tipo, p.id, p.versao), imagem);
-      if (chave !== chaveDe(tipo, p.id, p.versao)) responder(chave, imagem);
+      responder(chaveDe(tipo, p.id, p.versao), imagem, falhou);
+      if (chave !== chaveDe(tipo, p.id, p.versao)) responder(chave, imagem, falhou);
     });
 
     emVoo[tipo] = false;
@@ -199,36 +204,45 @@
     if (pendentes[tipo].length) agendar(tipo);
   }
 
-  function responder(chave, imagem) {
+  function responder(chave, imagem, falhou) {
     var fila = esperando[chave];
     if (!fila) return;
     delete esperando[chave];
     fila.forEach(function (fn) {
-      try { fn(imagem); } catch (e) { /* quem pediu sumiu */ }
+      try { fn(imagem, falhou); } catch (e) { /* quem pediu sumiu */ }
     });
   }
 
   /* ---------------- o pedido ---------------- */
 
   function buscar(tipo, id, versao) {
+    return obter(tipo, id, versao).then(function (x) { return x.imagem; });
+  }
+
+  /* A que já está na página ou no aparelho; undefined se é preciso pedir. */
+  function ja(tipo, id, versao) {
     var chave = chaveDe(tipo, id, versao);
-
-    if (memoria[chave] !== undefined) return Promise.resolve(memoria[chave]);
-
+    if (memoria[chave] !== undefined) return memoria[chave];
     var guardada = lerGuardada(chave);
-    if (guardada !== null) {
-      memoria[chave] = guardada;
-      return Promise.resolve(guardada);
-    }
+    if (guardada === null) return undefined;
+    memoria[chave] = guardada;
+    return guardada;
+  }
 
-    if (!id) return Promise.resolve("");
+  /* → { imagem, falhou }: a imagem vazia que veio (`falhou` falso) é ausência;
+     a de uma busca que falhou não diz nada. */
+  function obter(tipo, id, versao) {
+    var chave = chaveDe(tipo, id, versao), pronta = ja(tipo, id, versao);
+
+    if (pronta !== undefined) return Promise.resolve({ imagem: pronta, falhou: false });
+    if (!id) return Promise.resolve({ imagem: "", falhou: false });
 
     return new Promise(function (resolve) {
       if (!esperando[chave]) {
         esperando[chave] = [];
         pendentes[tipo].push({ id: String(id), versao: String(versao || "") });
       }
-      esperando[chave].push(resolve);
+      esperando[chave].push(function (imagem, falhou) { resolve({ imagem: imagem, falhou: !!falhou }); });
       agendar(tipo);
     });
   }
@@ -333,6 +347,8 @@
     avatar: function (id, versao) { return buscar("avatar", id, versao); },
     capa: function (id, versao) { return buscar("capa", id, versao); },
 
+    ja: ja,
+    obter: obter,
     aplicar: aplicar,
     lembrar: lembrar,
     /* para os testes */

@@ -29,7 +29,7 @@
      aplicados — a repetição (resposta perdida, clique duplo, outra aba)
      não aplica de novo.
 
-   Este arquivo é opcional como o Cris.gs: sem ele, as ações respondem
+   Este arquivo é opcional: sem ele, as ações respondem
    `acao_desconhecida`, e a ficha de Oblívio continua funcionando avulsa.
    A aba CAMPANHA_OBLIVIO nasce com setupRama().
    ===================================================================== */
@@ -1709,7 +1709,8 @@
     o.missao = { id: texto(ms.id, 80), concluidas: inteiro(ms.concluidas, 0, 999, 0), aplicadas: (Array.isArray(ms.aplicadas) ? ms.aplicadas : []).map(function (x) { return texto(x, 80); }).slice(-100) };
     o.descansos = inteiro(b.descansos, 0, 99999, 0);
     o.escolhasPendentes = (Array.isArray(b.escolhasPendentes) ? b.escolhasPendentes : []).filter(function (p) { return p && p.tipo; }).map(function (p) { return copiar(p); });
-    o.operacoes = (Array.isArray(b.operacoes) ? b.operacoes : []).map(function (x) { return texto(x, 120); }).slice(-LIMITE_OPERACOES);
+    /* `parte:…` diz quais fichas vinham depois na mesma ação (Dados.gs). */
+    o.operacoes = (Array.isArray(b.operacoes) ? b.operacoes : []).map(function (x) { return texto(x, String(x).indexOf("parte:") === 0 ? 4000 : 120); }).slice(-LIMITE_OPERACOES);
     o.ajustes = ajustesDe(b.ajustes);
     o.criacao = { concluida: !!(b.criacao && b.criacao.concluida) };
     var cx = b.contexto || {};
@@ -5377,18 +5378,9 @@ function painelDeOblivio(proj, o) {
 
 /* A campanha tem uma mesa gravada? Pela coluna leve: é o que diz, numa
    campanha que trocou de sistema, que a mesa está guardada. */
-function oblivioTemMesa(campanhaId) {
-  try {
-    return lerLeves(ABAS.CAMPANHA_OBLIVIO).some(function (r) { return String(r.campanhaId) === String(campanhaId); });
-  } catch (erro) {
-    return false;
-  }
-}
+function oblivioTemMesa(campanhaId) { return !!mesaLeveDaCampanha(ABAS.CAMPANHA_OBLIVIO, campanhaId); }
 
-function registroDoOblivio(campanhaId) {
-  try { return acharPor(ABAS.CAMPANHA_OBLIVIO, 'campanhaId', String(campanhaId)); }
-  catch (erro) { return null; }
-}
+function registroDoOblivio(campanhaId) { return mesaDaCampanha(ABAS.CAMPANHA_OBLIVIO, campanhaId); }
 
 function estadoDoOblivio(registro) {
   return RAMAOblivioMesa.normalizar(registro ? lerJson(registro.dadosJson, {}) : {});
@@ -5476,8 +5468,8 @@ function acaoSalvarOblivio(corpo, usuario) {
     if (!ctx.ok) return ctx;
     var foraDoSistema = exigirFerramenta(ctx, 'oblivio');
     if (foraDoSistema) return foraDoSistema;
-    try { aba(ABAS.CAMPANHA_OBLIVIO); }
-    catch (erro) { return { ok: false, erro: 'instalacao_incompleta', detalhe: 'CAMPANHA_OBLIVIO' }; }
+    var falta = faltaAba(ABAS.CAMPANHA_OBLIVIO);
+    if (falta) return falta;
     var registro = registroDoOblivio(ctx.campanha.id);
     var revAtual = registro ? Number(registro.rev) || 0 : 0;
     var feitas = registro ? (lerJson(registro.opsJson, []) || []) : [];
@@ -5505,7 +5497,7 @@ function fichasDeOblivio(campanhaId, ids) {
     var reg = acharPor(ABAS.PERSONAGENS, 'id', String(ids[i]));
     if (!reg || String(reg.campanhaId || '') !== String(campanhaId)) return { ok: false, erro: 'nao_encontrado' };
     var lido = lerFichaDoPersonagem(reg);
-    if (!lido.ok) return lido;
+    if (!lido.ok) return acaoSemAFicha(reg, lido);
     var ficha = comVinculoDaColuna(lido.ficha, reg);
     if (String(ficha.tipoFicha || '') !== 'oblivio') return { ok: false, erro: 'dados_invalidos', detalhe: 'nao_e_oblivio' };
     ficha.oblivio = RAMAOblivio.normalizar(ficha.oblivio);
@@ -5514,14 +5506,14 @@ function fichasDeOblivio(campanhaId, ids) {
   return { ok: true, fichas: saida };
 }
 
-function gravarFichasDeOblivio(fichas, opId, campanhaId) {
+/* `mesa`: as operações dela, quando ainda vai ser gravada depois das fichas. */
+function gravarFichasDeOblivio(fichas, opId, campanhaId, mesa) {
   var quando = new Date().toISOString();
   var gravadas = 0;
-  var ids = Object.keys(fichas);
+  var ids = fichasQueMudaram(fichas, 'oblivio');
   for (var i = 0; i < ids.length; i++) {
     var f = fichas[ids[i]];
-    if (JSON.stringify(f.ficha.oblivio) === f.antes) continue;
-    if (f.ficha.oblivio.operacoes.indexOf(opId) < 0) f.ficha.oblivio.operacoes.push(opId);
+    marcarParte(f.ficha.oblivio.operacoes, opId, Object.assign(operacoesDasFichas(fichas, ids.slice(i + 1), 'oblivio'), mesa ? { mesa: mesa } : {}));
     f.ficha.atualizadoEm = quando;
     f.registro.atualizadoEm = quando;
     f.registro.rev = (Number(f.registro.rev) || 0) + 1;
@@ -5553,8 +5545,8 @@ function acaoOblivioOperar(corpo, usuario) {
     if (foraDoSistema) return foraDoSistema;
     if (ctx.papel === PAPEL_ESPECTADOR) return { ok: false, erro: 'sem_permissao' };
     if (OPERACOES_DA_TESTEMUNHA.indexOf(tipo) >= 0 && !ctx.mestre) return { ok: false, erro: 'sem_permissao' };
-    try { aba(ABAS.CAMPANHA_OBLIVIO); }
-    catch (erro) { return { ok: false, erro: 'instalacao_incompleta', detalhe: 'CAMPANHA_OBLIVIO' }; }
+    var falta = faltaAba(ABAS.CAMPANHA_OBLIVIO);
+    if (falta) return falta;
 
     var registro = registroDoOblivio(ctx.campanha.id);
     var revAtual = registro ? Number(registro.rev) || 0 : 0;
@@ -5584,17 +5576,27 @@ function acaoOblivioOperar(corpo, usuario) {
 
     var carregadas = { ok: true, fichas: {} };
     if (tipo === 'momentos') {
-      /* Só as de Oblívio; as outras ficam de fora sem erro. */
-      ids.forEach(function (id) {
-        var r = fichasDeOblivio(ctx.campanha.id, [id]);
-        if (r.ok) carregadas.fichas[id] = r.fichas[id];
-      });
+      /* Só as de Oblívio; as outras ficam de fora sem erro. A de Oblívio que
+         não se consegue ler, não: a ação espera por ela. */
+      for (var n = 0; n < ids.length; n++) {
+        var lida = fichasDeOblivio(ctx.campanha.id, [ids[n]]);
+        if (lida.ok) carregadas.fichas[ids[n]] = lida.fichas[ids[n]];
+        else if (lida.erro === 'ficha_ilegivel' && personasDeOblivio(ctx.campanha.id).some(function (p) { return p.id === ids[n]; })) return lida;
+      }
     } else {
       carregadas = fichasDeOblivio(ctx.campanha.id, ids);
       if (!carregadas.ok) return carregadas;
     }
-    var blocos = {};
-    Object.keys(carregadas.fichas).forEach(function (id) { blocos[id] = carregadas.fichas[id].ficha.oblivio; });
+    var blocos = {}, partes = { mesa: feitas };
+    Object.keys(carregadas.fichas).forEach(function (id) { blocos[id] = carregadas.fichas[id].ficha.oblivio; partes[id] = blocos[id].operacoes; });
+    /* Repetição: a que terminou não faz nada; a que parou no meio segue no
+       que falta, ou diz quem já recebeu, quando dependia dos dados. */
+    var andamento = andamentoDaAcao(opId, partes);
+    if (andamento.feita) return { ok: true, repetida: true, rev: revAtual };
+    var naFicha = andamento.receberam.length > 0;
+    if (naFicha && (tipo === 'habilidade' || tipo === 'acao')) {
+      return acaoPelaMetade(andamento.receberam.map(function (id) { return String(carregadas.fichas[id].ficha.nome || 'uma ficha').slice(0, 120); }));
+    }
 
     var resultado = { ok: true, eventos: [] };
     if (tipo === 'momentos') {
@@ -5602,13 +5604,15 @@ function acaoOblivioOperar(corpo, usuario) {
       lista.forEach(function (m) {
         Object.keys(blocos).forEach(function (id) {
           var o = blocos[id];
-          if (o.operacoes.indexOf(opId) >= 0) return;
+          if (!andamento.vale(id)) return;
           if (m.persona && m.persona !== id) return;
           var r = null;
           if (m.tipo === 'fimDoTurno') r = RAMAOblivio.fimDoTurno(o, jogo, roladorDoServidor);
           if (m.tipo === 'fimDaRodada') r = RAMAOblivio.fimDaRodada(o, Object.assign({}, jogo, { rodada: Number(m.rodada) || jogo.rodada }), roladorDoServidor);
-          if (m.tipo === 'inicioDaCena') r = RAMAOblivio.inicioDaCena(o, jogo);
-          if (m.tipo === 'iniciarMissao') r = RAMAOblivio.iniciarMissao(o, String(m.missao || ''));
+          /* Um começo que chega tarde é de uma cena ou Missão que já não é a
+             da mesa: a seguinte tem o começo dela. */
+          if (m.tipo === 'inicioDaCena' && (!m.cena || String(m.cena) === jogo.cena)) r = RAMAOblivio.inicioDaCena(o, jogo);
+          if (m.tipo === 'iniciarMissao' && String(m.missao || '') === jogo.missao) r = RAMAOblivio.iniciarMissao(o, jogo.missao);
           if (m.tipo === 'concluirMissao' && !o.morte) r = RAMAOblivio.concluirMissao(o, String(m.missao || ''), Number(m.mortos) || 0);
           if (m.tipo === 'inicioDoTurno') r = RAMAOblivioHabilidades.ultimaEsperancaNoTurno(blocos, id, jogo);
           if (r && r.eventos) resultado.eventos = resultado.eventos.concat(r.eventos.map(function (e) { return Object.assign({ persona: id }, e); }));
@@ -5623,9 +5627,6 @@ function acaoOblivioOperar(corpo, usuario) {
     }
     if (tipo === 'habilidade' || tipo === 'acao') {
       var cx = { fichas: blocos, quem: ids[0], alvos: ids.slice(1), mesa: mesa, ctx: jogo, rolador: roladorDoServidor, param: op.param && typeof op.param === 'object' ? op.param : {} };
-      /* A segunda chegada: a operação já está em QUALQUER ficha que ela
-         tocou (uma habilidade só no aliado não muda a ficha de quem usa). */
-      if (Object.keys(blocos).some(function (id) { return blocos[id].operacoes.indexOf(opId) >= 0; })) return { ok: true, repetida: true, rev: revAtual };
       resultado = tipo === 'habilidade' ? RAMAOblivioHabilidades.usar(String(op.chave || ''), cx) : RAMAOblivioHabilidades.agir(String(op.chave || ''), cx);
       if (!resultado.ok) return { ok: false, erro: 'dados_invalidos', motivo: resultado.motivo };
     }
@@ -5641,8 +5642,8 @@ function acaoOblivioOperar(corpo, usuario) {
         var sofreu = RAMAOblivioMotorAmeacas.sofrerDano(inst, dano, { classe: op.classe, corrompido: op.corrompido === true, regiao: op.regiaoAlvo, corpoACorpo: op.corpoACorpo === true }, roladorDoServidor);
         resultado.eventos = sofreu.eventos;
         /* Sede de Sangue (p. 55): eliminou, recupera o dano do golpe final. */
-        if (inst.estado !== 'ativa') resultado.eventos = resultado.eventos.concat(RAMAOblivioHabilidades.sedeDeSangue(blocos[ids[0]], sofreu.valor || 0, jogo).eventos || []);
-        var reflexo = RAMAOblivioMotorAmeacas.reflexoDoAcerto(inst, { corpoACorpo: op.corpoACorpo === true });
+        if (inst.estado !== 'ativa' && !naFicha) resultado.eventos = resultado.eventos.concat(RAMAOblivioHabilidades.sedeDeSangue(blocos[ids[0]], sofreu.valor || 0, jogo).eventos || []);
+        var reflexo = naFicha ? null : RAMAOblivioMotorAmeacas.reflexoDoAcerto(inst, { corpoACorpo: op.corpoACorpo === true });
         if (reflexo) {
           resultado.eventos = resultado.eventos.concat(RAMAOblivio.receberEstresse(blocos[ids[0]], reflexo.dano, { regiao: op.regiaoReflexo || 'torso', origem: { tipo: 'toqueCorrosivo' } }).eventos);
         }
@@ -5661,8 +5662,10 @@ function acaoOblivioOperar(corpo, usuario) {
       var reducoes = RAMAOblivioCombate.reducaoNaPersona(blocos[ids[0]], { aDistancia: pend.aDistancia === true });
       var bruto = Math.max(0, Math.min(500, Math.floor(Number(pend.dano) || 0)));
       var liquido = Math.max(0, bruto - reducoes.reduce(function (t, x) { return t + x.valor; }, 0));
-      resultado = RAMAOblivio.receberEstresse(blocos[ids[0]], liquido,
-        { regiao: String(op.regiao || ''), item: String(op.item || ''), origem: { tipo: 'ameaca', ref: pend.ameaca } });
+      if (!naFicha) {
+        resultado = RAMAOblivio.receberEstresse(blocos[ids[0]], liquido,
+          { regiao: String(op.regiao || ''), item: String(op.item || ''), origem: { tipo: 'ameaca', ref: pend.ameaca } });
+      }
       if (resultado.ok === false) return { ok: false, erro: 'dados_invalidos', motivo: resultado.motivo };
       if (reducoes.length) resultado.eventos = [RAMAOblivio.evento('reducao', { de: bruto, para: liquido, fontes: reducoes })].concat(resultado.eventos);
       /* Armadura de Espinhos (p. 55): a reação vai para o registro da
@@ -5673,10 +5676,11 @@ function acaoOblivioOperar(corpo, usuario) {
       RAMAOblivioMesa.registrar(mesa, 'ataqueRecebido', { persona: ids[0], ameaca: pend.ameaca, dano: pend.dano });
     }
 
-    var g = gravarFichasDeOblivio(carregadas.fichas, opId, ctx.campanha.id);
+    var mudouAMesa = JSON.stringify(mesa) !== mesaAntes;
+    var g = gravarFichasDeOblivio(carregadas.fichas, opId, ctx.campanha.id, mudouAMesa ? feitas : null);
     if (!g.ok) return g;
     var novaRev = revAtual;
-    if (JSON.stringify(mesa) !== mesaAntes) {
+    if (mudouAMesa) {
       feitas.push(opId);
       var gm = gravarOblivio(ctx, registro, mesa, revAtual, feitas);
       if (!gm.ok) return gm;

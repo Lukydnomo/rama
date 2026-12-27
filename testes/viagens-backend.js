@@ -4,9 +4,8 @@
    ler_viagens e viagem_operar: desligadas por padrão, só o mestre liga e
    conduz, suplemento desligado impede operar, a vista do jogador filtra o
    que não foi liberado, veículo operacional do AS3 vinculado (lido da
-   ficha, nunca escrito), dados de caçada com o resultado gravado na
-   repetição, Sonnenblume e a expiração nas fichas, reféns, desfazer. E a
-   cópia do módulo dentro de Ordem.gs. Dados sintéticos. Chamado por
+   ficha, nunca escrito), desfazer, e uma mesa gravada com a missão pronta
+   que saiu do RAMA. E a cópia do módulo dentro de Ordem.gs. Dados sintéticos. Chamado por
    executar-backend.js.
    ===================================================================== */
 
@@ -92,61 +91,23 @@ export async function testarViagensBackend({ t, preparar, novaConta, comoFn }) {
   const encRep = operar(M, { tipo: "encontro", veiculoId: vg1.veiculos[0].id }, opEnc);
   t.ok("repetir a mesma operação não rola de novo", encRep.ok && encRep.repetida && encRep.dados.estado.viagens[0].encontros.length === 1 && encRep.dados.estado.viagens[0].encontros[0].d100 === encontros[0].d100);
 
-  t.grupo("AS11 · Carcaças Vermelhas: dados de caçada");
-  t.igual("a jogadora não inicia a missão", operar(A, { tipo: "carcacas_iniciar", agentes: [pAna] }).erro, "sem_permissao");
-  const ini2 = operar(M, { tipo: "carcacas_iniciar", velocidade: "padrao", agentes: [pAna, pBeto] });
-  t.ok("a mestra inicia: contador de perseguição em 6", ini2.ok && ini2.dados.estado.viagens[1].carcacas.perseguicao === 6);
-  operar(M, { tipo: "caca_conceder", personagemId: pAna, quantidade: 3, origem: "teste" });
-  const opCaca = op();
-  const g1 = operar(A, { tipo: "caca_gastar", personagemId: pAna, quantidade: 2, contraCarcaca: true, teste: "Pontaria" }, opCaca);
-  const r1 = g1.resultado && g1.resultado.resultado;
-  t.ok("Ana gasta 2 contra um Carcaça Vermelha: +2d6 e fica com 1", g1.ok && r1.faces === 6 && r1.valores.length === 2 && r1.total >= 2 && r1.total <= 12 && r1.saldo === 1 &&
-    g1.dados.vista.viagem.carcacas.caca[pAna] === 1);
-  const g1b = operar(A, { tipo: "caca_gastar", personagemId: pAna, quantidade: 2, contraCarcaca: true, teste: "Pontaria" }, opCaca);
-  t.ok("retentativa da mesma operação: mesmo resultado e o mesmo saldo", g1b.ok && g1b.repetida && g1b.resultado.resultado.total === r1.total && g1b.dados.vista.viagem.carcacas.caca[pAna] === 1);
-  t.igual("o Beto não gasta os dados da Ana", operar(B, { tipo: "caca_gastar", personagemId: pAna, quantidade: 1 }).erro, "operacao_recusada");
-  t.igual("a jogadora não mexe no contador (operação do mestre)", operar(A, { tipo: "perseguicao", delta: 1 }).erro, "sem_permissao");
-
-  t.grupo("AS11 · Sonnenblume: temporários na ficha, com a origem, e a expiração");
-  const opSon = op();
-  const son = operar(A, { tipo: "sonnenblume", personagemId: pAna, item: "biscoito" }, opSon);
-  const valor = son.resultado && son.resultado.resultado.valor;
-  const ana1 = A({ acao: "ler_personagem", personagemId: pAna }).dados;
-  t.ok("o biscoito põe 1d4 PE temporários na ficha da Ana", son.ok && valor >= 1 && valor <= 4 && ana1.ordem.temporarios.pe === valor);
-  t.ok("  com a origem registrada", ana1.ordem.arquivo11.temporarios.some((x) => x.recurso === "pe" && x.valor === valor && /Sonnenblume/.test(x.origem)));
-  const sonRep = operar(A, { tipo: "sonnenblume", personagemId: pAna, item: "biscoito" }, opSon);
-  t.ok("repetir não dá de novo", sonRep.repetida && A({ acao: "ler_personagem", personagemId: pAna }).dados.ordem.temporarios.pe === valor);
-  t.igual("uma escolha por agente", operar(A, { tipo: "sonnenblume", personagemId: pAna, item: "cuca" }).erro, "operacao_recusada");
-
-  t.grupo("AS11 · confronto final: reféns pelo contador");
-  const prep = operar(M, { tipo: "confronto_preparar" });
-  const cf = prep.dados.estado.viagens[1].carcacas.confronto;
-  t.ok("perseguição em 6: dez reféns vivos", prep.ok && cf.refens.vivos === 10 && cf.refens.mortosAntes === 4);
-  t.igual("preparar de novo não sorteia os reféns de novo", operar(M, { tipo: "confronto_preparar" }).erro, "operacao_recusada");
-  const fimR = operar(M, { tipo: "rodada_fim", rodada: 1 });
-  t.ok("fim de rodada com sacrifícios ativos: nove", fimR.ok && fimR.dados.estado.viagens[1].carcacas.confronto.refens.vivos === 9);
-  const relido = M({ acao: "ler_viagens", campanhaId: mesa }).dados.estado.viagens[1].carcacas.confronto;
-  t.ok("recarregar preserva nove e o registro da rodada", relido.refens.vivos === 9 && relido.rodada === 2 && relido.rodadas[0].fim && relido.rodadas[0].fim.sacrificado);
-  t.igual("o fim da mesma rodada não se aplica duas vezes", operar(M, { tipo: "rodada_fim", rodada: 1 }).erro, "operacao_recusada");
-
-  t.grupo("AS11 · fim da missão: os temporários que restam expiram");
-  /* A Ana consome 1 PE temporário na ficha. */
-  const lido = A({ acao: "ler_personagem", personagemId: pAna });
-  const f2 = lido.dados;
-  f2.ordem.temporarios.pe = valor - 1;
-  A({ acao: "salvar_personagem", personagemId: pAna, rev: lido.rev, dados: f2, operacaoId: "salvar-ana-temp-1" });
-  const enc2 = operar(M, { tipo: "missao_encerrar" });
-  const ana3 = A({ acao: "ler_personagem", personagemId: pAna }).dados;
-  t.ok("encerrar a missão tira o que sobrou do biscoito", enc2.ok && ana3.ordem.temporarios.pe === 0);
-  t.ok("  e marca a expiração com o quanto saiu", ana3.ordem.arquivo11.temporarios.some((x) => x.expirado && x.expirou === valor - 1));
-  t.ok("  sem tocar nos PE permanentes", ana3.ordem.recursos.pe === null);
-
   t.grupo("AS11 · desfazer devolve os efeitos");
-  const hist = M({ acao: "ler_viagens", campanhaId: mesa }).dados.estado.historico;
-  const gasto = hist.filter((h) => h.tipo === "caca_gastar")[0];
-  const desf = operar(M, { tipo: "desfazer", alvo: gasto.id });
-  t.ok("desfazer o gasto devolve os dois dados de caçada", desf.ok && desf.dados.estado.viagens[1].carcacas.caca[pAna] === 3);
-  t.igual("a jogadora não desfaz", operar(A, { tipo: "desfazer", alvo: gasto.id }).erro, "sem_permissao");
+  const soma = operar(M, { tipo: "consumo", veiculoId: vg1.veiculos[0].id, km: 100 });
+  const linhaConsumo = soma.dados.estado.historico.filter((h) => h.tipo === "consumo")[0];
+  t.igual("a jogadora não desfaz", operar(A, { tipo: "desfazer", alvo: linhaConsumo.id }).erro, "sem_permissao");
+  const desf = operar(M, { tipo: "desfazer", alvo: linhaConsumo.id });
+  t.ok("o consumo desfeito devolve a autonomia", soma.dados.estado.viagens[0].veiculos[0].autonomiaRestante === 500 && desf.ok && desf.dados.estado.viagens[0].veiculos[0].autonomiaRestante === 600);
+
+  t.grupo("AS11 · mesa gravada com a missão pronta que saiu do RAMA");
+  const Gb = globalThis, linhaDaMesa = Gb.registroDasViagens(mesa), guardada = linhaDaMesa.dadosJson;
+  const antigaVg = JSON.parse(await Deno.readTextFile(new URL("fixtures/viagem-antiga.json", import.meta.url)));
+  linhaDaMesa.dadosJson = JSON.stringify(antigaVg); Gb.atualizarCampos(Gb.ABAS.CAMPANHA_VIAGENS, linhaDaMesa, ["dadosJson"]);
+  const lidaM = M({ acao: "ler_viagens", campanhaId: mesa }), lidaA = A({ acao: "ler_viagens", campanhaId: mesa });
+  t.ok("mestra e jogadora abrem, e as notas dela não vão para a outra", lidaM.ok && /Nota da missão/.test(JSON.stringify(lidaM.dados.estado.viagens)) && lidaA.ok && !/Nota d/.test(JSON.stringify(lidaA.dados)));
+  t.igual("uma página antiga que peça uma ação da missão é recusada", [operar(M, { tipo: "carcacas_iniciar", agentes: [pAna] }).erro, operar(A, { tipo: "sonnenblume", personagemId: pAna, item: "cuca" }).erro, operar(A, { tipo: "caca_gastar", personagemId: pAna, quantidade: 1 }).erro].join(), "dados_invalidos,dados_invalidos,dados_invalidos");
+  const segue = operar(M, { tipo: "etapa", acao: "inserir", etapa: "parada", rotulo: "Posto" });
+  t.ok("a viagem continua, e o que é gravado já não tem a missão", segue.ok && Gb.registroDasViagens(mesa).dadosJson.indexOf("carcacas\"") < 0);
+  const deVolta = Gb.registroDasViagens(mesa); deVolta.dadosJson = guardada; Gb.atualizarCampos(Gb.ABAS.CAMPANHA_VIAGENS, deVolta, ["dadosJson"]);
 
   t.grupo("AS11 · Limite de Dados nas ameaças (chave da campanha)");
   const ligLim = M({ acao: "salvar_campanha", campanhaId: mesa, rev: M({ acao: "ler_campanha", campanhaId: mesa }).dados.rev, dados: { limiteDeDados: true } });
@@ -155,8 +116,8 @@ export async function testarViagensBackend({ t, preparar, novaConta, comoFn }) {
 
   t.grupo("AS11 · suplemento desligado na campanha");
   M({ acao: "salvar_campanha", campanhaId: mesa, rev: M({ acao: "ler_campanha", campanhaId: mesa }).dados.rev, dados: { suplementos: { sistema: "ordem", ids: ["ordem.as3"] } } });
-  t.igual("sem o AS11 permitido: operar é recusado", operar(M, { tipo: "perseguicao", delta: 1 }).erro, "suplemento_desligado");
-  t.ok("desligar a ferramenta continua permitido (e nada se apaga)", (() => { const r = operar(M, { tipo: "ligar", ativo: false }); return r.ok && r.dados.estado.viagens.length === 2; })());
+  t.igual("sem o AS11 permitido: operar é recusado", operar(M, { tipo: "avancar" }).erro, "suplemento_desligado");
+  t.ok("desligar a ferramenta continua permitido (e nada se apaga)", (() => { const r = operar(M, { tipo: "ligar", ativo: false }); return r.ok && r.dados.estado.viagens.length === 1; })());
   t.igual("e religar sem o suplemento não", operar(M, { tipo: "ligar", ativo: true }).erro, "suplemento_desligado");
   const desl = M({ acao: "salvar_campanha", campanhaId: mesa, rev: M({ acao: "ler_campanha", campanhaId: mesa }).dados.rev, dados: { limiteDeDados: false } });
   t.ok("o Limite de Dados das ameaças desliga sem o suplemento", desl.ok && M({ acao: "ler_campanha", campanhaId: mesa }).dados.limiteDeDados === false);

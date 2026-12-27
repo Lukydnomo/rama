@@ -31,6 +31,26 @@ começa outro Thriller, e o antigo fica guardado (a Sobrevivente aparece como
 Diretora). A única informação de jogo que vai para a ficha é o **Desejo Obscuro
 revelado** (p. 7: não pode ser usado de novo).
 
+### Quem saiu da campanha
+
+`foraDaCampanha` é conferido a cada leitura e a cada operação. Enquanto está
+fora, a Sobrevivente não age, não é alvo e ninguém espera por ela, e nada do que
+ela tinha muda. O lugar dela no Encontro fica guardado para uma volta.
+`seisAberto(e)` é o 6 do FERIR que ainda pede decisão: contra quem saiu, ele
+espera sem parar a mesa. Na vez dela, a Diretora passa a vez.
+
+Ela ainda conta nos Intentos conferidos no fim do Encontro (decisão da pessoa,
+26/12/2026): saiu com uma Ferida, +1 PH; não tentou escapar no 1º turno, não
+vale o “todas tentaram escapar”.
+
+O tempo do Thriller passa para ela também: uma sessão nova, uma cena Livre, o
+começo e o fim de um Encontro devolvem os usos que devolveriam se ela estivesse
+na campanha (`todas(e)`, e não `elenco(e)`). Só os usos: nada de PT, dados ou
+Intentos, e a fuga planejada espera um Encontro dela.
+
+Nas operações, uma lista (`alvos`, `participantes`) que **não vem** segue a regra
+da ação; uma lista **vazia** é ninguém, e é recusada antes de qualquer custo.
+
 ## Matriz de cobertura
 
 | Regra (página) | Como está no R.A.M.A. |
@@ -115,6 +135,8 @@ Diretora, pela mesma sincronia (aba `diretora`).
 ## Testes
 
 - `testes/executar-brutal.js` — o motor, com dados combinados.
+- `testes/executar-brutal-saidas.js` — quem recebe a ação e quem saiu da
+  campanha, no servidor e na Mesa da Diretora, e as recargas de quem está fora.
 - `testes/brutal-backend.js` (dentro de `executar-backend.js`) — a sessão de
   uma Diretora e duas jogadoras pelo servidor simulado.
 - `testes/executar-catalogo.js` — as categorias de BRUTAL no Catálogo.

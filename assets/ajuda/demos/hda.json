@@ -1,0 +1,329 @@
+{
+ "gerado": "testes/gerar-demos-ajuda.js",
+ "ficha": {
+  "schemaVersion": 42,
+  "tipoFicha": "hda",
+  "nome": "Lina Pé-de-Vento",
+  "campanhaId": null,
+  "classe": "",
+  "origem": "",
+  "criadoEm": "2026-12-18T22:36:28.861Z",
+  "atualizadoEm": "2026-12-19T19:30:12.360Z",
+  "atributos": [
+   {
+    "id": "4e5b3c19-b419-4221-92f4-a58739531e2f",
+    "natureza": "rolavel",
+    "nome": "Força",
+    "sigla": "FOR",
+    "valor": 0,
+    "dado": "1d20",
+    "formula": "",
+    "contagem": "maior"
+   },
+   {
+    "id": "f2021496-b98d-4a09-8f74-66874e0c50cf",
+    "natureza": "rolavel",
+    "nome": "Agilidade",
+    "sigla": "AGI",
+    "valor": 0,
+    "dado": "1d20",
+    "formula": "",
+    "contagem": "maior"
+   },
+   {
+    "id": "503b6954-5be7-42de-8642-52dc00f74f1d",
+    "natureza": "rolavel",
+    "nome": "Presença",
+    "sigla": "PRE",
+    "valor": 0,
+    "dado": "1d20",
+    "formula": "",
+    "contagem": "maior"
+   },
+   {
+    "id": "a77949b2-214d-4e7d-b118-4e07da24f334",
+    "natureza": "rolavel",
+    "nome": "Intelecto",
+    "sigla": "INT",
+    "valor": 0,
+    "dado": "1d20",
+    "formula": "",
+    "contagem": "maior"
+   },
+   {
+    "id": "f4a6d967-45a7-440e-b4e3-f0aa067242e5",
+    "natureza": "rolavel",
+    "nome": "Vigor",
+    "sigla": "VIG",
+    "valor": 0,
+    "dado": "1d20",
+    "formula": "",
+    "contagem": "maior"
+   }
+  ],
+  "status": [
+   {
+    "id": "191e545e-1542-436d-849e-f218601ce91a",
+    "nome": "PV",
+    "atual": 0,
+    "maximo": 0
+   },
+   {
+    "id": "2dac5747-f566-40a3-832a-d17a2e2f2865",
+    "nome": "PE",
+    "atual": 0,
+    "maximo": 0
+   },
+   {
+    "id": "681c28b8-c6f1-4a59-8796-fdce2002ede3",
+    "nome": "Sanidade",
+    "atual": 0,
+    "maximo": 0
+   }
+  ],
+  "defesa": {
+   "dt": 0,
+   "esquiva": 0,
+   "bloqueio": 0,
+   "resistencia": 0,
+   "campos": [],
+   "ocultos": []
+  },
+  "pericias": [],
+  "organizacao": {
+   "pericias": {
+    "modo": "az"
+   }
+  },
+  "inventario": {
+   "limite": 0,
+   "itens": []
+  },
+  "anotacoes": {
+   "pastas": [],
+   "soltas": []
+  },
+  "retratos": null,
+  "hda": {
+   "versao": 1,
+   "tipo": "heroi",
+   "conceito": "Aventureira de capa remendada que nunca recusa uma missão",
+   "ocupacao": "",
+   "historico": "",
+   "aparencia": "",
+   "conhecidos": "",
+   "familia": "",
+   "notas": "",
+   "diario": "",
+   "tamanho": "medio",
+   "modoCriacao": "padrao",
+   "mestreAutorizou6": false,
+   "atributos": {
+    "jeitinho": 2,
+    "confusao": 2,
+    "musculos": 5,
+    "cachola": 2,
+    "contatos": 2,
+    "esperteza": 3,
+    "falastrice": 2,
+    "maneirice": 4,
+    "teimosia": 2
+   },
+   "proezas": [
+    {
+     "id": "p1",
+     "chave": "bruto",
+     "especificacao": "",
+     "origem": "criacao",
+     "compra": null,
+     "notas": "",
+     "atributo": "musculos"
+    },
+    {
+     "id": "p2",
+     "chave": "amigavel",
+     "especificacao": "",
+     "origem": "criacao",
+     "compra": null,
+     "notas": "",
+     "atributo": "maneirice"
+    },
+    {
+     "id": "p3",
+     "chave": "intuitivo",
+     "especificacao": "",
+     "origem": "criacao",
+     "compra": null,
+     "notas": "",
+     "atributo": "esperteza"
+    }
+   ],
+   "proezasHomebrew": {},
+   "defeito": {
+    "tipo": "medo",
+    "descricao": "Medo de lugares fechados",
+    "acao": "",
+    "nome": "",
+    "gatilho": "",
+    "consequencia": "",
+    "enfrentamento": ""
+   },
+   "equipamento": [
+    {
+     "id": "ini-musculos",
+     "nome": "Luvas de escalada",
+     "chave": "",
+     "tipo": "ferramenta",
+     "atributo": "musculos",
+     "bonus": 1,
+     "automaticos": 0,
+     "acoes": [],
+     "equipado": true,
+     "disponivel": true,
+     "origem": "criacao",
+     "notas": ""
+    },
+    {
+     "id": "ini-esperteza",
+     "nome": "Mapa dobrável",
+     "chave": "",
+     "tipo": "ferramenta",
+     "atributo": "esperteza",
+     "bonus": 1,
+     "automaticos": 0,
+     "acoes": [],
+     "equipado": true,
+     "disponivel": true,
+     "origem": "criacao",
+     "notas": ""
+    },
+    {
+     "id": "ini-maneirice",
+     "nome": "Gaita de bolso",
+     "chave": "",
+     "tipo": "ferramenta",
+     "atributo": "maneirice",
+     "bonus": 1,
+     "automaticos": 0,
+     "acoes": [],
+     "equipado": true,
+     "disponivel": true,
+     "origem": "criacao",
+     "notas": ""
+    },
+    {
+     "id": "ini-n1",
+     "nome": "Mochila com lanche",
+     "chave": "",
+     "tipo": "narrativo",
+     "atributo": "",
+     "bonus": 0,
+     "automaticos": 0,
+     "acoes": [],
+     "equipado": true,
+     "disponivel": true,
+     "origem": "criacao",
+     "notas": ""
+    }
+   ],
+   "magia": {
+    "escola": "",
+    "foco": {
+     "nome": "",
+     "disponivel": true
+    },
+    "encantamentos": []
+   },
+   "xp": {
+    "lancamentos": [],
+    "compras": []
+   },
+   "criacao": {
+    "concluida": true,
+    "etapa": 5,
+    "equipamentoInicial": "um-por-atributo",
+    "objetos": {
+     "musculos": {
+      "nome": "Luvas de escalada"
+     },
+     "maneirice": {
+      "nome": "Gaita de bolso"
+     },
+     "esperteza": {
+      "nome": "Mapa dobrável"
+     }
+    },
+    "objetoUnico": {
+     "atributo": "",
+     "nome": ""
+    },
+    "narrativos": [
+     "Mochila com lanche"
+    ],
+    "beneficiosAplicados": true,
+    "concluidaEm": "2026-12-18T12:00:00Z"
+   },
+   "estado": {
+    "dano": 0,
+    "danoEspecial": 0,
+    "ph": 5,
+    "saudeTemporaria": 0,
+    "derrotado": false,
+    "estados": [],
+    "formas": [],
+    "tamanhoAtual": "",
+    "marcadores": [],
+    "usosPH": [],
+    "temporarios": [],
+    "tempo": {
+     "aventura": 1,
+     "sessao": 1,
+     "cena": 1,
+     "rodada": 0,
+     "turno": 0
+    }
+   },
+   "local": null,
+   "registro": [],
+   "operacoes": []
+  },
+  "camposCustomizados": [],
+  "habilidades": {
+   "filhos": []
+  },
+  "rituais": {
+   "rotuloSecao": "Rituais",
+   "rotulos": {
+    "circulo": "Círculo",
+    "elemento": "Elemento",
+    "execucao": "Execução",
+    "alcance": "Alcance",
+    "alvo": "Alvo",
+    "area": "Área",
+    "efeito": "Efeito",
+    "duracao": "Duração",
+    "resistencia": "Resistência",
+    "descricao": "Descrição"
+   },
+   "itens": []
+  },
+  "modulos": {
+   "atributos": true,
+   "status": true,
+   "defesa": true,
+   "pericias": true,
+   "habilidades": true,
+   "rituais": true,
+   "inventario": true,
+   "anotacoes": true,
+   "aliados": true,
+   "progressao": false
+  },
+  "aliados": [],
+  "aparencia": {
+   "v": 1,
+   "modo": "conta"
+  }
+ },
+ "foto": ""
+}

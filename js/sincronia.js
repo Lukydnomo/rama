@@ -77,7 +77,8 @@
        intervalo()       ms até a próxima pergunta, sem falha
        visivel()         a página está à vista?
        aoMudar(partes, dados) → Promise   partes que mudaram (inclui
-                         "papel" se o papel de quem pergunta mudou)
+                         "papel" se o papel de quem pergunta mudou, e o nome
+                         das buscas que falharam antes e são tentadas de novo)
        aoPerderAcesso(resposta)           a campanha sumiu para esta conta
        chave            (v2.46) a chave da pergunta para dividir entre as
                         abas deste navegador (js/coordenacao.js). Sem ela,
@@ -104,6 +105,7 @@
     var perguntando = false;
     var parado = true;
     var ultimaResposta = 0;
+    var ordem = 0, faltou = {}, resolvida = {}, noAr = {};   /* ver A BUSCA DE UMA MUDANÇA */
     var C = o.chave && global.RAMACoordenacao ? global.RAMACoordenacao : null;
     var consultarDividido = C ? C.compartilhada(o.chave, o.consultar, {
       aceitar: function (r) { return !!(r && (r.ok || r.erro === "nao_encontrado" || r.erro === "sem_permissao")); },
@@ -146,6 +148,7 @@
         falhas = 0;
         ultimaResposta = Date.now();
         var partes = marcas ? diferencas(marcas, r.dados.marcas) : [];
+        if (marcas) partes = partes.concat(devidas().filter(function (nome) { return partes.indexOf(nome) < 0; }));
         if (papel && r.dados.papel && r.dados.papel !== papel) partes.push("papel");
         marcas = r.dados.marcas || marcas;
         papel = r.dados.papel || papel;
@@ -164,8 +167,9 @@
         if (o.aoPerderAcesso) o.aoPerderAcesso(r);
         return;
       }
-      if (global.RAMAApi && global.RAMAApi.ehErroDeSessao && global.RAMAApi.ehErroDeSessao(erro)) {
-        /* O RAMAAuth já levou ao portão. */
+      if (erro === "conta_mudou" || (global.RAMAApi && global.RAMAApi.ehErroDeSessao && global.RAMAApi.ehErroDeSessao(erro))) {
+        /* O RAMAAuth já levou ao portão, ou outra conta entrou neste
+           navegador: esta página não pergunta em nome dela. */
         parado = true;
         return;
       }
@@ -229,7 +233,65 @@
       marcas = Object.assign({}, marcas || {}, novas);
     }
 
+    /* ---------------------------------------------------------------
+       A BUSCA DE UMA MUDANÇA
+       ---------------------------------------------------------------
+       A marca diz que mudou; quem precisa vai buscar. Se a busca falha, a
+       marca nova já foi vista, e a mudança só apareceria com outra: por isso
+       cada busca é acompanhada, e a que falhou entra em `partes` de novo
+       numa pergunta seguinte. Não cria pergunta nenhuma, aproveita as de
+       sempre.
+
+       O `nome` é de quem busca, não só da parte ("rolagens:aba" e
+       "rolagens:recebidas"): o sucesso de um não esconde a falha do outro, e
+       só volta a buscar quem falhou.
+
+       Vale a ordem em que as buscas COMEÇARAM, nunca a em que terminaram. A
+       que começou depois de uma mudança a atende; a que já estava no ar, não:
+       se ela chega depois de a mais nova falhar, a falha continua valendo. E
+       uma falha velha não reabre o que uma busca mais nova já trouxe.
+
+       fim(desfecho): "veio"; "falhou" (espera o dobro a cada vez, até 1
+       minuto; uma mudança nova da parte não espera); "ocupada" (nem saiu,
+       porque havia uma ação em andamento ali: tenta na pergunta seguinte);
+       sem nada, a tentativa não conta. */
+    function buscando(nome) {
+      var n = ++ordem, aberta = noAr[nome] = noAr[nome] || {};
+      aberta[n] = true;
+      return function fim(desfecho) {
+        delete aberta[n];
+        var f = faltou[nome];
+        if (desfecho === "veio") {
+          resolvida[nome] = Math.max(resolvida[nome] || 0, n);
+          if (f && f.n < n) delete faltou[nome];
+        } else if (desfecho && !(resolvida[nome] > n) && !(f && f.n > n)) {
+          var vezes = f ? f.vezes : 0;
+          if (desfecho === "ocupada") faltou[nome] = { n: n, vezes: vezes, depois: 0 };
+          else faltou[nome] = { n: n, vezes: vezes + 1, depois: Date.now() + Math.min(ESPERA_MAXIMA, intervalo() * (Math.pow(2, vezes) - 0.5)) };
+        }
+      };
+    }
+
+    /* As que estão para buscar de novo agora: não a que já tem outra busca,
+       começada depois da falha, no ar. */
+    function devidas() {
+      return Object.keys(faltou).filter(function (nome) {
+        var f = faltou[nome];
+        return Date.now() >= f.depois && !Object.keys(noAr[nome]).some(function (n) { return Number(n) > f.n; });
+      });
+    }
+
+    /* `respostas`: o que devolveram os que foram buscar (promessas, ou o nada
+       de quem não busca). Ninguém para buscar: a parte não interessa mais, e
+       o que faltava dela sai. */
+    function acompanhar(nome, respostas) {
+      var fim = buscando(nome);
+      return Promise.all(respostas || []).then(function (rs) { fim(desfecho(rs)); }, function () { fim("veio"); });
+    }
+
     return {
+      buscando: buscando,
+      acompanhar: acompanhar,
       iniciar: iniciar,
       parar: parar,
       agora: agora,
@@ -242,8 +304,26 @@
     };
   }
 
+  /* A falha passa sozinha (rede, servidor ocupado)? Então a tela fica com
+     o que já tinha. Perder o acesso não passa: a mesa sai da tela. */
+  var PASSAGEIRAS = ["sem_conexao", "sem_resposta", "prazo", "servidor_falhou", "erro_interno", "ocupado", "parcial"];
+  function passageira(erro) { return PASSAGEIRAS.indexOf(erro) >= 0; }
+
+  /* O que dizer da busca, pelas respostas dela. A recusa definitiva conta como
+     vinda: insistir não muda nada. */
+  function desfecho(respostas) {
+    var rs = [].concat.apply([], [].concat(respostas)).filter(Boolean);
+    if (rs.some(function (r) { return !r.ok && passageira(r.erro); })) return "falhou";
+    return rs.some(function (r) { return r.ocupada; }) ? "ocupada" : "veio";
+  }
+  /* A resposta de quem não foi buscar porque tem uma ação em andamento. */
+  var OCUPADA = { ok: false, ocupada: true };
+
   global.RAMASincronia = {
     criar: criar,
+    desfecho: desfecho,
+    OCUPADA: OCUPADA,
+    passageira: passageira,
     diferencas: diferencas,
     proximaEspera: proximaEspera,
     INTERVALO_ATIVO: INTERVALO_ATIVO,

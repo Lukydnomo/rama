@@ -33,7 +33,7 @@
 
   var ROTULOS = { classe: "Classe", origem: "Origem", trilha: "Trilha", raca: "Raça", divindade: "Divindade", magia: "Magia", poder: "Poder",
     ocupacao: "Ocupação", descritor: "Descritor", arquetipo: "Arquétipo", papel: "Papel", motivacao: "Motivação", mazela: "Mazela", fardo: "Fardo",
-    cla: "Clã", predador: "Predador", disciplina: "Disciplina", vantagem: "Vantagem", perfil: "Perfil" };
+    cla: "Clã", predador: "Predador", disciplina: "Disciplina", vantagem: "Vantagem", perfil: "Perfil", proeza: "Proeza" };
 
   /* O painel: as cópias e, depois de consultar a biblioteca, as versões
      novas. `aplicar(item)` muda a ficha (o chamador grava). */

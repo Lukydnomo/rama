@@ -17,17 +17,13 @@ leitura que o R.A.M.A. adotou escrita por extenso.
 
 ## Arquivos Secretos 11 (entrega em desenvolvimento)
 
-Viagens nas estradas (p. 36–55), regalias (p. 56–57), Carcaças Vermelhas
-(p. 60–91), aliados (p. 92–97), Inquérito Mensal (p. 102) e Limite de Dados
-(p. 103–104, conteúdo da comunidade). Regras e dados em `js/ordem/viagens.js`
+Viagens nas estradas (p. 36–55), regalias (p. 56–57), aliados (p. 92–97), Inquérito Mensal (p. 102) e Limite de Dados
+(p. 103–104, conteúdo da comunidade). A missão pronta do livro
+(p. 60–91) não faz parte do R.A.M.A. Regras e dados em `js/ordem/viagens.js`
 (cópia em `Ordem.gs`), regalias em `js/ordem/arquivo3.js`, Limite de Dados em
 `js/ordem/regras.js` (fichas) e `js/criatura-painel.js` (ameaças). Leituras
 próprias do RAMA:
 
-- Confronto final: Pilotagem com DT 25 (p. 86); o exemplo 35 → 20 da mesma
-  página usou a base dos passageiros. Três sucessos → DT 10.
-- Ignorar a fumaça (Cena 4): Cena 5 (padrão) ou 7 (imprudente); a volta à
-  Cena 3 da p. 79 contradiz o itinerário e a p. 82.
 - Estepe e extintor: até 3 de cada, a primeira aquisição já conta.
 - Airbag e outros benefícios sem número: texto e decisão da mesa.
 - Equipamento de série dos veículos de viagem: estepe em todo motorizado que
@@ -37,7 +33,6 @@ próprias do RAMA:
 - Granizo: o texto repetido na p. 52 é uma resolução só.
 - Freio: carro elétrico imune, como a fonte diz (p. 49).
 - Pessoa querida: com várias vivas, a do 1 no d4 é sorteada entre elas.
-- Expiração do Sonnenblume: o menor entre o concedido e o que resta.
 - Limite de Dados: os dados acrescentados depois da composição (+1d20 de um
   poder, –1 da Rajada) seguem a mesma ordem — positivo limitado a 5, reduções
   depois.
@@ -274,10 +269,45 @@ suspensos, e a mesa pode mantê-la com "Manter mesmo assim".
 Transcender, Treinamento em Perícia e Aprender Ritual; Foco em Perícia repete
 só para perícias diferentes.
 
-Com afinidade, um poder paranormal **do elemento da afinidade** pode ser
-escolhido uma segunda vez. A segunda escolha dá **só** o que a linha "Afinidade"
-acrescenta: Espreitar da Besta passa de +5 para +10 em Furtividade, não para
-+15.
+**Afinidade automática (padrão, decisão da mesa).** Desenvolvida a afinidade, os
+poderes paranormais **do elemento dela** — os que a ficha já tem e os que vierem —
+passam sozinhos para a versão com afinidade, sem segunda escolha. Somam **só** o
+que a linha "Afinidade" acrescenta: Espreitar da Besta passa de +5 para +10 em
+Furtividade, não para +15. No motor, a aquisição ganha `comAfinidade`
+(`levarParaAfinidade`, em `progressao.js`); `afinidade` continua sendo só a
+segunda escolha. É derivado: nada disso é gravado. O que decide se um poder tem
+versão com afinidade é `temAfinidade` (`poderes.js`): o texto **ou** os efeitos
+da afinidade — um poder Homebrew só com efeitos também conta. O elemento vem da
+escolha (Resistir a Elemento), inclusive nas aquisições de fichas importadas.
+Efeitos desativados na segunda escolha não voltam pela automática. Num poder que
+pode ser escolhido várias vezes por inteiro, **cada aquisição** tem a versão com
+afinidade dela: duas Couraças de Ossos (+2, e +1 com afinidade) somam +6, e
+desativar uma tira só o que é dela.
+
+**Pela segunda escolha (regra opcional `afinidadeSegundaEscolha`, OPRPG p.114).**
+Ligada, vale a letra do livro: o poder do elemento precisa ser escolhido de novo,
+gastando outra escolha. Uma segunda escolha registrada e a regra desligada: ela
+continua na ficha (conta para requisitos como Energia 2), não soma de novo e a
+Progressão avisa que pode ser trocada. Num poder repetível a escolha diz o que
+faz: `nova: true` é mais uma aquisição, com o básico; `aprimora: "<id>"`
+desenvolve a afinidade **daquela** aquisição, uma vez. Sem nenhum dos dois (fichas
+antigas), é uma aquisição. Se a aquisição sai da ficha, o aprimoramento fica
+pendente: não passa para outra nem vira aquisição básica (`idsDoAlvo` e
+`avaliarAprimoramento`, em `progressao.js`).
+
+**Quando a definição do poder muda.** A natureza de uma escolha é o que a pessoa
+decidiu; a definição atual só diz se ela vale. O poder deixa de se repetir: as
+aquisições continuam `nova` (`declararIndependentes` escreve isso nas antigas) e
+a que não cabe fica pendente, sem virar segunda escolha. Volta a se repetir: elas
+voltam a valer. Um poder que não se repetia e passa a se repetir: a segunda
+escolha vira `aprimora` da primeira (`vincularSegundasEscolhas`), porque era isso
+que ela era. As duas marcas nunca ficam juntas (`umaNaturezaSo`): sem como saber
+qual vale, a escolha guarda `duvida`, não soma e espera resposta.
+
+**Expansão de Conhecimento.** A linha "Afinidade" dela é uma escolha (um segundo
+poder de outra classe). Na afinidade automática, a Progressão abre a vaga
+`af.expansaoDeConhecimento`; com a regra ligada, a escolha fica guardada, sem
+valer.
 
 ---
 
@@ -320,6 +350,7 @@ joga aplica na hora.
 | Resistências | Resistir a Elemento, Inabalável, Eu Já Sabia; testes: Reflexos Defensivos, Precognição, Mente Sã |
 | Proficiências | Armamento Pesado, Proteção Pesada, Balística Avançada, Ninja Urbano, Mira de Elite |
 | Dano com armas de um grupo | Ninja Urbano (+2 com táticas corpo a corpo e de disparo, OPRPG p. 29) |
+| Crítico de todos os ataques | Golpe de Sorte: +1 na margem de ameaça; com a afinidade, +1 no multiplicador (OPRPG p. 115). Soma depois do que dobra a margem; arma sem crítico continua sem |
 | Poder aninhado | Transcender, Expansão de Conhecimento, Especialista Diletante, Flashback, Ele Me Ensina |
 
 Exemplos dos livros conferidos em teste: Potencial Aprimorado em NEX 30% dá 6 PE
@@ -601,8 +632,9 @@ nas outras. É sempre a mesma nota: id, título, conteúdo e datas.
 
 ## Ficha importada (v2.34)
 
-Uma ficha que veio do CRIS (Perfil → **Importar do CRIS**) chega com o estado
-atual e sem a história de como chegou lá. O R.A.M.A. não inventa essa história.
+O importador do CRIS foi retirado; as fichas que ele criou continuam nas contas
+e seguem estas regras. Uma ficha dessas chegou com o estado atual e sem a história
+de como chegou lá. O R.A.M.A. não inventa essa história.
 
 ### O marco
 
@@ -634,18 +666,15 @@ Atributos e graus de perícia gravados são o estado **no marco**.
 
 ### Reconstrução da progressão e aquisições extras (v9.16)
 
-O marco continua sendo o padrão — importar não obriga ninguém a lembrar a
-história. Quem sabe (no todo ou em parte) troca o histórico indisponível pelas
-escolhas de verdade, pela **mesma vaga e pelo mesmo registro** de uma ficha
-nativa (`ordem.escolhas`). Duas perguntas por entrada do CRIS:
-
-- **O que é isso?** — o destino (catálogo, Homebrew, personalizado, texto…);
-- **Como foi adquirido?** — a procedência: uma etapa do retrato (por id
-  estável da vaga, ex. `d3.poderClasse`), uma escolha interna de outra entrada
-  (Transcender → poder; Expansão de Conhecimento → poder de outra classe;
-  Versatilidade → trilha), parte da mesma aquisição de outra entrada, item,
-  aquisição extra, concessão da mesa (rituais) ou **aquisição conhecida, etapa
-  desconhecida**.
+O marco continua sendo o padrão — ninguém é obrigado a lembrar a história. Quem
+sabe (no todo ou em parte) troca o histórico indisponível pelas escolhas de
+verdade, pela **mesma vaga e pelo mesmo registro** de uma ficha nativa
+(`ordem.escolhas`), na aba Progressão. Cada aquisição importada guarda como foi
+adquirida: uma etapa do retrato (por id estável da vaga, ex. `d3.poderClasse`),
+uma escolha interna de outra (Transcender → poder; Expansão de Conhecimento →
+poder de outra classe; Versatilidade → trilha), parte de outra aquisição, item,
+aquisição extra, concessão da mesa (rituais) ou **aquisição conhecida, etapa
+desconhecida**.
 
 `ordem.importacao.reconstrucao` guarda o retrato do CRIS (`retrato`), a marca
 de cada etapa sem escolha (`vagas`: `desconhecida` continua histórico;
@@ -688,38 +717,19 @@ atual); manter fora do requisito é exceção da mesa, com motivo obrigatório.
 Com a dependência faltando, o extra fica registrado e suspenso. Não confundir
 com o **suplemento Extras** (fonte `EXTRA`), que é conteúdo avulso de Ordem.
 
-### Calcular, comparar, ajustar só o resíduo
+### Os ajustes de uma ficha importada
 
-Item reconhecido nasce da base do catálogo; as modificações reconhecidas são
-aplicadas pelo catálogo; o motor calcula; só a diferença para o valor observado
-vira `ordem.ajustesImportados`, com motivo. O mesmo vale para a ficha: perícias
-(`ordem.ajustes`, alvo `pericia:<chave>`), máximos de PV/PE/SAN/PD (decisão na
-revisão; o padrão mantém o número do CRIS), Defesa/bloqueio/esquiva
-(`bonusExtra`), deslocamento e limite de PE. Os recursos atuais entram depois
-dos máximos finais, zero incluído — sem descanso e sem completar.
-
-### A conferência (v2.34.2)
-
-Cada valor que o CRIS mostra vira uma linha da conferência, agrupada por
-assunto (identidade, atributos, recursos, defesas, perícias, carga, itens,
-ataques, rituais, poderes, contagens). A linha guarda o valor do CRIS, o que o
-R.A.M.A. calcula com o que foi reconhecido (antes de ajuste) e sabe reler o
-próprio valor numa ficha. No fim da conversão ela é relida três vezes: na
-ficha preparada, na ficha **normalizada** (a que `criar_personagem` grava) e
-depois de **exportar e importar** o arquivo. A situação de cada linha:
-
-| Situação | Quando |
-|---|---|
-| Igual | a ficha criada mostra o mesmo valor do CRIS |
-| Ajustado | igual ao CRIS por um ajuste importado, com motivo |
-| Regra do R.A.M.A. | diferente do CRIS por uma regra automatizada ou por decisão da revisão |
-| Para conferir | valor de conferência, sem ajuste (carga, trilha, poderes) |
-| Divergente | o valor muda no caminho, ou devia bater com o CRIS e não bate |
-
-Divergência vira aviso de revisão (exige marcar "Revisei" antes de criar). A
-suíte `testes/executar-cris.js` exige zero divergência nos casos reais.
+Item reconhecido nasceu da base do catálogo, com as modificações do catálogo; só
+a diferença para o número do CRIS virou `ordem.ajustesImportados`, com motivo. O
+mesmo vale para a ficha: perícias (`ordem.ajustes`, alvo `pericia:<chave>`),
+máximos de PV/PE/SAN/PD, Defesa/bloqueio/esquiva (`bonusExtra`), deslocamento e
+limite de PE. São parcelas, nunca base nova: aparecem com o motivo e podem ser
+corrigidas ou zeradas. `testes/executar-fichas-importadas.js` confere que os
+valores continuam os de quando a ficha foi importada.
 
 ### Diferenças mecânicas conhecidas (CRIS × R.A.M.A.)
+
+De onde vêm os ajustes que essas fichas carregam:
 
 | Ponto | CRIS | R.A.M.A. | Na importação |
 |---|---|---|---|
@@ -746,7 +756,7 @@ suíte `testes/executar-cris.js` exige zero divergência nos casos reais.
 | Em NEX 50% o personagem se conecta a um elemento: Conhecimento, Energia, Morte ou Sangue | OPRPG p.110, 114 | a escolha abre sozinha uma vez ao abrir a ficha; fica pendente na Progressão | **A** |
 | Com nível e NEX separados, o gatilho é o NEX de exposição | SAH p.98 | o gatilho olha `ordem.nex`, nunca o nível | **A** |
 | A conexão não tem efeito imediato; a afinidade se desenvolve na primeira vez que transcender depois | OPRPG p.110, 114 | a ficha separa "conexão" de "afinidade desenvolvida" | **A** |
-| Com afinidade, poder paranormal do elemento pode ser escolhido de novo | OPRPG p.114 | aplicado com a linha Afinidade | **A** |
+| Com afinidade, poder paranormal do elemento recebe a linha "Afinidade" | OPRPG p.114 (lá, só ao ser escolhido de novo) | sozinho, por padrão; pela segunda escolha com a regra opcional `afinidadeSegundaEscolha` | **A** |
 | Rituais sem componentes, +2 dados contra o próprio elemento e −2 contra o opressor | OPRPG p.114 | mostrado na escolha e na ficha | **I** |
 | A trilha Monstruoso prende a afinidade ao elemento de Ser Amaldiçoado | SAH p.17 | aviso na ficha; nada é trocado sozinho | **A** |
 
@@ -761,7 +771,8 @@ suíte `testes/executar-cris.js` exige zero divergência nos casos reais.
 - **Revisar a afinidade.** O livro diz que "uma vez feita, esta escolha não pode
   ser alterada" (OPRPG p.110). O R.A.M.A. permite revisar no modo edição, como
   decisão da mesa, com o aviso do livro na tela e a lista do que deixa de valer.
-  As segundas escolhas de poderes do elemento antigo ficam marcadas, não apagadas.
+  Os poderes do elemento antigo voltam à versão comum; as segundas escolhas
+  deles ficam marcadas, não apagadas.
 
 ---
 
@@ -921,8 +932,9 @@ cabeçalho do cartão, detalhes, carga total e patente não têm como divergir.
 ### Proteção em uso
 
 Uma proteção (item do tipo proteção) só soma na Defesa quando está **em uso**. O
-cartão da proteção mostra o estado com o cartão fechado — "Em uso: soma +5 na
-Defesa" ou "Guardada: não soma na Defesa" — e o botão **Usar**/**Em uso** troca.
+cartão da proteção mostra o estado com o cartão fechado — "Em uso, soma +5 na
+Defesa", "Guardada, não soma na Defesa" ou "Superada" (marcada em uso, mas outra
+de Defesa maior vale) — e o botão **Usar**/**Tirar de uso** troca.
 
 - **Uma proteção vestida em uso por vez**: usar uma tira as outras de uso.
 - **O escudo é um lugar próprio** (`ordem.protecao.tipo: "escudo"`) e **acumula**
@@ -2955,10 +2967,11 @@ aberta, a adotada está escrita — e é a que os testes travam.
 4. **Resistir a <Elemento>.** O nome com o elemento entre sinais sugere um poder
    por elemento, mas o texto não diz se ele pode ser escolhido para elementos
    diferentes. O R.A.M.A. trata cada elemento como escolha distinta (Resistir a
-   Morte e Resistir a Sangue podem coexistir) e só permite repetir o **mesmo**
-   elemento pela afinidade, para chegar a 20.
+   Morte e Resistir a Sangue podem coexistir); o **mesmo** elemento só chega a 20
+   pela afinidade.
 
-5. **Segunda escolha no mesmo transcender que desenvolve a afinidade.** "Na
+5. **Segunda escolha no mesmo transcender que desenvolve a afinidade** (só com a
+   regra `afinidadeSegundaEscolha`). "Na
    primeira vez que transcender após isso, irá desenvolver afinidade" (OPRPG
    p.114) não diz se o poder recebido nesse mesmo transcender já pode ser a
    segunda escolha. O R.A.M.A. permite — proibir seria inventar requisito.

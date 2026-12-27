@@ -8,8 +8,8 @@
    módulo compartilhado (js/ordem/viagens.js), as regalias novas nos
    Veículos Operacionais (vagas em terços e reservas), os aliados Bruna,
    Nicole e Rômulo, o Limite de Dados (fichas e ameaças, com a Fonte do
-   Medo) e Carcaças Vermelhas (contador, caçada, confronto, reféns,
-   Sonnenblume). Sem DOM e sem rede; dados sintéticos. O servidor tem os
+   Medo) e o que sobra de viagens e fichas de quando o RAMA conduzia a
+   missão pronta do livro. Sem DOM e sem rede; dados sintéticos. O servidor tem os
    próprios testes (testes/viagens-backend.js).
    ===================================================================== */
 
@@ -205,72 +205,38 @@ t.grupo("Limite de Dados nas ameaças (painel de criatura)");
   }
 }
 
-t.grupo("Carcaças Vermelhas pelo módulo (p. 60–91)");
+t.grupo("Uma viagem de antes, com a missão pronta em andamento");
 {
-  const e = V.normalizar({});
-  const ap = (op, papel, meus) => V.aplicar(e, op, ctxDe(papel || "mestre", meus));
-  ap({ tipo: "ligar", ativo: true });
-  ap({ tipo: "carcacas_iniciar", velocidade: "imprudente", agentes: ["pA", "pB", "pC"] });
-  let vg = V.viagemAtual(e);
-  t.igual("imprudente: cenas 1, 2, 3, 4 e 7; contador em 6", [vg.etapas.filter((x) => x.tipo === "cena").map((x) => x.cena), vg.carcacas.perseguicao], [[1, 2, 3, 4, 7], 6]);
-  ap({ tipo: "perseguicao", delta: 9 });
-  t.igual("o contador para em 10", V.viagemAtual(e).carcacas.perseguicao, 10);
-  ap({ tipo: "perseguicao", delta: -12 });
-  t.igual("e não desce de 1", V.viagemAtual(e).carcacas.perseguicao, 1);
-  ap({ tipo: "perseguicao", delta: 5 });
-  ap({ tipo: "caca_conceder", personagemId: "pA", quantidade: 3 });
-  fila = [6, 3];
-  const g = V.aplicar(e, { tipo: "caca_gastar", personagemId: "pA", quantidade: 2, contraCarcaca: true }, Object.assign(ctxDe("jogador", ["pA"]), { opId: "gasto-unico-xx" }));
-  t.ok("três dados, gasta dois contra um Carcaça: +2d6 e sobra um", g.ok && g.resultado.faces === 6 && g.resultado.total === 9 && V.viagemAtual(e).carcacas.caca.pA === 1);
-  t.ok("o resultado fica gravado com a operação", V.resultadoDe(e, "gasto-unico-xx").resultado.total === 9);
-  t.ok("ninguém gasta o dado do outro", !V.aplicar(e, { tipo: "caca_gastar", personagemId: "pA", quantidade: 1 }, ctxDe("jogador", ["pB"])).ok);
-  ap({ tipo: "decisao", cena: 2, decisao: "infoIrmaos" });
-  vg = V.viagemAtual(e);
-  t.igual("informações de Bruna e Rômulo: +1 no contador e dois dados por agente", [vg.carcacas.perseguicao, vg.carcacas.caca.pB], [7, 2]);
-  t.ok("a mesma escolha não vale duas vezes", !ap({ tipo: "decisao", cena: 2, decisao: "infoIrmaos" }).ok);
-  const hist = e.historico.filter((h) => h.tipo === "decisao")[0];
-  ap({ tipo: "desfazer", alvo: hist.id });
-  vg = V.viagemAtual(e);
-  t.igual("desfazer devolve contador e dados", [vg.carcacas.perseguicao, vg.carcacas.caca.pB, !!vg.carcacas.decisoes["c2.infoIrmaos"]], [6, 0, false]);
-  ap({ tipo: "veiculo", acao: "criar", modelo: "van" });
-  ap({ tipo: "confronto_preparar" });
-  vg = V.viagemAtual(e);
-  t.igual("perseguição 6: dez reféns vivos, d10 da pessoa querida", [vg.carcacas.confronto.refens.vivos, vg.carcacas.confronto.querida.pA.dado], [10, 10]);
-  ["pA", "pB", "pC"].forEach((p, i) => ap({ tipo: "passageiro", personagemId: p, pericia: ["Pontaria", "Luta", "Tática"][i], total: 35 }));
-  const van = V.viagemAtual(e).veiculos[0];
-  const m1 = ap({ tipo: "motorista", veiculoId: van.id, total: 10 });
-  t.ok("três passageiros bem-sucedidos: o motorista testa contra DT 10", m1.ok && m1.resultado.dt === 10 && m1.resultado.sucesso);
-  fila = [2];
-  ap({ tipo: "rodada_fim", rodada: 1 });
-  vg = V.viagemAtual(e);
-  t.igual("fim de rodada com sacrifícios: nove vivos, rodada 2", [vg.carcacas.confronto.refens.vivos, vg.carcacas.confronto.rodada], [9, 2]);
-  const rep = ap({ tipo: "passageiro", personagemId: "pA", pericia: "pontaria", total: 40 });
-  t.ok("a perícia da rodada anterior fica indisponível", !rep.ok && /rodada anterior/.test(rep.motivo));
-  ap({ tipo: "passageiro", personagemId: "pA", pericia: "Atletismo", total: 40 });
-  const m2 = ap({ tipo: "motorista", veiculoId: van.id, total: 18 });
-  t.ok("na rodada seguinte a redução é recalculada (um sucesso: DT 20)", m2.ok && m2.resultado.dt === 20 && !m2.resultado.sucesso);
-  fila = [4];
-  const imp = ap({ tipo: "passageiro", personagemId: "pB", pericia: "Pontaria", total: 39, impedir: true });
-  t.ok("impedir os sacrifícios com a carroceria fechada: DT 40", imp.ok && !imp.resultado.sucesso);
-  fila = [3];
-  const s = ap({ tipo: "sonnenblume", personagemId: "pB", item: "biscoito" });
-  const ordem = { temporarios: { pv: 0, pe: 0, san: 0 } };
-  V.aplicarNaFicha(ordem, s.fichas[0]);
-  t.igual("biscoito: 1d4 PE temporários na ficha, com a origem", [ordem.temporarios.pe, /Sonnenblume/.test(ordem.arquivo11.temporarios[0].origem)], [3, true]);
-  t.ok("a mesma escrita duas vezes não soma de novo", !V.aplicarNaFicha(ordem, s.fichas[0]) && ordem.temporarios.pe === 3);
-  ordem.temporarios.pe = 1;
-  const fim = ap({ tipo: "missao_encerrar" });
-  V.aplicarNaFicha(ordem, fim.fichas[0]);
-  t.igual("encerrar: o que sobrou expira (1), sem tocar nos permanentes", [ordem.temporarios.pe, ordem.arquivo11.temporarios[0].expirou, ordem.recursos], [0, 1, undefined]);
-  const vista = V.vistaDoJogador(e, ["pA"]);
-  t.ok("vista do jogador sem notas nem remissões", JSON.stringify(vista).indexOf("REMISSOES") < 0 && vista.viagem.carcacas.meus[0] === "pA" && vista.viagem.carcacas.notas === undefined);
+  const bruto = JSON.parse(await Deno.readTextFile(new URL("fixtures/viagem-antiga.json", import.meta.url)));
+  const e = V.normalizar(bruto), vg = V.viagemAtual(e), velha = bruto.viagens.find((x) => x.id === vg.id);
+  t.ok("a viagem abre, com o veículo, o encontro rolado e os registros", vg.veiculos.length === 1 && vg.encontros.length === velha.encontros.length && vg.registros.length === velha.registros.length);
+  t.ok("a outra viagem não muda", JSON.stringify(e.viagens[0].etapas) === JSON.stringify(V.normalizar({ viagens: [bruto.viagens[0]] }).viagens[0].etapas));
+  t.igual("as notas do mestre ficam, as da viagem e as da missão", vg.notas, "Nota da viagem. · Nota da missão. · Fecharam o caso.");
+  t.ok("do roteiro ficam só as etapas já percorridas; o que era da missão sai", !vg.carcacas && vg.etapas.every((x) => x.tipo !== "cena") && vg.etapas.filter((x) => !x.feita).length === 0 && vg.etapas.length === 5);
+  t.igual("abrir de novo o que foi gravado não muda mais nada", V.normalizar(JSON.parse(JSON.stringify(e))), e);
+  const ap = (op) => V.aplicar(e, op, ctxDe("mestre"));
+  for (const tipo of ["carcacas_iniciar", "perseguicao", "cena", "decisao", "caca_gastar", "sonnenblume", "passageiro", "rodada_fim", "missao_encerrar"]) {
+    const antes = JSON.stringify(e), r = ap({ tipo, delta: 1, cena: 2, personagemId: "pA", item: "cuca", rodada: 1 });
+    if (r.ok || JSON.stringify(e) !== antes) t.ok("a operação antiga “" + tipo + "” é recusada sem mudar nada", false, JSON.stringify(r));
+  }
+  t.ok("as operações que saíram são recusadas, sem mudar nada", true);
+  const antiga = e.historico.find((h) => h.tipo === "decisao"), linhas = e.historico.length;
+  t.ok("a linha antiga fica no histórico e não pode ser desfeita", !!antiga && !ap({ tipo: "desfazer", alvo: antiga.id }).ok && !antiga.desfeitoEm && e.historico.length === linhas);
+  t.ok("e a viagem segue: etapa nova, avançar, desfazer e concluir", ap({ tipo: "etapa", acao: "inserir", etapa: "parada", rotulo: "Posto" }).ok && ap({ tipo: "avancar" }).ok &&
+    ap({ tipo: "desfazer", alvo: e.historico.filter((h) => h.tipo === "avancar" && !h.desfeitoEm).pop().id }).ok && ap({ tipo: "concluir" }).ok && !!V.viagemAtual(e).concluida);
+  t.ok("a vista de quem joga não traz nada da missão", !/carcacas|caca|Nota d/.test(JSON.stringify(Object.assign({}, V.vistaDoJogador(e), { historico: [] }))));
 }
 
 t.grupo("Ficha: schema e normalização");
 {
-  t.igual("schema 41", F.VERSAO_SCHEMA, 41);
-  const o = ficha({ classe: "combatente", origem: "academico", nex: 5, atributos: ATR, arquivo11: { temporarios: [{ id: "t1", recurso: "pe", valor: 2, origem: "Sonnenblume", missao: "cv" }], efeitos: [{ id: "e1", chave: "apfelstrudel", missao: "cv" }] } });
-  t.ok("ordem.arquivo11 atravessa a normalização", o.arquivo11 && o.arquivo11.temporarios.length === 1 && V.apfelstrudelAtivo(o));
+  t.igual("schema 42", F.VERSAO_SCHEMA, 42);
+  const de = (temporarios, dados) => ficha({ classe: "combatente", origem: "academico", nex: 5, atributos: ATR, temporarios,
+    arquivo11: { temporarios: dados.map((d, i) => Object.assign({ id: "t" + i, recurso: "pe", valor: 2, origem: "Missão antiga", missao: "cv" }, d)), efeitos: [{ id: "e1", chave: "apfelstrudel", missao: "cv" }], usos: [] } });
+  const o = de({ pv: 4, pe: 5, san: 0, defesa: 1 }, [{}]);
+  t.igual("os temporários que a missão deu saem; os outros ficam", [o.temporarios.pe, o.temporarios.pv, o.temporarios.defesa, o.arquivo11], [3, 4, 1, undefined]);
+  t.igual("  salvar e abrir de novo não tira mais nada", volta(o).temporarios, o.temporarios);
+  t.igual("  o já gasto não vira negativo", de({ pv: 0, pe: 1, san: 0, defesa: 0 }, [{}]).temporarios.pe, 0);
+  t.igual("  o que já tinha expirado ou sido desfeito não sai outra vez", de({ pv: 0, pe: 5, san: 0, defesa: 0 }, [{ expirado: "2026-12-01T12:00:00.000Z" }, { desfeito: true }]).temporarios.pe, 5);
 }
 
 console.log(`\n${FORTE}${passaram + falharam} verificações${FIM} · ${VERDE}${passaram} ok${FIM} · ${falharam ? VERMELHO : CINZA}${falharam} falhas${FIM}`);

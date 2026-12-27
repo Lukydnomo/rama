@@ -417,3 +417,24 @@
   border-top: var(--borda) solid var(--cor-traco-fraca);
 }
 .home-aviso p { margin: 0; }
+
+/* ---------- por trás do projeto (o fecho) ---------- */
+
+.home-projeto {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: var(--e4);
+  align-items: center;
+  margin-top: var(--e5);
+  padding: var(--e4);
+  background: var(--fundo-superficie);
+  border: var(--borda) solid var(--cor-traco-fraca);
+}
+.home-projeto__simbolo { color: var(--cor-paranormal); line-height: 0; }
+.home-projeto__texto { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
+.home-projeto__texto p { margin: 0; max-width: 104ch; line-height: var(--altura-linha); color: var(--cor-texto-2); }
+.home-projeto__titulo { margin: 0; font-size: var(--texto-medio); }
+@media (max-width: 760px) {
+  .home-projeto { grid-template-columns: max-content minmax(0, 1fr); }
+  .home-projeto > .r-botao { grid-column: 1 / -1; }
+}

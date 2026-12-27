@@ -93,6 +93,14 @@ function visibilidadeDe(valor) {
   return String(valor) === VIS_PUBLICO ? VIS_PUBLICO : VIS_PRIVADO;
 }
 
+/* A campanha cuja exclusão já foi aceita. A linha dela continua lá, porque é
+   por ela que a limpeza acha o que falta (Campanhas.gs, "EXCLUIR UMA
+   CAMPANHA"), mas para todo o resto ela deixou de existir. Mora na
+   visibilidade porque ali ninguém vê a campanha, nem por engano: um servidor
+   que não conheça a palavra a lê como privada. */
+var VIS_EXCLUINDO = 'excluindo';
+function emExclusao(campanha) { return String(campanha.visibilidade) === VIS_EXCLUINDO; }
+
 var PAPEL_MESTRE = 'mestre';
 var PAPEL_JOGADOR = 'jogador';
 var PAPEL_ESPECTADOR = 'espectador';
@@ -141,18 +149,21 @@ function doPost(e) {
     /* Login e ping são as únicas portas abertas. Todo o resto exige
        uma sessão que o servidor reconheça — e a identidade sai dela,
        nunca do que o pedido afirma ser. */
-    if (rota.publica) return responder(rota.fn(corpo, null), acao, comecou);
+    if (rota.publica) return responder(refazendoSeMudou(function () { return rota.fn(corpo, null); }), acao, comecou);
 
     var antesDaSessao = Date.now();
-    var sessao = validarSessao(corpo.token);
+    var sessao = refazendoSeMudou(function () { return validarSessao(corpo.token); });
     anotar('msSessao', Date.now() - antesDaSessao);
     if (!sessao.ok) return responder({ ok: false, erro: sessao.erro }, acao, comecou);
 
-    return responder(rota.fn(corpo, sessao.usuario), acao, comecou);
+    /* Se a planilha mudar no meio da leitura, a ação é refeita do zero, e
+       nada do que ela leu antes sai daqui (Dados.gs). */
+    return responder(refazendoSeMudou(function () { return rota.fn(corpo, sessao.usuario); }), acao, comecou);
   } catch (erro) {
     /* A mensagem interna vai para o log do Apps Script; o cliente
        recebe um código, não a pilha de execução. */
     console.error('R.A.M.A. falhou: ' + (erro && erro.stack ? erro.stack : erro));
+    if (erro && erro.recusa) return responder({ ok: false, erro: erro.recusa }, acao, comecou);
     return responder({ ok: false, erro: 'servidor_falhou' }, acao, comecou);
   }
 }
@@ -173,12 +184,21 @@ function lerCorpo(e) {
   }
 }
 
+/* As respostas que levam a hora daqui: as que uma página já recebe ao abrir, ao
+   acompanhar a campanha, ao rolar e ao mexer nas imagens. Quem registra uma
+   rolagem devolve a última que viu, e é o que a separa de uma limpeza do
+   histórico (acaoRegistrarRolagem); quem troca a foto da ficha diz quando a
+   escolheu (acaoSalvarFoto). */
+var COM_HORA = ['lote', 'ler_foto', 'salvar_foto', 'listar_imagens_personagem', 'ler_imagens_personagem', 'sincronizar_campanha', 'registrar_rolagem', 'limpar_rolagens'];
+
 /* A única saída. Com o diagnóstico ligado, ela é também o único lugar
    que sabe quanto a requisição inteira custou — ver "Diagnóstico de
    desempenho", abaixo. */
 function responder(objeto, acao, comecou) {
   var resposta = objeto;
   var ligado = false;
+
+  if (COM_HORA.indexOf(acao) >= 0) resposta.hora = Date.now();
 
   try { ligado = comecou !== undefined && diagnosticoLigado(); } catch (erro) { ligado = false; }
 
@@ -304,14 +324,6 @@ function rotaDe(acao) {
       Object.keys(extras).forEach(function (chave) { CACHE_ROTAS[chave] = extras[chave]; });
     }
 
-    /* Cris.gs (v2.34): a leitura de ficha pública do CRIS. Mesmo
-       contrato: sem o arquivo, a ação responde 'acao_desconhecida' e a
-       tela explica que o servidor precisa ser atualizado. */
-    if (typeof rotasDoCris === 'function') {
-      var doCris = rotasDoCris();
-      Object.keys(doCris).forEach(function (chave) { CACHE_ROTAS[chave] = doCris[chave]; });
-    }
-
     /* Os sistemas de RPG (v4.0): cada arquivo de sistema (Ordem.gs,
        Oblivio.gs, Universal.gs) entrega as ações dele pelo registro em
        Sistemas.gs. Mesmo contrato: sem o arquivo, 'acao_desconhecida'. */
@@ -327,6 +339,14 @@ function rotaDe(acao) {
       Object.keys(dosPacotes).forEach(function (chave) { CACHE_ROTAS[chave] = dosPacotes[chave]; });
     }
 
+    /* HomebrewBiblioteca.gs: a biblioteca de Homebrew com subpastas,
+       favoritos e ações em conjunto. Mesmo contrato: sem o arquivo, a
+       página usa as ações de sempre, com pastas de um nível. */
+    if (typeof rotasDaBiblioteca === 'function') {
+      var daBiblioteca = rotasDaBiblioteca();
+      Object.keys(daBiblioteca).forEach(function (chave) { CACHE_ROTAS[chave] = daBiblioteca[chave]; });
+    }
+
     /* Admin.gs: o console administrativo. Mesmo contrato: sem o arquivo,
        'acao_desconhecida' e nenhuma conta administra nada. */
     if (typeof rotasDaAdministracao === 'function') {
@@ -334,8 +354,8 @@ function rotaDe(acao) {
       Object.keys(daAdministracao).forEach(function (chave) { CACHE_ROTAS[chave] = daAdministracao[chave]; });
     }
 
-    /* Feedback.gs: o envio de feedback ao Discord. Mesmo contrato do
-       Cris.gs — sem o arquivo, 'acao_desconhecida'. */
+    /* Feedback.gs: o envio de feedback ao Discord. Mesmo contrato:
+       sem o arquivo, 'acao_desconhecida'. */
     if (typeof rotasDoFeedback === 'function') {
       var doFeedback = rotasDoFeedback();
       Object.keys(doFeedback).forEach(function (chave) { CACHE_ROTAS[chave] = doFeedback[chave]; });
@@ -378,6 +398,9 @@ function rotasDoNucleo() {
   renomear_pasta:        { publica: false, fn: acaoRenomearPasta },
   excluir_pasta:         { publica: false, fn: acaoExcluirPasta },
   mover_personagem:      { publica: false, fn: acaoMoverPersonagem },
+  /* A tela inicial do modo Ícones: um gesto inteiro (reposicionar, criar
+     pasta com dois, excluir pasta) numa gravação só. */
+  organizar_personagens: { publica: false, fn: acaoOrganizarPersonagens },
 
   ler_foto:              { publica: false, fn: acaoLerFoto },
   /* Várias fotos numa viagem, sem a listagem carregá-las. Ver
@@ -396,6 +419,14 @@ function rotasDoNucleo() {
   ler_homebrew:          { publica: false, fn: acaoLerHomebrew },
   salvar_homebrew:       { publica: false, fn: acaoSalvarHomebrew },
   excluir_homebrew:      { publica: false, fn: acaoExcluirHomebrew },
+  /* As pastas da biblioteca de Homebrew: as mesmas funções das pastas de
+     Personagens, na área delas. Ações próprias de propósito: um servidor
+     anterior responde acao_desconhecida em vez de criar uma pasta de
+     Personagens por engano. */
+  criar_pasta_homebrew:    { publica: false, fn: function (c, u) { return acaoCriarPasta(c, u, 'homebrew'); } },
+  renomear_pasta_homebrew: { publica: false, fn: function (c, u) { return acaoRenomearPasta(c, u, 'homebrew'); } },
+  excluir_pasta_homebrew:  { publica: false, fn: function (c, u) { return acaoExcluirPasta(c, u, 'homebrew'); } },
+  mover_homebrew:          { publica: false, fn: acaoMoverHomebrew },
 
   ler_imagem_criatura:   { publica: false, fn: acaoLerImagemCriatura },
   salvar_imagem_criatura:{ publica: false, fn: acaoSalvarImagemCriatura },
@@ -511,13 +542,23 @@ function abasDaAcao(acao) {
     case 'ler_fotos':
       return [
         { definicao: ABAS.CAMPANHAS }, { definicao: ABAS.CAMPANHA_MEMBROS }, { definicao: ABAS.PERSONAGENS_ACESSOS },
-        { definicao: ABAS.PERSONAGENS }, { definicao: ABAS.PERSONAGENS_FOTOS, extras: ['atualizadoEm'] },
+        { definicao: ABAS.PERSONAGENS }, { definicao: ABAS.PERSONAGENS_FOTOS },
       ];
     case 'listar_personagens_campanha':
       return [
         { definicao: ABAS.CAMPANHAS }, { definicao: ABAS.CAMPANHA_MEMBROS },
         { definicao: ABAS.PERSONAGENS }, { definicao: ABAS.PERSONAGENS_FOTOS, extras: ['atualizadoEm'] },
       ];
+    /* Só no lote: sozinha, ela decide a permissão antes de abrir as fichas. */
+    case 'listar_combates':
+      return [
+        { definicao: ABAS.CAMPANHAS }, { definicao: ABAS.CAMPANHA_MEMBROS },
+        { definicao: ABAS.PERSONAGENS },
+      ].concat(cabecalhoConhecido(ABAS.CAMPANHA_COMBATES) ? [{ definicao: ABAS.CAMPANHA_COMBATES }] : []);
+    case 'biblioteca_homebrew':
+      return [{ definicao: ABAS.PASTAS }, { definicao: ABAS.PERSONAGENS_ORGANIZACAO }, { definicao: ABAS.HOMEBREW }, { definicao: ABAS.CRIATURAS_IMAGENS, extras: ['atualizadoEm'] }]
+        /* Planilha ainda sem a aba: pedi-la derrubaria o lote inteiro. */
+        .concat(cabecalhoConhecido(ABAS.HOMEBREW_FAVORITOS) ? [{ definicao: ABAS.HOMEBREW_FAVORITOS }] : []);
     case 'resumo':
       return [{ definicao: ABAS.PERSONAGENS }, { definicao: ABAS.CAMPANHAS }, { definicao: ABAS.CAMPANHA_MEMBROS }];
     default:
@@ -531,7 +572,10 @@ function preCarregarAcoes(acoes) {
   if (typeof preCarregar !== 'function') return 0;
   var vistas = {};
   var lista = [];
-  (acoes || []).forEach(function (acao) {
+  /* Os combates só entram de carona: sem outra ação que já peça a
+     pré-carga, ela gastaria mais chamadas ao serviço do que poupa. */
+  var vale = (acoes || []).some(function (acao) { return acao !== 'listar_combates' && abasDaAcao(acao).length; });
+  (vale ? acoes : []).forEach(function (acao) {
     abasDaAcao(acao).forEach(function (item) {
       var chave = item.definicao.nome + (item.tudo ? '#tudo' : '') + (item.extras ? '+' + item.extras.join(',') : '');
       if (vistas[chave]) return;
@@ -568,6 +612,7 @@ function acoesDeLote() {
     ler_avatares: true,
     listar_homebrew: true,
     ler_homebrew: true,
+    biblioteca_homebrew: true,
     ler_imagem_criatura: true,
     ler_miniaturas_homebrew: true,
     ler_perfil: true,
@@ -595,6 +640,9 @@ function acaoLote(corpo, usuario) {
 
   /* As abas de todas as sub-ações numa viagem só (v2.46), quando houver o
      serviço avançado. Cada sub-ação continua conferindo o próprio acesso. */
+  if (pedidos.some(function (p) { return p && p.acao === 'listar_personagens'; })) anotarVistaDaOrganizacao(usuario);
+  if (pedidos.some(function (p) { return p && p.acao === 'biblioteca_homebrew'; })) anotarVistaDaOrganizacao(usuario, 'homebrew');
+  pedidos.forEach(function (p) { if (p && p.acao === 'ler_campanha') anotarMarcas(p.campanhaId); });
   preCarregarAcoes(pedidos.map(function (p) { return String((p && p.acao) || ''); })
     .filter(function (a) { return permitidas[a]; }));
 
@@ -610,12 +658,12 @@ function acaoLote(corpo, usuario) {
        coisas e recebeu três recebe também o motivo da quarta, em vez de
        uma tela em branco. */
     try {
-      var r = rota.fn(pedido, usuario) || { ok: false, erro: 'sem_resposta' };
+      var r = refazendoSeMudou(function () { return rota.fn(pedido, usuario); }) || { ok: false, erro: 'sem_resposta' };
       r.acao = acao;
       return r;
     } catch (erro) {
       console.error('R.A.M.A. lote/' + acao + ': ' + (erro && erro.stack ? erro.stack : erro));
-      return { ok: false, erro: 'servidor_falhou', acao: acao };
+      return { ok: false, erro: (erro && erro.recusa) || 'servidor_falhou', acao: acao };
     }
   });
 
@@ -798,6 +846,15 @@ function guardarSessaoNoCache(hash, usuario, sessao) {
 
 function esquecerSessaoNoCache(hash) {
   cacheApagar(chaveDeSessao(hash));
+}
+
+/* O nome de exibição viaja na entrada guardada: quem acabou de trocá-lo o
+   leria antigo por até dois minutos, neste aparelho e nos outros. Depois da
+   trava, com a planilha já escrita. */
+function esquecerNomeNasSessoes(userId) {
+  lerTudo(ABAS.SESSOES).forEach(function (s) {
+    if (String(s.userId) === String(userId) && String(s.ativo) === 'true') esquecerSessaoNoCache(s.tokenHash);
+  });
 }
 
 function validarSessao(token) {
@@ -1142,8 +1199,7 @@ function tutorialPedido(corpo) {
 }
 
 function faltaAbaDeTutoriais() {
-  try { aba(ABAS.TUTORIAIS_PROGRESSO); return null; }
-  catch (erro) { return { ok: false, erro: 'instalacao_incompleta', detalhe: 'TUTORIAIS_PROGRESSO' }; }
+  return abaExiste(ABAS.TUTORIAIS_PROGRESSO) ? null : { ok: false, erro: 'instalacao_incompleta', detalhe: 'TUTORIAIS_PROGRESSO' };
 }
 
 /* Sem `capitulo`: o resumo de cada capítulo começado, sem a ficha de
@@ -1219,11 +1275,17 @@ var PREFERENCIAS_ACEITAS = {
   tema: ['sistema', 'claro', 'escuro', 'personalizado'],
   /* v2.35: como a página Personagens mostra as pastas. */
   exibicaoPastas: ['abas', 'icones'],
+  /* A mesma escolha na biblioteca de Homebrew, independente da de cima. */
+  exibicaoPastasHomebrew: ['abas', 'icones'],
+  /* A biblioteca de Homebrew em lista ou em grade: uma escolha no
+     computador, outra no celular. */
+  bibliotecaNoComputador: ['lista', 'grade'],
+  bibliotecaNoCelular: ['lista', 'grade'],
   /* v2.49: o estilo da interface (a linguagem visual, não as cores). Sem
      escolha gravada, vale o Legacy (v2.49.2). */
   estiloInterface: ['legacy', 'modern20'],
 };
-var PREFERENCIAS_PADRAO = { tema: 'sistema', exibicaoPastas: 'abas', estiloInterface: 'legacy' };
+var PREFERENCIAS_PADRAO = { tema: 'sistema', exibicaoPastas: 'abas', exibicaoPastasHomebrew: 'abas', bibliotecaNoComputador: 'lista', bibliotecaNoCelular: 'grade', estiloInterface: 'legacy' };
 /* Preferências estruturadas (v2.36): cada uma com a sua validação, que
    devolve o valor limpo ou null (recusa). */
 var PREFERENCIAS_ESTRUTURADAS = {
@@ -1575,13 +1637,19 @@ function contextoDaCampanha(campanhaId, usuario) {
   if (!campanha) return { ok: false, erro: 'nao_encontrado' };
 
   var papel = papelNaCampanha(campanha, usuario);
-  if (!papel) return { ok: false, erro: 'nao_encontrado' };
+  if (!papel) {
+    /* Só quem a excluiu fica sabendo que a limpeza ainda não acabou. */
+    return emExclusao(campanha) && meu(campanha, usuario)
+      ? { ok: false, erro: 'nao_encontrado', excluindo: true } : { ok: false, erro: 'nao_encontrado' };
+  }
 
   return { ok: true, campanha: campanha, papel: papel, mestre: papel === PAPEL_MESTRE };
 }
 
+/* A porta única: uma campanha em exclusão não tem mestre, jogador nem
+   espectador, e nenhuma ação lê ou grava nela. */
 function papelNaCampanha(campanha, usuario) {
-  if (!campanha || !usuario) return null;
+  if (!campanha || !usuario || emExclusao(campanha)) return null;
 
   /* Quem criou é mestre. Não depende de haver linha em MEMBROS — uma
      campanha recém-criada não teria nenhuma, e o dono ficaria trancado
@@ -1715,12 +1783,11 @@ function papelDeCompartilhamento(valor) {
 }
 
 /* A aba existe? Sem setupRama desta versão, o compartilhamento não
-   existe — e as portas antigas continuam funcionando como sempre. */
+   existe — e as portas antigas continuam funcionando como sempre. Uma
+   falha de leitura sobe: não é resposta sobre o acesso de ninguém. */
 function compartilhamentoPronto() {
   var e = exec();
-  if (e.compartilhamentoPronto !== undefined) return e.compartilhamentoPronto;
-  if (abaJaLida(ABAS.PERSONAGENS_ACESSOS)) { e.compartilhamentoPronto = true; return true; }
-  try { aba(ABAS.PERSONAGENS_ACESSOS); e.compartilhamentoPronto = true; } catch (erro) { e.compartilhamentoPronto = false; }
+  if (e.compartilhamentoPronto === undefined) e.compartilhamentoPronto = abaJaLida(ABAS.PERSONAGENS_ACESSOS) || abaExiste(ABAS.PERSONAGENS_ACESSOS);
   return e.compartilhamentoPronto;
 }
 
@@ -1852,6 +1919,10 @@ function personagemAcessivel(personagemId, usuario, opcoes) {
   /* Sem nenhuma porta, o registro não existe para quem pede. */
   if (!a.capacidades.ler) return { ok: false, erro: 'nao_encontrado' };
 
+  /* Quem não é o dono lê a ficha por uma permissão que mora em outra aba: a
+     versão que sai é uma que ela já alcançava. */
+  if (!a.dono && !o.leve) conferirMomento(ABAS.PERSONAGENS, personagem);
+
   var resposta = {
     ok: true, personagem: personagem, dono: a.dono, mestre: a.mestre,
     compartilhamento: a.papel || null, capacidades: a.capacidades,
@@ -1892,12 +1963,15 @@ function descricaoDoAcesso(acesso) {
 /* A campanha sem o dadosJson. É o bastante para decidir papel, que é
    o que quase todo caminho precisa. */
 function campanhaLeve(campanhaId) {
-  var alvo = String(campanhaId);
-  var todas = lerLeves(ABAS.CAMPANHAS);
-  for (var i = 0; i < todas.length; i++) {
-    if (String(todas[i].id) === alvo) return todas[i];
-  }
-  return null;
+  var c = linhaLeve(ABAS.CAMPANHAS, 'id', campanhaId);
+  return c && !emExclusao(c) ? c : null;
+}
+
+/* A mesma, inteira, para quem precisa do que está no dadosJson sem perguntar
+   pelo papel de ninguém. */
+function campanhaInteira(campanhaId) {
+  var c = acharPor(ABAS.CAMPANHAS, 'id', campanhaId);
+  return c && !emExclusao(c) ? c : null;
 }
 
 /* As campanhas que este usuário alcança, com o papel em cada uma.
@@ -2064,16 +2138,8 @@ function acaoLerFotos(corpo, usuario) {
     return permitidos[String(f.personagemId)];
   });
 
-  var imagens = imagensDasLinhas(ABAS.PERSONAGENS_FOTOS, linhas, 'imagem');
-  var datas = lerCelulas(ABAS.PERSONAGENS_FOTOS, linhas, 'atualizadoEm');
-
-  var saida = {};
-  linhas.forEach(function (f) {
-    saida[String(f.personagemId)] = {
-      imagem: imagens[f._linha] || '',
-      versao: String(datas[f._linha] || ''),
-    };
-  });
+  var fotos = imagensComVersao(ABAS.PERSONAGENS_FOTOS, linhas, 'imagem'), saida = {};
+  linhas.forEach(function (f) { saida[String(f.personagemId)] = fotos[f._linha]; });
 
   return { ok: true, dados: saida };
 }
@@ -2091,16 +2157,8 @@ function acaoLerAvatares(corpo, usuario) {
 
   var linhas = lerLeves(ABAS.PERFIS).filter(function (p) { return querido[String(p.userId)]; });
 
-  var imagens = imagensDasLinhas(ABAS.PERFIS, linhas, 'avatar');
-  var datas = lerCelulas(ABAS.PERFIS, linhas, 'atualizadoEm');
-
-  var saida = {};
-  linhas.forEach(function (p) {
-    saida[String(p.userId)] = {
-      imagem: imagens[p._linha] || '',
-      versao: String(datas[p._linha] || ''),
-    };
-  });
+  var avatares = imagensComVersao(ABAS.PERFIS, linhas, 'avatar'), saida = {};
+  linhas.forEach(function (p) { saida[String(p.userId)] = avatares[p._linha]; });
 
   return { ok: true, dados: saida };
 }
@@ -2128,6 +2186,9 @@ function versoesDeAvatar(ids) {
    ===================================================================== */
 
 function acaoListarPersonagens(corpo, usuario) {
+  /* A organização como estava ANTES de ler as abas: ver
+     organizacaoSemMeio. */
+  anotarVistaDaOrganizacao(usuario);
   preCarregarAcoes(['listar_personagens']);
   /* A lista pessoal continua sendo só do dono: o mestre chega às
      fichas dos jogadores pela tela da campanha, não misturadas às
@@ -2179,6 +2240,7 @@ function acaoListarPersonagens(corpo, usuario) {
         fotoVersao: fotos[p.id] || '',
         sistema: ind ? ind.sistema : null,
         pastaId: (ind && ind.pastaId && org.pastasValidas[ind.pastaId]) ? ind.pastaId : null,
+        posicao: ind ? posicaoLida(ind.posicao) : null,
       };
     })
     .sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); });
@@ -2188,7 +2250,7 @@ function acaoListarPersonagens(corpo, usuario) {
   return {
     ok: true,
     dados: lista,
-    organizacao: { disponivel: org.disponivel, pastas: org.pastas },
+    organizacao: { disponivel: org.disponivel, pastas: org.pastas, ordem: { disponivel: org.disponivel && ordemPronta(), marca: org.marca }, incerta: org.incerta, pendente: org.pendente, aviso: org.aviso },
   };
 }
 
@@ -2207,33 +2269,156 @@ function acaoListarPersonagens(corpo, usuario) {
    campanha nem a data. E salvar a ficha não toca aqui (a não ser para
    CRIAR a linha que falta, sem pasta) — uma gravação atrasada nunca
    devolve uma pasta antiga.
+
+   DUAS ÁREAS, AS MESMAS ABAS. A biblioteca de Homebrew tem as suas
+   pastas, guardadas aqui também:
+     · a área da pasta está no próprio id: `hb-…` é do Homebrew; sem o
+       prefixo, de Personagens (todas as que já existiam);
+     · o vínculo da criação é uma linha do índice, com o id da criação em
+       `personagemId` e `sistema` = 'homebrew'. Só existe para quem já foi
+       movida: criação sem linha está na raiz.
+   Nome repetido, limite, acesso, sequência e operação por terminar valem
+   por área, e uma pasta de uma área não existe para a outra. O registro de
+   HOMEBREW nunca é tocado: mover não muda conteúdo, imagem, visibilidade,
+   revisão nem data.
+
+   As subpastas, os favoritos e as ações em conjunto da biblioteca estão em
+   HomebrewBiblioteca.gs. As ações daqui com `area` = 'homebrew' são as de
+   antes: passam por lá quando a planilha já tem o que ela precisa, e senão
+   seguem como eram.
    ===================================================================== */
 
+var PREFIXO_PASTA_HOMEBREW = 'hb-';
+var SISTEMA_VINCULO_HOMEBREW = 'homebrew';
 var LIMITE_PASTAS = 100;
 var LIMITE_NOME_PASTA = 60;
 var LIMITE_SISTEMAS_LIDOS = 25;
 
 function organizacaoPronta() {
-  if (abaJaLida(ABAS.PASTAS) && abaJaLida(ABAS.PERSONAGENS_ORGANIZACAO)) return true;
-  try {
-    aba(ABAS.PASTAS);
-    aba(ABAS.PERSONAGENS_ORGANIZACAO);
-    return true;
-  } catch (erro) {
-    return false;
+  return [ABAS.PASTAS, ABAS.PERSONAGENS_ORGANIZACAO].every(function (d) { return abaJaLida(d) || abaExiste(d); });
+}
+
+/* area: 'homebrew' ou nada (Personagens). */
+function areaDaPasta(pastaId) {
+  return String(pastaId || '').indexOf(PREFIXO_PASTA_HOMEBREW) === 0 ? 'homebrew' : 'personagens';
+}
+function pastasDaConta(usuario, area) {
+  return lerLeves(ABAS.PASTAS).filter(function (p) { return meu(p, usuario) && areaDaPasta(p.id) === (area || 'personagens'); });
+}
+function pastasEmOrdem(pastas) {
+  return pastas
+    .sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }); })
+    .map(pastaPublica);
+}
+
+/* As linhas do índice da conta: as dos personagens dela ou, com `area`
+   'homebrew', as das criações. */
+function indiceDaConta(usuario, area) {
+  return lerLeves(ABAS.PERSONAGENS_ORGANIZACAO).filter(function (l) {
+    return meu(l, usuario) && (String(l.sistema) === SISTEMA_VINCULO_HOMEBREW) === (area === 'homebrew');
+  });
+}
+
+/* A biblioteca de Homebrew já pode ter subpastas, favoritos e ações em
+   conjunto? Precisa do arquivo dela, da coluna `paiId` e da aba dos
+   favoritos: sem um dos três, vale o que havia antes. Como em
+   registroNaPlanilha(), uma falha de leitura SOBE. */
+function bibliotecaPronta() {
+  var e = exec();
+  if (e.bibliotecaPronta === undefined) {
+    e.bibliotecaPronta = typeof aplicarNaBiblioteca === 'function' &&
+      [ABAS.PASTAS, ABAS.PERSONAGENS_ORGANIZACAO, ABAS.HOMEBREW_FAVORITOS].every(function (d) { return !!cabecalhoConhecido(d) || abaExiste(d); }) && registroNaPlanilha() &&
+      ['posicao', 'paiId'].every(function (c) { return !!cabecalho(ABAS.PASTAS).mapa[c]; }) && !!cabecalho(ABAS.PERSONAGENS_ORGANIZACAO).mapa.posicao;
   }
+  return e.bibliotecaPronta;
 }
+function passaPelaBiblioteca(area) { return area === 'homebrew' && bibliotecaPronta(); }
 
-function pastasDaConta(usuario) {
-  return lerLeves(ABAS.PASTAS).filter(function (p) { return meu(p, usuario); });
+/* As linhas organizadas da conta, aba por aba, na ordem em que a listagem
+   as lê: pastas, vínculos e, no Homebrew, favoritos. */
+function abasDaArea(area) {
+  return [ABAS.PASTAS, ABAS.PERSONAGENS_ORGANIZACAO].concat(area === 'homebrew' ? [ABAS.HOMEBREW_FAVORITOS] : []);
 }
-
-function indiceDaConta(usuario) {
-  return lerLeves(ABAS.PERSONAGENS_ORGANIZACAO).filter(function (l) { return meu(l, usuario); });
+function partesDaArea(usuario, area) {
+  var partes = [pastasDaConta(usuario, area), indiceDaConta(usuario, area)];
+  if (area === 'homebrew') partes.push(lerLeves(ABAS.HOMEBREW_FAVORITOS).filter(function (f) { return meu(f, usuario); }));
+  return partes;
 }
 
 function pastaPublica(p) {
-  return { id: String(p.id), nome: String(p.nome || ''), criadoEm: p.criadoEm || '' };
+  var saida = { id: String(p.id), nome: String(p.nome || ''), criadoEm: p.criadoEm || '' };
+  if (areaDaPasta(p.id) === 'homebrew') saida.atualizadoEm = p.atualizadoEm || '';
+  return saida;
+}
+
+/* As pastas e o índice da conta para quem lê SEM a trava, nunca no meio de
+   uma operação. A sequência vista ANTES de ler as abas é comparada com a da
+   linha da conta lida DEPOIS: iguais e sem operação anotada, nenhuma
+   operação de várias linhas começou no meio (as de uma linha só são
+   inteiras por si). Senão, tenta terminar na trava, esperando pouco; se não
+   der, mostra o resultado da operação anotada. Sem conseguir nem ler o
+   estado, devolve as linhas como estão e diz que não pôde conferir. */
+function anotarVistaDaOrganizacao(usuario, area) {
+  var e = exec();
+  if (!e.vistasDaOrganizacao) e.vistasDaOrganizacao = {};
+  if (e.vistasDaOrganizacao[area || 'personagens'] || abasDaArea(area).some(abaJaLida)) return;
+  e.vistasDaOrganizacao[area || 'personagens'] = vistaDaConta(usuario, area);
+}
+
+function organizacaoSemMeio(usuario, area) {
+  var anotadas = exec().vistasDaOrganizacao || {}, antes = anotadas[area || 'personagens'] || null, reg = null, partes, certo = false;
+  anotadas[area || 'personagens'] = null;
+  function lerAbas() { partes = partesDaArea(usuario, area); }
+  function limpo(r) { return !r.p && !r.antigo && !r.corrompido; }
+  function devolver(p, extra) { return Object.assign({ pastas: p[0], linhas: p[1], favoritos: p[2] || [] }, extra); }
+  try {
+    if (!antes) { esquecerVarreduras(); antes = lerEstadoDaConta(usuario, area); }
+    lerAbas();
+    reg = lerEstadoDaConta(usuario, area);
+    certo = limpo(reg) && (reg.semRegistro || reg.s === antes.s);
+    if (certo && !reg.semRegistro) {
+      /* Uma linha só não passa pela anotação. Se uma aba traz um movimento
+         mais novo do que tudo o que já se sabia, uma lida antes dela pode
+         ter perdido um anterior a ele: relê, e tem de estar igual. */
+      var marcas = partes.map(function (l) { return marcaDaConta(reg, l, []); }), m = Math.max.apply(null, marcas);
+      if (m > Math.max(marcas[0], antes.m || antes.s)) {
+        abasDaArea(area).slice(0, -1).forEach(invalidar);
+        lerAbas();
+        certo = partes.slice(0, -1).every(function (l, i) { return marcaDaConta(reg, l, []) === marcas[i]; });
+      }
+      if (certo && (antes.l !== reg.linha || antes.m !== m)) lembrarConta(usuario, reg, m);
+    }
+  } catch (erro) {
+    console.warn('R.A.M.A.: organização não conferida de primeira: ' + erro);
+    reg = null;
+  }
+  if (!certo && !(reg && reg.semRegistro)) {
+    try {
+      var feito = comTrava(function () { reg = concluirPendencia(usuario, area); esquecerVarreduras(); lerAbas(); return { ok: true }; }, ESPERA_DA_LISTAGEM_MS);
+      certo = feito.ok;
+    } catch (erro) {
+      console.warn('R.A.M.A.: organização por terminar, ainda não gravada: ' + erro);
+    }
+  }
+  if (!certo) {
+    esquecerVarreduras();
+    reg = null;
+    try {
+      var primeiro = lerEstadoDaConta(usuario, area);
+      lerAbas();
+      reg = lerEstadoDaConta(usuario, area);
+      if (reg.s !== primeiro.s || !!reg.p !== !!primeiro.p) reg = null;
+    } catch (erro) {
+      reg = null;
+      lerAbas();
+    }
+  }
+  if (!reg) return devolver(partes, { marca: null, incerta: true });
+  var marca = marcaDaConta(reg, Array.prototype.concat.apply([], partes), []), aviso = reg.d || undefined;
+  if (!reg.p) return devolver(partes, { marca: marca, aviso: aviso });
+  if (area === 'homebrew') return devolver(partesComPendencia(reg.p, partes), { marca: marca, pendente: true, aviso: aviso, excluidas: reg.p.xc });
+  var pronta = comPendencia(reg.p, partes[0], partes[1]);
+  return devolver([pronta.pastas, pronta.linhas], { marca: marca, pendente: true, aviso: aviso });
 }
 
 /* O que a listagem precisa, sem abrir ficha — salvo as que ainda não
@@ -2246,15 +2431,19 @@ function organizacaoDaListagem(usuario, meus) {
   if (!organizacaoPronta()) return saida;
   saida.disponivel = true;
 
-  pastasDaConta(usuario)
-    .sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }); })
-    .forEach(function (p) {
-      saida.pastas.push(pastaPublica(p));
-      saida.pastasValidas[String(p.id)] = true;
-    });
+  var lida = organizacaoSemMeio(usuario);
+  saida.marca = lida.marca;
+  saida.pendente = lida.pendente;
+  saida.incerta = lida.incerta;
+  saida.aviso = lida.aviso;
+  var minhas = lida.pastas, posicoes = {};
+  minhas.forEach(function (p) { posicoes[String(p.id)] = posicaoLida(p.posicao); });
+  saida.pastas = pastasEmOrdem(minhas);
+  saida.pastas.forEach(function (p) { p.posicao = posicoes[p.id]; });
+  saida.pastas.forEach(function (p) { saida.pastasValidas[p.id] = true; });
 
-  indiceDaConta(usuario).forEach(function (l) {
-    saida.indice[String(l.personagemId)] = { sistema: String(l.sistema || ''), pastaId: String(l.pastaId || '') };
+  lida.linhas.forEach(function (l) {
+    saida.indice[String(l.personagemId)] = { sistema: String(l.sistema || ''), pastaId: String(l.pastaId || ''), posicao: l.posicao };
   });
 
   var faltando = meus.filter(function (p) { return !saida.indice[String(p.id)]; });
@@ -2348,14 +2537,16 @@ function nomeRepetido(pastas, nome, excetoId) {
   });
 }
 
-function acaoCriarPasta(corpo, usuario) {
+function acaoCriarPasta(corpo, usuario, area) {
   var nome = nomeDePasta(corpo.nome);
   if (!nome) return { ok: false, erro: 'dados_invalidos' };
   var operacao = idDeOperacao(corpo.operacaoId);
   if (!organizacaoPronta()) return { ok: false, erro: 'instalacao_incompleta' };
+  if (passaPelaBiblioteca(area)) return criarPastaNaBiblioteca(nome, operacao, usuario);
 
   return comTrava(function () {
-    var minhas = pastasDaConta(usuario);
+    if (area !== 'homebrew') concluirPendencia(usuario);
+    var minhas = pastasDaConta(usuario, area);
 
     /* A mesma criação chegando de novo — a resposta se perdeu no
        caminho. Devolve a pasta que ela criou, sem criar outra. */
@@ -2369,59 +2560,94 @@ function acaoCriarPasta(corpo, usuario) {
     if (nomeRepetido(minhas, nome)) return { ok: false, erro: 'pasta_repetida' };
 
     var agora = new Date().toISOString();
-    var pasta = { id: novoId(), ownerId: usuario.id, nome: nome, operacao: operacao, criadoEm: agora, atualizadoEm: agora };
+    var pasta = { id: (area === 'homebrew' ? PREFIXO_PASTA_HOMEBREW : '') + novoId(), ownerId: usuario.id, nome: nome, operacao: operacao, criadoEm: agora, atualizadoEm: agora };
     inserir(ABAS.PASTAS, pasta);
     return { ok: true, dados: pastaPublica(pasta) };
   });
 }
 
-/* A pasta, se for desta conta. De outra conta ou inexistente: null —
-   a resposta não diz qual dos dois. */
-function minhaPasta(pastaId, usuario) {
-  if (!idValido(pastaId)) return null;
+/* A pasta, se for desta conta e desta área. De outra conta, de outra
+   área ou inexistente: null — a resposta não diz qual. */
+function minhaPasta(pastaId, usuario, area) {
+  if (!idValido(pastaId) || areaDaPasta(pastaId) !== (area || 'personagens')) return null;
   var p = acharPor(ABAS.PASTAS, 'id', pastaId);
   return meu(p, usuario) ? p : null;
 }
 
-function acaoRenomearPasta(corpo, usuario) {
+/* No Homebrew, `atualizadoEm` de uma pasta é quando ela ganhou o nome que
+   tem. `visto` é o que estava na tela de quem pede. Uma página que não o
+   manda não diz o que via: ela só troca o nome de quem nunca foi renomeada,
+   porque fora isso não há como saber se o pedido não é mais velho que o nome
+   de agora. */
+function pastaMudouDeNome(pasta, visto) {
+  if (instanteDe(visto || pasta.criadoEm) === instanteDe(pasta.atualizadoEm)) return null;
+  return { ok: false, erro: 'nome_mudou', dados: pastaPublica(pasta) };
+}
+
+function acaoRenomearPasta(corpo, usuario, area) {
   var nome = nomeDePasta(corpo.nome);
   if (!nome || !idValido(corpo.pastaId)) return { ok: false, erro: 'dados_invalidos' };
   if (!organizacaoPronta()) return { ok: false, erro: 'instalacao_incompleta' };
+  if (passaPelaBiblioteca(area)) return renomearPastaNaBiblioteca(corpo.pastaId, nome, usuario, corpo.visto);
 
   return comTrava(function () {
-    var pasta = minhaPasta(corpo.pastaId, usuario);
+    if (area !== 'homebrew') concluirPendencia(usuario);
+    var pasta = minhaPasta(corpo.pastaId, usuario, area);
     if (!pasta) return { ok: false, erro: 'nao_encontrado' };
-    if (nomeRepetido(pastasDaConta(usuario), nome, pasta.id)) return { ok: false, erro: 'pasta_repetida' };
+    if (area === 'homebrew') {
+      if (String(pasta.nome) === nome) return { ok: true, dados: pastaPublica(pasta) };
+      var mudou = pastaMudouDeNome(pasta, corpo.visto);
+      if (mudou) return mudou;
+    }
+    if (nomeRepetido(pastasDaConta(usuario, area), nome, pasta.id)) return { ok: false, erro: 'pasta_repetida' };
 
     pasta.nome = nome;
-    pasta.atualizadoEm = new Date().toISOString();
+    pasta.atualizadoEm = agoraDepoisDe(pasta);
     atualizarLinha(ABAS.PASTAS, pasta._linha, pasta);
     return { ok: true, dados: pastaPublica(pasta) };
   });
 }
 
-/* Excluir a pasta não exclui personagem nenhum: os dela voltam para
-   "Sem pasta", e só então a pasta sai. */
-function acaoExcluirPasta(corpo, usuario) {
+/* Excluir a pasta não exclui personagem nem criação: os dela voltam para
+   "Sem pasta", e só então a pasta sai. No Homebrew, com `visto`, só se ela
+   ainda tem o nome que a pessoa confirmou. */
+function acaoExcluirPasta(corpo, usuario, area) {
   if (!idValido(corpo.pastaId)) return { ok: false, erro: 'dados_invalidos' };
   if (!organizacaoPronta()) return { ok: false, erro: 'instalacao_incompleta' };
+  if (passaPelaBiblioteca(area)) return excluirPastaDaBiblioteca(corpo.pastaId, usuario, corpo.visto);
 
   return comTrava(function () {
-    var pasta = minhaPasta(corpo.pastaId, usuario);
+    var reg = area === 'homebrew' ? null : concluirPendencia(usuario);
+    var pasta = minhaPasta(corpo.pastaId, usuario, area);
     if (!pasta) return { ok: false, erro: 'nao_encontrado' };
+    var mudou = area === 'homebrew' && corpo.visto ? pastaMudouDeNome(pasta, corpo.visto) : null;
+    if (mudou) return mudou;
 
-    var agora = new Date().toISOString();
-    var liberados = 0;
-    indiceDaConta(usuario).forEach(function (l) {
-      if (String(l.pastaId) !== String(pasta.id)) return;
-      l.pastaId = '';
-      l.atualizadoEm = agora;
-      atualizarLinha(ABAS.PERSONAGENS_ORGANIZACAO, l._linha, l);
-      liberados++;
-    });
+    /* No Homebrew a linha do índice só diz a pasta: sai inteira, e as
+       vizinhas numa viagem só (uma pasta pode ter centenas). */
+    if (area === 'homebrew') {
+      var vinculos = indiceDaConta(usuario, 'homebrew').filter(function (l) { return String(l.pastaId) === String(pasta.id); });
+      apagarLinhas(ABAS.PERSONAGENS_ORGANIZACAO, vinculos.map(function (l) { return l._linha; }));
+      apagarLinha(ABAS.PASTAS, pasta._linha);
+      return { ok: true, dados: { pastaId: String(pasta.id), liberados: vinculos.length } };
+    }
 
-    apagarLinha(ABAS.PASTAS, pasta._linha);
-    return { ok: true, dados: { pastaId: String(pasta.id), liberados: liberados } };
+    /* Conta com a tela inicial organizada: os de dentro ficam no lugar em
+       que a pasta estava, na ordem que tinham. Nas outras, só ficam sem
+       pasta: nada passa a ter posição. */
+    var estado = estadoDaOrdem(usuario, null), feito;
+    if (ordemPronta() && RAMAOrdemManual.fixada(estado)) feito = RAMAOrdemManual.aplicar(estado, { tipo: 'excluir_pasta', pastaId: String(pasta.id) });
+    else {
+      feito = { ok: true, mudou: true, pastas: {}, personagens: {}, movidos: [], excluida: String(pasta.id), liberados: 0 };
+      indiceDaConta(usuario).forEach(function (l) {
+        if (String(l.pastaId) !== String(pasta.id)) return;
+        feito.personagens[String(l.personagemId)] = { pastaId: '', posicao: null };
+        feito.liberados++;
+      });
+    }
+    if (!feito.ok) return feito;
+    executarOrganizacao(usuario, reg, feito, 'excluir_pasta', '');
+    return { ok: true, dados: { pastaId: String(pasta.id), liberados: feito.liberados } };
   });
 }
 
@@ -2434,32 +2660,910 @@ function acaoMoverPersonagem(corpo, usuario) {
   if (!organizacaoPronta()) return { ok: false, erro: 'instalacao_incompleta' };
 
   return comTrava(function () {
-    var registro = linhaLeve(ABAS.PERSONAGENS, 'id', corpo.personagemId);
+    var reg = concluirPendencia(usuario);
+    var registro = linhaLeve(ABAS.PERSONAGENS, 'id', corpo.personagemId), operacao = idDeOperacao(corpo.operacaoId);
     if (!meu(registro, usuario)) return { ok: false, erro: 'nao_encontrado' };
 
-    if (destino && !minhaPasta(destino, usuario)) return { ok: false, erro: 'pasta_nao_encontrada' };
-
-    var agora = new Date().toISOString();
     var linha = linhaLeve(ABAS.PERSONAGENS_ORGANIZACAO, 'personagemId', registro.id);
-    if (linha) {
-      if (String(linha.pastaId || '') !== destino) {
-        linha.pastaId = destino;
-        linha.atualizadoEm = agora;
-        atualizarLinha(ABAS.PERSONAGENS_ORGANIZACAO, linha._linha, linha);
+    /* A repetição de um pedido já feito não desfaz o que veio depois. */
+    if (jaFeitaNoItem(reg, linha, operacao)) return { ok: true, repetida: true, dados: { personagemId: String(registro.id), pastaId: (linha && String(linha.pastaId || '')) || null } };
+    if (destino && !minhaPasta(destino, usuario)) return { ok: false, erro: 'pasta_nao_encontrada' };
+    if (!linha || String(linha.pastaId || '') !== destino) {
+      /* Conta com a tela inicial organizada: ele entra no fim do destino.
+         Nas outras, só a pasta muda. */
+      var chave = RAMAOrdemManual.doPersonagem(registro.id), estado = estadoDaOrdem(usuario, null), r;
+      if (ordemPronta() && RAMAOrdemManual.fixada(estado)) r = RAMAOrdemManual.aplicar(estado, { tipo: 'mover', item: chave, para: destino });
+      else {
+        r = { ok: true, mudou: true, pastas: {}, personagens: {}, movidos: [chave] };
+        r.personagens[String(registro.id)] = { pastaId: destino, posicao: null };
       }
-    } else {
-      /* Ficha anterior ao índice: o sistema é lido dela agora, uma vez. */
-      var lido = lerFichaDoPersonagem(registro);
-      inserir(ABAS.PERSONAGENS_ORGANIZACAO, {
-        personagemId: registro.id,
-        ownerId: registro.ownerId,
-        sistema: lido.ok ? sistemaDaFicha(lido.ficha) : '',
-        pastaId: destino,
-        atualizadoEm: agora,
-      });
+      executarOrganizacao(usuario, reg, r, 'mover', operacao);
     }
     return { ok: true, dados: { personagemId: String(registro.id), pastaId: destino || null } };
   });
+}
+
+/* =====================================================================
+   A TELA INICIAL DE PERSONAGENS — a ordem manual do modo Ícones
+   ---------------------------------------------------------------------
+   Pastas e personagens soltos numa sequência só, e a sequência de dentro
+   de cada pasta: a coluna `posicao` das duas abas. A conta é a de
+   js/ordem-manual.js (a cópia está no fim deste arquivo), a mesma que o
+   site usa para mostrar o gesto na hora.
+
+   Uma ação só, `organizar_personagens`, com o pedido inteiro do gesto.
+   Dentro da trava ela termina o que tiver ficado por terminar, lê a
+   organização de AGORA, aplica o pedido sobre ela e grava o que mudou:
+     · o pedido diz entre quem; vizinho que sumiu ou que outra tela moveu
+       não serve de referência. Sem lugar que ainda exista, nada é gravado:
+       `destino_mudou`;
+     · `de` e `viu` dizem o que estava na tela. Se ESTE item foi movido
+       desde então, mesmo sem trocar de pasta e mesmo que tenha voltado ao
+       mesmo lugar, nada é gravado: volta
+       `organizacao_mudou`, com a organização atual, e a pessoa decide.
+       Movimento de outro item não atrapalha;
+     · o mesmo `operacaoId` de novo (resposta perdida) não repete nada:
+       devolve a organização como está;
+     · uma gravação interrompida não fica pela metade: ver A OPERAÇÃO DE
+       ORGANIZAÇÃO, abaixo.
+   ===================================================================== */
+
+function ordemPronta() { return temColuna(ABAS.PASTAS, 'posicao') && temColuna(ABAS.PERSONAGENS_ORGANIZACAO, 'posicao'); }
+
+function posicaoLida(v) {
+  if (v === '' || v === null || v === undefined) return null;
+  var n = Number(v);
+  return isFinite(n) ? n : null;
+}
+
+/* As pastas e os personagens da conta, como a conta da ordem os lê. */
+function estadoDaOrdem(usuario, vista) {
+  var indice = {};
+  indiceDaConta(usuario).forEach(function (l) { indice[String(l.personagemId)] = l; });
+  return {
+    pastas: pastasDaConta(usuario),
+    personagens: lerLeves(ABAS.PERSONAGENS).filter(function (p) { return meu(p, usuario); }).map(function (p) {
+      var l = indice[String(p.id)] || {};
+      return { id: p.id, pastaId: l.pastaId, posicao: l.posicao, criadoEm: p.criadoEm, atualizadoEm: p.atualizadoEm };
+    }),
+    vista: vista || [],
+  };
+}
+
+/* A organização inteira da conta, leve: é o que toda resposta devolve. */
+function organizacaoAtual(usuario, reg) {
+  var e = estadoDaOrdem(usuario, null), itens = {}, validas = {};
+  e.pastas.forEach(function (p) { validas[String(p.id)] = true; });
+  e.personagens.forEach(function (c) {
+    var pasta = String(c.pastaId || '');
+    itens[String(c.id)] = { pastaId: validas[pasta] ? pasta : null, posicao: posicaoLida(c.posicao) };
+  });
+  return {
+    disponivel: true,
+    ordem: { disponivel: ordemPronta(), marca: marcaDaConta(reg, e.pastas, indiceDaConta(usuario)) },
+    aviso: reg.d || undefined,
+    pastas: e.pastas.map(function (p) { var x = pastaPublica(p); x.posicao = posicaoLida(p.posicao); return x; }),
+    itens: itens,
+  };
+}
+
+/* =====================================================================
+   A OPERAÇÃO DE ORGANIZAÇÃO — inteira, ou ainda por terminar
+   ---------------------------------------------------------------------
+   Um gesto pode mexer em várias linhas e em duas abas, e a planilha não
+   tem transação: a execução pode falhar, ou ser encerrada pelo Google,
+   entre uma gravação e outra. Tudo o que garante a organização mora na
+   própria planilha:
+
+   NA LINHA DO ITEM (PASTAS e PERSONAGENS_ORGANIZACAO)
+     movimento    o número da operação que o moveu por último, POR VONTADE
+                  de alguém. Ser empurrado ou renumerado não conta. Só
+                  cresce: um item que vai e volta à mesma posição tem outro
+                  número, e um pedido antigo se denuncia.
+     movidoPor    as últimas OPERACOES_POR_ITEM operações que o moveram,
+                  "resumo.número" (o número em base 36): é como se
+                  reconhece a repetição de um pedido, sem histórico por
+                  conta e sem prazo. Dar nome a uma pasta (só no Homebrew)
+                  também entra, com `r` no lugar do `o`. Além das últimas,
+                  ficam sempre a última que o moveu e a última que lhe deu
+                  nome: uma não apaga o rasto da outra, e o pedido antigo se
+                  denuncia pelo número, mesmo que o item tenha voltado a ser
+                  como era.
+
+   NA LINHA DA CONTA (ORGANIZACAO_CONTAS; só existe para quem precisou)
+     sequencia    o maior número já dado. A `marca` das respostas é o maior
+                  entre ele e o `movimento` dos itens.
+     base         até este número não se sabe quem moveu o quê (conta vinda
+                  do registro antigo): pedido de antes dele pergunta.
+     operacao…    a operação por terminar, com o antes e o depois de cada
+                  linha, conferida pelo `resumo`. Vazia quando não há.
+     aviso        o que não pôde ser concluído com certeza.
+
+   MOVER UM ITEM costuma mudar UMA linha: uma gravação só, com o movimento
+   e a operação dentro. Já é inteira ou nenhuma, e não precisa de anotação.
+
+   TODO O RESTO é anotado antes:
+     1. anotar    a operação entra na linha da conta, numa gravação, e
+                  flush(): daqui em diante está decidida;
+     2. aplicar   as linhas, a pasta criada, a pasta excluída; flush();
+     3. concluir  a anotação sai.
+   Parou antes do 1: nada mudou. Parou depois: a próxima execução que
+   gravar ou listar a organização da conta — de qualquer aparelho — refaz o
+   2 e o 3 antes de qualquer outra coisa. Refazer é seguro: cada linha só é
+   tocada se está no "antes" (ou já no "depois"), e a pasta é procurada
+   pelo id. Se nem isso der agora, a listagem mostra o resultado da
+   operação anotada, nunca o meio dela, e diz que está pendente.
+
+   NÃO CONSEGUIR LER não é estar vazio nem corrompido. Uma leitura que
+   falha sobe como erro (`organizacao_indisponivel`): nada é gravado, e a
+   anotação fica como está. Só é CORROMPIDO o que foi lido e não confere: o
+   texto vai para uma linha própria (área `evidencia`), que nenhuma
+   operação regrava, nada dele é aplicado, e a conta é avisada.
+
+   Uma linha que não está nem no antes nem no depois foi mexida por fora (a
+   planilha editada à mão): fica como está, a pasta que ela usa não sai, e
+   a conta recebe um aviso até alguém conferir. Nada é adivinhado.
+
+   Toda função que grava estas abas para Personagens chama
+   concluirPendencia() logo que entra na trava.
+
+   CADA ÁREA TEM O SEU ESTADO. A biblioteca de Homebrew usa o mesmo motor
+   (HomebrewBiblioteca.gs), com a própria linha de conta, sequência,
+   operação e vista no cache. O que muda de uma para a outra são as linhas
+   de cada uma e como a operação se aplica; uma nunca lê, conta nem termina
+   o que é da outra. Sem `area`, é Personagens.
+
+   O REGISTRO ANTIGO. Antes, tudo isto ficava em propriedades do script
+   (RAMA_ORG.<conta>, .1, .2…, .ilegivel), que são 500 KB para a instalação
+   inteira. trazerRegistroAntigo() passa cada conta para a planilha, uma
+   vez, na primeira operação dela ou em setupRama(), e só então apaga as
+   propriedades. Este arquivo não grava mais nenhuma.
+   ===================================================================== */
+
+var PREFIXO_REGISTRO_ANTIGO = 'RAMA_ORG.';
+var OPERACOES_POR_ITEM = 4;
+var LIMITE_MINHAS = 60;
+var ESPERA_DA_LISTAGEM_MS = 2000;
+var SEGUNDOS_VISTA_DA_CONTA = 21600;
+var COLUNAS_DA_OPERACAO = ['operacao', 'operacao2', 'operacao3', 'operacao4', 'operacao5', 'operacao6'];
+
+/* Uma recusa certa: nada deste pedido foi gravado. O roteador devolve o
+   código em vez de "servidor_falhou". */
+function recusaDaOrganizacao(codigo, causa) {
+  var erro = new Error('Organização: ' + codigo + (causa ? ' — ' + (causa.message || causa) : ''));
+  erro.recusa = codigo;
+  return erro;
+}
+
+function idDaContaNaOrganizacao(usuario, area) { return (area || 'personagens') + ':' + usuario.id; }
+function numeroOuNada(v) { return posicaoLida(v); }
+
+/* Só ASCII, e cada pedaço com uma marca na frente: a planilha não come
+   apóstrofo, não faz conta com "=" e não parte um caractere ao meio. */
+function textoAscii(v) {
+  return JSON.stringify(v).replace(/[\u007f-\uffff]/g, function (c) { return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4); });
+}
+function emCelulas(registro, texto) {
+  var cabe = MAX_CELULA - 1;
+  COLUNAS_DA_OPERACAO.forEach(function (c, i) {
+    var parte = texto.slice(i * cabe, (i + 1) * cabe);
+    registro[c] = parte ? '|' + parte : '';
+  });
+  return registro;
+}
+function dasCelulas(registro) {
+  return COLUNAS_DA_OPERACAO.map(function (c) { return String(registro[c] || '').slice(1); }).join('');
+}
+
+/* O resumo curto de um operacaoId (53 bits), para caber na linha do item. */
+function resumoDaOperacao(operacao) {
+  if (!operacao) return 'x';
+  var a = 0xdeadbeef, b = 0x41c6ce57;
+  for (var i = 0; i < operacao.length; i++) {
+    var c = operacao.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 'o' + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+/* Da mais nova para a mais velha: [{ op, n }]. */
+function operacoesDoItem(linha) {
+  return String((linha && linha.movidoPor) || '').split(' ').filter(Boolean).map(function (x) {
+    var partes = x.split('.');
+    return { op: partes[0], n: parseInt(partes[1], 36) || 0 };
+  });
+}
+
+/* A planilha já passou pelo setupRama desta versão? Sem as colunas ou sem
+   a aba, as pastas funcionam como antes: sem anotação e sem reconhecer
+   pedido antigo. Uma falha de leitura SOBE: não é o mesmo que não ter. */
+function registroNaPlanilha() {
+  var e = exec();
+  if (e.registroNaPlanilha === undefined) {
+    e.registroNaPlanilha = (!!cabecalhoConhecido(ABAS.ORGANIZACAO_CONTAS) || abaExiste(ABAS.ORGANIZACAO_CONTAS)) &&
+      [ABAS.PASTAS, ABAS.PERSONAGENS_ORGANIZACAO].every(function (d) { return !!cabecalho(d).mapa.movimento && !!cabecalho(d).mapa.movidoPor; });
+  }
+  return e.registroNaPlanilha;
+}
+
+/* A última vista da conta, do cache: a linha dela, a sequência e a marca.
+   É um atalho: a linha é sempre conferida pelo id, e os números só servem
+   para comparar com o que se lê depois. */
+function chaveDaVista(usuario, area) { return 'rama.organizacao.' + (area === 'homebrew' ? 'homebrew.' : '') + usuario.id; }
+function vistaDaConta(usuario, area) {
+  try {
+    var v = JSON.parse(cacheLer(chaveDaVista(usuario, area)) || 'null');
+    return v && typeof v.l === 'number' && typeof v.s === 'number' ? v : null;
+  } catch (erro) { return null; }
+}
+function lembrarConta(usuario, reg, marca) {
+  if (reg.p || reg.semRegistro || reg.antigo || reg.corrompido) return;
+  try { cacheGravar(chaveDaVista(usuario, reg.area), JSON.stringify({ l: reg.linha, s: reg.s, m: Math.max(marca || 0, reg.s) }), SEGUNDOS_VISTA_DA_CONTA); } catch (erro) { /* só um atalho */ }
+}
+
+/* A linha da conta como está AGORA, ou null se ela não tem. Só a dela é
+   lida; sem o atalho, a coluna dos ids diz qual é. */
+function linhaDaConta(usuario, area) {
+  var d = ABAS.ORGANIZACAO_CONTAS, id = idDaContaNaOrganizacao(usuario, area), e = exec(), vista = vistaDaConta(usuario, area);
+  function ler(n) { delete e.linhas[d.nome + '#' + n]; return lerLinha(d, n); }
+  if (vista && vista.l) {
+    try {
+      var direta = ler(vista.l);
+      if (direta && String(direta.id) === id) return direta;
+    } catch (erro) { /* a procura, abaixo, decide */ }
+  }
+  delete e.varreduras[d.nome + '#coluna:id'];
+  var n = linhaDe(d, 'id', id);
+  if (!n) return null;
+  var achada = ler(n);
+  if (!achada || String(achada.id) !== id) throw planilhaMudou(d);
+  return achada;
+}
+
+/* O estado da conta. Uma leitura que falha sobe como veio.
+     area         'personagens' ou 'homebrew'
+     linha        o número da linha, 0 se não tem
+     s, base      ver acima
+     p            a operação por terminar
+     d            o aviso
+     semRegistro  a planilha ainda não tem onde anotar
+     antigo       há propriedades RAMA_ORG desta conta
+     corrompido   o texto que não confere */
+function lerEstadoDaConta(usuario, area) {
+  var reg = { area: area || 'personagens', linha: 0, s: 0, base: 0, p: null, d: null, antigas: [], origem: '', semRegistro: false, antigo: false, corrompido: null };
+  /* O registro em propriedades é de quando só Personagens tinha um. */
+  reg.antigo = area !== 'homebrew' && chavesAntigas(usuario).length > 0;
+  reg.semRegistro = area === 'homebrew' ? !bibliotecaPronta() : !registroNaPlanilha();
+  var l = reg.semRegistro ? null : linhaDaConta(usuario, area);
+  if (!l) {
+    if (reg.antigo) {
+      reg.cabecalho = propriedadeAgora(PREFIXO_REGISTRO_ANTIGO + usuario.id);
+      reg.lido = lerRegistroAntigo(usuario, reg.cabecalho);
+      reg.s = reg.lido.s; reg.p = reg.lido.p; reg.d = reg.lido.d;
+    }
+    return reg;
+  }
+
+  reg.linha = l._linha;
+  reg.origem = String(l.origem || '');
+  reg.antigas = String(l.antigas || '').split(' ').filter(Boolean);
+  try { reg.d = l.aviso ? JSON.parse(l.aviso) : null; } catch (erro) { reg.d = { tipo: 'ilegivel', itens: [] }; }
+  var s = numeroOuNada(l.sequencia), base = numeroOuNada(l.base), texto = dasCelulas(l), motivo = '';
+  if (texto || l.resumo) {
+    if (resumoDoTexto(texto) !== String(l.resumo)) motivo = 'a operação não confere com o resumo';
+    else {
+      try { reg.p = JSON.parse(texto); } catch (erro) { reg.p = null; }
+      if (!operacaoInteira(reg.p)) motivo = 'operação incompleta';
+    }
+  }
+  /* Uma operação que confere diz sozinha qual é o número dela. */
+  if (s === null && reg.p && !motivo) s = reg.p.n;
+  if (s === null) motivo = motivo || 'sequência inválida';
+  reg.s = s || 0;
+  reg.base = base === null ? reg.s : base;
+  if (motivo) {
+    console.error('R.A.M.A.: registro de organização corrompido (' + motivo + '); nada dele foi aplicado.');
+    reg.p = null;
+    reg.d = { tipo: 'ilegivel', itens: [] };
+    reg.corrompido = textoAscii({ area: area, motivo: motivo, linha: { sequencia: l.sequencia, base: l.base, resumo: l.resumo, antigas: l.antigas, aviso: l.aviso, operacao: texto } });
+  }
+  return reg;
+}
+
+function operacaoInteira(p) { return !!p && typeof p === 'object' && Array.isArray(p.it) && Array.isArray(p.pt) && Array.isArray(p.tb) && Array.isArray(p.mv); }
+
+/* A marca da organização: o maior número já dado nesta conta. */
+function marcaDaConta(reg, pastas, linhas) {
+  var m = reg.s;
+  pastas.concat(linhas).forEach(function (x) { var n = numeroOuNada(x.movimento); if (n !== null && n > m) m = n; });
+  return m;
+}
+
+/* A linha da conta inteira, numa gravação só. Só DENTRO da trava. */
+function gravarEstadoDaConta(usuario, reg) {
+  var texto = reg.p ? textoAscii(reg.p) : '';
+  if (texto.length > COLUNAS_DA_OPERACAO.length * (MAX_CELULA - 1)) throw recusaDaOrganizacao('organizacao_sem_espaco');
+  var registro = emCelulas({
+    id: idDaContaNaOrganizacao(usuario, reg.area), ownerId: usuario.id, area: reg.area, sequencia: reg.s, base: reg.base,
+    atualizadoEm: new Date().toISOString(), aviso: reg.d ? textoAscii(reg.d) : '', resumo: texto ? resumoDoTexto(texto) : '',
+    antigas: reg.antigas.join(' '), origem: reg.origem,
+  }, texto);
+  if (reg.linha) gravarRegistros(ABAS.ORGANIZACAO_CONTAS, reg.linha, [registro]);
+  else reg.linha = inserirLinhas(ABAS.ORGANIZACAO_CONTAS, [registro]);
+}
+
+/* O que não confere, guardado numa linha que ninguém regrava. O id vem do
+   conteúdo: guardar de novo a mesma coisa não faz outra linha. */
+function guardarEvidencia(usuario, texto) {
+  var cabe = COLUNAS_DA_OPERACAO.length * (MAX_CELULA - 1), resumo = resumoDoTexto(texto), linhas = [];
+  for (var i = 0; i * cabe < texto.length; i++) {
+    linhas.push(emCelulas({
+      id: 'evidencia:' + usuario.id + ':' + resumo.slice(7, 23) + (i ? ':' + i : ''), ownerId: usuario.id, area: 'evidencia',
+      atualizadoEm: new Date().toISOString(), resumo: resumo,
+    }, texto.slice(i * cabe, (i + 1) * cabe)));
+  }
+  linhas = linhas.filter(function (l) { return !linhaDe(ABAS.ORGANIZACAO_CONTAS, 'id', l.id); });
+  if (linhas.length) inserirLinhas(ABAS.ORGANIZACAO_CONTAS, linhas);
+  SpreadsheetApp.flush();
+}
+
+/* A conta terminou o que tinha por terminar nesta área? Só DENTRO da trava,
+   e antes de ler ou gravar qualquer outra coisa da organização. Devolve o
+   estado. */
+function concluirPendencia(usuario, area) {
+  var reg;
+  try {
+    reg = lerEstadoDaConta(usuario, area);
+    /* Falta rodar setupRama() e há uma operação antiga no meio: só ela
+       espera. Sem operação, a organização segue como antes da anotação. */
+    if (reg.semRegistro && reg.p) throw recusaDaOrganizacao('instalacao_incompleta');
+    if (reg.semRegistro) return reg;
+    if (reg.antigo) trazerRegistroAntigo(usuario, reg);
+    if (reg.corrompido) separarCorrompido(usuario, reg);
+  } catch (erro) {
+    throw erro.recusa ? erro : recusaDaOrganizacao('organizacao_indisponivel', erro);
+  }
+  if (reg.p) { esquecerVarreduras(); aplicarPendencia(usuario, reg); }
+  return reg;
+}
+
+function separarCorrompido(usuario, reg) {
+  guardarEvidencia(usuario, reg.corrompido);
+  /* Pode ter havido uma operação decidida que ninguém mais sabe qual era:
+     daqui para trás, um pedido antigo pergunta. */
+  reg.s = marcaDaConta(reg, Array.prototype.concat.apply([], partesDaArea(usuario, reg.area)), []) + 1;
+  reg.base = reg.s;
+  reg.p = null;
+  reg.corrompido = null;
+  gravarEstadoDaConta(usuario, reg);
+  SpreadsheetApp.flush();
+}
+
+/* Os passos 2 e 3. É o mesmo caminho para a operação que acabou de ser
+   anotada e para a que outra execução deixou no meio. */
+function aplicarPendencia(usuario, reg) {
+  var p = reg.p, homebrew = reg.area === 'homebrew', presos = homebrew ? aplicarNaBiblioteca(usuario, p) : aplicarOperacao(usuario, p);
+  SpreadsheetApp.flush();
+  reg.p = null;
+  if (presos.length) reg.d = { tipo: p.t, itens: presos.slice(0, 20), pasta: homebrew ? '' : p.ex || (p.cr && p.cr.id) || '' };
+  if (homebrew) lembrarRetiradas(reg, p);
+  gravarEstadoDaConta(usuario, reg);
+  lembrarConta(usuario, reg);
+}
+
+function deuNome(operacao) { return operacao.op.charAt(0) === 'r'; }
+/* Os números delas, da mais nova para a mais velha, uma vez cada. */
+function numerosDas(operacoes) {
+  return operacoes.map(function (x) { return x.n; }).filter(function (n, i, l) { return l.indexOf(n) === i; });
+}
+
+/* A operação de número `n` na linha que ela mudou por vontade de alguém.
+   `marcas`: o resumo dela, ou dois, quando moveu e deu nome. */
+function carimbarItem(registro, antes, marcas, n) {
+  var todas = [].concat(marcas).map(function (op) { return { op: op, n: n }; }).concat(operacoesDoItem(antes).filter(function (x) { return x.n !== n; }));
+  var ultimas = numerosDas(todas).slice(0, OPERACOES_POR_ITEM), nome = todas.filter(deuNome)[0], lugar = todas.filter(function (x) { return !deuNome(x); })[0];
+  registro.movimento = n;
+  registro.movidoPor = todas.filter(function (x) { return x === nome || x === lugar || ultimas.indexOf(x.n) >= 0; })
+    .map(function (x) { return x.op + '.' + x.n.toString(36); }).join(' ');
+  return registro;
+}
+
+/* As linhas da operação, do jeito que estiverem agora para o "depois". */
+function aplicarOperacao(usuario, p) {
+  var plano = planoDaOperacao(p, pastasDaConta(usuario), indiceDaConta(usuario)), agora = new Date().toISOString();
+  function carimbar(registro, chave, antes) { return p.mv.indexOf(chave) < 0 ? registro : carimbarItem(registro, antes, resumoDaOperacao(p.op), p.n); }
+  gravarCampos(ABAS.PERSONAGENS_ORGANIZACAO, plano.linhas.map(function (x) {
+    if (String(x.linha.pastaId || '') !== x.pastaId) x.linha.atualizadoEm = agora;
+    x.linha.pastaId = x.pastaId;
+    x.linha.posicao = x.posicao === null ? '' : x.posicao;
+    return carimbar(x.linha, RAMAOrdemManual.doPersonagem(x.linha.personagemId), x.linha);
+  }), ['pastaId', 'atualizadoEm', 'posicao', 'movimento', 'movidoPor']);
+  if (plano.novas.length) {
+    inserirLinhas(ABAS.PERSONAGENS_ORGANIZACAO, plano.novas.map(function (n) {
+      return carimbar({ personagemId: n.personagemId, ownerId: usuario.id, sistema: n.sistema, pastaId: n.pastaId, atualizadoEm: agora, posicao: n.posicao === null ? '' : n.posicao },
+        RAMAOrdemManual.doPersonagem(n.personagemId), null);
+    }));
+  }
+  gravarCampos(ABAS.PASTAS, plano.pastas.map(function (x) {
+    x.linha.posicao = x.posicao === null ? '' : x.posicao;
+    return carimbar(x.linha, RAMAOrdemManual.daPasta(x.linha.id), x.linha);
+  }), ['posicao', 'movimento', 'movidoPor']);
+  if (plano.criar) {
+    inserir(ABAS.PASTAS, carimbar({ id: plano.criar.id, ownerId: usuario.id, nome: plano.criar.nome, operacao: p.op, criadoEm: plano.criar.criadoEm, atualizadoEm: agora, posicao: plano.criar.posicao === null ? '' : plano.criar.posicao },
+      RAMAOrdemManual.daPasta(plano.criar.id), null));
+  }
+  if (plano.excluir) apagarLinha(ABAS.PASTAS, plano.excluir._linha);
+  return plano.presos;
+}
+
+/* A operação, contra as linhas de agora: o que falta. Não grava. */
+function planoDaOperacao(p, pastas, linhas) {
+  var plano = { linhas: [], novas: [], pastas: [], criar: null, excluir: null, presos: [] }, porId = {}, saem = {}, pastaPorId = {}, carimba = registroNaPlanilha();
+  linhas.forEach(function (l) { porId[String(l.personagemId)] = l; });
+  pastas.forEach(function (x) { pastaPorId[String(x.id)] = x; });
+  function semCarimbo(chave, linha) { return carimba && p.mv.indexOf(chave) >= 0 && numeroOuNada(linha.movimento) !== p.n; }
+
+  p.it.forEach(function (x) {
+    var l = porId[x[0]], de = p.tb[x[1]], para = p.tb[x[3]];
+    if (!l) {
+      /* Sem linha: ou é a que esta operação ia criar, ou a ficha foi
+         excluída depois. */
+      if (x[5] !== undefined) plano.novas.push({ personagemId: x[0], sistema: x[5], pastaId: para, posicao: x[4] });
+      return;
+    }
+    var pasta = String(l.pastaId || ''), posicao = posicaoLida(l.posicao);
+    if ((pasta !== de && pasta !== para) || (posicao !== x[2] && posicao !== x[4])) { plano.presos.push(x[0]); return; }
+    if (p.ex && para !== p.ex) saem[x[0]] = true;
+    if (pasta !== para || posicao !== x[4] || semCarimbo(RAMAOrdemManual.doPersonagem(x[0]), l)) plano.linhas.push({ linha: l, pastaId: para, posicao: x[4] });
+  });
+  p.pt.forEach(function (x) {
+    var linha = pastaPorId[x[0]], posicao = linha ? posicaoLida(linha.posicao) : null;
+    if (!linha || (posicao !== x[1] && posicao !== x[2])) return;
+    if (posicao !== x[2] || semCarimbo(RAMAOrdemManual.daPasta(x[0]), linha)) plano.pastas.push({ linha: linha, posicao: x[2] });
+  });
+  if (p.cr && !pastaPorId[p.cr.id]) plano.criar = p.cr;
+  if (p.ex && pastaPorId[p.ex]) {
+    /* A pasta só sai vazia. */
+    linhas.forEach(function (l) {
+      var id = String(l.personagemId);
+      if (String(l.pastaId || '') === p.ex && !saem[id] && plano.presos.indexOf(id) < 0) plano.presos.push(id);
+    });
+    if (!linhas.some(function (l) { return String(l.pastaId || '') === p.ex && !saem[String(l.personagemId)]; })) plano.excluir = pastaPorId[p.ex];
+  }
+  return plano;
+}
+
+/* O resultado da operação anotada, na memória: o que a listagem mostra
+   enquanto ela não termina de ser gravada. */
+function comPendencia(p, pastas, linhas) {
+  var plano = planoDaOperacao(p, pastas, linhas);
+  plano.linhas.forEach(function (x) { x.linha.pastaId = x.pastaId; x.linha.posicao = x.posicao; });
+  plano.pastas.forEach(function (x) { x.linha.posicao = x.posicao; });
+  return {
+    pastas: pastas.filter(function (x) { return x !== plano.excluir; }).concat(plano.criar ? [plano.criar] : []),
+    linhas: linhas.concat(plano.novas),
+  };
+}
+
+/* Uma linha só, e numa gravação só: já é inteira ou nenhuma. */
+function cabeNumaGravacao(p) {
+  if (p.cr || p.ex || p.it.length + p.pt.length !== 1 || (p.it.length && p.it[0][5] !== undefined)) return false;
+  var mapa = cabecalho(p.it.length ? ABAS.PERSONAGENS_ORGANIZACAO : ABAS.PASTAS).mapa;
+  var colunas = p.it.length ? ['pastaId', 'atualizadoEm', 'posicao', 'movimento', 'movidoPor'] : ['posicao', 'movimento', 'movidoPor'];
+  return colunas.every(function (c, i) { return mapa[c] === mapa[colunas[0]] + i; });
+}
+
+/* Decide e aplica o resultado `r` da conta da ordem. Só DENTRO da trava,
+   com o estado que concluirPendencia() devolveu. */
+function executarOrganizacao(usuario, reg, r, tipo, operacao) {
+  if (!r.mudou) return r;
+  var linhas = {}, tb = [''], comOrdem = ordemPronta(), validas = {}, p;
+  function naTabela(pasta) { var i = tb.indexOf(pasta); return i >= 0 ? i : tb.push(pasta) - 1; }
+  function posicao(v) { return comOrdem ? posicaoLida(v) : null; }
+  var indice = indiceDaConta(usuario), pastas = pastasDaConta(usuario);
+  indice.forEach(function (l) { linhas[String(l.personagemId)] = l; });
+  pastas.forEach(function (x) { validas[String(x.id)] = true; });
+
+  p = { n: marcaDaConta(reg, pastas, indice) + 1, op: operacao || '', t: tipo, em: new Date().toISOString(), mv: r.movidos || [], tb: tb, it: [], pt: [], cr: null, ex: r.excluida || '' };
+
+  /* Ficha ainda fora do índice: entra a que o gesto moveu. Na primeira
+     organização entram todas — senão a conta ficaria com uma parte na
+     ordem que a pessoa via e o resto por data de criação. */
+  var ids = Object.keys(r.personagens), semLinha = ids.filter(function (id) { return !linhas[id] && (r.primeira || p.mv.indexOf(RAMAOrdemManual.doPersonagem(id)) >= 0); });
+  var lidas = semLinha.length ? lerFichasDosPersonagens(lerLeves(ABAS.PERSONAGENS).filter(function (x) { return semLinha.indexOf(String(x.id)) >= 0; })) : {};
+  ids.forEach(function (id) {
+    var novo = r.personagens[id], l = linhas[id];
+    if (l) { p.it.push([id, naTabela(String(l.pastaId || '')), posicao(l.posicao), naTabela(novo.pastaId), posicao(novo.posicao)]); return; }
+    if (semLinha.indexOf(id) < 0) return;
+    p.it.push([id, 0, null, naTabela(novo.pastaId), posicao(novo.posicao), lidas[id] && lidas[id].ok ? sistemaDaFicha(lidas[id].ficha) : '']);
+  });
+  /* Vínculo com pasta que não existe (sobra de uma gravação partida, de
+     antes da anotação): a tela já mostra a ficha fora de pasta, e a linha
+     passa a dizer o mesmo. */
+  Object.keys(linhas).forEach(function (id) {
+    var l = linhas[id], pasta = String(l.pastaId || '');
+    if (!pasta || validas[pasta] || r.personagens[id] || areaDaPasta(pasta) !== 'personagens') return;
+    p.it.push([id, naTabela(pasta), posicao(l.posicao), 0, posicao(l.posicao)]);
+  });
+  if (comOrdem) pastas.forEach(function (x) { if (Object.prototype.hasOwnProperty.call(r.pastas, String(x.id))) p.pt.push([String(x.id), posicaoLida(x.posicao), r.pastas[String(x.id)]]); });
+  if (r.criada) p.cr = { id: r.criada.id, nome: r.criada.nome, criadoEm: r.criada.criadoEm, posicao: posicao(r.criada.posicao) };
+
+  /* Planilha de antes: como era, sem anotação. */
+  if (reg.semRegistro) { aplicarOperacao(usuario, p); return r; }
+
+  if (cabeNumaGravacao(p)) {
+    try { aplicarOperacao(usuario, p); }
+    catch (erro) {
+      console.warn('R.A.M.A.: movimento não gravado (' + erro + '); de novo.');
+      esquecerVarreduras();
+      aplicarOperacao(usuario, p);
+    }
+    return r;
+  }
+
+  cumprirOperacao(usuario, reg, p);
+  return r;
+}
+
+/* Os três passos, para uma operação já decidida. */
+function cumprirOperacao(usuario, reg, p) {
+  anotarOperacao(usuario, reg, p);
+  try {
+    aplicarPendencia(usuario, reg);
+  } catch (erro) {
+    /* O serviço falhou no meio: uma segunda tentativa agora mesmo. Se ela
+       também falhar, o erro sobe e a próxima execução termina. */
+    console.warn('R.A.M.A.: organização interrompida (' + erro + '); terminando.');
+    var numero = p.n;
+    Object.assign(reg, concluirPendencia(usuario, reg.area));
+    /* A anotação sumiu sem ter sido cumprida: não se afirma nada. */
+    if (!reg.linha || reg.s < numero) throw recusaDaOrganizacao('organizacao_indisponivel', erro);
+  }
+}
+
+/* O passo 1. Se a gravação falhar, relê a linha: ou a operação está lá e
+   segue, ou não está e nada começou. */
+function anotarOperacao(usuario, reg, p) {
+  var antes = { s: reg.s, linha: reg.linha };
+  reg.p = p;
+  reg.s = p.n;
+  try {
+    gravarEstadoDaConta(usuario, reg);
+    SpreadsheetApp.flush();
+  } catch (erro) {
+    reg.p = null; reg.s = antes.s; reg.linha = antes.linha;
+    if (erro.recusa) throw erro;
+    var agora;
+    try { esquecerVarreduras(); agora = lerEstadoDaConta(usuario, reg.area); }
+    catch (outro) { throw recusaDaOrganizacao('organizacao_indisponivel', erro); }
+    if (agora.p && agora.p.n === p.n && agora.p.em === p.em && agora.p.op === p.op) { Object.assign(reg, agora); return; }
+    throw recusaDaOrganizacao(/limit|cells|células|too large|quota/i.test(String(erro && erro.message)) ? 'organizacao_sem_espaco' : 'organizacao_indisponivel', erro);
+  }
+}
+
+/* A linha de um item vai sair da planilha levando o maior número da conta:
+   ele passa para a linha da conta, para não ser dado de novo. */
+function guardarMarcaDoItem(usuario, reg, linha) {
+  var n = numeroOuNada(linha.movimento);
+  if (reg.semRegistro || n === null || n <= reg.s) return;
+  reg.s = marcaDaConta(reg, pastasDaConta(usuario), indiceDaConta(usuario));
+  gravarEstadoDaConta(usuario, reg);
+  lembrarConta(usuario, reg);
+}
+
+/* Este pedido já foi feito por este item? Vale para sempre enquanto ele não
+   for movido mais OPERACOES_POR_ITEM vezes; depois, o `movimento` acusa. */
+function jaFeitaNoItem(reg, linha, operacao) {
+  if (!operacao) return false;
+  var h = resumoDaOperacao(operacao);
+  return operacoesDoItem(linha).some(function (x) { return x.op === h; }) || reg.antigas.indexOf(h) >= 0;
+}
+
+/* O que OUTRAS telas moveram depois do que a pessoa viu. `viu`:
+     marca     a da organização que estava na tela
+     minhas    operações desta mesma tela, que ela já conhece
+   Cada item responde por si, sem prazo. Sem como saber (marca que esta
+   conta nunca teve, ou anterior à `base`), conta como movido: na dúvida,
+   pergunta. Devolve { chave: true } e `antigo`: não dá para afirmar que foi
+   outra tela, porque este mesmo pedido pode já ter sido feito. Feito, ele
+   estaria em TODOS os `participantes`: basta um que garanta que não. */
+function mexidosDesde(reg, viu, pastas, linhas, participantes) {
+  return mexidosEntre(reg, viu, pastas.map(function (x) { return { chave: RAMAOrdemManual.daPasta(x.id), linha: x }; })
+    .concat(linhas.map(function (x) { return { chave: RAMAOrdemManual.doPersonagem(x.personagemId), linha: x }; })), participantes);
+}
+function mexidosEntre(reg, viu, itens, participantes) {
+  var m = {}, duvidosos = 0, semMarca, minhas = null;
+  if (!viu || reg.semRegistro) return { mexidos: m, antigo: false };
+  semMarca = viu.marca === null || viu.marca > marcaDaConta(reg, itens.map(function (x) { return x.linha; }), []);
+  function ver(chave, x) {
+    /* Trocar o nome de uma pasta (só no Homebrew) também tem número, mas não
+       é movê-la: vale o último movimento. Se só há nomes na lista, ele é
+       mais velho do que todos. */
+    var todas = operacoesDoItem(x), por = todas.filter(function (o) { return !deuNome(o); }), numeros = numerosDas(todas);
+    var n = numeroOuNada(x.movimento), mudou;
+    if (por.length < todas.length) n = por.length ? por[0].n : todas[todas.length - 1].n - 1;
+    if (semMarca) mudou = true;
+    else if (n === null) mudou = viu.marca < reg.base;
+    else if (n <= viu.marca) mudou = false;
+    else {
+      if (!minhas) minhas = viu.minhas.map(resumoDaOperacao);
+      mudou = !por.length || minhas.indexOf(por[0].op) < 0;
+    }
+    if (!mudou) return;
+    m[chave] = true;
+    /* Todas as últimas operações do item vieram depois do que a pessoa viu:
+       uma mais velha, a dela, pode ter saído da lista. */
+    if (participantes.indexOf(chave) >= 0 && (semMarca || viu.marca < reg.base || (numeros.length >= OPERACOES_POR_ITEM && numeros[OPERACOES_POR_ITEM - 1] > viu.marca))) duvidosos++;
+  }
+  itens.forEach(function (x) { ver(x.chave, x.linha); });
+  return { mexidos: m, antigo: duvidosos > 0 && duvidosos === participantes.length };
+}
+
+function viuDoPedido(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  return {
+    marca: typeof v.marca === 'number' && isFinite(v.marca) ? v.marca : null,
+    minhas: (Array.isArray(v.minhas) ? v.minhas : []).slice(-LIMITE_MINHAS).map(idDeOperacao).filter(Boolean),
+  };
+}
+
+/* ---------- o registro antigo, em propriedades ---------- */
+
+/* As propriedades desta conta, pela cópia que a execução já leu: nenhuma
+   viagem a mais para quem não tem nenhuma. */
+function chavesAntigas(usuario) {
+  var chave = PREFIXO_REGISTRO_ANTIGO + usuario.id;
+  return Object.keys(propriedades()).filter(function (k) { return k === chave || k.indexOf(chave + '.') === 0; });
+}
+
+/* Uma propriedade que não pôde ser lida SOBE como erro; só o que foi lido e
+   não confere vira `corrompido`. */
+function lerRegistroAntigo(usuario, texto) {
+  var a = { s: 0, l: [], p: null, d: null, corrompido: null }, r = null, partes = [], motivo = '';
+  if (!texto) return a;
+  try { r = JSON.parse(texto); } catch (erro) { motivo = 'cabeçalho que não é JSON'; }
+  if (!motivo && (!r || typeof r !== 'object' || Array.isArray(r))) motivo = 'cabeçalho sem registro';
+  if (motivo) r = {};
+  a.s = numeroOuNada(r.s) || 0;
+  a.l = Array.isArray(r.l) ? r.l.filter(Array.isArray) : [];
+  a.d = r.d || null;
+  var p = r.p || null;
+  if (p && p.partes) {
+    var n = Number(p.partes);
+    for (var i = 1; i <= n && i <= 60; i++) partes.push(propriedadeAgora(PREFIXO_REGISTRO_ANTIGO + usuario.id + '.' + i));
+    if (sha256Hex(partes.join('')) !== p.resumo) motivo = 'partes ausentes ou que não conferem';
+    else { try { p = JSON.parse(partes.join('')); } catch (erro) { p = null; } }
+  }
+  if (!motivo && r.p && !operacaoInteira(p)) motivo = 'operação incompleta';
+  if (motivo) {
+    console.error('R.A.M.A.: registro antigo de organização corrompido (' + motivo + '); nada dele foi aplicado.');
+    a.d = { tipo: 'ilegivel', itens: [] };
+    var guardadas = {};
+    chavesAntigas(usuario).forEach(function (k) { guardadas[k.slice(PREFIXO_REGISTRO_ANTIGO.length + usuario.id.length)] = propriedadeAgora(k); });
+    a.corrompido = textoAscii({ motivo: motivo, cabecalho: texto, propriedades: guardadas });
+  } else a.p = p;
+  return a;
+}
+
+/* Passa a conta para a planilha, inteira, numa gravação; só depois dela
+   confirmada as propriedades saem. Interrompida em qualquer ponto, a
+   próxima vez continua: `origem` diz qual registro já foi trazido. */
+function trazerRegistroAntigo(usuario, reg) {
+  var cabecalhoAntigo = reg.cabecalho !== undefined ? reg.cabecalho : propriedadeAgora(PREFIXO_REGISTRO_ANTIGO + usuario.id);
+  var origem = cabecalhoAntigo ? resumoDoTexto(cabecalhoAntigo) : '';
+  if (cabecalhoAntigo && origem !== reg.origem) {
+    /* A linha já existe e as propriedades são outras: a instalação voltou
+       por um tempo à versão anterior. Termina o daqui e recebe o de lá. */
+    if (reg.linha && reg.corrompido) separarCorrompido(usuario, reg);
+    if (reg.linha && reg.p) { aplicarPendencia(usuario, reg); esquecerVarreduras(); }
+    var a = reg.lido || lerRegistroAntigo(usuario, cabecalhoAntigo);
+    if (a.corrompido) guardarEvidencia(usuario, a.corrompido);
+    if (!reg.linha) reg.s = 0;
+    reg.s = Math.max(marcaDaConta(reg, pastasDaConta(usuario), indiceDaConta(usuario)), a.s) + (a.p || a.corrompido ? 1 : 0);
+    reg.base = reg.s;
+    reg.p = a.p;
+    if (reg.p) reg.p.n = reg.s;
+    reg.d = a.d || reg.d;
+    reg.antigas = a.l.map(function (x) { return x[1] ? resumoDaOperacao(String(x[1])) : ''; }).concat(reg.antigas).filter(Boolean).slice(0, 120);
+    reg.origem = origem;
+    gravarEstadoDaConta(usuario, reg);
+    SpreadsheetApp.flush();
+  }
+  limparRegistroAntigo(usuario);
+  reg.antigo = false;
+}
+
+/* As propriedades desta conta que já não servem: as trazidas e as partes
+   soltas de uma gravação que não chegou ao cabeçalho. Só na trava, e só
+   depois de o cabeçalho ter sido lido. O que não der para apagar agora fica
+   para a próxima vez, sem atrapalhar a operação. */
+function limparRegistroAntigo(usuario) {
+  var chave = PREFIXO_REGISTRO_ANTIGO + usuario.id, e = exec();
+  try {
+    var separado = propriedades()[chave + '.ilegivel'] ? propriedadeAgora(chave + '.ilegivel') : null;
+    if (separado) guardarEvidencia(usuario, textoAscii({ motivo: 'separado pela versão anterior', cabecalho: separado }));
+    chavesAntigas(usuario).forEach(function (k) {
+      PropertiesService.getScriptProperties().deleteProperty(k);
+      if (e.propriedades) delete e.propriedades[k];
+    });
+  } catch (erro) {
+    console.warn('R.A.M.A.: propriedades antigas de organização ainda por apagar: ' + erro);
+  }
+}
+
+/* Todas as contas de uma vez, por setupRama(). Uma trava por conta, e para
+   antes do limite de tempo do Google: rodar de novo continua. */
+var TEMPO_DA_MIGRACAO_MS = 240000;
+function migrarOrganizacoesAntigas() {
+  var ids = {}, comecou = Date.now(), feitas = 0, falhas = 0;
+  relerPropriedades();
+  Object.keys(propriedades()).forEach(function (k) {
+    if (k.indexOf(PREFIXO_REGISTRO_ANTIGO) === 0) ids[k.slice(PREFIXO_REGISTRO_ANTIGO.length).split('.')[0]] = true;
+  });
+  var lista = Object.keys(ids), i;
+  if (!lista.length) return 'organização de Personagens: nenhum registro antigo a trazer';
+  for (i = 0; i < lista.length && Date.now() - comecou < TEMPO_DA_MIGRACAO_MS; i++) {
+    var usuario = { id: lista[i] };
+    try {
+      var r = comTrava(function () {
+        var reg = lerEstadoDaConta(usuario);
+        if (reg.antigo) trazerRegistroAntigo(usuario, reg);
+        return { ok: !chavesAntigas(usuario).length };
+      });
+      if (r.ok) feitas++; else falhas++;
+    } catch (erro) {
+      falhas++;
+      console.warn('R.A.M.A.: organização da conta ' + usuario.id + ' ainda não trazida: ' + erro);
+    }
+  }
+  var faltam = lista.length - feitas;
+  return 'organização de Personagens: ' + feitas + ' de ' + lista.length + ' registros antigos trazidos das propriedades' +
+    (faltam ? ' — rode setupRama() de novo para os outros ' + faltam + '; nada se perdeu' : '');
+}
+
+var LIMITE_VISTA = 2000;
+
+function acaoOrganizarPersonagens(corpo, usuario) {
+  var o = corpo.pedido && typeof corpo.pedido === 'object' && !Array.isArray(corpo.pedido) ? corpo.pedido : {};
+  var operacao = idDeOperacao(corpo.operacaoId);
+  function chave(v, vazia) {
+    if (v === null || v === undefined || v === '') return vazia ? '' : null;
+    return typeof v === 'string' && /^[pc]:[A-Za-z0-9_-]{8,80}$/.test(v) ? v : null;
+  }
+  function lugar(v) { return v === null || v === undefined || v === '' ? '' : (idValido(v) ? v : null); }
+
+  var pedido = null, nome = null;
+  if (o.tipo === 'mover') {
+    pedido = { tipo: 'mover', item: chave(o.item), de: lugar(o.de), para: lugar(o.para), antes: chave(o.antes, true), depois: chave(o.depois, true) };
+    if ([pedido.item, pedido.de, pedido.para, pedido.antes, pedido.depois].indexOf(null) >= 0) pedido = null;
+    else if (['inicio', 'fim', 'entre'].indexOf(o.lugar) >= 0) pedido.lugar = o.lugar;
+  } else if (o.tipo === 'juntar') {
+    nome = nomeDePasta(o.nome);
+    pedido = { tipo: 'juntar', alvo: chave(o.alvo), item: chave(o.item), de: lugar(o.de) };
+    if (!nome || !operacao || [pedido.alvo, pedido.item, pedido.de].indexOf(null) >= 0) pedido = null;
+  } else if (o.tipo === 'excluir_pasta') {
+    pedido = idValido(o.pastaId) ? { tipo: 'excluir_pasta', pastaId: o.pastaId } : null;
+  } else if (o.tipo === 'fixar' || o.tipo === 'conferir') {
+    pedido = { tipo: o.tipo };
+  }
+  if (!pedido) return { ok: false, erro: 'dados_invalidos' };
+  if (!organizacaoPronta()) return { ok: false, erro: 'instalacao_incompleta' };
+
+  var vista = (Array.isArray(corpo.vista) ? corpo.vista : []).slice(0, LIMITE_VISTA).filter(function (k) { return !!chave(k); });
+  var viu = viuDoPedido(corpo.viu);
+
+  return comTrava(function () {
+    var reg = concluirPendencia(usuario);
+    function resposta(extra) { return { ok: true, dados: Object.assign({ organizacao: organizacaoAtual(usuario, reg) }, extra || {}) }; }
+    function recusar(erro, extra) { return { ok: false, erro: erro, dados: Object.assign({ organizacao: organizacaoAtual(usuario, reg) }, extra || {}) }; }
+
+    /* "Já vi o aviso": o que estava por terminar terminou aqui em cima. */
+    if (pedido.tipo === 'conferir') {
+      if (reg.d) { reg.d = null; gravarEstadoDaConta(usuario, reg); }
+      return resposta();
+    }
+
+    /* A repetição de um pedido que já foi feito. */
+    var minhas = pastasDaConta(usuario), linhas = indiceDaConta(usuario);
+    if (operacao) {
+      var ja = pedido.tipo === 'juntar' ? minhas.filter(function (p) { return String(p.operacao || '') === operacao; })[0] : null;
+      var movida = [pedido.item, pedido.alvo].some(function (k) {
+        if (!k) return false;
+        var id = RAMAOrdemManual.idDa(k), l = RAMAOrdemManual.ehPasta(k) ? minhas.filter(function (p) { return String(p.id) === id; })[0] : linhas.filter(function (x) { return String(x.personagemId) === id; })[0];
+        return jaFeitaNoItem(reg, l, operacao);
+      });
+      if (ja || movida) return resposta({ repetida: true, pastaId: ja ? String(ja.id) : null });
+    }
+
+    if (pedido.tipo === 'juntar') {
+      if (minhas.length >= LIMITE_PASTAS) return recusar('limite_pastas');
+      if (nomeRepetido(minhas, nome)) return recusar('pasta_repetida');
+      pedido.pasta = { id: novoId(), nome: nome, criadoEm: new Date().toISOString() };
+    }
+    /* Excluir o que já não existe é um pedido cumprido. */
+    if (pedido.tipo === 'excluir_pasta' && !minhas.some(function (p) { return String(p.id) === pedido.pastaId; })) return resposta({ liberados: 0 });
+
+    /* Planilha sem a coluna: só o que não depende de lugar. */
+    if (!ordemPronta() && (pedido.tipo === 'fixar' || (pedido.tipo === 'mover' && pedido.para === pedido.de))) return recusar('ordem_indisponivel');
+
+    var estado = estadoDaOrdem(usuario, vista);
+    /* Fixar é de quem nunca organizou: outro aparelho pode ter feito. */
+    if (pedido.tipo === 'fixar' && RAMAOrdemManual.fixada(estado)) return resposta();
+    var desde = mexidosDesde(reg, viu, minhas, linhas, [pedido.item, pedido.alvo].filter(Boolean));
+    pedido.mexidos = desde.mexidos;
+    var r = RAMAOrdemManual.aplicar(estado, pedido);
+    if (!r.ok) {
+      return recusar(r.erro, r.pastaId !== undefined
+        ? { pastaId: r.pastaId, item: r.item || pedido.item, itens: r.itens, antigo: (r.erro === 'organizacao_mudou' && desde.antigo) || undefined }
+        : null);
+    }
+    r.primeira = ordemPronta() && !RAMAOrdemManual.fixada(estado);
+    executarOrganizacao(usuario, reg, r, pedido.tipo, operacao);
+    return resposta({ pastaId: r.criada ? r.criada.id : null, liberados: r.liberados });
+  });
+}
+
+/* Põe a criação numa pasta da biblioteca (ou em nenhuma). A criação e a
+   pasta têm de ser da conta: uma pública de outra pessoa responde como se
+   não existisse. Repetir grava o mesmo valor. */
+function acaoMoverHomebrew(corpo, usuario) {
+  var destino = corpo.pastaId === null || corpo.pastaId === undefined || corpo.pastaId === '' ? '' : corpo.pastaId;
+  if (destino !== '' && !idValido(destino)) return { ok: false, erro: 'dados_invalidos' };
+  if (!idValido(corpo.homebrewId)) return { ok: false, erro: 'dados_invalidos' };
+  if (!organizacaoPronta()) return { ok: false, erro: 'instalacao_incompleta' };
+  if (bibliotecaPronta()) return moverNaBiblioteca(corpo.homebrewId, destino, usuario);
+
+  return comTrava(function () {
+    var registro = linhaLeve(ABAS.HOMEBREW, 'id', corpo.homebrewId);
+    if (!meu(registro, usuario)) return { ok: false, erro: 'nao_encontrado' };
+    if (destino && !minhaPasta(destino, usuario, 'homebrew')) return { ok: false, erro: 'pasta_nao_encontrada' };
+
+    var linha = linhaLeve(ABAS.PERSONAGENS_ORGANIZACAO, 'personagemId', registro.id);
+    if (linha && String(linha.pastaId || '') !== destino) {
+      if (!destino) apagarLinha(ABAS.PERSONAGENS_ORGANIZACAO, linha._linha);
+      else {
+        linha.pastaId = destino;
+        linha.atualizadoEm = new Date().toISOString();
+        atualizarLinha(ABAS.PERSONAGENS_ORGANIZACAO, linha._linha, linha);
+      }
+    } else if (!linha && destino) {
+      inserir(ABAS.PERSONAGENS_ORGANIZACAO, {
+        personagemId: registro.id, ownerId: registro.ownerId, sistema: SISTEMA_VINCULO_HOMEBREW,
+        pastaId: destino, atualizadoEm: new Date().toISOString(),
+      });
+    }
+    return { ok: true, dados: { homebrewId: String(registro.id), pastaId: destino || null } };
+  });
+}
+
+/* As pastas da biblioteca e o vínculo de cada criação da lista, à PARTE
+   dos registros: nada disto entra no conteúdo que se exporta, copia ou
+   publica. Falhou: disponivel false, e a biblioteca abre sem pastas. */
+function organizacaoDoHomebrew(usuario, registros) {
+  var saida = { disponivel: false, pastas: [], vinculos: {} };
+  try {
+    if (!organizacaoPronta()) return saida;
+    var minhas = {}, validas = {};
+    registros.forEach(function (h) { minhas[String(h.id)] = true; });
+    saida.pastas = pastasEmOrdem(pastasDaConta(usuario, 'homebrew'));
+    saida.pastas.forEach(function (p) { validas[p.id] = true; });
+    if (saida.pastas.length) {
+      indiceDaConta(usuario, 'homebrew').forEach(function (l) {
+        if (minhas[String(l.personagemId)] && validas[String(l.pastaId)]) saida.vinculos[String(l.personagemId)] = String(l.pastaId);
+      });
+    }
+    saida.disponivel = true;
+    /* Quais têm imagem (nunca a imagem): a prévia de uma pasta escolhe
+       entre elas sem perguntar por cada registro. */
+    try { saida.comImagem = imagensEntre(registros); } catch (semImagens) { if (semImagens.releitura) throw semImagens; /* se não, a lista vem sem isso */ }
+  } catch (erro) {
+    if (erro.releitura) throw erro;
+    console.warn('R.A.M.A.: pastas do Homebrew não lidas: ' + erro);
+    saida = { disponivel: false, pastas: [], vinculos: {} };
+  }
+  return saida;
 }
 
 /* =====================================================================
@@ -2577,7 +3681,7 @@ function personagemDaOperacao(usuario, operacao) {
   var manifestos = lerCelulas(ABAS.PERSONAGENS, meus, 'armazenamento');
   for (var j = 0; j < meus.length; j++) {
     var m = manifestoDe(manifestos[meus[j]._linha]);
-    if (m && !m.invalido && String(m.operacao || '') === operacao) return meus[j];
+    if (m && !m.invalido && (String(m.operacao || '') === operacao || String(m.criacao || '') === operacao)) return meus[j];
   }
   return null;
 }
@@ -2636,9 +3740,10 @@ function conteudoDoRegistro(registro) {
    aparece como bloco ausente ou fora do lugar — e a saída é ler a linha
    de novo, porque o manifesto novo aponta blocos que existem. Uma falha
    que continua com o MESMO manifesto é defeito de verdade, e volta como
-   erro. Formato antigo não repete: a célula é uma só. */
-var TENTATIVAS_DE_LEITURA = 3;
+   erro. Formato antigo não repete: a célula é uma só.
 
+   A versão nova foi gravada DEPOIS de o acesso ser decidido: conferirMomento
+   refaz a ação com a permissão de agora. */
 function lerFichaDoPersonagem(registro) {
   var atual = registro;
   var r = conteudoDoRegistro(atual);
@@ -2658,7 +3763,7 @@ function lerFichaDoPersonagem(registro) {
       return { ok: false, erro: 'nao_encontrado' };
     }
 
-    atual = novo;
+    atual = conferirMomento(ABAS.PERSONAGENS, novo);
     r = conteudoDoRegistro(atual);
   }
 
@@ -2684,13 +3789,20 @@ function lerFichasDosPersonagens(registros) {
   var antigos = registros.filter(function (p) { return manifestoDe(manifestos[p._linha]) === null; });
   var jsons = lerCelulas(ABAS.PERSONAGENS, antigos, 'fichaJson');
 
+  /* A que não se montou pode ter sido regravada no meio da leitura (a do
+     formato antigo passa para blocos quando é salva): de novo, sozinha. */
+  function sozinha(id) {
+    var completo = acharPor(ABAS.PERSONAGENS, 'id', id);
+    return completo ? lerFichaDoPersonagem(completo) : { ok: false, erro: 'nao_encontrado' };
+  }
+
   var pedidos = [];
   registros.forEach(function (p) {
     var m = manifestoDe(manifestos[p._linha]);
     if (m === null) {
       var bruto = jsons[p._linha];
-      saida[p.id] = interpretarFicha(bruto === undefined || bruto === null ? '' : String(bruto), 'antigo');
-      if (!saida[p.id].ok) console.warn('R.A.M.A.: a ficha ' + p.id + ' não se montou (' + saida[p.id].motivo + ')');
+      var antiga = interpretarFicha(bruto === undefined || bruto === null ? '' : String(bruto), 'antigo');
+      saida[p.id] = antiga.ok ? antiga : sozinha(String(p.id));
       return;
     }
     if (m.invalido) { saida[p.id] = falhaDeLeitura(m.motivo); return; }
@@ -2705,9 +3817,7 @@ function lerFichasDosPersonagens(registros) {
       saida[pd.id] = interpretarFicha(lido.texto, 'blocos', pd.manifesto);
       return;
     }
-    /* Pode ter sido regravada no meio da leitura: de novo, sozinha. */
-    var completo = acharPor(ABAS.PERSONAGENS, 'id', pd.id);
-    saida[pd.id] = completo ? lerFichaDoPersonagem(completo) : { ok: false, erro: 'nao_encontrado' };
+    saida[pd.id] = sozinha(pd.id);
   });
 
   return saida;
@@ -2810,11 +3920,7 @@ function publicarFicha(registro, ficha, opcoes) {
   /* Sem a aba de blocos (setupRama desta versão não rodou), gravar é
      impossível — e dizer isso é melhor do que "falhou". Ler continua
      funcionando para as fichas no formato antigo. */
-  try {
-    aba(ABAS.PERSONAGENS_BLOCOS);
-  } catch (erro) {
-    return { ok: false, erro: 'instalacao_incompleta', detalhe: 'PERSONAGENS_BLOCOS' };
-  }
+  if (!abaExiste(ABAS.PERSONAGENS_BLOCOS)) return { ok: false, erro: 'instalacao_incompleta', detalhe: 'PERSONAGENS_BLOCOS' };
 
   var anterior = manifestoDe(registro.armazenamento);
 
@@ -2920,6 +4026,9 @@ function publicarFicha(registro, ficha, opcoes) {
        Dados.gs — é pista, não prova: toda leitura confere o conteúdo. */
     local: { linha: gravado.primeiraLinha, blocos: gravado.blocos },
     rev: Number(registro.rev) || 0,
+    /* Quem CRIOU a ficha fica, mesmo depois de editada: é por ele que a
+       criação repetida acha a que já fez, sem depender do cache. */
+    criacao: o.inserir ? String(o.operacao || '') : (anterior ? String(anterior.criacao || '') : ''),
     operacao: o.operacao !== undefined ? String(o.operacao || '') : (anterior ? String(anterior.operacao || '') : ''),
     gravadoEm: gravado.criadoEm,
     /* A marca do histórico confirmado: ver conferirRegistrosDoSistema. */
@@ -3178,8 +4287,24 @@ function acaoSalvarPersonagem(corpo, usuario) {
 
     var revAtual = Number(registro.rev) || 0;
     var revPedida = Number(corpo.rev);
+    var emDia = !Number.isFinite(revPedida) || revPedida === revAtual;
 
-    if (Number.isFinite(revPedida) && revPedida !== revAtual) {
+    /* A ficha vai deixar a campanha, e a mesa dela ainda lhe deve uma marca
+       (desejoAoSair, em Brutal.gs): ela é gravada agora, e quem pediu recebe a
+       ficha assim, como em qualquer mudança que não tinha visto. Aceitar o pedido
+       deixaria a marca só aqui, e a próxima gravação da página a apagaria. */
+    if (emDia && acesso.dono && registro.campanhaId && String(ficha.campanhaId || '') !== String(registro.campanhaId) && typeof desejoAoSair === 'function') {
+      var saida = desejoAoSair(registro);
+      if (!saida.ok) return saida;
+      if (saida.ficha) {
+        if (!gravarDesejoNaFicha(registro.campanhaId, registro.id)) return semAMarca(registro);
+        registro = acharPor(ABAS.PERSONAGENS, 'id', registro.id);
+        revAtual = Number(registro.rev) || 0;
+        emDia = false;
+      }
+    }
+
+    if (!emDia) {
       /* A MESMA gravação chegando de novo: o servidor terminou, a
          resposta se perdeu, e o navegador repetiu. Já está aplicada. */
       if (operacaoJaAplicada(registro, operacao)) {
@@ -3258,6 +4383,7 @@ function acaoSalvarPersonagem(corpo, usuario) {
        gravação lia três abas para chegar à mesma resposta. */
     if (acesso.dono && String(ficha.campanhaId || '') !== String(registro.campanhaId || '')) {
       registro.campanhaId = campanhaValida(ficha.campanhaId, usuario);
+      if (registro.campanhaId && typeof anotarEntrada === 'function') anotarEntrada(acharPor(ABAS.CAMPANHAS, 'id', registro.campanhaId), registro.id, revAtual + 1);
     }
     ficha.campanhaId = registro.campanhaId || null;
     /* v9.3: numa campanha de Ordem II, nível e evolução só mudam pela mesa. */
@@ -3297,7 +4423,13 @@ function acaoExcluirPersonagem(corpo, usuario) {
     if (!acesso.ok) return acesso;
     var registro = acesso.personagem;
 
-    apagarLinha(ABAS.PERSONAGENS, registro._linha);
+    /* Antes de tirar qualquer coisa: se a organização não puder ser lida
+       agora, a exclusão inteira espera. */
+    var org = organizacaoPronta() ? concluirPendencia(usuario) : null;
+
+    var linhaDaFicha = conferirLinha(ABAS.PERSONAGENS, registro._linha, registro);
+    if (!linhaDaFicha) return { ok: false, erro: 'nao_encontrado' };
+    apagarLinha(ABAS.PERSONAGENS, linhaDaFicha);
 
     /* Os blocos saem depois da linha: sem ela, nenhum caminho chega a
        eles no meio tempo. Só os deste personagem — os das outras fichas
@@ -3317,8 +4449,9 @@ function acaoExcluirPersonagem(corpo, usuario) {
     }
 
     /* A linha do índice sai junto; a pasta continua (pode ter outros). */
-    if (organizacaoPronta()) {
+    if (org) {
       var ind = linhaLeve(ABAS.PERSONAGENS_ORGANIZACAO, 'personagemId', registro.id);
+      if (ind) guardarMarcaDoItem(usuario, org, ind);
       if (ind) apagarLinha(ABAS.PERSONAGENS_ORGANIZACAO, ind._linha);
     }
 
@@ -3355,6 +4488,7 @@ function acaoDuplicarPersonagem(corpo, usuario) {
        nenhuma pasta nova. */
     var pastaDaOriginal = '';
     if (organizacaoPronta()) {
+      concluirPendencia(usuario);
       var indOriginal = linhaLeve(ABAS.PERSONAGENS_ORGANIZACAO, 'personagemId', registro.id);
       if (indOriginal && meu(indOriginal, usuario) && indOriginal.pastaId && minhaPasta(String(indOriginal.pastaId), usuario)) {
         pastaDaOriginal = String(indOriginal.pastaId);
@@ -3381,9 +4515,14 @@ function criarCopiaDoPersonagem(registro, usuario, o) {
   if (!lido.ok) return lido;
 
   var ficha = comVinculoDaColuna(lido.ficha, registro);
+  /* O que a mesa já concedeu e a original ainda não sabe também vai: sem isso,
+     a cópia ganharia de novo (desejoNaCopia, em Brutal.gs). */
+  if (typeof desejoNaCopia === 'function' && !desejoNaCopia(ficha, registro)) return { ok: false, erro: 'copia_sem_conferir' };
   var agora = new Date().toISOString();
   var id = novoId();
-  var campanhaId = o.manterCampanha ? (registro.campanhaId || '') : '';
+  /* A original pode ainda dizer uma campanha que está sendo excluída: nada
+     novo entra nela. */
+  var campanhaId = o.manterCampanha ? campanhaValida(registro.campanhaId, usuario) : '';
 
   /* A cópia que sai da campanha leva as regras de Ordem da mesa como
      operações da própria ficha (Campanhas.gs): os números da cópia são os
@@ -3717,6 +4856,7 @@ function acaoCopiarPersonagem(corpo, usuario) {
     var acesso = personagemAcessivel(corpo.personagemId, usuario, { copiar: true });
     if (!acesso.ok) return acesso;
 
+    if (pastaPedida && organizacaoPronta()) concluirPendencia(usuario);
     var pasta = pastaPedida && organizacaoPronta() && minhaPasta(pastaPedida, usuario) ? pastaPedida : '';
     return criarCopiaDoPersonagem(acesso.personagem, usuario, {
       operacao: operacao, manterCampanha: false, pastaId: pasta, conferirTema: true, fotoDeQualquerDono: true,
@@ -3729,15 +4869,42 @@ function acaoCopiarPersonagem(corpo, usuario) {
    ===================================================================== */
 
 function acaoLerFoto(corpo, usuario) {
-  var acesso = personagemAcessivel(corpo.personagemId, usuario, { leitura: true });
+  var acesso = personagemAcessivel(corpo.personagemId, usuario, { leitura: true, leve: true });
   if (!acesso.ok) return acesso;
 
   /* A permissão já foi decidida pelo acesso ao personagem. Conferir o
      ownerId da FOTO de novo trancaria o mestre para fora de uma imagem
      que ele pode ver na ficha inteira. */
-  var foto = acharPor(ABAS.PERSONAGENS_FOTOS, 'personagemId', corpo.personagemId);
-  return { ok: true, dados: { imagem: imagemDe(foto, 'imagem') } };
+  var foto = acharImagem(ABAS.PERSONAGENS_FOTOS, 'personagemId', corpo.personagemId);
+  return { ok: true, dados: { imagem: imagemDe(foto, 'imagem'), versao: foto ? textoDeData(foto.atualizadoEm) : '' } };
 }
+
+/* CADA ESCOLHA DA FOTO É UMA DECISÃO
+   ---------------------------------------------------------------------
+   Pôr, trocar e tirar passam por aqui, e um envio sem resposta se repete: o
+   site faz isso sozinho, e a pessoa, com um toque. Entre um e outro, outra
+   tela pode ter decidido. Por isso o pedido traz a `operacaoId` da decisão, a
+   `base` (a versão que a página conhecia) e `escolhidaEm` (quando a pessoa
+   escolheu, na hora do servidor), sempre as mesmas:
+
+     a gravada é desta decisão        já entrou: nada se grava de novo
+     a gravada é a `base`             ninguém decidiu nada: entra
+     a gravada é de uma das `minhas`  outra da mesma página, que ficou sem
+                                      resposta: a nova entra por cima
+     a gravada é de antes da escolha  a página estava desatualizada, mas quem
+                                      decidiu por último foi ela: entra
+     qualquer outra                   `foto_mudou`: fica a que está
+
+   A versão é a data da linha, sempre depois da anterior, e a linha fica quando
+   a foto é tirada. Quem gravou se lê na própria data: depois dos milissegundos
+   vêm quinze algarismos da operação. Continua sendo uma data, sem coluna nova,
+   e nenhuma imagem é lida para comparar. O pedido sem `base` é de uma página
+   de antes: troca e tira, como sempre fez. */
+function marcaNaData(operacao) {
+  return ('00000000000000' + parseInt(sha256Hex(operacao).slice(0, 12), 16)).slice(-15);
+}
+function dataComMarca(iso, operacao) { return operacao ? iso.replace(/Z$/, marcaNaData(operacao) + 'Z') : iso; }
+function gravadaNaOperacao(quando, operacao) { return !!operacao && String(quando).slice(23) === marcaNaData(operacao) + 'Z'; }
 
 function acaoSalvarFoto(corpo, usuario) {
   var imagem = String(corpo.imagem || '');
@@ -3745,17 +4912,38 @@ function acaoSalvarFoto(corpo, usuario) {
   if (imagem && imagem.indexOf('data:image/') !== 0) return { ok: false, erro: 'dados_invalidos' };
   if (imagem.length > MAX_IMAGEM) return { ok: false, erro: 'dados_grandes' };
 
-  return comTrava(function () {
-    var acesso = personagemAcessivel(corpo.personagemId, usuario);
-    if (!acesso.ok) return acesso;
+  var daCriacao = corpo.soSeNaoHouver === true && !!imagem, comBase = !daCriacao && corpo.base !== undefined && corpo.base !== null;
+  var operacao = comBase ? idDeOperacao(corpo.operacaoId) : '', minhas = corpo.minhas === undefined ? [] : corpo.minhas;
+  if (comBase && (typeof corpo.base !== 'string' || corpo.base.length > 60 || !operacao || !Array.isArray(minhas) || minhas.length > 8 ||
+      (corpo.escolhidaEm !== undefined && !isFinite(corpo.escolhidaEm)))) return { ok: false, erro: 'dados_invalidos' };
 
-    var agora = new Date().toISOString();
+  return comTrava(function () {
+    /* Só as colunas leves: daqui saem o acesso, o dono e a data da criação. */
+    var acesso = personagemAcessivel(corpo.personagemId, usuario, { leve: true });
+    if (!acesso.ok) return acesso;
 
     /* Busca leve: as duas colunas de identificação bastam para achar a
        linha. Ler a linha inteira traria a imagem ANTIGA — quinze mil
        caracteres que vão ser substituídos — só para devolvê-la
        completa com um campo diferente. */
-    var existente = linhaLeve(ABAS.PERSONAGENS_FOTOS, 'personagemId', corpo.personagemId);
+    var existente = linhaLeve(ABAS.PERSONAGENS_FOTOS, 'personagemId', corpo.personagemId), nascimento = instanteDe(acesso.personagem.criadoEm);
+    var gravada = existente ? textoDeData(lerCelulas(ABAS.PERSONAGENS_FOTOS, [existente], 'atualizadoEm')[existente._linha]) : '';
+
+    /* A foto de uma criação só entra onde ninguém decidiu nada ainda. Um
+       envio repetido ou atrasado não troca a que veio depois nem traz de
+       volta a que tiraram, mesmo que a imagem tenha voltado a ser igual. */
+    if (daCriacao && existente) return nascimento && instanteDe(gravada) === nascimento ? { ok: true, repetida: true, versao: gravada } : { ok: false, erro: 'foto_mudou' };
+
+    if (gravadaNaOperacao(gravada, operacao)) return { ok: true, repetida: true, versao: gravada };
+    if (comBase && instanteDe(gravada) !== instanteDe(corpo.base) && !(Number(corpo.escolhidaEm) > instanteDe(gravada)) &&
+        !minhas.some(function (m) { return gravadaNaOperacao(gravada, idDeOperacao(m)); })) return { ok: false, erro: 'foto_mudou' };
+
+    /* Toda escolha da foto, tirá-la também, deixa uma linha com uma data
+       posterior à da ficha e à da escolha anterior. A data IGUAL à da criação
+       fica só para a foto que nasceu com ela: é assim que se reconhece essa
+       gravação chegando de novo. */
+    var agora = daCriacao && nascimento ? new Date(nascimento).toISOString()
+      : dataComMarca(agoraDepoisDe({ atualizadoEm: Math.max(nascimento, instanteDe(gravada)) }), operacao);
 
     if (existente) {
       /* O dono da foto é o dono do PERSONAGEM, não quem gravou: se o
@@ -3773,7 +4961,7 @@ function acaoSalvarFoto(corpo, usuario) {
 
     avisarMesas([acesso.personagem.campanhaId], ['personagens']);
 
-    return { ok: true };
+    return { ok: true, versao: agora };
   });
 }
 
@@ -3805,9 +4993,7 @@ var MAX_REFS_POR_PEDIDO = 40;
 
 function imagensDoPersonagemProntas() {
   var e = exec();
-  if (e.imagensDoPersonagemProntas !== undefined) return e.imagensDoPersonagemProntas;
-  if (abaJaLida(ABAS.PERSONAGENS_IMAGENS)) { e.imagensDoPersonagemProntas = true; return true; }
-  try { aba(ABAS.PERSONAGENS_IMAGENS); e.imagensDoPersonagemProntas = true; } catch (erro) { e.imagensDoPersonagemProntas = false; }
+  if (e.imagensDoPersonagemProntas === undefined) e.imagensDoPersonagemProntas = abaJaLida(ABAS.PERSONAGENS_IMAGENS) || abaExiste(ABAS.PERSONAGENS_IMAGENS);
   return e.imagensDoPersonagemProntas;
 }
 
@@ -3933,7 +5119,7 @@ function acaoExcluirImagemPersonagem(corpo, usuario) {
    HOMEBREW
    ===================================================================== */
 
-var TIPOS_HOMEBREW = ['item', 'arma', 'armadura', 'mochila', 'criatura', 'habilidade', 'ritual', 'classe', 'elemento', 'origem', 'trilha', 'raca', 'divindade', 'ocupacao', 'descritor', 'arquetipo', 'estilo', 'papel', 'motivacao', 'mazela', 'fardo', 'cla', 'predador', 'disciplina', 'vantagem', 'perfil', 'conhecimento', 'assassino', 'ameaca', 'apavoro', 'pokepraga', 'receita', 'progressao'];
+var TIPOS_HOMEBREW = ['item', 'arma', 'armadura', 'mochila', 'criatura', 'habilidade', 'ritual', 'classe', 'elemento', 'origem', 'trilha', 'raca', 'divindade', 'ocupacao', 'descritor', 'arquetipo', 'estilo', 'papel', 'motivacao', 'mazela', 'fardo', 'cla', 'predador', 'disciplina', 'vantagem', 'perfil', 'vocacao', 'conhecimento', 'assassino', 'ameaca', 'apavoro', 'pokepraga', 'receita', 'progressao', 'defeito', 'estado', 'acao'];
 
 /* Até a v2.4.2, 'habilidade' faltava na lista acima e toda habilidade
    enviada à biblioteca era gravada com a coluna tipo = 'item' — mas o
@@ -4024,6 +5210,10 @@ function acaoListarHomebrew(corpo, usuario) {
     });
   }
 
+  /* A organização pessoal só vai para o dono, na página que a pede. */
+  if (corpo.comOrganizacao === true && escopo === 'meus') {
+    return { ok: true, dados: lista, organizacao: organizacaoDoHomebrew(usuario, escolhidos) };
+  }
   return { ok: true, dados: lista };
 }
 
@@ -4036,7 +5226,7 @@ function resumoDeCriatura(d) {
   var r = {
     /* v6.8: Oblívio, Vampiro e Goblins passam com o próprio sistema (a
        biblioteca do combate os deixa de fora). */
-    sistema: ordem ? 'ordem' : (['oblivio', 'vampiro', 'goblins', 'tormenta20', 'ordem2'].indexOf(d.sistema) >= 0 ? d.sistema : 'universal'),
+    sistema: ordem ? 'ordem' : (['oblivio', 'vampiro', 'goblins', 'tormenta20', 'ordem2', 'hda'].indexOf(d.sistema) >= 0 ? d.sistema : 'universal'),
     natureza: ['paranormal', 'humana', 'animal'].indexOf(d.natureza) >= 0 ? d.natureza : '',
     categoria: String(d.categoria || '').slice(0, 60),
   };
@@ -4049,6 +5239,13 @@ function resumoDeCriatura(d) {
   /* v9.1: a ameaça de Ordem II resume os PV (null = sem ficha nos arquivos). */
   if (r.sistema === 'ordem2' && d.ordem2 && typeof d.ordem2 === 'object') {
     r.pv = d.ordem2.pv === null || d.ordem2.pv === undefined ? null : Math.max(0, Math.round(Number(d.ordem2.pv)) || 0);
+  }
+  /* Schema 42: o personagem ou criatura de Hora de Aventura resume a
+     classificação e o tamanho (a Mesa de Ooo lista; o combate de Ordem e
+     Universal deixa de fora, como os outros nativos). */
+  if (r.sistema === 'hda' && d.hda && typeof d.hda === 'object') {
+    r.tipo = ['principal', 'secundaria', 'figurante'].indexOf(d.hda.tipo) >= 0 ? d.hda.tipo : 'figurante';
+    r.tamanho = ['diminuto', 'pequeno', 'medio', 'grande', 'gigante'].indexOf(d.hda.tamanho) >= 0 ? d.hda.tamanho : 'medio';
   }
   if (ordem) {
     r.vd = typeof ordem.vd === 'number' && isFinite(ordem.vd) ? ordem.vd : null;
@@ -4087,18 +5284,300 @@ function homebrewParaCliente(h, usuario, jsonPronto) {
   return dados;
 }
 
+/* `versao: true`: só o que diz qual é a versão de agora, sem o conteúdo. É a
+   pergunta de quem vai gravar por cima com uma cópia que não veio de lá (a
+   ficha): a resposta é a `base` do pedido seguinte. `agora` é a hora daqui,
+   para comparar com `atualizadoEm` sem depender do relógio do aparelho. */
 function acaoLerHomebrew(corpo, usuario) {
-  var registro = acharPor(ABAS.HOMEBREW, 'id', corpo.homebrewId);
+  var soVersao = corpo.versao === true;
+  var registro = soVersao ? linhaLeve(ABAS.HOMEBREW, 'id', corpo.homebrewId) : acharPor(ABAS.HOMEBREW, 'id', corpo.homebrewId);
   if (!homebrewAlcancavel(registro, usuario)) return { ok: false, erro: 'nao_encontrado' };
+  if (soVersao) {
+    return { ok: true, rev: Number(registro.rev) || 0, dados: Object.assign(versaoDaCriacao(registro), { meu: meu(registro, usuario), agora: new Date().toISOString() }) };
+  }
   return { ok: true, rev: Number(registro.rev) || 0, dados: homebrewParaCliente(registro, usuario) };
 }
 
-/* Cria ou atualiza, conforme o id vier ou não — e conforme ele ser
-   mesmo desta conta. Um id de outra pessoa não vira atualização: vira
-   registro novo, sob quem está pedindo. */
+/* Cria ou atualiza. Qual dos dois é o que o pedido DIZ, e nunca o que se
+   adivinha pelo conteúdo:
+
+     sem `dados.id`      uma criação nova, com a visibilidade escolhida;
+     com `base`          a edição da versão que a pessoa abriu. Se a criação
+                         não está mais aqui, nada nasce no lugar dela: volta
+                         `homebrew_excluido`, e quem decide é a pessoa;
+     com `dados.id`      e sem `base`, é uma página da v10.0 ou de antes. A
+                         criação é desta conta: vale o último pedido, como
+                         valia. É de outra: vira uma cópia sob quem pediu, e
+                         nasce privada. Ninguém a conhece: é o id que a
+                         própria página deu a um registro NOVO (o ritual e a
+                         habilidade já saem do editor com um), e ele nasce
+                         com a visibilidade escolhida.
+
+   `operacaoId` (opcional) identifica a CRIAÇÃO: o id do registro novo sai
+   dele e da conta, então o mesmo pedido chegando de novo (a resposta se
+   perdeu) encontra o registro que o primeiro criou, em vez de fazer
+   outro. `tentativa` (1, 2, 3…) é a versão do rascunho: só sobe quando ele
+   muda, e a `rev` da criação guarda a mais nova já gravada. Com isso, a
+   ordem de CHEGADA não importa:
+
+     · a mesma tentativa de novo: devolve o registro, sem gravar nada;
+     · uma tentativa mais nova: substitui, e a rev passa a ser ela;
+     · uma mais velha, atrasada: não grava nada;
+     · alguém editou depois de criar: a edição fica. Vê-se pelas datas do
+       servidor: enquanto ninguém editou, criadoEm é igual a atualizadoEm
+       (uma correção do rascunho renova as duas; editar, só a segunda).
+
+   Num registro novo que veio com id e sem operação, o id faz as vezes dela:
+   o mesmo pedido, repetido, é a mesma criação. Com outro conteúdo faz outra,
+   como sempre fez, porque ali nada diz qual rascunho é o mais novo.
+
+   `pastaId` (opcional) guarda a criação na pasta NESTE pedido, e só quando
+   o registro nasce: uma repetição não mexe na organização, que pode ter
+   mudado desde então.
+
+   `base` (opcional, ao editar) é o `atualizadoEm` da versão que a pessoa
+   abriu. Se a gravada já é outra, nada entra, e volta `homebrew_editado`
+   com o nome e a visibilidade de agora: um envio parado na rede não passa
+   por cima de uma edição mais nova nem publica de novo o que foi tornado
+   privado. A exceção é a mudança que é deste mesmo pedido, e quem diz isso é
+   a coluna `gravacao`: o rascunho que entrou sem que a resposta chegasse
+   aceita a própria correção. Conteúdo igual nunca vale como prova: outra
+   tela pode ter voltado ao mesmo texto de propósito. Quando o que se pede já
+   é o que está gravado, a resposta é a de quem conseguiu, e nada se grava.
+
+   Uma criação EXCLUÍDA não volta por aqui, nem pela operação que a criou
+   nem pelo id dela: ver O QUE FOI EXCLUÍDO NÃO VOLTA, abaixo. */
+
+/* Uma data da planilha, comparável: texto ou data, dá no mesmo. A da foto traz
+   a marca da escolha depois dos milésimos (dataComMarca), e ela sai antes de
+   ler: com mais de nove casas e um zero na frente, o motor do JavaScript erra
+   a conta em até um segundo. */
+function instanteDe(v) { return new Date((typeof v === 'string' ? v.replace(/(\.\d{3})\d+Z$/, '$1Z') : v) || 0).getTime() || 0; }
+
+/* A data de uma gravação, sempre depois da anterior: é por ela que um
+   pedido diz qual versão a pessoa tinha na frente, e duas no mesmo
+   milissegundo seriam a mesma. */
+function agoraDepoisDe(registro) { return new Date(Math.max(Date.now(), instanteDe(registro.atualizadoEm) + 1)).toISOString(); }
+
+/* O pedido foi decidido olhando para outra versão desta criação? A recusa,
+   com o que a pessoa precisa para decidir de novo; ou null. */
+function declarouVersao(vista) { return vista !== undefined && vista !== null && vista !== ''; }
+function versaoDaCriacao(h) { return { id: String(h.id), nome: String(h.nome), visibilidade: visibilidadeDe(h.visibilidade), atualizadoEm: String(h.atualizadoEm) }; }
+function recusaDaVersao(h) { return { ok: false, erro: 'homebrew_editado', dados: versaoDaCriacao(h) }; }
+function criacaoMudou(h, vista) {
+  return declarouVersao(vista) && instanteDe(vista) !== instanteDe(h.atualizadoEm) ? recusaDaVersao(h) : null;
+}
+
+/* O que está gravado é este rascunho? */
+function gravadaPor(h, dados) {
+  return String(h.dadosJson) === JSON.stringify(dados) && (dados.visibilidade === undefined || visibilidadeDe(dados.visibilidade) === visibilidadeDe(h.visibilidade));
+}
+
+/* =====================================================================
+   QUEM GRAVOU POR ÚLTIMO
+   ---------------------------------------------------------------------
+   A resposta de uma edição se perdeu. O editor não sabe se ela entrou; se
+   entrou, a versão gravada já não é a que ele abriu, e a mudança é DELE.
+   Se outra tela gravou depois, a mudança não é dele, mesmo que o texto
+   tenha voltado a ser igual. Quem distingue é a coluna `gravacao`: a
+   impressão da operação e o número do rascunho da última gravação. Toda
+   gravação do conteúdo a troca; a mudança de visibilidade a apaga.
+
+   Não é histórico: uma operação já superada não aparece mais ali. Para a
+   edição isso basta, porque ela diz a versão que abriu (`base`) e nenhuma
+   versão volta a valer. Um pedido COM operação e SEM versão não diz: dele
+   fica a impressão entre as que a conta já usou (`lembrarExcluidas`), e o
+   mesmo pedido, voltando depois de outra gravação, é recusado. Nenhuma
+   página publicada manda um assim; só esses ocupam espaço.
+
+   Sem a coluna (falta rodar setupRama), a correção de um rascunho incerto
+   é recusada, e a pessoa decide: erra para o lado de não sobrescrever.
+   ===================================================================== */
+
+function marcaDaGravacao(operacao, tentativa) {
+  return operacao && temColuna(ABAS.HOMEBREW, 'gravacao') ? resumoDaOperacao(operacao) + '.' + tentativa : '';
+}
+/* O número do rascunho desta operação que está gravado; 0: a última
+   gravação não foi dela. */
+function tentativaGravada(h, operacao) {
+  var partes = String(h.gravacao || '').split('.');
+  return operacao && partes[0] === resumoDaOperacao(operacao) ? Number(partes[1]) || 0 : 0;
+}
+function marcaSemVersao(operacao) { return 'gravacao|' + operacao; }
+
+function respostaDaCriacao(h, mais) {
+  return Object.assign({ ok: true, dados: { id: String(h.id), atualizadoEm: String(h.atualizadoEm) }, rev: Number(h.rev) || 1 }, mais);
+}
+
+/* Grava por cima da criação `h`, se o pedido ainda vale. Só DENTRO da
+   trava. `novo`: { dados, json, tipo, nome, visibilidade (null: a que tem),
+   operacao, tentativa }. */
+function editarCriacao(h, novo, base, usuario) {
+  var gravada = tentativaGravada(h, novo.operacao), recusa = null;
+  /* Um rascunho mais novo deste pedido já entrou: este chegou atrasado. */
+  if (novo.tentativa < gravada) return respostaDaCriacao(h, { repetida: true });
+  if (novo.tentativa === gravada) recusa = recusaDaVersao(h);
+  else if (!gravada) {
+    recusa = criacaoMudou(h, base);
+    if (novo.operacao && !declarouVersao(base)) {
+      var marca = marcaSemVersao(novo.operacao);
+      if (foiExcluida(usuario, marca)) recusa = recusaDaVersao(h); else lembrarExcluidas(usuario, [marca]);
+    }
+  }
+  /* O que se pede já é o que está gravado: é o mesmo pedido chegando de
+     novo, e não há o que decidir. */
+  if (recusa) return gravadaPor(h, novo.dados) ? respostaDaCriacao(h, { repetida: true }) : recusa;
+
+  h.tipo = novo.tipo;
+  h.nome = novo.nome;
+  h.visibilidade = novo.visibilidade || visibilidadeDe(h.visibilidade);
+  h.atualizadoEm = agoraDepoisDe(h);
+  h.rev = (Number(h.rev) || 0) + 1;
+  h.dadosJson = novo.json;
+  h.gravacao = marcaDaGravacao(novo.operacao, novo.tentativa);
+  atualizarLinha(ABAS.HOMEBREW, h._linha, comResumo(h, novo.dados));
+  return respostaDaCriacao(h);
+}
+
+/* O pedido que criou `h` chegou de novo, talvez com o rascunho corrigido. */
+function retomarCriacao(h, novo) {
+  var gravada = Number(h.rev) || 1, mesma = String(h.dadosJson) === novo.json;
+  var editada = String(h.criadoEm) !== String(h.atualizadoEm);
+  /* Uma correção que não pode entrar é recusada, nunca descartada em
+     silêncio. A primeira tentativa não traz correção nenhuma. */
+  if (!mesma && (editada ? novo.tentativa > 1 : novo.tentativa === gravada)) return { ok: false, erro: 'homebrew_alterado' };
+  if (!editada && novo.tentativa > gravada) {
+    h.rev = novo.tentativa;
+    if (!mesma) {
+      h.tipo = novo.tipo;
+      h.nome = novo.nome;
+      h.visibilidade = novo.visibilidade || visibilidadeDe(h.visibilidade);
+      h.criadoEm = h.atualizadoEm = agoraDepoisDe(h);
+      h.dadosJson = novo.json;
+    }
+    atualizarLinha(ABAS.HOMEBREW, h._linha, comResumo(h, novo.dados));
+  }
+  return respostaDaCriacao(h, { repetida: true, editada: editada });
+}
+
+/* =====================================================================
+   O QUE FOI EXCLUÍDO NÃO VOLTA POR UM PEDIDO ANTIGO
+   ---------------------------------------------------------------------
+   Um pedido de criar ou de editar pode chegar, ou chegar de novo, depois
+   que a criação foi excluída: a resposta que se perdeu, a página que ficou
+   aberta em outro aparelho. Sem nada que lembre a exclusão, ele a faria
+   existir outra vez, com o conteúdo e a visibilidade de quando foi feito.
+
+   Fica a impressão digital do id de cada criação excluída: 53 bits, 12
+   caracteres com o separador. Nem nome, nem conteúdo, nem data. Elas moram
+   nas células de uma linha da conta em ORGANIZACAO_CONTAS (área
+   `excluidas`), onde cabem mais de 20 mil; cheia, a conta ganha outra. É a
+   única coisa da biblioteca que só cresce: uma por criação ou pacote
+   excluído, e uma por gravação que chegue com operação e sem versão (QUEM
+   GRAVOU POR ÚLTIMO, acima), o que nenhuma página publicada manda. Uma lista
+   com prazo ou com limite deixaria passar o pedido que chegasse depois.
+
+   A impressão entra ANTES de a criação sair, dentro da mesma operação
+   anotada (HomebrewBiblioteca.gs): parada no meio, quem a termina faz as
+   duas coisas. Enquanto a criação existe, a impressão não diz nada.
+
+   Sem a aba (falta rodar setupRama), resta a marca de antes, no cache, por
+   até seis horas. Uma falha ao ler nunca vale por "não foi excluída": o
+   pedido é recusado, e nada se grava.
+   ===================================================================== */
+
+var AREA_EXCLUIDAS = 'excluidas';
+var SEGUNDOS_EXCLUIDA = 21600;
+function chaveDeExcluida(id) { return 'rama.hb.excluida.' + id; }
+function digitalDaCriacao(id) { return resumoDaOperacao(String(id)).slice(1); }
+
+function guardaExcluidas() {
+  var e = exec();
+  if (e.guardaExcluidas === undefined) e.guardaExcluidas = !!cabecalhoConhecido(ABAS.ORGANIZACAO_CONTAS) || abaExiste(ABAS.ORGANIZACAO_CONTAS);
+  return e.guardaExcluidas;
+}
+
+/* As linhas da conta, da primeira à que ainda recebe. */
+function linhasDasExcluidas(usuario) {
+  var d = ABAS.ORGANIZACAO_CONTAS, prefixo = AREA_EXCLUIDAS + ':' + usuario.id + ':', ids = lerColuna(d, 'id');
+  return Object.keys(ids).filter(function (id) { return id.indexOf(prefixo) === 0; })
+    .map(function (id) { return { n: Number(id.slice(prefixo.length)) || 0, linha: ids[id] }; })
+    .sort(function (a, b) { return a.n - b.n; })
+    .map(function (x) { return { n: x.n, registro: lerLinha(d, x.linha) }; });
+}
+
+/* Quais destes já foram excluídos? Só DENTRO da trava, e depois de
+   concluirPendencia(). Também serve à importação e à criação de Pacotes
+   (HomebrewPacotes.gs), que têm o mesmo problema. */
+function excluidasEntre(usuario, ids) {
+  try {
+    if (!ids.length) return [];
+    if (!guardaExcluidas()) return ids.filter(function (id) { return !!cacheLer(chaveDeExcluida(id)); });
+    var todas = linhasDasExcluidas(usuario).map(function (l) { return dasCelulas(l.registro); }).join('') + '.';
+    return ids.filter(function (id) { return todas.indexOf('.' + digitalDaCriacao(id) + '.') >= 0; });
+  } catch (erro) { throw erro.recusa ? erro : recusaDaOrganizacao('organizacao_indisponivel', erro); }
+}
+function foiExcluida(usuario, id) { return excluidasEntre(usuario, [id]).length > 0; }
+
+/* Só DENTRO da trava. Repetir é seguro: a que já está lá não entra de novo.
+   Só vão as células que mudam, e uma impressão nunca fica partida entre duas
+   linhas. */
+function lembrarExcluidas(usuario, ids) {
+  if (!guardaExcluidas()) {
+    var marcas = {};
+    ids.forEach(function (id) { marcas[chaveDeExcluida(id)] = '1'; });
+    cacheGravarVarios(marcas, SEGUNDOS_EXCLUIDA);
+    return;
+  }
+  var d = ABAS.ORGANIZACAO_CONTAS, cabe = MAX_CELULA - 1, linhas = linhasDasExcluidas(usuario), ultima = linhas[linhas.length - 1], novas = [];
+  var ja = linhas.map(function (l) { return dasCelulas(l.registro); }).join('') + '.';
+  var faltam = ids.map(digitalDaCriacao).filter(function (x, i, todas) { return todas.indexOf(x) === i && ja.indexOf('.' + x + '.') < 0; });
+  function encher(texto) {
+    while (faltam.length && texto.length + 1 + faltam[0].length <= COLUNAS_DA_OPERACAO.length * cabe) texto += '.' + faltam.shift();
+    return texto;
+  }
+  if (!faltam.length) return;
+  if (ultima) {
+    var tinha = dasCelulas(ultima.registro), ficou = encher(tinha);
+    if (ficou !== tinha) atualizarCampos(d, emCelulas(ultima.registro, ficou), COLUNAS_DA_OPERACAO.slice(Math.floor(tinha.length / cabe), Math.floor((ficou.length - 1) / cabe) + 1));
+  }
+  while (faltam.length) {
+    novas.push(emCelulas({ id: [AREA_EXCLUIDAS, usuario.id, (ultima ? ultima.n : 0) + novas.length + 1].join(':'), ownerId: usuario.id, area: AREA_EXCLUIDAS, atualizadoEm: new Date().toISOString() }, encher('')));
+  }
+  if (novas.length) inserirLinhas(d, novas);
+}
+
+/* A coluna `resumo` de uma criação: o carimbo da linha e a versão leve do
+   conteúdo. Só vale para a linha que tem o mesmo carimbo; sem a coluna, sem
+   o módulo (HomebrewBiblioteca.gs) ou grande demais, fica vazia, e a lista
+   lê o conteúdo. */
+function carimboDoResumo(h) { return '|' + String(h.id).slice(0, 8) + '.' + (Number(h.rev) || 0) + '.' + Math.floor(new Date(h.atualizadoEm).getTime() / 1000) + '|'; }
+function comResumo(registro, dados) {
+  registro.resumo = '';
+  if (typeof RAMAHomebrewLeve === 'undefined' || !temColuna(ABAS.HOMEBREW, 'resumo')) return registro;
+  try {
+    var texto = carimboDoResumo(registro) + JSON.stringify(RAMAHomebrewLeve.de(dados));
+    if (texto.length <= MAX_CELULA) registro.resumo = texto;
+  } catch (erro) { console.warn('R.A.M.A.: resumo da criação não gravado: ' + erro); }
+  return registro;
+}
+
+/* O id do que nasce sai de quem pediu e da operação: o mesmo pedido, chegando
+   de novo, acha o que o primeiro criou. */
+function idDaCriacao(que, usuario, operacao) {
+  var h = sha256Hex(que + '|' + usuario.id + '|' + operacao);
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join('-');
+}
+function idDaCriacaoHomebrew(usuario, operacao) { return idDaCriacao('homebrew', usuario, operacao); }
+
 function acaoSalvarHomebrew(corpo, usuario) {
   var dados = corpo.dados;
+  var operacao = idDeOperacao(corpo.operacaoId);
+  var tentativa = corpo.tentativa === undefined ? 1 : Number(corpo.tentativa);
   if (!dados || typeof dados !== 'object') return { ok: false, erro: 'dados_invalidos' };
+  if (!(tentativa >= 1 && tentativa <= 99999 && tentativa % 1 === 0)) return { ok: false, erro: 'dados_invalidos' };
+  /* A versão da lista não é a criação inteira: gravá-la cortaria o resto. */
+  if (dados.leve) return { ok: false, erro: 'dados_invalidos', detalhe: 'leve' };
 
   var tipo = TIPOS_HOMEBREW.indexOf(dados.tipo) >= 0 ? dados.tipo : 'item';
   var nome = String(dados.nome || '').trim().slice(0, 120);
@@ -4121,41 +5600,74 @@ function acaoSalvarHomebrew(corpo, usuario) {
      chega sem o campo mantém a que tinha — e um registro novo nasce
      privado. */
   var visibilidade = dados.visibilidade === undefined ? null : visibilidadeDe(dados.visibilidade);
+  var novo = { dados: dados, json: json, tipo: tipo, nome: nome, visibilidade: visibilidade, operacao: operacao, tentativa: tentativa };
 
   return comTrava(function () {
+    /* Uma exclusão em conjunto deixada no meio pode incluir esta criação:
+       termina antes, para não levar junto o que se grava agora. */
+    if (bibliotecaPronta()) concluirPendencia(usuario, 'homebrew');
+
+    /* Só o DONO grava por cima: poder ler a pública de outra conta não é
+       poder editá-la. */
+    var linha = dados.id ? linhaLeve(ABAS.HOMEBREW, 'id', dados.id) : null, deOutra = !!linha && !meu(linha, usuario);
+    if (linha && !deOutra) return editarCriacao(lerLinha(ABAS.HOMEBREW, linha._linha), novo, corpo.base, usuario);
+    if (declarouVersao(corpo.base)) return { ok: false, erro: 'homebrew_excluido' };
+
+    var local = dados.id && !deOutra ? String(dados.id) : '';
+    var origem = operacao || (local ? 'id|' + local : '');
+    var id = origem ? idDaCriacaoHomebrew(usuario, origem) : novoId();
+    var criado = origem ? meuRegistro(ABAS.HOMEBREW, id, usuario) : null;
+    if (criado && !operacao && String(criado.dadosJson) !== json) { criado = null; id = novoId(); }
+    if (criado) return retomarCriacao(criado, novo);
+    if (origem && excluidasEntre(usuario, [id].concat(local || [])).length) return { ok: false, erro: 'homebrew_excluido' };
     var agora = new Date().toISOString();
 
-    /* meuRegistro, e não homebrewAlcancavel: editar um registro público
-       de OUTRA conta é exatamente o que não pode acontecer. Um id
-       alheio não vira atualização — vira registro novo sob quem pediu. */
-    var existente = dados.id ? meuRegistro(ABAS.HOMEBREW, dados.id, usuario) : null;
+    /* O vínculo antes do registro: se a gravação cair entre os dois, a
+       repetição ainda encontra tudo por fazer. Um vínculo sem registro não
+       aparece para ninguém. */
+    var pasta = corpo.pastaId ? guardarCriacaoNaPasta(id, corpo.pastaId, usuario, agora) : null;
 
-    if (existente) {
-      existente.tipo = tipo;
-      existente.nome = nome;
-      existente.visibilidade = visibilidade || visibilidadeDe(existente.visibilidade);
-      existente.atualizadoEm = agora;
-      existente.rev = (Number(existente.rev) || 0) + 1;
-      existente.dadosJson = json;
-      atualizarLinha(ABAS.HOMEBREW, existente._linha, existente);
-      return { ok: true, dados: { id: existente.id }, rev: existente.rev };
-    }
-
-    var id = novoId();
-    inserir(ABAS.HOMEBREW, {
+    ocuparLinhas(ABAS.HOMEBREW, [comResumo({
       id: id,
       ownerId: usuario.id,
       tipo: tipo,
       nome: nome,
-      visibilidade: visibilidade || VIS_PRIVADO,
+      /* A visibilidade que veio com o id de outra conta é a da original. */
+      visibilidade: deOutra ? VIS_PRIVADO : visibilidade || VIS_PRIVADO,
       criadoEm: agora,
       atualizadoEm: agora,
-      rev: 1,
+      rev: operacao ? tentativa : 1,
       dadosJson: json,
-    });
+    }, dados)]);
 
-    return { ok: true, dados: { id: id }, rev: 1 };
+    var saida = { ok: true, dados: { id: id, atualizadoEm: agora }, rev: operacao ? tentativa : 1 };
+    if (pasta) saida.pasta = pasta;
+    return saida;
   });
+}
+
+/* A pasta não impede a criação: sem ela, o conteúdo entra em "Sem pasta" e
+   a resposta diz por quê. Chamada dentro da trava, para um id que ainda
+   não tem registro. */
+function guardarCriacaoNaPasta(id, pastaId, usuario, agora) {
+  try {
+    if (!organizacaoPronta()) return { pastaId: null, erro: 'instalacao_incompleta' };
+    if (!minhaPasta(pastaId, usuario, 'homebrew')) return { pastaId: null, erro: 'pasta_nao_encontrada' };
+    var linha = linhaLeve(ABAS.PERSONAGENS_ORGANIZACAO, 'personagemId', id);
+    if (linha) {
+      linha.pastaId = pastaId;
+      linha.atualizadoEm = agora;
+      atualizarLinha(ABAS.PERSONAGENS_ORGANIZACAO, linha._linha, linha);
+    } else {
+      ocuparLinhas(ABAS.PERSONAGENS_ORGANIZACAO, [{
+        personagemId: id, ownerId: usuario.id, sistema: SISTEMA_VINCULO_HOMEBREW, pastaId: pastaId, atualizadoEm: agora,
+      }]);
+    }
+    return { pastaId: String(pastaId) };
+  } catch (erro) {
+    console.warn('R.A.M.A.: criação sem vínculo de pasta: ' + erro);
+    return { pastaId: null, erro: 'servidor_falhou' };
+  }
 }
 
 /* Ordem e Universal guardam itens no formato do RAMAFicha (arma,
@@ -4166,7 +5678,7 @@ var GRUPOS_DE_HOMEBREW = ['item', 'habilidade', 'estrutural'];
 /* v9.8: os tipos estruturais que cada sistema já sabe usar de verdade
    (v9.9: Ordem ganhou origem e trilha; v9.10: Tormenta20, raça; v9.11: origem e divindade; v9.12: classe; v9.17: Goblins, ocupação e descritor; v9.18: BRUTAL, arquétipo e estilo; v9.19: Oblívio, papel, motivação, mazela e fardo; v9.20: Vampiro, clã, predador, disciplina e vantagem; v9.21: Ordem II, perfil e ocupação). */
 /* Schema 41: a Universal ganhou o modelo de progressão personalizada. */
-var ESTRUTURAIS_POR_SISTEMA = { universal: ['progressao'], ordem: ['classe', 'elemento', 'origem', 'trilha'], tormenta20: ['raca', 'origem', 'divindade', 'classe'], goblins: ['ocupacao', 'descritor', 'pokepraga', 'receita'], brutal: ['arquetipo', 'estilo', 'assassino', 'ameaca', 'apavoro'], oblivio: ['papel', 'motivacao', 'mazela', 'fardo'], vampiro: ['cla', 'predador', 'disciplina', 'vantagem', 'conhecimento'], ordem2: ['perfil', 'ocupacao'] };
+var ESTRUTURAIS_POR_SISTEMA = { universal: ['progressao'], ordem: ['classe', 'elemento', 'origem', 'trilha'], tormenta20: ['raca', 'origem', 'divindade', 'classe'], goblins: ['ocupacao', 'descritor', 'pokepraga', 'receita'], brutal: ['arquetipo', 'estilo', 'assassino', 'ameaca', 'apavoro'], oblivio: ['papel', 'motivacao', 'mazela', 'fardo'], vampiro: ['cla', 'predador', 'disciplina', 'vantagem', 'conhecimento'], ordem2: ['perfil', 'vocacao', 'ocupacao'], hda: ['defeito', 'estado', 'acao'] };
 function conferirModeloDeHomebrew(dados, tipoPedido) {
   var m = dados.modelo;
   if (!m || typeof m !== 'object' || Array.isArray(m)) return { ok: false, erro: 'dados_invalidos', detalhe: 'modelo' };
@@ -4190,23 +5702,53 @@ function conferirModeloDeHomebrew(dados, tipoPedido) {
   return { ok: true, tipo: tipo };
 }
 
+/* `visto` (opcional): o `atualizadoEm` do que a pessoa conferiu antes de
+   confirmar. Se a criação já é outra, nada sai. */
 function acaoExcluirHomebrew(corpo, usuario) {
+  if (bibliotecaPronta()) return excluirUmaDaBiblioteca(corpo.homebrewId, usuario, corpo.visto);
   return comTrava(function () {
-    var registro = meuRegistro(ABAS.HOMEBREW, corpo.homebrewId, usuario);
-    if (!registro) return { ok: false, erro: 'nao_encontrado' };
+    var registro = linhaLeve(ABAS.HOMEBREW, 'id', corpo.homebrewId);
+    if (!meu(registro, usuario)) return { ok: false, erro: 'nao_encontrado' };
+    var mudou = criacaoMudou(registro, corpo.visto);
+    if (mudou) return mudou;
 
-    apagarLinha(ABAS.HOMEBREW, registro._linha);
+    /* Sem o motor não há anotação, e a criação é a ÚLTIMA a sair: se a
+       execução parar no meio, ela continua na lista, e excluir de novo
+       termina. */
+    lembrarExcluidas(usuario, [String(registro.id)]);
+    SpreadsheetApp.flush();
 
-    /* A imagem mora em outra aba e não some sozinha. Deixá-la para trás
-       encheria a planilha de linhas órfãs que ninguém mais consegue
-       alcançar nem apagar pela interface. */
-    var imagem = linhaLeve(ABAS.CRIATURAS_IMAGENS, 'criaturaId', corpo.homebrewId);
-    if (imagem && String(imagem.ownerId) === String(usuario.id)) {
-      apagarLinha(ABAS.CRIATURAS_IMAGENS, imagem._linha);
+    /* O vínculo com a pasta. Falhar aqui não impede a exclusão: uma linha
+       órfã não aparece para ninguém. */
+    try {
+      if (organizacaoPronta()) {
+        var vinculo = linhaLeve(ABAS.PERSONAGENS_ORGANIZACAO, 'personagemId', registro.id);
+        if (meu(vinculo, usuario)) esvaziarLinhas(ABAS.PERSONAGENS_ORGANIZACAO, [vinculo._linha]);
+      }
+    } catch (erro) {
+      console.warn('R.A.M.A.: vínculo de pasta não apagado: ' + erro);
     }
-
+    apagarCriacoes(usuario, [String(registro.id)]);
     return { ok: true };
   });
+}
+
+/* Tira as criações desta conta e as imagens delas. É a mesma exclusão para
+   uma e para um conjunto; a impressão digital (lembrarExcluidas) e o vínculo
+   com a pasta são de quem chama. Só DENTRO da trava. Repetir é seguro: quem
+   já saiu não é encontrado. */
+function apagarCriacoes(usuario, ids) {
+  var saem = {};
+  ids.forEach(function (id) { saem[String(id)] = saem[chaveDaRetirada(id)] = true; });
+  function linhasDe(definicao, coluna) {
+    return lerLeves(definicao).filter(function (l) { return saem[String(l[coluna])] && meu(l, usuario); }).map(function (l) { return l._linha; });
+  }
+
+  /* A imagem mora em outra aba e não some sozinha. Deixá-la para trás
+     encheria a planilha de linhas órfãs que ninguém mais consegue
+     alcançar nem apagar pela interface. */
+  esvaziarLinhas(ABAS.CRIATURAS_IMAGENS, linhasDe(ABAS.CRIATURAS_IMAGENS, 'criaturaId'));
+  esvaziarLinhas(ABAS.HOMEBREW, linhasDe(ABAS.HOMEBREW, 'id'));
 }
 
 /* =====================================================================
@@ -4215,21 +5757,59 @@ function acaoExcluirHomebrew(corpo, usuario) {
    Mesma arquitetura da foto de personagem: fora do dadosJson, porque é
    o campo mais pesado e o que menos muda. Ler é permitido a quem
    alcança a criatura (dono ou pública); gravar, só ao dono.
+
+   A IMAGEM TEM VERSÃO, E A FALTA DELA TAMBÉM. Pôr, trocar e tirar são
+   decisões, e cada uma tem a hora em que entrou. Quem decide diz a versão
+   que tinha na frente (`visto`): a da imagem, a da retirada, ou "", que é
+   "nunca houve nenhuma". Sem a hora da retirada, uma criação cuja imagem
+   foi tirada seria igual a uma que nunca teve, e o primeiro envio, chegando
+   de novo, a poria de volta. Quem abre o editor DEPOIS lê a versão da
+   retirada, e pode pôr outra.
+
+   Uma imagem retirada antes de existir esta linha não deixou nada, e não se
+   distingue da que nunca houve.
    ===================================================================== */
 
-function acaoLerImagemCriatura(corpo, usuario) {
-  var registro = acharPor(ABAS.HOMEBREW, 'id', corpo.criaturaId);
-  if (!homebrewAlcancavel(registro, usuario)) return { ok: false, erro: 'nao_encontrado' };
+function chaveDaRetirada(id) { return String(id) + '#retirada'; }
 
-  var imagem = acharPor(ABAS.CRIATURAS_IMAGENS, 'criaturaId', corpo.criaturaId);
-  return { ok: true, dados: { imagem: imagemDe(imagem, 'imagem') } };
+/* As duas linhas que uma criação pode ter aqui: { imagem, retirada }. Se as
+   duas existirem, vale a imagem. */
+function linhasDaImagem(id) {
+  var saida = { imagem: null, retirada: null }, chaves = {};
+  chaves[String(id)] = 'imagem';
+  chaves[chaveDaRetirada(id)] = 'retirada';
+  lerLeves(ABAS.CRIATURAS_IMAGENS).forEach(function (l) {
+    var qual = chaves[String(l.criaturaId)];
+    if (qual && !saida[qual]) saida[qual] = l;
+  });
+  return saida;
+}
+function versaoDaImagem(linhas) {
+  var atual = linhas.imagem || linhas.retirada;
+  return atual ? String(lerCelulas(ABAS.CRIATURAS_IMAGENS, [atual], 'atualizadoEm')[atual._linha] || '') : '';
+}
+
+function acaoLerImagemCriatura(corpo, usuario) {
+  if (!homebrewAlcancavel(linhaLeve(ABAS.HOMEBREW, 'id', corpo.criaturaId), usuario)) return { ok: false, erro: 'nao_encontrado' };
+
+  var imagem = acharImagem(ABAS.CRIATURAS_IMAGENS, 'criaturaId', corpo.criaturaId);
+  if (!imagem) return { ok: true, dados: { imagem: '', versao: versaoDaImagem(linhasDaImagem(corpo.criaturaId)) } };
+  return { ok: true, dados: { imagem: imagemDe(imagem, 'imagem'), versao: String(imagem.atualizadoEm || '') } };
 }
 
 /* v9.14: vale para a imagem de qualquer criação do Homebrew (retrato,
    ilustração ou símbolo) — a permissão é a do registro: só o dono grava.
-   `miniatura` (opcional) é a versão pequena das listas; imagem vazia
-   REMOVE a linha. Uma miniatura sem a coluna (setupRama não rodou) é só
-   ignorada: a lista cai na imagem inteira, como os retratos antigos. */
+   `miniatura` (opcional) é a versão pequena das listas; imagem vazia a
+   RETIRA. Uma miniatura sem a coluna (setupRama não rodou) é só ignorada:
+   a lista cai na imagem inteira, como os retratos antigos.
+
+   `visto` (opcional) é a versão que a pessoa tinha na frente. Se a de agora
+   é outra, ela fica, e volta `imagem_mudou` (`removida`: a de agora é
+   nenhuma): um envio atrasado não troca, não apaga e não traz de volta. Se o
+   que se pede já é o que está lá, é o mesmo pedido chegando de novo.
+
+   Sem `visto` nem `soSeNaoHouver` (uma página da v10.0), vale o último
+   pedido que chegar: ele não diz sobre o que foi decidido. */
 var MAX_MINIATURA_HOMEBREW = 16000;
 
 function acaoSalvarImagemCriatura(corpo, usuario) {
@@ -4241,33 +5821,40 @@ function acaoSalvarImagemCriatura(corpo, usuario) {
   if (miniatura && (miniatura.indexOf('data:image/') !== 0 || miniatura.length > MAX_MINIATURA_HOMEBREW)) return { ok: false, erro: 'dados_invalidos' };
 
   return comTrava(function () {
-    var registro = meuRegistro(ABAS.HOMEBREW, corpo.criaturaId, usuario);
-    if (!registro) return { ok: false, erro: 'nao_encontrado' };
+    if (bibliotecaPronta()) concluirPendencia(usuario, 'homebrew');
+    var registro = linhaLeve(ABAS.HOMEBREW, 'id', corpo.criaturaId);
+    if (!meu(registro, usuario)) return { ok: false, erro: 'nao_encontrado' };
 
-    var agora = new Date().toISOString();
-    var existente = linhaLeve(ABAS.CRIATURAS_IMAGENS, 'criaturaId', corpo.criaturaId);
-    var comMiniatura = temColuna(ABAS.CRIATURAS_IMAGENS, 'miniatura');
+    var linhas = linhasDaImagem(corpo.criaturaId), atual = linhas.imagem || linhas.retirada, versao = versaoDaImagem(linhas);
+    function gravada() { return linhas.imagem ? String(imagemDe(lerLinha(ABAS.CRIATURAS_IMAGENS, linhas.imagem._linha), 'imagem') || '') : ''; }
+    function comoEsta(mais) { return Object.assign({ atualizadoEm: versao }, linhas.imagem ? {} : { removida: true }, mais); }
 
-    if (!imagem) {
-      if (existente) apagarLinha(ABAS.CRIATURAS_IMAGENS, existente._linha);
-      return { ok: true, dados: { removida: true } };
+    if (corpo.visto !== undefined && instanteDe(corpo.visto) !== instanteDe(versao)) {
+      if (gravada() === imagem) return { ok: true, repetida: true, dados: comoEsta() };
+      return { ok: false, erro: 'imagem_mudou', dados: { versao: versao, removida: !linhas.imagem } };
     }
-
-    if (existente) {
-      existente.ownerId = usuario.id;
-      existente.atualizadoEm = agora;
-      var colunasCriatura = aplicarImagem(ABAS.CRIATURAS_IMAGENS, existente, 'imagem', imagem);
-      if (!colunasCriatura) return { ok: false, erro: 'instalacao_incompleta', detalhe: 'imagemCont' };
-      if (comMiniatura) { existente.miniatura = miniatura; colunasCriatura = colunasCriatura.concat(['miniatura']); }
-      atualizarCampos(ABAS.CRIATURAS_IMAGENS, existente, ['ownerId', 'atualizadoEm'].concat(colunasCriatura));
-    } else {
-      var novaImagem = { criaturaId: corpo.criaturaId, ownerId: usuario.id, atualizadoEm: agora };
-      if (!aplicarImagem(ABAS.CRIATURAS_IMAGENS, novaImagem, 'imagem', imagem)) return { ok: false, erro: 'instalacao_incompleta', detalhe: 'imagemCont' };
-      if (comMiniatura) novaImagem.miniatura = miniatura;
-      inserir(ABAS.CRIATURAS_IMAGENS, novaImagem);
+    /* A imagem que acompanha uma CRIAÇÃO só entra onde ninguém decidiu nada
+       ainda: uma retomada, ou um envio atrasado, não troca a que a pessoa
+       pôs depois nem traz de volta a que ela tirou. */
+    if (imagem && atual && corpo.soSeNaoHouver === true) {
+      var ficou = gravada();
+      if (ficou || !linhas.imagem) return { ok: true, dados: comoEsta({ mantida: ficou !== imagem }) };
     }
+    /* Tirar a que já foi tirada não é outra decisão. */
+    if (!imagem && atual && !linhas.imagem) return { ok: true, repetida: true, dados: comoEsta() };
 
-    return { ok: true, dados: { atualizadoEm: agora } };
+    /* Pôr, trocar e tirar gravam UMA linha, inteira e numa vez só: parada no
+       meio, a execução deixa a decisão de antes ou a de agora. */
+    var agora = agoraDepoisDe({ atualizadoEm: versao });
+    var nova = { criaturaId: imagem ? String(corpo.criaturaId) : chaveDaRetirada(corpo.criaturaId), ownerId: usuario.id, atualizadoEm: agora };
+    if (imagem) {
+      if (!aplicarImagem(ABAS.CRIATURAS_IMAGENS, nova, 'imagem', imagem)) return { ok: false, erro: 'instalacao_incompleta', detalhe: 'imagemCont' };
+      if (temColuna(ABAS.CRIATURAS_IMAGENS, 'miniatura')) nova.miniatura = miniatura;
+    }
+    if (atual) gravarRegistros(ABAS.CRIATURAS_IMAGENS, atual._linha, [nova]);
+    else ocuparLinhas(ABAS.CRIATURAS_IMAGENS, [nova]);
+    if (linhas.imagem && linhas.retirada) esvaziarLinhas(ABAS.CRIATURAS_IMAGENS, [linhas.retirada._linha]);
+    return { ok: true, dados: imagem ? { atualizadoEm: agora } : { atualizadoEm: agora, removida: true } };
   });
 }
 
@@ -4285,13 +5872,10 @@ function acaoLerMiniaturasHomebrew(corpo, usuario) {
   var linhas = lerLeves(ABAS.CRIATURAS_IMAGENS).filter(function (l) { return permitidos[String(l.criaturaId)]; });
   var saida = {};
   if (!linhas.length) return { ok: true, dados: saida };
-  var minis = temColuna(ABAS.CRIATURAS_IMAGENS, 'miniatura') ? lerCelulas(ABAS.CRIATURAS_IMAGENS, linhas, 'miniatura') : {};
-  var semMini = linhas.filter(function (l) { return !minis[l._linha]; });
-  var inteiras = semMini.length ? imagensDasLinhas(ABAS.CRIATURAS_IMAGENS, semMini, 'imagem') : {};
-  var datas = lerCelulas(ABAS.CRIATURAS_IMAGENS, linhas, 'atualizadoEm');
+  var imagens = miniaturasComVersao(ABAS.CRIATURAS_IMAGENS, linhas);
   linhas.forEach(function (l) {
-    var m = String(minis[l._linha] || inteiras[l._linha] || '');
-    if (m) saida[String(l.criaturaId)] = { miniatura: m, versao: String(datas[l._linha] || '') };
+    var m = imagens[l._linha];
+    if (m.imagem) saida[String(l.criaturaId)] = { miniatura: m.imagem, versao: m.versao };
   });
   return { ok: true, dados: saida };
 }
@@ -4333,7 +5917,7 @@ function acaoSalvarPerfil(corpo, usuario) {
     return { ok: false, erro: 'dados_invalidos' };
   }
 
-  return comTrava(function () {
+  var gravado = comTrava(function () {
     var agora = new Date().toISOString();
     var preferenciasGravadas = null;
 
@@ -4379,6 +5963,8 @@ function acaoSalvarPerfil(corpo, usuario) {
 
     return preferenciasGravadas ? { ok: true, preferencias: preferenciasGravadas } : { ok: true };
   });
+  if (gravado.ok && dados.nome !== undefined) esquecerNomeNasSessoes(usuario.id);
+  return gravado;
 }
 
 /* =====================================================================
@@ -4459,9 +6045,17 @@ function setupRama() {
   var arquivo = planilha();
   var relatorio = [];
 
+  var todasNovas = true;
   Object.keys(ABAS).forEach(function (chave) {
-    relatorio.push(estruturarAba(ABAS[chave], arquivo).texto);
+    var feita = estruturarAba(ABAS[chave], arquivo);
+    if (!feita.criada) todasNovas = false;
+    relatorio.push(feita.texto);
   });
+  /* As contagens abaixo podem ler pelo serviço avançado, que não enxerga o
+     que ainda não foi enviado. */
+  SpreadsheetApp.flush();
+  /* Numa instalação nova não há texto de antes para recuperar. */
+  if (todasNovas) anotarTextosConferidos();
 
   /* A aba padrão vazia que toda planilha nova traz só atrapalha. Sai,
      mas apenas se estiver realmente vazia. */
@@ -4532,16 +6126,20 @@ function setupRama() {
       ' — as outras entram na próxima listagem de cada conta, ou de uma vez com indexarPersonagens()');
   } catch (erro) { /* aba recém-criada, nada a contar */ }
 
+  relatorio.push(migrarOrganizacoesAntigas());
+  if (typeof prepararBiblioteca === 'function') relatorio.push(prepararBiblioteca());
+
   var texto = 'R.A.M.A. — setup\n\n' + relatorio.join('\n');
   console.log(texto);
   return texto;
 }
 
 /* Uma aba no lugar: criada se faltar, com as colunas que faltarem no fim.
-   Só acrescenta. Devolve { mudou, texto }. */
+   Só acrescenta. Devolve { mudou, criada, texto }. */
 function estruturarAba(definicao, arquivo) {
   var folha = arquivo.getSheetByName(definicao.nome);
   var mudou = true;
+  var criada = !folha;
   var texto;
 
   if (!folha) {
@@ -4575,9 +6173,10 @@ function estruturarAba(definicao, arquivo) {
 
   /* As colunas de texto puro — o conteúdo dos blocos de ficha (v2.15).
      O formato "@" faz a planilha guardar o que chega sem converter em
-     número, data ou fórmula. É defesa a mais: cada bloco já vai entre
-     marcadores e é conferido por SHA-256. Aplicar de novo não muda nada,
-     então roda sempre, inclusive numa aba que já existia. */
+     número ou data; fórmula, ele não garante (Dados.gs, "O QUE É TEXTO
+     CONTINUA TEXTO"). É defesa a mais: cada bloco já vai entre marcadores
+     e é conferido por SHA-256. Aplicar de novo não muda nada, então roda
+     sempre, inclusive numa aba que já existia. */
   if (definicao.somenteTexto) {
     var nomes = folha.getRange(1, 1, 1, Math.max(folha.getLastColumn(), 1)).getValues()[0]
       .map(function (v) { return String(v).trim(); });
@@ -4587,7 +6186,7 @@ function estruturarAba(definicao, arquivo) {
     });
   }
 
-  return { mudou: mudou, texto: texto };
+  return { mudou: mudou, criada: criada, texto: texto };
 }
 
 /* ---------------------------------------------------------------------
@@ -4678,11 +6277,15 @@ function criarUsuario(usuario, nome, senha) {
   if (texto.length < 8) {
     throw new Error('A senha precisa de pelo menos 8 caracteres.');
   }
-  if (acharPor(ABAS.USUARIOS, 'usuario', login)) {
-    throw new Error('Já existe um usuário com esse nome.');
+  var credencial = credencialNova(texto);
+  var feito = comTrava(function () {
+    if (acharPor(ABAS.USUARIOS, 'usuario', login)) return { ok: false, erro: 'repetido' };
+    inserirConta(novoId(), login, nome, credencial);
+    return { ok: true };
+  });
+  if (!feito.ok) {
+    throw new Error(feito.erro === 'ocupado' ? 'A planilha está ocupada com outra gravação. Rode de novo em instantes.' : 'Já existe um usuário com esse nome.');
   }
-
-  inserirConta(novoId(), login, nome, credencialNova(texto));
 
   var ok = 'Usuário "' + login + '" criado. Apague a senha deste editor depois de rodar.';
   console.log(ok);
@@ -4809,6 +6412,7 @@ function conferirInstalacao() {
   var achados = { problemas: [], avisos: [] };
   conferirServidor(achados);
   conferirAbas(Object.keys(ABAS), achados);
+  conferirTextos(Object.keys(ABAS), achados);
   conferirContas(achados);
   conferirArmazenamento(achados);
   var problemas = achados.problemas;
@@ -4846,6 +6450,12 @@ function conferirServidor(a) {
         avisos.push(s.arquivo + ' não está no projeto — as fichas de ' + s.nome + ' abrem e gravam, mas as ferramentas de mesa de ' + s.nome + ' respondem acao_desconhecida.');
       }
     });
+  }
+  if (!textosConferidos()) {
+    avisos.push('Falta rodar recuperarTextosDeFormulas() no editor, uma vez, depois de publicar esta versão. Até lá nada se perde, mas cada gravação confere se há fórmula antiga na linha.');
+  }
+  if (typeof aplicarNaBiblioteca !== 'function') {
+    avisos.push('HomebrewBiblioteca.gs não está no projeto — a biblioteca de Homebrew fica com pastas de um nível, sem favoritos nem ações em conjunto.');
   }
 
   try {
@@ -4891,8 +6501,444 @@ function conferirAbas(chaves, a) {
           recuperadas.join(', ') + '. O dado continua sendo lido pela posição, mas rode ' +
           'setupRama() para acertar o cabeçalho.');
       }
-    } catch (erro) { /* aba ausente, já reportada acima */ }
+    } catch (erro) { naoConferida(chave, erro, a); }
   });
+}
+
+/* A aba que falta já foi reportada. Uma leitura que falhou, não: calada, ela
+   passaria por "está tudo certo". */
+function naoConferida(chave, erro, a) {
+  var existe = true;
+  try { existe = abaExiste(ABAS[chave]); } catch (semResposta) { /* não se sabe: diz abaixo */ }
+  if (existe) a.problemas.push('A aba ' + ABAS[chave].nome + ' não pôde ser conferida agora: ' + erro.message + ' Rode de novo.');
+}
+
+/* O QUE A PLANILHA CONVERTEU ANTES DE OS TEXTOS SEREM PROTEGIDOS (v10.0 e
+   anteriores). Só lê, e só conta: a aba, a coluna e quantos, nunca o que está
+   escrito.
+
+     fórmulas        a expressão ainda está na célula, e
+                     recuperarTextosDeFormulas() a devolve como texto
+     número, data,   o original se perdeu ("0042" virou 42), e ninguém o
+     lógico          adivinha: fica como está até quem escreveu escrever de
+                     novo. A ficha e a criação guardam o nome também no
+                     conteúdo, e se acertam quando forem salvas
+     dúvidas         já é texto, e pode não ser o que a pessoa digitou:
+                     "=+2 de Defesa" é o que sobra tanto de "+2 de Defesa"
+                     quanto dele mesmo. Sai da conta o que o conteúdo do
+                     mesmo registro confirma */
+function contarTextosConvertidos(chaves) {
+  var itens = [], porColuna = {};
+  (chaves || Object.keys(ABAS)).forEach(function (chave) {
+    if (!abaExiste(ABAS[chave])) return;
+    textosParaTratar(ABAS[chave]).forEach(function (x) {
+      var onde = ABAS[chave].nome + '.' + x.coluna;
+      if (!porColuna[onde]) itens.push(porColuna[onde] = { aba: ABAS[chave].nome, coluna: x.coluna, formulas: 0, numeros: 0, datas: 0, logicos: 0, duvidas: 0 });
+      porColuna[onde][x.tipo]++;
+    });
+  });
+  return { itens: itens };
+}
+
+/* Os de textosConvertidos(), com `sabido`: o que o conteúdo do mesmo registro
+   diz do campo, procurado só para as expressões ambíguas. O texto que ele
+   confirma não é mais dúvida, e sai da lista. */
+function textosParaTratar(definicao) {
+  var achados = textosConvertidos(definicao);
+  var ambiguos = achados.filter(function (x) { return (x.tipo === 'formulas' || x.tipo === 'duvidas') && textoDuvidoso(x.formula); });
+  if (!ambiguos.length) return achados;
+  var conteudos = conteudoDasLinhas(definicao, ambiguos.map(function (x) { return x.linha; }));
+  ambiguos.forEach(function (x) { x.sabido = campoDoConteudo(conteudos[x.linha], x.coluna); });
+  return achados.filter(function (x) { return x.tipo !== 'duvidas' || x.sabido !== x.formula; });
+}
+
+/* O conteúdo em JSON dos registros destas linhas: { linha: objeto }. Vazio
+   nas abas que não guardam o campo em outro lugar. Uma falha de leitura
+   sobe: tomada por "não há outra fonte", ela deixaria a dúvida para sempre. */
+function conteudoDasLinhas(definicao, linhas) {
+  var saida = {}, daFicha = definicao === ABAS.PERSONAGENS;
+  if (!daFicha && !temColuna(definicao, 'dadosJson')) return saida;
+  var registros = lerLeves(definicao).filter(function (r) { return linhas.indexOf(r._linha) >= 0; });
+  var fichas = daFicha ? lerFichasDosPersonagens(registros) : null, celulas = daFicha ? null : lerCelulas(definicao, registros, 'dadosJson');
+  registros.forEach(function (r) {
+    var f = daFicha ? fichas[r.id] : null;
+    saida[r._linha] = daFicha ? (f && f.ok ? f.ficha : null) : lerJson(celulas[r._linha], null);
+  });
+  return saida;
+}
+
+function conferirTextos(chaves, a) {
+  var formulas = [], perdidos = [], duvidas = [];
+  chaves.forEach(function (chave) {
+    try {
+      contarTextosConvertidos([chave]).itens.forEach(function (x) {
+        var outros = x.numeros + x.datas + x.logicos;
+        if (x.formulas) formulas.push(x.aba + '.' + x.coluna + ' (' + x.formulas + ')');
+        if (outros) perdidos.push(x.aba + '.' + x.coluna + ' (' + outros + ')');
+        if (x.duvidas) duvidas.push(x.aba + '.' + x.coluna + ' (' + x.duvidas + ')');
+      });
+    } catch (erro) { naoConferida(chave, erro, a); }
+  });
+  if (formulas.length) {
+    a.problemas.push('Textos que a planilha guarda como fórmula: ' + formulas.join(', ') +
+      '. Rode recuperarTextosDeFormulas() no editor para que voltem a ser texto.');
+  }
+  if (perdidos.length) {
+    a.avisos.push('Textos que a planilha já tinha convertido em número, data ou verdadeiro/falso: ' + perdidos.join(', ') +
+      '. O original não existe mais, e nada foi mudado. Fichas e criações se acertam quando forem salvas; nos outros, quem escreveu precisa escrever de novo.');
+  }
+  if (duvidas.length) {
+    a.avisos.push('Textos para conferir com quem escreveu: ' + duvidas.join(', ') + '. ' + POR_QUE_CONFERIR);
+  }
+}
+var POR_QUE_CONFERIR = 'Começam por “=”. Os de antes da proteção podem ter sido digitados sem o sinal ("+2" e "=+2" ficavam iguais na planilha) ou citar uma célula ou função que ela reescreveu. Nada foi tirado deles. Se foi assim que a pessoa escreveu, está certo.';
+
+/* ---------------------------------------------------------------------
+   recuperarTextosDeFormulas()
+   Os textos que viraram fórmula ("=Luz do Farol", "+2 de Defesa") voltam a
+   ser texto. À MÃO, uma vez, depois de publicar a atualização: nenhuma
+   página, nem o setupRama(), faz isto sozinho.
+
+   Só toca nas células de texto que hoje são fórmula. O que virou número,
+   data ou verdadeiro/falso fica como está. Cada fórmula vira texto INTEIRA,
+   com o "=": quando ele pode não ter sido digitado, só sai se o conteúdo do
+   mesmo registro disser qual era o texto (Dados.gs, "O QUE VOLTA, E O QUE
+   NÃO SE SABE"). Sem isso, o texto fica como a planilha o tem e entra na
+   lista para conferir com quem escreveu.
+
+   Um punhado por vez na trava, para não segurar quem está jogando. Se parar
+   no meio, o que foi feito está feito: rode de novo e continua do que falta.
+   Terminando sem sobrar fórmula, as gravações deixam de procurar por elas.
+   --------------------------------------------------------------------- */
+var FORMULAS_POR_VEZ = 40;
+
+/* Uma aba. { recuperadas, confirmadas, restam, duvidas: [{ coluna, linha }] } */
+function recuperarNaAba(definicao, ate) {
+  var saida = { recuperadas: 0, confirmadas: 0, restam: 0, duvidas: [] }, achados = textosParaTratar(definicao);
+  function formulas() { return achados.filter(function (x) { return x.tipo === 'formulas'; }); }
+  for (var antes = Infinity; (saida.restam = formulas().length); antes = saida.restam, achados = textosParaTratar(definicao)) {
+    var r = saida.restam < antes && Date.now() < ate ? comTrava(function () {
+      achados = textosParaTratar(definicao);
+      var estas = formulas().slice(0, FORMULAS_POR_VEZ), confirmadas = 0;
+      estas.forEach(function (x) {
+        if (textoDuvidoso(x.formula) && (x.sabido === x.formula || textoDaFormula(x.formula, x.sabido) !== x.formula)) confirmadas++;
+        gravarFaixa(definicao, aba(definicao), x.linha, x.posicao, [[textoDaFormula(x.formula, x.sabido)]], true);
+      });
+      invalidar(definicao);
+      return { ok: true, feitas: estas.length, confirmadas: confirmadas };
+    }) : { ok: false };
+    if (!r.ok) break;
+    saida.recuperadas += r.feitas;
+    saida.confirmadas += r.confirmadas;
+  }
+  saida.duvidas = achados.filter(function (x) { return x.tipo === 'duvidas'; }).map(function (x) { return { coluna: x.coluna, linha: x.linha }; });
+  return saida;
+}
+
+function recuperarTextosDeFormulas() {
+  reiniciarExecucao();
+  var ate = Date.now() + 4 * 60 * 1000, recuperadas = 0, confirmadas = 0, faltam = [], onde = {}, duvidosas = 0;
+
+  Object.keys(ABAS).forEach(function (chave) {
+    var definicao = ABAS[chave];
+    if (!abaExiste(definicao)) return;
+    var r = recuperarNaAba(definicao, ate);
+    recuperadas += r.recuperadas;
+    confirmadas += r.confirmadas;
+    if (r.restam) faltam.push(definicao.nome + ' (' + r.restam + ')');
+    duvidosas += r.duvidas.length;
+    r.duvidas.forEach(function (x) { var c = definicao.nome + '.' + x.coluna; (onde[c] = onde[c] || []).push(x.linha); });
+  });
+
+  /* O nome de uma conta também mora no cache das sessões. */
+  if (recuperadas) avancarEpoca();
+  if (!faltam.length) anotarTextosConferidos();
+  var texto = 'R.A.M.A. — ' + recuperadas + ' texto(s) que eram fórmula voltaram a ser texto' +
+    (confirmadas ? ', ' + confirmadas + ' deles confirmado(s) pelo conteúdo da ficha ou da criação' : '') + '.' +
+    (faltam.length ? ' Ainda falta em ' + faltam.join(', ') + ': rode de novo.' : ' Não falta nenhum.') +
+    (duvidosas ? '\n' + duvidosas + ' para conferir com quem escreveu: ' + Object.keys(onde).map(function (c) {
+      return c + ', linha' + (onde[c].length > 1 ? 's ' : ' ') + onde[c].slice(0, 20).join(', ') + (onde[c].length > 20 ? ' e mais ' + (onde[c].length - 20) : '');
+    }).join('; ') + '. ' + POR_QUE_CONFERIR : '');
+  console.log(texto);
+  return { recuperadas: recuperadas, confirmadas: confirmadas, duvidosas: duvidosas, faltam: faltam, texto: texto };
+}
+
+/* ---------------------------------------------------------------------
+   testarPlanilha()
+   Confere, no Google de verdade, o que o simulador do projeto só imita. O
+   registro separa o que é defeito daqui do que é só o Google lendo um texto
+   de outro jeito:
+
+     1 proteção     um texto volta igual ao que foi escrito, por todos os
+                    caminhos de gravação, também na célula que acabou de
+                    guardar um texto de outro tipo. Diferença aqui REPROVA
+     2 linha certa  uma linha que muda de lugar no meio da leitura não
+                    devolve o conteúdo de outra. REPROVA
+     3 caminhos     por onde se leu de verdade
+     4 sem proteção o que esta planilha faz com um texto cru, como a v10.0
+                    gravava. É OBSERVAÇÃO: diferente do simulador não é
+                    defeito
+     5 diagnóstico  achou exatamente o que a planilha converteu. REPROVA
+     6 recuperação  cada fórmula virou texto, inteira, e uma vez só. REPROVA
+     7 ambíguos     textos diferentes que a planilha guardou iguais
+
+   Num PROJETO DE TESTE, com uma planilha de teste: pode ser uma vazia, com
+   "teste" ou "cópia" no nome. Cria uma aba com nome próprio, com exemplos
+   inventados, e apaga essa, e só essa, no fim. O passo a passo está em
+   docs/DATABASE.md.
+   --------------------------------------------------------------------- */
+var ABA_DE_TESTE = {
+  nome: 'RAMA_TESTE',
+  colunas: ['id', 'nome', 'ordem', 'ligado', 'criadoEm', 'marcado', 'conteudo'],
+  chave: 'id', leves: 6, pesadas: ['conteudo'], numeros: ['ordem'], logicos: ['ligado'], somenteTexto: ['marcado'],
+};
+var TEXTOS_DE_TESTE = ['0042', '=Luz do Farol', '=1+1', '=', '+2 de Defesa', '+1', '-1 de Penalidade', '-', '@FOR', '1d20 + @FOR', '001/2026', '01/02',
+  '3-4', '12:30', '1E10', '1,5', '1.5', '50%', 'R$ 10', 'TRUE', 'verdadeiro', 'Maio 2026', "'Relíquias", "''", '#REF!', '#ERROR!', ' com espaços ', 'duas\nlinhas', 'Espada — Edição 02',
+  '=+2 de Defesa', '=@FOR', '="Luz"', "'0042", "'=1+1", 'FALSE', '{"chave": 1}', '|barra'];
+/* Na mesma célula, um atrás do outro. */
+var SEQUENCIA_DE_TESTE = ['0042', '+2 de Defesa', '0042', '01/02', "'Relíquias", 'TRUE', '=1+1', '50%', 'Normal', '0042'];
+/* O texto cru, e o que o simulador do projeto supõe que ele vira. */
+var TEXTOS_SEM_PROTECAO = [['0042', 'numeros'], ['01/02', 'datas'], ['50%', 'numeros'], ['TRUE', 'logicos'], ['Relíquias', ''], ["'Relíquias", ''], ['=Luz do Farol', 'formulas'], ['=1+1', 'formulas'], ['="Luz"', 'formulas'],
+  ['+2 de Defesa', 'formulas'], ['=+2 de Defesa', 'formulas'], ['-Força', 'formulas'], ['=-Força', 'formulas'], ['@FOR', 'formulas'], ['=@FOR', 'formulas']];
+var NOMES_DOS_TIPOS = { formulas: 'fórmula', numeros: 'número', datas: 'data', logicos: 'verdadeiro/falso', '': 'texto' };
+
+function testarPlanilha() {
+  reiniciarExecucao();
+  var arquivo = planilha();
+  if (!/c[óo]pia|copy|teste/i.test(arquivo.getName())) {
+    throw new Error('Nada foi feito: esta planilha não tem "teste" nem "cópia" no nome. Rode num projeto de teste, com uma planilha de teste (docs/DATABASE.md). Não troque RAMA_PLANILHA_ID no projeto de verdade: o site inteiro passaria a usar a outra planilha.');
+  }
+  /* O nome é só desta execução: uma aba parecida que já estava aqui é de
+     outra pessoa ou de um teste interrompido, e não é tocada. */
+  var d = Object.assign({}, ABA_DE_TESTE, { nome: ABA_DE_TESTE.nome + ' ' + novoId().slice(0, 8) });
+  var outras = arquivo.getSheets().map(function (f) { return f.getName(); });
+  if (outras.indexOf(d.nome) >= 0) throw new Error('Nada foi feito: já existe uma aba com o nome sorteado para o teste. Rode de novo.');
+  outras = outras.filter(function (n) { return n.indexOf(ABA_DE_TESTE.nome) === 0; });
+
+  var t = { d: d, n: TEXTOS_DE_TESTE.length, quando: new Date().toISOString(), etapas: 0, protecao: [], linhas: [], diagnostico: [], recuperacao: [], vistos: [], ambiguos: [], vias: { comum: 0, avancado: 0, falhou: 0 } };
+  try {
+    esquecerCabecalhos();
+    estruturarAba(d, planilha());
+    var feito = comTrava(function () {
+      testarProtecao(t);
+      /* Esta aba vai ter fórmulas antigas, já recuperada ou não a planilha. */
+      exec().textosConferidos = false;
+      testarSemProtecao(t);
+      return { ok: true };
+    });
+    if (feito.ok) { testarRecuperacao(t); testarLinhaQueMuda(t); }
+    else t.protecao.push('a planilha está ocupada: rode de novo');
+  } finally {
+    var minha = arquivo.getSheetByName(d.nome);
+    if (minha) arquivo.deleteSheet(minha);
+    esquecerCabecalhos();
+  }
+
+  var texto = laudoDaPlanilha(t, outras);
+  console.log(texto);
+  return texto;
+}
+
+function posicaoDeTeste(coluna) { return ABA_DE_TESTE.colunas.indexOf(coluna) + 1; }
+function linhaDeTeste(t, i, giro, ordem) {
+  var texto = TEXTOS_DE_TESTE[(i + giro) % t.n];
+  return { id: 't' + i, nome: texto, ordem: ordem, ligado: i % 2 === 0, criadoEm: t.quando, marcado: texto, conteudo: texto };
+}
+/* O que há em cada célula, sem passar pelo código que está sendo testado:
+   [{ tipo, valor, formula }] por linha. */
+function celulasDeTeste(t, linha, n, coluna) {
+  SpreadsheetApp.flush();
+  var faixa = aba(t.d).getRange(linha, posicaoDeTeste(coluna), n, 1), valores = faixa.getValues(), formulas = faixa.getFormulas();
+  return valores.map(function (l, i) {
+    var v = l[0], f = formulas[i][0];
+    return { valor: v, formula: f, tipo: f ? 'formulas' : typeof v === 'number' ? 'numeros' : typeof v === 'boolean' ? 'logicos' : ehData(v) ? 'datas' : '' };
+  });
+}
+
+/* 1. A mesma tabela por cada porta de gravação. A partir da quarta etapa,
+   cada linha recebe o texto de outra: a célula que guardava um número por
+   extenso passa a guardar uma fórmula, uma data, um texto qualquer. */
+function testarProtecao(t) {
+  var d = t.d, ordem = 0, giro = 0;
+  function tabela() { return TEXTOS_DE_TESTE.map(function (x, i) { return linhaDeTeste(t, i, giro, ordem + i); }); }
+  function igual(a, b) { return typeof a === typeof b && String(a) === String(b); }
+  /* Lê de volta pelos dois caminhos, e pergunta pelas fórmulas. */
+  function conferir(etapa) {
+    t.etapas++;
+    SpreadsheetApp.flush();
+    invalidar(d);
+    var folha = aba(d), nc = d.colunas.length, lidas = { getValues: lerFaixa(folha, 2, 1, t.n, nc) };
+    t.vias.comum++;
+    if (servicoAvancado()) {
+      var lote = lerFaixasEmLote([{ nome: d.nome, linha: 2, coluna: 1, nl: t.n, nc: nc, colunasDeData: [posicaoDeTeste('criadoEm') - 1] }]);
+      if (lote && lote[0]) { lidas['serviço avançado'] = lote[0]; t.vias.avancado++; } else t.vias.falhou++;
+    }
+    var formulas = folha.getRange(2, 1, t.n, nc).getFormulas();
+    tabela().forEach(function (quer, i) {
+      d.colunas.forEach(function (c, j) {
+        if (formulas[i][j]) t.protecao.push(etapa + ': ' + JSON.stringify(quer[c]) + ' virou fórmula em ' + c);
+        Object.keys(lidas).forEach(function (por) {
+          if (!igual(lidas[por][i][j], quer[c])) t.protecao.push(etapa + ' (' + por + '): ' + JSON.stringify(quer[c]) + ' em ' + c + ' voltou como ' + JSON.stringify(lidas[por][i][j]));
+        });
+      });
+    });
+  }
+  /* Os registros lidos agora, com os textos da vez. */
+  function lidos() { return lerTudo(d).map(function (r, i) { return Object.assign(r, linhaDeTeste(t, i, giro, ordem + i)); }); }
+  var TEXTOS = ['nome', 'marcado', 'conteudo'];
+
+  inserirLinhas(d, tabela());
+  conferir('várias linhas de uma vez');
+  ordem = 100;
+  lerTudo(d).slice().forEach(function (r, i) { r.ordem = ordem + i; atualizarLinha(d, r._linha, r); });
+  conferir('a linha inteira, mudando só um número');
+  ordem = 200;
+  gravarCampos(d, lerTudo(d).map(function (r, i) { r.ordem = ordem + i; return r; }), ['nome', 'ordem']);
+  conferir('algumas colunas de muitas linhas');
+
+  giro = 5;
+  lidos().forEach(function (r) { atualizarLinha(d, r._linha, r); });
+  conferir('outro texto na mesma célula, a linha inteira');
+  giro = 12;
+  lidos().forEach(function (r) { atualizarCampos(d, r, TEXTOS); });
+  conferir('outro texto na mesma célula, só as colunas de texto');
+  giro = 20;
+  gravarCampos(d, lidos(), TEXTOS);
+  conferir('outro texto na mesma célula, muitas linhas');
+  giro = 27;
+  limparLinhas(d, 2, t.n);
+  gravarRegistros(d, 2, tabela());
+  conferir('uma linha esvaziada e ocupada de novo');
+
+  /* O setupRama() põe a coluna de volta em texto simples. */
+  estruturarAba(d, planilha());
+  conferir('depois de rodar o setupRama() de novo');
+  giro = 34;
+  gravarCampos(d, lidos(), TEXTOS);
+  conferir('outro texto depois do setupRama()');
+
+  /* As falhas daqui vão para o alto da lista: são as mais fáceis de ler. */
+  t.etapas++;
+  var trocas = [];
+  SEQUENCIA_DE_TESTE.forEach(function (x, k) {
+    TEXTOS.forEach(function (c) { gravarFaixa(d, aba(d), 2, posicaoDeTeste(c), [[x]]); });
+    TEXTOS.forEach(function (c) {
+      var y = celulasDeTeste(t, 2, 1, c)[0];
+      if (y.tipo || y.valor !== x) trocas.push('uma célula, um texto atrás do outro: o ' + (k + 1) + 'º, ' + JSON.stringify(x) + ' em ' + c + ', voltou como ' + (y.tipo ? NOMES_DOS_TIPOS[y.tipo] + ' ' : '') + JSON.stringify(y.formula || y.valor));
+    });
+  });
+  t.protecao = trocas.concat(t.protecao);
+  invalidar(d);
+}
+
+/* 4 e 5. O texto cru, em linhas nunca usadas: uma cópia será regravada como
+   faz o site, a outra vai para a recuperação. */
+function testarSemProtecao(t) {
+  var d = t.d, n = TEXTOS_SEM_PROTECAO.length, folha = aba(d);
+  t.antigas = t.n + 2;
+  inserirLinhas(d, ['r', 'c'].reduce(function (l, letra) {
+    return l.concat(TEXTOS_SEM_PROTECAO.map(function (x, i) { return { id: letra + i, nome: '', ordem: i, ligado: false, criadoEm: t.quando, marcado: '', conteudo: '' }; }));
+  }, []));
+  function cru(linha, coluna, x) {
+    try { folha.getRange(linha, posicaoDeTeste(coluna), 1, 1).setValues([[x]]); } catch (erro) { t.vistos.push(JSON.stringify(x) + ' em ' + coluna + ': a planilha recusou (' + erro.message + ')'); }
+  }
+  TEXTOS_SEM_PROTECAO.forEach(function (x, i) { cru(t.antigas + i, 'nome', x[0]); cru(t.antigas + i, 'marcado', x[0]); cru(t.antigas + n + i, 'nome', x[0]); });
+  try { SpreadsheetApp.flush(); } catch (erro) { t.vistos.push('ao enviar os textos crus, a planilha respondeu: ' + erro.message); }
+
+  var normal = celulasDeTeste(t, t.antigas, n, 'nome'), simples = celulasDeTeste(t, t.antigas, n, 'marcado'), copia = celulasDeTeste(t, t.antigas + n, n, 'nome');
+  function mostrar(y) { return NOMES_DOS_TIPOS[y.tipo] + ' ' + (y.formula ? y.formula + ' (mostra ' + JSON.stringify(y.valor) + ')' : JSON.stringify(y.valor)); }
+  var iguais = {}, eram = {};
+  TEXTOS_SEM_PROTECAO.forEach(function (x, i) {
+    var perdeu = !normal[i].tipo && normal[i].valor !== x[0];
+    t.vistos.push(JSON.stringify(x[0]) + ': ' + mostrar(normal[i]) + '; em texto simples, ' + mostrar(simples[i]) +
+      (normal[i].tipo !== x[1] ? ' [o simulador supõe ' + NOMES_DOS_TIPOS[x[1]] + ']' : '') + (perdeu ? ' [mudou sem deixar sinal: nenhum diagnóstico o acha]' : ''));
+    var f = normal[i].formula;
+    if (f) (iguais[f] = iguais[f] || []).push(x[0]);
+  });
+  Object.keys(iguais).forEach(function (f) {
+    if (iguais[f].length < 2) return;
+    t.ambiguos.push(iguais[f].map(function (x) { return JSON.stringify(x); }).join(' e ') + ' ficaram ' + f);
+    if (!textoDuvidoso(f)) t.diagnostico.push(f + ' pode ter vindo de mais de um texto, e não foi marcada para conferir');
+  });
+
+  /* O diagnóstico contra o que se acabou de ver. */
+  function chave(linha, coluna, tipo) { return linha + ' ' + coluna + ' ' + tipo; }
+  normal.forEach(function (y, i) { if (y.tipo) eram[chave(t.antigas + i, 'nome', y.tipo)] = TEXTOS_SEM_PROTECAO[i][0]; });
+  simples.forEach(function (y, i) { if (y.tipo) eram[chave(t.antigas + i, 'marcado', y.tipo)] = TEXTOS_SEM_PROTECAO[i][0]; });
+  copia.forEach(function (y, i) { if (y.tipo) eram[chave(t.antigas + n + i, 'nome', y.tipo)] = TEXTOS_SEM_PROTECAO[i][0]; });
+  invalidar(d);
+  var achou = {};
+  textosConvertidos(d).forEach(function (x) {
+    /* As linhas da proteção têm de estar íntegras; se ela já falhou, o que o
+       diagnóstico achar nelas está certo. */
+    if (x.tipo !== 'duvidas' && (x.linha >= t.antigas || !t.protecao.length)) achou[chave(x.linha, x.coluna, x.tipo)] = true;
+  });
+  Object.keys(eram).forEach(function (k) { if (!achou[k]) t.diagnostico.push('não achou ' + JSON.stringify(eram[k]) + ' (linha, coluna e tipo: ' + k + ')'); });
+  Object.keys(achou).forEach(function (k) { if (eram[k] === undefined) t.diagnostico.push('acusou uma célula íntegra (linha, coluna e tipo: ' + k + ')'); });
+  t.convertidos = Object.keys(eram).length;
+
+  /* 6, primeira parte. Outra coluna muda, e a linha é regravada inteira. */
+  lerTudo(d).filter(function (r) { return String(r.id).charAt(0) === 'r'; }).forEach(function (r) { r.ordem = 7; atualizarLinha(d, r._linha, r); });
+  conferirRecuperados(t, 'ao regravar a linha', normal, celulasDeTeste(t, t.antigas, n, 'nome'));
+  t.simples = celulasDeTeste(t, t.antigas, n, 'marcado');
+  t.copia = copia;
+  invalidar(d);
+}
+
+/* Fórmula vira o texto dela, inteiro; todo o resto fica como estava. */
+function conferirRecuperados(t, quando, antes, depois) {
+  antes.forEach(function (x, i) {
+    var y = depois[i], quer = x.formula || x.valor;
+    if (y.formula || String(y.valor) !== String(quer) || (!x.formula && y.tipo !== x.tipo)) {
+      t.recuperacao.push(quando + ': ' + JSON.stringify(TEXTOS_SEM_PROTECAO[i][0]) + ', que a planilha guardava como ' + JSON.stringify(quer) + ', ficou ' + JSON.stringify(y.formula || y.valor));
+    }
+  });
+}
+
+/* 6, segunda parte. A recuperação de verdade, nesta aba, duas vezes. */
+function testarRecuperacao(t) {
+  var d = t.d, n = TEXTOS_SEM_PROTECAO.length;
+  function ver() { return [celulasDeTeste(t, t.antigas, n, 'marcado'), celulasDeTeste(t, t.antigas + n, n, 'nome')]; }
+  var r = recuperarNaAba(d, Date.now() + 60 * 1000), agora = ver();
+  if (r.restam) t.recuperacao.push('sobraram ' + r.restam + ' fórmula(s): a planilha estava ocupada, ou elas não viram texto');
+  conferirRecuperados(t, 'ao recuperar, em texto simples', t.simples, agora[0]);
+  conferirRecuperados(t, 'ao recuperar', t.copia, agora[1]);
+  t.recuperadas = r.recuperadas;
+  t.duvidas = r.duvidas.filter(function (x) { return x.linha >= t.antigas; }).length;
+  agora[1].forEach(function (y, i) {
+    if (textoDuvidoso(t.copia[i].formula) && !r.duvidas.some(function (x) { return x.coluna === 'nome' && x.linha === t.antigas + n + i; })) t.recuperacao.push(JSON.stringify(y.valor) + ' deveria estar na lista para conferir');
+  });
+  var outra = recuperarNaAba(d, Date.now() + 60 * 1000);
+  if (outra.recuperadas || JSON.stringify(ver()) !== JSON.stringify(agora)) t.recuperacao.push('rodar de novo mudou alguma coisa');
+}
+
+/* 2. Achada a linha, "outra execução" exclui a de cima. */
+function testarLinhaQueMuda(t) {
+  var alvo = t.n - 1, quer = linhaDeTeste(t, alvo, 34, 0).conteudo, voltas = 0;
+  var lido = refazendoSeMudou(function () {
+    var r = acharPor(t.d, 'id', 't' + alvo);
+    if (!voltas++) { aba(t.d).deleteRow(2); SpreadsheetApp.flush(); }
+    return lerCelulas(t.d, [r], 'conteudo')[r._linha];
+  });
+  if (voltas !== 2 || lido !== quer) t.linhas.push('em ' + voltas + ' leitura(s), veio ' + JSON.stringify(lido) + ' em vez de ' + JSON.stringify(quer));
+}
+
+function laudoDaPlanilha(t, outras) {
+  function lista(l) { return l.slice(0, 40).map(function (x) { return '\n   · ' + x; }).join('') + (l.length > 40 ? '\n   · e mais ' + (l.length - 40) : ''); }
+  function parte(nome, falhas, certo) { return nome + ': ' + (falhas.length ? falhas.length + ' FALHA(S)' + lista(falhas) : certo); }
+  var ruins = [['a proteção dos textos', t.protecao], ['a linha certa', t.linhas], ['o diagnóstico', t.diagnostico], ['a recuperação', t.recuperacao]].filter(function (x) { return x[1].length; });
+  return ['R.A.M.A. — teste da planilha',
+    parte('1. Proteção atual, ' + t.n + ' textos em ' + t.etapas + ' etapas', t.protecao, 'tudo voltou como foi escrito.'),
+    parte('2. Linha que muda de lugar no meio da leitura', t.linhas, 'a leitura achou a certa.'),
+    '3. Caminhos de leitura: comum (getValues), ' + t.vias.comum + ' vez(es); serviço avançado, ' +
+      (t.vias.avancado ? t.vias.avancado + ' vez(es)' : t.vias.falhou ? 'nenhuma' : 'não está ligado neste projeto') + (t.vias.falhou ? '. Está ligado e NÃO RESPONDEU ' + t.vias.falhou + ' vez(es): este registro não vale para ele' : '') + '.',
+    '4. O que esta planilha faz com um texto gravado sem proteção, como na v10.0. É observação: diferente do simulador não é defeito.' + lista(t.vistos),
+    parte('5. Diagnóstico do que ela converteu', t.diagnostico, (t.convertidos || 0) + ' célula(s) convertida(s), todas achadas, e nenhuma outra acusada.'),
+    parte('6. Recuperação', t.recuperacao, (t.recuperadas || 0) + ' fórmula(s) viraram texto, inteiras; rodar de novo não mudou nada; ' + (t.duvidas || 0) + ' na lista para conferir.'),
+    '7. Textos diferentes que ela guardou iguais: ' + (t.ambiguos.length ? 'o original não tem como ser sabido.' + lista(t.ambiguos) : 'nenhum.'),
+    outras.length ? 'Já existia(m) aqui, e não foi(ram) tocada(s): ' + outras.join(', ') + '. Se for sobra de um teste interrompido, apague à mão.' : '',
+    ruins.length ? 'RESULTADO: NÃO ATUALIZE O SITE. Falhou ' + ruins.map(function (x) { return x[0]; }).join(', ') + '. Guarde este registro.' : 'RESULTADO: TUDO CERTO.',
+  ].filter(Boolean).join('\n');
 }
 
 function conferirContas(a) {
@@ -4907,9 +6953,7 @@ function conferirContas(a) {
           'Se a planilha não foi editada à mão, rode trocarSenha() para essa conta.');
       }
     });
-  } catch (erro) {
-    /* já reportado acima */
-  }
+  } catch (erro) { naoConferida('USUARIOS', erro, a); }
 }
 
 function conferirArmazenamento(a) {
@@ -4954,9 +6998,7 @@ function conferirArmazenamento(a) {
           'reconstruirResumos() resolve em lote.');
       }
     }
-  } catch (erro) {
-    /* a falta da aba já foi reportada acima */
-  }
+  } catch (erro) { naoConferida('PERSONAGENS_BLOCOS', erro, a); }
 }
 
 /* ---------------------------------------------------------------------
@@ -5309,6 +7351,7 @@ function restaurarGeracaoDoRegistro(registro, o) {
       hash: anterior.hash,
       rev: registro.rev,
       operacao: o.operacao || '',
+      criacao: m.criacao || '',
       gravadoEm: agora,
       restauradaEm: agora,
       registros: marcaDosRegistros(g.ficha.registrosDoSistema),
@@ -5525,8 +7568,10 @@ function desbloqueiosDe(userId) {
     var lista = lerJson(guardado, null);
     if (Array.isArray(lista)) return lista;
   }
-  var lidos;
-  try { lidos = desbloqueiosLidos(uid); } catch (erro) { return []; }
+  /* Uma falha de leitura sobe: tomada por "nenhum", a ficha seria gravada
+     sem a skin que a pessoa escolheu. */
+  var lidos = seAbaExistir(ABAS.DESBLOQUEIOS, null, function () { return desbloqueiosLidos(uid); });
+  if (!lidos) return [];
   cacheGravar(chaveDosDesbloqueios(uid), JSON.stringify(lidos), SEGUNDOS_CACHE_DESBLOQUEIOS);
   return lidos;
 }
@@ -5620,9 +7665,7 @@ function acaoResgatarCodigo(corpo, usuario) {
     anotarFalhaDeResgate(usuario.id);
     return { ok: false, erro: 'codigo_invalido' };
   }
-  try {
-    aba(ABAS.CODIGOS_RESGATE); aba(ABAS.RESGATES); aba(ABAS.DESBLOQUEIOS);
-  } catch (erro) {
+  if (![ABAS.CODIGOS_RESGATE, ABAS.RESGATES, ABAS.DESBLOQUEIOS].every(abaExiste)) {
     return { ok: false, erro: 'instalacao_incompleta', detalhe: 'CODIGOS_RESGATE' };
   }
   var hash;
@@ -5762,6 +7805,291 @@ function testarCatalogo() {
   console.log("Problemas:", RAMATemasDados.PROBLEMAS);
   console.log("Sangue:", RAMATemasDados.tema("elemento-sangue"));
 }
+
+/* >>> js/ordem-manual.js */
+/* =====================================================================
+   R.A.M.A. — a ordem manual de Personagens
+   ---------------------------------------------------------------------
+   A CONTA, sem tela e sem planilha, da organização do modo Ícones: a
+   sequência da tela inicial (pastas e personagens soltos, misturados) e
+   a de dentro de cada pasta. O site usa para mostrar o resultado de um
+   gesto na hora; o servidor (backend/Codigo.gs, a cópia entre os
+   marcadores) usa a MESMA conta para gravar.
+
+   COMO A ORDEM É GUARDADA
+     Um número por pasta e por personagem (`posicao`), válido dentro do
+     lugar em que ele está. Entre dois vizinhos há folga (PASSO): pôr
+     alguém no meio muda um número só. Sem número:
+       · conta que nunca organizou: a ordem em que a página já mostrava —
+         as pastas por nome, depois as fichas da mais recente para a mais
+         antiga;
+       · conta organizada: quem é novo fica no fim, do mais antigo para o
+         mais novo, sem mexer em ninguém.
+
+   O PEDIDO DIZ A INTENÇÃO, não a lista inteira: "este, daqui para ali,
+   antes daquele". Por isso dois aparelhos com telas diferentes não
+   desfazem o que o outro fez. Quem disputa é o MESMO item: se outra tela
+   o moveu desde que a pessoa olhou (`mexidos`) ou se ele não está mais
+   de onde saiu (`de`), volta `organizacao_mudou` — a não ser que já
+   esteja exatamente onde o pedido o queria. Ser empurrado pelos vizinhos
+   ou renumerado não é ter sido movido.
+
+     estado   { pastas: [{ id, nome, posicao, criadoEm }],
+                personagens: [{ id, pastaId, posicao, criadoEm, atualizadoEm }],
+                vista: ["p:…", "c:…"] }     // opcional: a ordem que a
+                                            // pessoa via, só para a 1ª vez
+     chave    "p:<id>" de pasta, "c:<id>" de personagem
+
+     sequencia(estado) → { raiz: [chave…], dentro: { pastaId: [chave…] } }
+     aplicar(estado, pedido) → { ok, estado, mudou, pastas: { id: posicao },
+                                 personagens: { id: { pastaId, posicao } } }
+                             | { ok: false, erro }
+
+   Os pedidos:
+     { tipo: "mover", item, de, para, antes, depois, lugar }
+         `lugar` diz o que a pessoa escolheu: "inicio", "fim" ou "entre"
+         os vizinhos `depois` (o de trás) e `antes` (o da frente). Vizinho
+         que sumiu ou que outra tela moveu não serve de referência: vale o
+         outro; sem nenhum, só "inicio" e "fim" ainda dizem um lugar — o
+         resto volta como `destino_mudou`, nunca vira "no fim".
+     { tipo: "juntar", alvo, item, de, pasta: { id, nome, criadoEm } }
+         Os dois participam: se outra tela moveu qualquer um deles, volta
+         `organizacao_mudou`, com quem mudou em `itens` (o alvo primeiro).
+     { tipo: "excluir_pasta", pastaId }
+     { tipo: "fixar" }
+   Em qualquer um, `mexidos: { chave: true }`: o que OUTRAS telas moveram
+   depois do que esta pessoa viu. O resultado traz `movidos`, as chaves
+   que o pedido moveu por vontade de alguém.
+   ===================================================================== */
+
+(function (global) {
+  "use strict";
+
+  var PASSO = 65536;
+
+  function lista(v) { return Array.isArray(v) ? v : []; }
+  function texto(v) { return v === null || v === undefined ? "" : String(v); }
+  function daPasta(id) { return "p:" + texto(id); }
+  function doPersonagem(id) { return "c:" + texto(id); }
+  function idDa(chave) { return texto(chave).slice(2); }
+  function ehPasta(chave) { return texto(chave).slice(0, 2) === "p:"; }
+
+  function numero(v) {
+    if (v === null || v === undefined || v === "") return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+
+  /* Uma cópia só com o que a conta usa. O vínculo com uma pasta que não
+     existe vale como "fora de pasta". */
+  function ler(estado) {
+    var e = estado || {}, existe = {};
+    var pastas = lista(e.pastas).map(function (p) {
+      existe[texto(p.id)] = true;
+      return { id: texto(p.id), nome: texto(p.nome), criadoEm: texto(p.criadoEm), posicao: numero(p.posicao) };
+    });
+    return {
+      pastas: pastas,
+      personagens: lista(e.personagens).map(function (c) {
+        return { id: texto(c.id), pastaId: existe[texto(c.pastaId)] ? texto(c.pastaId) : "", posicao: numero(c.posicao), criadoEm: texto(c.criadoEm), atualizadoEm: texto(c.atualizadoEm) };
+      }),
+      vista: lista(e.vista).map(texto),
+    };
+  }
+
+  function fixada(e) {
+    return lista(e.pastas).concat(lista(e.personagens)).some(function (x) { return numero(x.posicao) !== null; });
+  }
+
+  function comparar(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+
+  /* A ordem de um lugar. */
+  function comparador(e) {
+    var organizada = fixada(e), visto = {};
+    if (!organizada) e.vista.forEach(function (k, i) { visto[k] = i; });
+    return function (a, b) {
+      if (a.posicao !== null && b.posicao !== null) return a.posicao - b.posicao || comparar(a.chave, b.chave);
+      if (a.posicao !== null) return -1;
+      if (b.posicao !== null) return 1;
+      if (organizada) return comparar(a.x.criadoEm, b.x.criadoEm) || comparar(a.chave, b.chave);
+      var va = visto[a.chave], vb = visto[b.chave];
+      if (va !== undefined && vb !== undefined) return va - vb;
+      if (a.pasta !== b.pasta) return a.pasta ? -1 : 1;
+      if (a.pasta) return a.x.nome.localeCompare(b.x.nome, "pt-BR", { sensitivity: "base" }) || comparar(a.chave, b.chave);
+      return comparar(b.x.atualizadoEm, a.x.atualizadoEm) || comparar(a.chave, b.chave);
+    };
+  }
+
+  function lugares(e) {
+    var raiz = [], dentro = {};
+    e.pastas.forEach(function (p) {
+      dentro[p.id] = [];
+      raiz.push({ chave: daPasta(p.id), pasta: true, x: p, posicao: p.posicao });
+    });
+    e.personagens.forEach(function (c) {
+      (c.pastaId ? dentro[c.pastaId] : raiz).push({ chave: doPersonagem(c.id), pasta: false, x: c, posicao: c.posicao });
+    });
+    var ordem = comparador(e);
+    raiz.sort(ordem);
+    Object.keys(dentro).forEach(function (k) { dentro[k].sort(ordem); });
+    return { raiz: raiz, dentro: dentro };
+  }
+
+  function chaves(l) { return l.map(function (i) { return i.chave; }); }
+
+  function sequencia(estado) {
+    var l = lugares(ler(estado)), dentro = {};
+    Object.keys(l.dentro).forEach(function (k) { dentro[k] = chaves(l.dentro[k]); });
+    return { raiz: chaves(l.raiz), dentro: dentro };
+  }
+
+  /* Dá número a quem está sem (ou fora de ordem), mexendo no mínimo de
+     gente. Sem folga entre os vizinhos, renumera o lugar. A biblioteca de
+     Homebrew (js/homebrew-arvore.js) usa esta e a `indicePedido`. */
+  function numerar(l) {
+    var anterior = null;
+    for (var i = 0; i < l.length; i++) {
+      if (l[i].posicao !== null && (anterior === null || l[i].posicao > anterior)) { anterior = l[i].posicao; continue; }
+      var k = i;
+      while (k < l.length && (l[k].posicao === null || (anterior !== null && l[k].posicao <= anterior))) k++;
+      var vagos = k - i, j;
+      if (k >= l.length) {
+        for (j = 0; j < vagos; j++) l[i + j].posicao = (anterior === null ? 0 : anterior) + PASSO * (j + 1);
+      } else {
+        var fim = l[k].posicao, base = anterior === null ? fim - PASSO * (vagos + 1) : anterior;
+        var folga = Math.floor((fim - base) / (vagos + 1));
+        if (folga < 1) {
+          l.forEach(function (x, n) { x.posicao = PASSO * (n + 1); });
+          return;
+        }
+        for (j = 0; j < vagos; j++) l[i + j].posicao = base + folga * (j + 1);
+      }
+      i = k - 1;
+      anterior = l[i].posicao;
+    }
+  }
+
+  /* O que ficou diferente do que estava guardado. */
+  function resultado(antes, e, movidos, extra) {
+    var eraP = {}, eraC = {}, r = { ok: true, estado: e, pastas: {}, personagens: {}, mudou: false, movidos: movidos || [] };
+    antes.pastas.forEach(function (p) { eraP[p.id] = p.posicao; });
+    antes.personagens.forEach(function (c) { eraC[c.id] = c; });
+    e.pastas.forEach(function (p) { if (eraP[p.id] !== p.posicao) { r.pastas[p.id] = p.posicao; r.mudou = true; } });
+    e.personagens.forEach(function (c) {
+      var era = eraC[c.id];
+      if (era.posicao !== c.posicao || era.pastaId !== c.pastaId) { r.personagens[c.id] = { pastaId: c.pastaId, posicao: c.posicao }; r.mudou = true; }
+    });
+    Object.keys(extra || {}).forEach(function (k) { r[k] = extra[k]; });
+    if (extra) r.mudou = true;
+    return r;
+  }
+
+  function devolver(l) { l.forEach(function (i) { i.x.posicao = i.posicao; }); }
+
+  function falha(erro, extra) { return Object.assign({ ok: false, erro: erro }, extra || {}); }
+
+  function achar(l, id) { return l.filter(function (x) { return x.id === id; })[0] || null; }
+  function onde(l, chave) {
+    for (var i = 0; i < l.length; i++) if (l[i].chave === chave) return i;
+    return -1;
+  }
+
+  /* Onde o pedido cai na lista de destino (já sem o próprio item), ou -1:
+     o lugar que a pessoa escolheu não existe mais. */
+  function indicePedido(l, o, mexidos) {
+    function vizinho(k) { return k && !mexidos[texto(k)] ? onde(l, texto(k)) : -1; }
+    var a = vizinho(o.antes), d = vizinho(o.depois), lugar = o.lugar || (o.antes || o.depois ? "entre" : "fim");
+    if (a >= 0 && d >= 0) return d < a ? a : -1;
+    if (a >= 0) return a;
+    if (d >= 0) return d + 1;
+    return lugar === "inicio" ? 0 : lugar === "fim" ? l.length : -1;
+  }
+
+  function aplicar(estado, pedido) {
+    var antes = ler(estado), e = ler(estado), o = pedido || {}, mexidos = o.mexidos || {};
+    var l = lugares(e);
+    function lugar(pastaId) { return pastaId ? l.dentro[pastaId] : l.raiz; }
+
+    /* A primeira vez fixa a ordem que a pessoa via em todos os lugares:
+       numerar só um deles faria os outros mudarem de critério. */
+    if (!fixada(e)) {
+      [l.raiz].concat(Object.keys(l.dentro).map(function (k) { return l.dentro[k]; })).forEach(function (x) { numerar(x); devolver(x); });
+    }
+    e.vista = [];
+
+    if (o.tipo === "fixar") return resultado(antes, e);
+
+    if (o.tipo === "mover") {
+      var item = texto(o.item), para = texto(o.para), pasta = ehPasta(item);
+      var x = achar(pasta ? e.pastas : e.personagens, idDa(item));
+      if (!x) return falha(pasta ? "pasta_nao_encontrada" : "nao_encontrado");
+      if (pasta && para) return falha("dados_invalidos");
+      if (para && !l.dentro[para]) return falha("pasta_nao_encontrada");
+      var esta = pasta ? "" : x.pastaId;
+      var saiu = !pasta && o.de !== undefined && esta !== texto(o.de);
+      var origem = lugar(esta), destino = lugar(para);
+      /* "Levar para a pasta", sem dizer onde: estar nela já é o pedido. */
+      var semLugar = !o.antes && !o.depois && !o.lugar;
+      if (saiu && esta === para && semLugar) return resultado(antes, antes);
+      var i = onde(origem, item), eu = origem[i];
+      var eraAntes = chaves(destino).join(" ");
+      origem.splice(i, 1);
+      var cai = indicePedido(destino, o, mexidos);
+      if (cai >= 0) destino.splice(cai, 0, eu);
+      /* Já está lá: a repetição do mesmo pedido, ou outro aparelho com a
+         mesma ideia. Em outro lugar: quem decide é a pessoa. */
+      if (cai >= 0 && origem === destino && chaves(destino).join(" ") === eraAntes) return resultado(antes, fixada(antes) ? antes : e);
+      if (saiu || mexidos[item]) return falha("organizacao_mudou", { pastaId: esta || null });
+      if (cai < 0) return falha("destino_mudou", { pastaId: esta || null });
+      eu.posicao = null;
+      if (!pasta) x.pastaId = para;
+      numerar(destino);
+      devolver(destino);
+      return resultado(antes, e, [item]);
+    }
+
+    if (o.tipo === "juntar") {
+      var alvo = achar(e.personagens, idDa(o.alvo)), outro = achar(e.personagens, idDa(o.item)), nova = o.pasta || {};
+      if (!alvo || !outro) return falha("nao_encontrado");
+      if (alvo === outro || !nova.id || ehPasta(o.alvo) || ehPasta(o.item)) return falha("dados_invalidos");
+      var mudaram = [];
+      if (alvo.pastaId || mexidos[doPersonagem(alvo.id)]) mudaram.push(alvo);
+      if (outro.pastaId !== texto(o.de) || mexidos[doPersonagem(outro.id)]) mudaram.push(outro);
+      if (mudaram.length) return falha("organizacao_mudou", { pastaId: mudaram[0].pastaId || null, item: doPersonagem(mudaram[0].id), itens: mudaram.map(function (c) { return doPersonagem(c.id); }) });
+      numerar(l.raiz); devolver(l.raiz);
+      /* A pasta fica no lugar de quem recebeu o outro; dentro, ele vem
+         primeiro. */
+      var p = { id: texto(nova.id), nome: texto(nova.nome), criadoEm: texto(nova.criadoEm), posicao: alvo.posicao };
+      alvo.pastaId = p.id;
+      outro.pastaId = p.id;
+      outro.posicao = alvo.posicao + PASSO;
+      e.pastas.push(p);
+      return resultado(antes, e, [doPersonagem(alvo.id), doPersonagem(outro.id), daPasta(p.id)], { criada: p });
+    }
+
+    if (o.tipo === "excluir_pasta") {
+      var sai = achar(e.pastas, texto(o.pastaId));
+      if (!sai) return falha("pasta_nao_encontrada");
+      var membros = l.dentro[sai.id], lugarDela = onde(l.raiz, daPasta(sai.id));
+      numerar(l.raiz);
+      membros.forEach(function (m) { m.posicao = null; m.x.pastaId = ""; });
+      Array.prototype.splice.apply(l.raiz, [lugarDela, 1].concat(membros));
+      numerar(l.raiz);
+      devolver(l.raiz);
+      e.pastas = e.pastas.filter(function (y) { return y !== sai; });
+      return resultado(antes, e, [], { excluida: sai.id, liberados: membros.length });
+    }
+
+    return falha("dados_invalidos");
+  }
+
+  global.RAMAOrdemManual = {
+    PASSO: PASSO,
+    daPasta: daPasta, doPersonagem: doPersonagem, idDa: idDa, ehPasta: ehPasta,
+    fixada: fixada, sequencia: sequencia, aplicar: aplicar, numerar: numerar, indice: indicePedido,
+  };
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));
+/* <<< js/ordem-manual.js */
 
 /* >>> js/registros.js */
 /* =====================================================================

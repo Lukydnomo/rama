@@ -25,6 +25,10 @@
   var personagens = [];
   var painel = null;
 
+  /* As excluídas que ainda têm o que tirar da planilha, como o servidor diz:
+     [{ id, nome }]. `vez` é a das consultas que terminam isso. */
+  var saida = { lista: [], vez: 0, andando: false };
+
   global.RAMAApp.iniciar("campanhas", async function () {
     painel = U.$("#painel-campanhas");
     await carregar();
@@ -42,7 +46,9 @@
 
     campanhas = rc.dados || [];
     personagens = (rp.ok && rp.dados) || [];
+    saida.lista = rc.excluindo || [];
     desenhar();
+    terminarExclusoes();
     /* v9.17: primeira apresentação, uma vez (js/movimento.js). */
     if (global.RAMAMovimento) global.RAMAMovimento.apresentar(painel.querySelector(".registros"));
   }
@@ -59,9 +65,48 @@
     });
   }
 
+  /* =================================================================
+     EXCLUSÃO QUE NÃO COUBE NUM PEDIDO SÓ
+     -----------------------------------------------------------------
+     Aceita a exclusão, a campanha já não existe para ninguém. O que era dela
+     sai em pedaços, um a cada consulta da lista: enquanto houver o que tirar,
+     esta página pede o seguinte. Fechar a página não perde nada, e a próxima
+     visita, em qualquer aparelho, continua.
+     ================================================================= */
+
+  var MAX_VOLTAS = 40;
+
+  async function terminarExclusoes() {
+    var vez = ++saida.vez;
+    for (var volta = 0; saida.lista.length && volta < MAX_VOLTAS; volta++) {
+      saida.andando = true;
+      desenharSaida();
+      await new Promise(function (r) { setTimeout(r, 1200); });
+      if (vez !== saida.vez) return;
+      var r = await global.RAMAApi.listarCampanhas();
+      if (vez !== saida.vez) return;
+      if (!r.ok) break;
+      saida.lista = r.excluindo || [];
+    }
+    saida.andando = false;
+    desenharSaida();
+  }
+
+  function desenharSaida() {
+    var lugar = painel.querySelector(".campanhas-saida"), nomes = saida.lista.map(function (c) { return "“" + c.nome + "”"; }).join(", ");
+    if (!lugar) return;
+    lugar.hidden = !nomes;
+    U.trocar(lugar, !nomes ? null : [
+      el("p", { texto: saida.andando ? "Terminando de excluir " + nomes + "…"
+        : "Falta tirar uma parte do que era de " + nomes + ". A exclusão vale desde já, e a próxima visita a esta página continua." }),
+      saida.andando ? null : el("button.r-botao.r-botao--mini", { type: "button", texto: "Continuar agora", onclick: terminarExclusoes }),
+    ]);
+  }
+
   function desenhar() {
     U.trocar(painel, [
       cabecalho(),
+      el("div.campanhas-saida", { role: "status", hidden: true }),
       campanhas.length
         ? el("div.registros.registros--campanhas", {}, campanhas.map(cartao))
         : UI.vazio({
@@ -168,6 +213,31 @@
        depois é em Configurações da campanha, com os impactos explicados. */
     var escolha = criando ? escolhaDeSistema() : null;
 
+    /* Uma janela cria uma campanha só, e editar não passa por cima do que
+       outra tela gravou enquanto ela estava aberta (UI.janelaDeRegistro). */
+    var janela = UI.janelaDeRegistro({
+      registro: campanha,
+      campos: [
+        { chave: "nome", rotulo: "Nome", valor: function () { return nome.entrada.value.trim(); } },
+        { chave: "descricao", rotulo: "Descrição", valor: function () { return descricao.entrada.value.trim(); } },
+        { chave: "visibilidade", rotulo: "Visibilidade", valor: function () { return visibilidade; }, mostrar: function (v) { return v === "publico" ? "Pública" : "Privada"; } },
+        escolha ? { chave: "sistema", rotulo: "Sistema", valor: escolha.valor, mostrar: function (id) { return global.RAMASistemas.de(id).nome; } } : null,
+      ],
+      ler: function (c) {
+        var v = { nome: c.nome || "", descricao: c.descricao || "", visibilidade: c.visibilidade === "publico" ? "publico" : "privado" };
+        if (escolha) v.sistema = c.sistema;
+        return v;
+      },
+      criar: function (v, operacao) { return global.RAMAApi.criarCampanha(v, operacao); },
+      /* Ao criar, é o envio anterior desta janela, que tinha chegado. */
+      gravar: async function (v, visto) {
+        var decisao = global.RAMAApi.novaDecisao(visto.id, "config", null);
+        var r = await global.RAMAApi.salvarCampanha(visto.id, visto.rev, v, decisao);
+        return r.ok ? Object.assign({}, r, { dados: Object.assign({}, r.dados, { id: visto.id }) }) : r;
+      },
+      sumiu: criando ? { titulo: "Esta campanha foi excluída", texto: "Ela tinha sido criada por esta janela, e outra tela a excluiu. Criar outra, com o que está escrito aqui?" } : null,
+    });
+
     var seletor = el("div.filtros__grupo", { role: "group", "aria-label": "Visibilidade" },
       [{ v: "privado", r: "Privada" }, { v: "publico", r: "Pública" }].map(function (op) {
         return el("button.filtro", {
@@ -205,22 +275,16 @@
           rotulo: criando ? "Criar" : "Salvar",
           classe: "r-botao--principal",
           aoClicar: async function (fechar) {
-            var valor = nome.entrada.value.trim();
-            if (!valor) { nome.marcarErro("Informe um nome."); nome.entrada.focus(); return; }
+            if (!nome.entrada.value.trim()) { nome.marcarErro("Informe um nome."); nome.entrada.focus(); return; }
             if (escolha && !escolha.valor()) { escolha.marcarErro(); return; }
 
-            var dados = {
-              nome: valor,
-              descricao: descricao.entrada.value.trim(),
-              visibilidade: visibilidade,
-            };
-            if (escolha) dados.sistema = escolha.valor();
-
-            var r = criando
-              ? await global.RAMAApi.criarCampanha(dados)
-              : await global.RAMAApi.salvarCampanha(campanha.id, campanha.rev, dados);
-
-            if (!r.ok) { UI.avisoDeFalha(r, criando ? "criação de campanha" : "gravação"); return; }
+            var r = await janela.salvar();
+            if (!r.ok) {
+              janela.falhou(r, criando ? "criação de campanha" : "gravação");
+              /* Excluída, ou de outra conta agora: a lista diz o que há. */
+              if (r.erro === "nao_encontrado" || r.erro === "sem_permissao") { fechar(); carregar(); }
+              return;
+            }
 
             fechar();
 
@@ -282,25 +346,36 @@
      EXCLUIR
      ================================================================= */
 
+  /* “Tentar de novo” continua esta mesma exclusão; uma campanha já excluída
+     não é excluída outra vez. */
   async function excluir(c) {
     var doGrupo = personagens.filter(function (p) { return p.campanhaId === c.id; });
 
     var certeza = await UI.confirmar({
       titulo: "Excluir " + c.nome + "?",
-      texto: doGrupo.length
-        ? doGrupo.length + " personagem(ns) ficarão sem campanha. As fichas continuam intactas."
-        : "A campanha será removida do arquivo.",
-      detalhe: "Esta ação não pode ser desfeita.",
+      texto: "Participantes, rolagens, documentos, notas, combates, a capa e o que as ferramentas de cada sistema guardaram nesta campanha serão removidos.",
+      detalhe: (doGrupo.length ? doGrupo.length + " personagem(ns) seu(s) e os dos outros jogadores ficam sem campanha, com as fichas intactas." : "As fichas dos jogadores continuam intactas, apenas sem campanha.") +
+        " Esta ação não pode ser desfeita.",
       rotuloConfirmar: "Excluir",
       perigo: true,
     });
 
     if (!certeza) return;
 
-    var r = await global.RAMAApi.excluirCampanha(c.id);
-    if (!r.ok) { UI.avisoDeFalha(r, "exclusão"); return; }
-
-    UI.avisoOk(c.nome + " foi removida.");
-    await carregar();
+    var Api = global.RAMAApi, decisao = Api.novaDecisao(c.id, "exclusao", null);
+    async function enviar(mandar) {
+      var r = await mandar();
+      if (r.superada) return;
+      if (!r.ok && r.erro !== "nao_encontrado") {
+        UI.avisoDeFalha(r, "exclusão", {
+          daCampanha: true, nome: "Excluir " + c.nome,
+          tentarDeNovo: r.retomar ? function () { return enviar(function () { return Api.repetirDecisao(r.retomar); }); } : null,
+        });
+        return;
+      }
+      UI.avisoOk(r.ok ? c.nome + " foi removida." : c.nome + " já tinha sido removida.");
+      await carregar();
+    }
+    return enviar(function () { return Api.excluirCampanha(c.id, decisao); });
   }
 })(window);

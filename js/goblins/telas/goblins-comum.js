@@ -106,6 +106,90 @@
   }
 
   /* ---------------------------------------------------------------
+     ARMA FAVORITA E MAGIAS DO BRUXO (a ficha e a janela da criação)
+     --------------------------------------------------------------- */
+  function selecao(rotulo, opcoes, valor, aoMudar) { return UI().campo({ rotulo: rotulo, tipo: "selecao", valor: valor, opcoes: opcoes, aoMudar: aoMudar }); }
+
+  function escolhaDaArma(o, aoMudar) {
+    var A = C().ARMAS, atual = o.escolhas.armaFavorita;
+    var opcoes = Object.keys(A).filter(function (k) { return !A[k].adaptacao || o.opcoes.adaptacoes[A[k].adaptacao]; }).map(function (k) { return { valor: k, rotulo: A[k].nome }; });
+    if (atual && !opcoes.some(function (x) { return x.valor === atual; })) opcoes.unshift({ valor: atual, rotulo: R().nomeDaArma(o) });
+    return [
+      selecao("Arma favorita (Mestre de Armas)", [{ valor: "", rotulo: "—" }].concat(opcoes), atual, aoMudar),
+      atual && !R().defDaArma(atual) ? el("p.t-mini", { texto: "Esta arma não existe mais no catálogo e não dá o bônus de Mestre de Armas. Ela fica na ficha até você escolher outra, ou “—” para tirar." }) : null,
+    ];
+  }
+
+  /* Uma lista de até `limite` escolhas, na ordem. A que não é mais uma opção
+     ocupa o lugar dela até a pessoa trocar ou tirar: marcar outra nunca a
+     descarta. q: { titulo, opcoes, atuais, limite, vale, nome, rotulo, aviso,
+     cheio, cheioComAntiga, aoMudar(lista) } */
+  function escolhaEmLista(q) {
+    var atuais = q.atuais, antigas = atuais.filter(function (k) { return !q.vale(k); });
+    var livres = q.opcoes.filter(function (k) { return atuais.indexOf(k) < 0; }).map(function (k) { return { valor: k, rotulo: q.rotulo(k) }; });
+    var tirar = function (i) { q.aoMudar(atuais.filter(function (_, n) { return n !== i; })); };
+    return [
+      el("fieldset.gob-flags", {}, [el("legend", { texto: q.titulo })].concat(q.opcoes.map(function (k) {
+        return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: atuais.indexOf(k) >= 0, onchange: function (ev) {
+          if (!ev.currentTarget.checked) { q.aoMudar(atuais.filter(function (x) { return x !== k; })); return; }
+          if (atuais.length >= q.limite) {
+            ev.currentTarget.checked = false;
+            UI().avisoAtencao(antigas.length ? q.cheioComAntiga : q.cheio);
+            return;
+          }
+          q.aoMudar(atuais.concat([k]));
+        } }), el("span", { texto: q.rotulo(k) })]);
+      }))),
+      antigas.length ? el("ul.gob-lista", {}, atuais.map(function (k, i) {
+        return q.vale(k) ? null : el("li", {}, [
+          el("strong", { texto: q.nome(k) }), el("span.t-mini", { texto: " — " + q.aviso }),
+          selecao("Trocar por", [{ valor: "", rotulo: "—" }].concat(livres), "", function (v) { if (v) q.aoMudar(atuais.map(function (x, n) { return n === i ? v : x; })); }),
+          el("button.r-icone", { type: "button", "aria-label": "Tirar " + q.nome(k), onclick: function () { tirar(i); } }, [UI().simbolo("x")]),
+        ]);
+      })) : null,
+    ];
+  }
+
+  function escolhaDasMagias(o, titulo, aoMudar) {
+    return escolhaEmLista({
+      titulo: titulo, opcoes: C().magiasDoBruxo(), atuais: o.escolhas.magias, limite: 3, vale: R().magiaDoBruxo, nome: R().nomeDaMagia,
+      rotulo: function (k) { return R().nomeDaMagia(k) + (C().MAGIAS[k].homebrew ? " (Homebrew)" : ""); },
+      aviso: "não existe mais no catálogo. Ocupa uma das três e não dá para conjurar, até você trocar ou tirar.",
+      cheio: "São 3 magias.", cheioComAntiga: "São 3 magias: troque ou tire a que não existe mais antes de escolher outra.", aoMudar: aoMudar,
+    });
+  }
+
+  /* ---------------------------------------------------------------
+     WARGOBLIN E CTHULIN (só na janela da criação)
+     --------------------------------------------------------------- */
+  function escolhaDaTurminha(o, aoMudar) {
+    var grupos = C().WARGOBLIN.grupos, atual = o.escolhas.grupoWar, antiga = atual && !R().defDaTurminha(atual);
+    return [
+      selecao("Turminha (WarGoblin 40k, p. 36)", [{ valor: "", rotulo: "—" }].concat(antiga ? [{ valor: atual, rotulo: R().nomeDaTurminha(atual) }] : [], Object.keys(grupos).map(function (k) { return { valor: k, rotulo: grupos[k].nome + " (igual ao " + C().OCUPACOES[grupos[k].ocupacao].nome + ")" }; })), atual, aoMudar),
+      antiga ? el("p.t-mini", { texto: "Esta turminha não existe mais no catálogo. Ela fica na ficha até você escolher outra, que traz a ocupação dela, ou “—” para tirar." }) : null,
+    ];
+  }
+
+  function escolhaDaGuerra(o, aoMudar) {
+    return escolhaEmLista({
+      titulo: "WarGoblin: escolha dois equipamentos (p. 36)", opcoes: C().WARGOBLIN.equipamento.filter(R().equipamentoDaGuerra), atuais: o.escolhas.equipamentoWar, limite: 2,
+      vale: R().equipamentoDaGuerra, nome: R().nomeDoEquipamentoDaGuerra,
+      rotulo: function (k) { return R().nomeDoEquipamentoDaGuerra(k) + (k === "armaduraEspacial" ? " (recomendado)" : ""); },
+      aviso: "não existe mais entre as opções. Ocupa um dos dois até você trocar ou tirar." + (o.criacao.equipamentoAplicado ? " Os itens do inventário não mudam." : ""),
+      cheio: "São dois.", cheioComAntiga: "São dois: troque ou tire o que não existe mais antes de escolher outro.", aoMudar: aoMudar,
+    });
+  }
+
+  function escolhaDoCthulin(o, aoMudar) {
+    var atual = o.escolhas.inicialCthulin, antigo = atual && !R().inicialDoCthulin(atual);
+    var nome = R().nomeDoInicialDoCthulin;
+    return [
+      selecao("Cthulin: comece com", [{ valor: "", rotulo: "—" }].concat(antigo ? [{ valor: atual, rotulo: nome(atual) }] : [], C().CTHULIN.inicial.filter(R().inicialDoCthulin).map(function (k) { return { valor: k, rotulo: nome(k) }; })), atual, aoMudar),
+      antigo ? el("p.t-mini", { texto: "Este item não existe mais entre as opções. Ele fica anotado até você escolher outro, ou “—” para tirar." + (o.criacao.equipamentoAplicado ? " Os itens do inventário não mudam." : "") }) : null,
+    ];
+  }
+
+  /* ---------------------------------------------------------------
      DADOS NA TELA
      --------------------------------------------------------------- */
   function dadoVisual(d) {
@@ -313,6 +397,7 @@
     var antes = global.RAMAFichaPainel && global.RAMAFichaPainel.salvarAgora ? global.RAMAFichaPainel.salvarAgora() : Promise.resolve();
     return Promise.resolve(antes).then(function () { return global.RAMAApi.goblinsOperar(cid, id, operacao); }).then(function (r) {
       if (!r.ok) { UI().avisoDeFalha(r, "ação na mesa"); return r; }
+      var repetida = UI().avisoDeRepetida(r);
       narrar((r.dados && r.dados.eventos) || []);
       var res = (r.dados && r.dados.resultado) || {};
       if (res.rolagem && global.RAMARolagens) {
@@ -322,13 +407,15 @@
       }
       carregar(ctx, true);
       if (global.RAMAFichaPainel && global.RAMAFichaPainel.recarregarSeLivre) global.RAMAFichaPainel.recarregarSeLivre();
-      return r;
+      /* Numa repetição, o que a primeira deu não volta. */
+      return repetida ? { ok: false, repetida: true } : r;
     });
   }
 
   global.RAMAGoblinsTela = {
     operar: operar, narrar: narrar, rolador: rolador, novaOperacao: novaOperacao, botao: botao,
     dados: dados, dadoVisual: dadoVisual, composicaoTexto: composicaoTexto, rotuloDaRolagem: rotuloDaRolagem, mostrarRolagem: mostrarRolagem,
+    escolhaDaArma: escolhaDaArma, escolhaDasMagias: escolhaDasMagias, escolhaDaTurminha: escolhaDaTurminha, escolhaDaGuerra: escolhaDaGuerra, escolhaDoCthulin: escolhaDoCthulin,
     rolagem: rolagem, perguntarZero: perguntarZero, janelaDoResultado: janelaDoResultado,
     consulta: consulta, regra: regra, fonte: fonte, nomeAtr: nomeAtr,
   };

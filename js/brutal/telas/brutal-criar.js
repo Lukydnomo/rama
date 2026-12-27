@@ -99,19 +99,19 @@
       if (corpo.parentNode) corpo.parentNode.scrollTop = y;
     }
 
-    async function concluir(fechar) {
+    var envio = UI().criacaoDeFicha({ janela: function () { return m; }, contexto: "criação da Sobrevivente" });
+    function concluir(fechar) {
       if (!info.arquetipo) { UI().avisoAtencao("Escolha o Arquétipo."); return; }
       if (!info.nome.trim()) { UI().avisoAtencao("Dê um nome à Sobrevivente."); return; }
-      var bloco = B().normalizar({
-        arquetipo: info.arquetipo, pronomes: info.pronomes, interprete: info.interprete,
-        apegos: { item: { nome: info.item }, relacao: { nome: info.relacao }, desejo: { texto: info.desejo } },
-      });
-      var ficha = global.RAMAFicha.criarFicha({ nome: info.nome.trim(), tipoFicha: "brutal", campanhaId: ex ? null : info.campanhaId || null, brutal: bloco });
-      if (ex) { fechar(); ex.aoCriar(ficha); return; }
-      var res = await global.RAMAApi.criarPersonagem(ficha, global.RAMAApi.novaOperacao());
-      if (!res.ok) { UI().avisoDeFalha(res, "criação da Sobrevivente"); return; }
-      fechar();
-      location.href = U.url("ficha/?id=" + encodeURIComponent(res.dados.id));
+      function montar() {
+        var bloco = B().normalizar({
+          arquetipo: info.arquetipo, pronomes: info.pronomes, interprete: info.interprete,
+          apegos: { item: { nome: info.item }, relacao: { nome: info.relacao }, desejo: { texto: info.desejo } },
+        });
+        return global.RAMAFicha.criarFicha({ nome: info.nome.trim(), tipoFicha: "brutal", campanhaId: ex ? null : info.campanhaId || null, brutal: bloco });
+      }
+      if (ex) { var ficha = montar(); fechar(); ex.aoCriar(ficha); return; }
+      return envio.enviar({ botao: "Criar a ficha", rascunho: function () { return info; }, montar: montar });
     }
 
     var m = UI().modal({

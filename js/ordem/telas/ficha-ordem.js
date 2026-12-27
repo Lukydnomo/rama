@@ -322,10 +322,6 @@
     aba: function (ctx) {
       var o = ordemDe(ctx);
       var c = calculo(ctx);
-      /* AS11: o saldo de dados de caçada (Carcaças Vermelhas) vem da
-         campanha, em segundo plano, para estar pronto no resultado. */
-      if (global.RAMAFichaArquivo11) global.RAMAFichaArquivo11.carregarCaca(ctx);
-
       /* As regras opcionais de consumo aparecem só ligadas. Desligar
          esconde o painel, mas guarda saldos e registros. */
       var CS = global.RAMAOrdemConsumo;
@@ -876,15 +872,17 @@
         id: a.id,
         chave: e.chave,
         nome: a.nome + (a.substituida ? " (substituída)" : ""),
-        resumo: a.substituida ? a.substituida + " " + e.resumo : e.resumo,
-        afinidade: a.afinidade && e.afinidade ? e.afinidade : "",
+        resumo: a.aprimora ? "" : a.substituida ? a.substituida + " " + e.resumo : e.resumo,
+        afinidade: a.afinidade || a.comAfinidade ? P.textoDaAfinidade(e) : "",
+        redundante: !!a.redundante, semAfinidade: !P.temAfinidade(e),
+        ocorrencia: ocorrenciaDe(o, est, a),
         origem: rotuloDaVia(a) + (a.rotuloEtapa ? " · " + a.rotuloEtapa : ""),
         automacao: e.automacao,
         nota: e.nota,
         referencia: P.referencia(e, o.classe),
         situacao: !a.valido ? "suspensa" : (a.completo === false ? "incompleta" : "ok"),
         motivos: a.motivos,
-        temEfeitos: ((a.afinidade ? e.efeitosAfinidade : e.efeitos) || []).length > 0,
+        temEfeitos: (!a.redundante || a.efeitosDesativados) && ((a.afinidade ? e.efeitosAfinidade : e.efeitos.concat(a.comAfinidade ? e.efeitosAfinidade : [])) || []).length > 0,
         efeitosDesativados: !!a.efeitosDesativados,
         /* Habilidade de trilha com opção interna (A Favorita) e alteração
            por NEX chegam sozinhas: o registro delas guarda só a opção.
@@ -914,6 +912,38 @@
       return pa - pb;
     }).map(function (x) { return x.aq; });
     return { aquisicoes: aquisicoes, ativas: ativas };
+  }
+
+  /* Um poder que se repete por inteiro: o que separa este cartão dos
+     outros iguais — com afinidade, só o básico, desligado — e a ligação
+     entre a aquisição e a escolha que a desenvolveu. null nos demais. */
+  function ocorrenciaDe(o, est, a) {
+    var e = a.entrada;
+    if (a.aprimora) {
+      var alvo = est.adquiridos.filter(function (x) { return x.id === a.aprimora; })[0];
+      var pz = alvo && PZ() ? PZ().daAquisicao(o, alvo.id) : null;
+      var qual = alvo ? (pz ? pz.nome : alvo.nome) + " (" + alvo.rotuloEtapa + ")" : "uma aquisição que saiu da ficha";
+      return { marca: a.efeitosDesativados ? "efeitos desativados" : a.redundante ? "não soma nada agora" : "desenvolve a afinidade", texto: "Desenvolve a afinidade de " + qual + "." +
+        (alvo && alvo.efeitosDesativados ? " Aquela aquisição está com os efeitos desativados, e este benefício fica fora da conta com ela." : "") +
+        (a.redundante && !a.efeitosDesativados ? (P.temAfinidade(e) ? " A afinidade automática já dá isto a ela, e esta escolha não soma de novo." : " Este poder não tem versão com afinidade cadastrada, e a escolha não soma nada.") : "") };
+    }
+    if (e.tipo !== "paranormal" || !e.repetivel || e.repeticaoPorOpcao || !P.temAfinidade(e) || !a.valido) return null;
+    var d = a.desenvolvida;
+    if (a.efeitosDesativados) return { marca: "efeitos desativados", texto: "" };
+    if (d && d.desligada) return { marca: "só o básico", texto: "A afinidade desta aquisição foi desligada na escolha de " + d.etapa + "." };
+    if (a.afinidade || a.comAfinidade) return { marca: "com afinidade", texto: "", com: P.textoDaAfinidade(e) };
+    if (d) return { marca: "com afinidade", texto: "Afinidade desenvolvida na escolha de " + d.etapa + ".", com: P.textoDaAfinidade(e) };
+    return { marca: "só o básico", texto: "Esta aquisição está só com os efeitos básicos: a afinidade dela ainda não se desenvolveu." };
+  }
+
+  /* Os aprimoramentos presos às aquisições que vão sair: ficam na ficha,
+     sem aquisição, e a Progressão pede para resolver cada um. */
+  function avisoDeAprimoramentos(est, ids) {
+    var presos = est.adquiridos.filter(function (a) { return a.aprimora && ids.indexOf(a.aprimora) >= 0 && ids.indexOf(a.id) < 0; });
+    if (!presos.length) return "";
+    return (presos.length > 1 ? "As escolhas de " : "A escolha de ") + presos.map(function (a) { return a.rotuloEtapa; }).join(" e ") +
+      (presos.length > 1 ? " desenvolviam" : " desenvolvia") + " a afinidade desta aquisição e " + (presos.length > 1 ? "ficam" : "fica") +
+      " sem ela: a Progressão vai pedir outra aquisição para desenvolver, ou outro poder. Nenhuma outra aquisição muda.";
   }
 
   function poderesDasRegras(ctx, o, c) {
@@ -1019,6 +1049,7 @@
     if (a.via === "opcoesBeneficio") {
       if (a.entrada && a.entrada.tipo === "sobrevivente") return "Sobrevivente";
       if (a.entrada && a.entrada.tipo === "treinamento") return "Transição";
+      if (a.entrada && a.entrada.tipo === "afinidade") return "Conhecimento";
       return "Trilha";
     }
     /* Evolução Modular (AS6): a vaga diz o grupo — e que é da regra. */
@@ -1086,6 +1117,7 @@
         el("p.t-mini", { texto: pz.origem || aq.origem }),
         el("p.habilidade__texto", { class: pz.negrito ? "habilidade__texto--negrito" : "", texto: pz.texto || "Sem descrição." }),
         aq.estagio ? el("p.t-mini", { texto: "Estágio atual pelas regras: " + aq.estagio }) : null,
+        aq.ocorrencia && aq.ocorrencia.texto ? el("p.t-mini", { texto: aq.ocorrencia.texto }) : null,
         el("p.ordem-personalizada", {}, [
           el("span.etiqueta", { texto: "personalizada" }),
           el("span.t-mini", { texto: "Versão desta ficha, baseada em " + aq.nome + " (" + aq.origem + "). O catálogo oficial não mudou." }),
@@ -1099,7 +1131,12 @@
         el("p.t-mini", { texto: aq.origem }),
         aq.resumo ? el("p", { texto: aq.resumo }) : null,
         aq.afinidade ? el("p.t-mini", { texto: "Com afinidade: " + aq.afinidade }) : null,
-        linhaDeAutomacao(aq, null),
+        aq.ocorrencia && aq.ocorrencia.com && !aq.afinidade ? el("p.t-mini", { texto: "Com afinidade: " + aq.ocorrencia.com }) : null,
+        aq.ocorrencia && aq.ocorrencia.texto ? el("p.t-mini", { texto: aq.ocorrencia.texto }) : null,
+        aq.redundante && !(aq.ocorrencia && !aq.efeitosDesativados) ? el("p.t-mini", { texto: aq.semAfinidade ? "Segunda escolha: este poder não tem versão com afinidade cadastrada, e ela não soma nada."
+          : aq.efeitosDesativados ? "Segunda escolha com os efeitos desativados: o benefício da afinidade fica fora da conta deste poder."
+          : "Segunda escolha: a afinidade já dá isto sozinha ao poder, e esta não soma de novo." }) : null,
+        aq.ocorrencia && aq.ocorrencia.marca === "não soma nada agora" ? null : linhaDeAutomacao(aq, null),
         aq.nota ? el("p.t-mini", { texto: aq.nota }) : null,
         /* O poder da origem que se usa: os controles dele. */
         aq.origemChave && global.RAMASecaoOrigens ? global.RAMASecaoOrigens.controles(ctx, C.origem(aq.origemChave)) : null,
@@ -1122,7 +1159,7 @@
     var caixa = UI.recolhivel({
       titulo: titulo,
       subtitulo: etiqueta ? [etiqueta] : null,
-      extra: situacaoExtra || (pz ? (pz.origem || aq.origem) : aq.origem),
+      extra: situacaoExtra || (pz ? (pz.origem || aq.origem) : aq.origem) + (aq.ocorrencia ? " · " + aq.ocorrencia.marca : ""),
       classe: "ordem-poder ordem-poder--" + aq.situacao + (pz ? " ordem-poder--personalizada" : ""),
       conteudo: el("div.pilha--curta", { class: "pilha" }, conteudo),
       acoes: acoes,
@@ -1237,16 +1274,21 @@
     UI.avisoOk(aq.nome + " voltou à versão oficial.");
   }
 
-  async function salvarPersonalizadaNaBiblioteca(ctx, o, aq, pz) {
-    var id = await global.RAMASecaoHabilidades.paraBibliotecaPrivada({
+  /* `gravacao`: só pelo botão do aviso (`retomar`, da resposta). Vai a
+     versão como está na ficha agora. */
+  async function salvarPersonalizadaNaBiblioteca(ctx, o, aq, pz, gravacao) {
+    var g = gravacao || global.RAMAApi.gravacaoDaFicha(ctx.personagemId + "|personalizada|" + aq.id);
+    o = ctx.ficha.ordem || o;
+    pz = PZ().daAquisicao(o, aq.id) || pz;
+    var r = await global.RAMASecaoHabilidades.paraBibliotecaPrivada({
       nome: pz.nome, origem: pz.origem, texto: pz.texto, cor: pz.cor, negrito: pz.negrito, etiqueta: pz.etiqueta,
-    }, pz.homebrewId);
-    if (!id) return;
-    if (pz.homebrewId !== id) {
-      PZ().marcarHomebrew(o, aq.id, id);
+    }, pz.homebrewId, g, function (retomar) { salvarPersonalizadaNaBiblioteca(ctx, o, aq, pz, retomar); });
+    if (!r) return;
+    if (pz.homebrewId !== r.dados.id) {
+      PZ().marcarHomebrew(o, aq.id, r.dados.id);
       ctx.alterou();
     }
-    UI.avisoOk(pz.nome + " foi guardada na sua biblioteca Homebrew, como privada. A ficha continua com a própria cópia.");
+    UI.avisoDeGuardado(r, pz.nome, pz.nome + " foi guardada na sua biblioteca Homebrew, como privada. A ficha continua com a própria cópia.");
   }
 
   /* Personalizações cuja aquisição não existe mais: a classe, a trilha
@@ -1334,6 +1376,8 @@
 
       var detalhes = [];
       if (junto.length) detalhes.push("Sai junto, por ser a mesma escolha: " + junto.join(", ") + ".");
+      var presos = avisoDeAprimoramentos(antes, mesmaEscolha.map(function (a) { return a.id; }));
+      if (presos) detalhes.push(presos);
       if (afetados.length) detalhes.push("Deixam de cumprir requisito (não são apagadas, ficam marcadas): " + afetados.join(", ") + ".");
       if (pz || mesmaEscolha.some(function (a) { return PZ() && PZ().daAquisicao(o, a.id); })) {
         detalhes.push("A versão personalizada desta escolha é apagada junto.");
@@ -1417,10 +1461,181 @@
     });
   }
 
+  /* Um id de HTML por proficiência, sem duas iguais: "Teste A" e "Teste-A"
+     são proficiências diferentes, e cada caractere fora de a–z e 0–9 vira o
+     próprio código (o "_" também, então a troca não se confunde). */
+  function idDeTela(prefixo, chave) {
+    return prefixo + String(chave).replace(/[^a-z0-9]/g, function (c) { return "_" + c.charCodeAt(0).toString(16) + "_"; });
+  }
+
+  /* As escritas à mão que acabaram de ser desmarcadas: continuam na lista,
+     para poder voltar atrás, até a edição terminar. Nada disto é salvo. */
+  var desmarcadas = { ficha: "", textos: [] };
+  function desmarcadasDe(ctx) {
+    var ficha = String(ctx.personagemId || ctx.ficha.id || "");
+    if (desmarcadas.ficha !== ficha) desmarcadas = { ficha: ficha, textos: [] };
+    return desmarcadas.textos;
+  }
+
+  /* Proficiências e resistências no modo Edição. As proficiências são uma
+     lista de marcar; cada resistência mostra de onde vem, o ajuste desta
+     ficha (que soma ao que as regras dão) e o total. */
+  function edicaoDeResistencias(ctx, o, c) {
+    var r = c.resistencias;
+    function mudou(foco, reserva) {
+      aoMudarOrdem(ctx);
+      if (foco) setTimeout(function () {
+        var a = document.querySelector('[data-foco="' + foco + '"]') || (reserva && document.querySelector('[data-foco="' + reserva + '"]'));
+        if (a) a.focus();
+      }, 0);
+    }
+
+    /* A recusa fica escrita no painel (a tela não se refaz) e a caixa volta
+       ao que a ficha tem. */
+    var recusa = el("p.t-mini.t-aviso", { role: "alert", hidden: true });
+    function recusar(texto) {
+      recusa.hidden = false;
+      recusa.textContent = "Nada mudou em “" + texto + "”: a ficha já tem " + R.MAX_PROFICIENCIAS_MANUAIS +
+        " correções de proficiência, que é o máximo. Volte uma delas ao automático ou remova uma, e tente de novo.";
+    }
+
+    /* As caixas usam "prof-" + o nome da proficiência; o campo de incluir
+       fica fora desse prefixo, para nenhum nome escrito cair no dele. */
+    var CAMPO_DE_INCLUSAO = "proficiencia-nova";
+    var soltas = desmarcadasDe(ctx);
+    var lista = R.proficienciasParaEditar(o);
+    var naLista = Object.create(null);
+    lista.forEach(function (p) { naLista[p.id] = true; });
+    soltas.forEach(function (p) { if (!naLista[p.id]) lista.push({ id: p.id, texto: p.texto, tem: false, fonte: "", correcao: "", solta: true }); });
+
+    var marcas = lista.map(function (p) {
+      var id = idDeTela("prof-", p.id);
+      var nota = p.solta ? "fora da ficha; sai desta lista no fim da edição"
+        : p.correcao === "retirada" ? (p.fonte ? p.fonte + ", retirada à mão" : "retirada à mão; hoje nenhuma regra dá")
+          : p.correcao === "adicionada" ? (p.fonte ? p.fonte + ", e também à\u00a0mão" : "à\u00a0mão")
+            : p.fonte;
+      var escrita = p.correcao === "adicionada" && !p.fonte && !p.doLivro;
+      return el("li", {}, [
+        el("label.r-marca", { for: id }, [
+          el("input", { id: id, type: "checkbox", checked: p.tem, dataset: { foco: id },
+            onchange: function (ev) {
+              var quer = ev.target.checked;
+              if (!R.definirProficiencia(o, p.texto, quer)) { ev.target.checked = p.tem; recusar(p.texto); return; }
+              for (var i = soltas.length - 1; i >= 0; i--) if (soltas[i].id === p.id) soltas.splice(i, 1);
+              if (escrita && !quer) soltas.push({ id: p.id, texto: p.texto });
+              mudou(id);
+            } }),
+          el("span", {}, [p.texto, nota ? el("span.t-mini", { texto: " " + nota }) : null]),
+        ]),
+        p.correcao ? el("button.r-botao.r-botao--mini.r-botao--fantasma", {
+          type: "button", texto: escrita ? "Remover" : "Voltar ao automático",
+          "aria-label": (escrita ? "Remover " : "Voltar ao automático: ") + p.texto,
+          onclick: function () { R.restaurarProficiencia(o, p.texto); mudou(id, CAMPO_DE_INCLUSAO); },
+        }) : null,
+      ]);
+    });
+    var corrigidas = (o.proficienciasManuais || []).length;
+
+    var outra = UI.campo({ rotulo: "Outra proficiência", limite: 80 });
+    outra.entrada.dataset.foco = CAMPO_DE_INCLUSAO;
+    function adicionarOutra() {
+      var t = U.texto(outra.entrada.value).trim();
+      if (!t) { outra.marcarErro("Escreva a proficiência."); outra.entrada.focus(); return; }
+      if (R.temProficiencia(o, t)) { outra.marcarErro("A ficha já tem essa proficiência."); outra.entrada.focus(); return; }
+      if (!R.definirProficiencia(o, t, true)) { outra.marcarErro("A ficha já tem " + R.MAX_PROFICIENCIAS_MANUAIS + " correções de proficiência, que é o máximo. Remova uma para adicionar outra."); outra.entrada.focus(); return; }
+      mudou(CAMPO_DE_INCLUSAO);
+    }
+    outra.entrada.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); adicionarOutra(); } });
+
+    var linhas = r.dano.map(function (d) { return { alvo: "rd:" + d.tipo, nome: d.rotulo, conta: d.conta }; });
+    if (r.testes.total || r.testes.mesa) linhas.push({ alvo: "resistencia:testes", nome: "Testes de resistência", conta: r.testes });
+    if (r.testesParanormal.total || r.testesParanormal.mesa) linhas.push({ alvo: "resistencia:paranormal", nome: "Contra efeitos paranormais", conta: r.testesParanormal });
+
+    var CHEIA = "A ficha já tem o máximo de operações da aba Regras. Remova uma para criar outra.";
+    var FORA = {
+      desligado: "O ajuste está desativado na aba Regras e não entra no total.",
+      campanha: "O ajuste não entra no total: na aba Regras, este valor segue só as regras da campanha.",
+      formula: "O ajuste não entra no total: uma fórmula da aba Regras substitui a conta inteira.",
+    };
+
+    /* De onde vem o total, numa linha: cada fonte com o que ela dá. */
+    function origens(conta) {
+      return (conta.parcelas || []).map(function (p) {
+        var deCampanha = p.mesa && p.mesa.origem === "campanha";
+        return p.rotulo + (deCampanha && !/campanha/i.test(p.rotulo) ? " (campanha)" : "") + " " + (p.substituida ? "substituída" : U.comSinal(p.valor));
+      }).join(" · ");
+    }
+
+    function linha(l) {
+      var foco = "resistencia-" + l.alvo.replace(":", "-");
+      var atual = R.ajusteDeResistencia(o, l.alvo);
+      var campo = UI.campo({ rotulo: "Ajuste", tipo: "numero", limite: 4, valor: String(atual),
+        aoMudar: function (v) {
+          var lido = validarExtra(v);
+          if (!lido.ok) { campo.marcarErro(lido.mensagem); return; }
+          campo.marcarErro("");
+          if (lido.valor === atual) return;
+          if (!R.definirAjusteDeResistencia(o, l.alvo, lido.valor)) { campo.entrada.value = String(atual); campo.marcarErro(CHEIA); return; }
+          mudou();
+        } });
+      campo.entrada.dataset.foco = foco;
+      campo.entrada.setAttribute("aria-label", "Ajuste em " + l.nome);
+      var fora = FORA[R.situacaoDoAjusteDeResistencia(o, l.alvo, l.conta)];
+      var deOnde = origens(l.conta);
+      return el("li.resistencia-edicao", {}, [
+        el("div.resistencia-edicao__nome", {}, [el("strong", { texto: l.nome }), deOnde ? el("span.t-mini", { texto: " " + deOnde }) : null]),
+        campo,
+        valorCalculado(l.nome, l.conta, "", { curto: "Total", foco: foco + "-total" }),
+        el("button.r-botao", { type: "button", texto: "Tirar", disabled: !atual, "aria-label": "Tirar o ajuste em " + l.nome,
+          onclick: function () { R.definirAjusteDeResistencia(o, l.alvo, 0); mudou(foco, "resistencia-nova"); } }),
+        fora ? el("p.t-mini.t-aviso.resistencia-edicao__nota", { texto: fora }) : null,
+      ]);
+    }
+
+    var ED = global.RAMAOrdemMesaEditor;
+    var tem = {};
+    linhas.forEach(function (l) { tem[l.alvo] = true; });
+    var livres = (ED ? ED.alvosDisponiveis("campanha", o) : []).filter(function (a) { return a.grupo === "resistencias" && !tem[a.id]; })
+      .sort(function (a, b) { return (a.id.indexOf("rd:") === 0 ? 0 : 1) - (b.id.indexOf("rd:") === 0 ? 0 : 1); });
+    var qual = UI.campo({ rotulo: "Resistência", tipo: "selecao", opcoes: livres.map(function (a) { return { valor: a.id, rotulo: a.rotulo }; }) });
+    qual.entrada.dataset.foco = "resistencia-nova";
+    var quanto = UI.campo({ rotulo: "Valor", tipo: "numero", limite: 4, valor: "5" });
+    function adicionar() {
+      var lido = validarExtra(quanto.entrada.value);
+      if (lido.ok && !lido.valor) lido = { ok: false, mensagem: "Use um valor diferente de 0." };
+      if (!lido.ok) { quanto.marcarErro(lido.mensagem); quanto.entrada.focus(); return; }
+      if (!R.definirAjusteDeResistencia(o, qual.entrada.value, lido.valor)) { quanto.marcarErro(CHEIA); return; }
+      mudou("resistencia-nova");
+    }
+    quanto.entrada.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); adicionar(); } });
+
+    return el("div.pilha", {}, [
+      el("h3.t-secao", { texto: "Proficiências" }),
+      el("ul.proficiencias-edicao", {}, marcas),
+      recusa,
+      corrigidas ? el("p.t-mini", { texto: "Correções à mão: " + corrigidas + " de " + R.MAX_PROFICIENCIAS_MANUAIS + ". As outras seguem a classe, a trilha e os poderes." }) : null,
+      el("div.linha-de-adicao", {}, [outra, el("button.r-botao", { type: "button", texto: "Adicionar", "aria-label": "Adicionar proficiência", onclick: adicionarOutra })]),
+      el("h3.t-secao", { texto: "Resistências" }),
+      linhas.length ? el("ul.resistencias-edicao", {}, linhas.map(linha)) : el("p.t-mini", { texto: "Nenhuma resistência nesta ficha." }),
+      livres.length ? el("div.linha-de-adicao", {}, [qual, quanto, el("button.r-botao", { type: "button", texto: "Adicionar", "aria-label": "Adicionar resistência", onclick: adicionar })]) : null,
+      el("p.t-mini", { texto: "O ajuste soma ao que a classe, os poderes e os itens já dão. Ele também aparece na aba Regras." }),
+    ]);
+  }
+
   function painelResistencias(ctx, o, c) {
     var r = c.resistencias;
+    if (ctx.emEdicao() && ctx.podeEditar()) {
+      return UI.painel("Proficiências e resistências", el("div.pilha", {}, [
+        edicaoDeResistencias(ctx, o, c),
+        (r.vulnerabilidades || []).length
+          ? el("p.t-mini", { texto: r.vulnerabilidades.map(function (v) { return "Vulnerabilidade a " + v.rotulo + ": " + v.fonte; }).join(". ") + "." })
+          : null,
+      ]));
+    }
+    desmarcadas = { ficha: "", textos: [] };
     var linhas = [];
     r.dano.forEach(function (d) {
+      if (!d.conta.total) return; /* zerada por um ajuste: some da leitura */
       linhas.push(el("dt", { texto: "Resistência a " + d.rotulo.toLowerCase() }));
       linhas.push(el("dd", {}, [valorCalculado(d.rotulo, d.conta)]));
     });
@@ -1605,8 +1820,7 @@
     global.RAMARolagens.mostrar(resultado, { nome: a.nome, notas: notasDosDados(dadosDoTeste),
       acoes: acoesDoAs11(ctx, o7, { nome: a.nome, chave: "" }, resultado).concat(FI ? FI.acoesNoAtributo(ctx, o7, a.chave, resultado, a.nome) : []) });
   }
-  /* Arquivos Secretos 11: dados de caçada e Troca Tiro e Dá Porrada no
-     resultado do teste. */
+  /* Arquivos Secretos 11: Troca Tiro e Dá Porrada no resultado do teste. */
   function acoesDoAs11(ctx, o, p, r) {
     return global.RAMAFichaArquivo11 ? global.RAMAFichaArquivo11.acoesNoTeste(ctx, o, p, r) : [];
   }
@@ -1759,14 +1973,10 @@
     /* Compacto (v9.18.2): rótulo e controle numa linha só, sem texto de
        ajuda ao lado — ele alargava a coluna e espremia "Aplicar com as
        regras". A explicação fica na dica do rótulo. */
-    /* AS11: os temporários com origem (Sonnenblume) — expiram no fim da
-       missão; a origem aparece na dica e para o leitor de tela. */
-    var origens = global.RAMAFichaArquivo11 ? global.RAMAFichaArquivo11.temporarios(o).filter(function (t) { return t.recurso === item.chave; }) : [];
-    var dica = "Temporários: somem primeiro e podem passar do máximo." + (origens.length ? " Inclui " + origens.map(function (t) { return t.valor + " de " + t.origem; }).join("; ") + " — expiram no fim da missão." : "");
+    var dica = "Temporários: somem primeiro e podem passar do máximo.";
     return el("div.ordem-recurso__temp", { title: dica }, [
       el("span.ordem-recurso__legenda", { "aria-hidden": "true", texto: "Temp." }),
       passoT,
-      origens.length ? el("span.so-leitor", { texto: dica }) : null,
     ]);
   }
 
@@ -3129,7 +3339,6 @@
   var SecaoPericias = {
     aba: function (ctx) {
       var o = ordemDe(ctx);
-      if (global.RAMAFichaArquivo11) global.RAMAFichaArquivo11.carregarCaca(ctx);
       var edicao = ctx.emEdicao();
       var org = organizacaoDasPericias(o);
 
@@ -3446,14 +3655,12 @@
     /* Arquivos Secretos 7: os DADOS que entram na rolagem (+1d6 de Ser
        Testado, +1d4 do Pé de Coelho) — não são bônus fixo. */
     var mods7 = global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.modificadoresDoTeste(ctx, o, { pericia: p.chave, atributo: atributo }) : [];
-    /* Arquivos Secretos 11: o +1d4 do Apfelstrudel nas resistências. */
-    var mods11 = global.RAMAFichaArquivo11 ? global.RAMAFichaArquivo11.modificadoresDoTeste(ctx, o, { pericia: p.chave, atributo: atributo }) : [];
     var r = D.dependente({
       expressao: dado,
       sigla: siglaDe(atributo),
       nome: p.nome,
       bonus: bonus.total,
-      modificadores: mods7.concat(mods11),
+      modificadores: mods7,
     });
 
     if (!r || !r.ok) { UI.avisoErro("Expressão de dado inválida para " + p.nome + "."); return; }
@@ -3462,7 +3669,6 @@
        penalidade de carga — em vez de um "+15" sem explicação. */
     r.parcelas = [r.parcelas[0]].concat(bonus.parcelas.map(function (x) { return { rotulo: x.rotulo, valor: x.valor }; }));
     var notas7 = global.RAMAFichaArquivo7 ? global.RAMAFichaArquivo7.depoisDoTeste(ctx, r, mods7) : [];
-    if (global.RAMAFichaArquivo11) global.RAMAFichaArquivo11.depoisDoTeste(ctx, r, mods11);
     var dados = R.dadosDoTeste(o, p.chave);
     var restr = restricoesDaPericia(ctx, p.chave);
     global.RAMARolagens.mostrar(Object.assign(r, { tipo: "pericia", nome: p.nome }), {
@@ -4045,7 +4251,8 @@
         pode ? el("span.faixa.ordem-historico__acoes", {}, [
           el("button.r-botao.r-botao--mini", { type: "button", texto: "Editar", "aria-label": "Editar " + x.nome, onclick: function () { abrirX(x.ref); } }),
           el("button.r-botao.r-botao--mini.r-botao--fantasma", { type: "button", texto: "Remover", "aria-label": "Remover " + x.nome, onclick: function () {
-            UI.confirmar({ titulo: "Remover a aquisição extra?", texto: x.nome + " sai da ficha, com o que ela dava. Se veio da importação, volta a ser um poder importado de etapa desconhecida.", rotuloConfirmar: "Remover", perigo: true })
+            UI.confirmar({ titulo: "Remover a aquisição extra?", texto: x.nome + " sai da ficha, com o que ela dava. Se veio da importação, volta a ser um poder importado de etapa desconhecida.",
+              detalhe: avisoDeAprimoramentos(est, est.adquiridos.filter(function (a) { return a.extra === x.ref; }).map(function (a) { return a.id; })), rotuloConfirmar: "Remover", perigo: true })
               .then(function (ok) { if (ok) { E.removerExtra(o, x.ref); aoMudarOrdem(ctx); } });
           } }),
         ]) : null,
@@ -4078,14 +4285,14 @@
     var etapasH = E.etapasDoHistorico ? E.etapasDoHistorico(o, contextoDe(ctx)) : [];
     if (etapasH.length) {
       var abertas = etapasH.filter(function (h) { return h.situacao === "desconhecida"; }).length;
-      partes.push(el("details.cris-detalhes", { open: historico.length && abertas < etapasH.length ? true : null }, [
+      partes.push(el("details.ordem-detalhes", { open: historico.length && abertas < etapasH.length ? true : null }, [
         el("summary", { texto: "Etapas do histórico importado (" + etapasH.length + (abertas ? ", " + abertas + " desconhecida" + (abertas === 1 ? "" : "s") : "") + ")" }),
         el("ul.ordem-historicos", {}, etapasH.map(function (h) { return linhaDoHistorico(ctx, o, h); })),
       ]));
     }
     var aq = imp.aquisicoes || [];
     if (aq.length) {
-      partes.push(el("details.cris-detalhes", {}, [
+      partes.push(el("details.ordem-detalhes", {}, [
         el("summary", { texto: "Poderes e habilidades importados (" + aq.length + ")" }),
         el("ul.pilha.pilha--curta", {}, aq.map(function (a) {
           var posto = deLado.some(function (x) { return x.aquisicao && x.aquisicao.ref === a.ref; });
@@ -4213,6 +4420,16 @@
           : "A conexão acontece em NEX 50%. A afinidade — e os benefícios dela — vêm na primeira vez que o personagem transcende a partir daí (Ordem Paranormal RPG, p. 110 e 114).",
       }),
     ];
+    if (!af.homebrew && af.escolhida) {
+      var levados = est.adquiridos.filter(function (a) { return a.valido !== false && a.comAfinidade; }).map(function (a) { return a.nome; });
+      linhas.push(el("p.t-mini", {
+        texto: !af.automatica
+          ? "Regra Afinidade pela segunda escolha ligada: um poder deste elemento recebe a versão com afinidade ao ser escolhido de novo. Num poder que se repete, a escolha diz se é mais uma aquisição ou qual delas desenvolve."
+          : af.ativa
+            ? "Os poderes deste elemento ficam sozinhos na versão com afinidade" + (levados.length ? ": " + levados.join(", ") + "." : ".")
+            : "Quando a afinidade se desenvolver, os poderes deste elemento passam sozinhos para a versão com afinidade.",
+      }));
+    }
     if (af.homebrew) linhas.push(el("p.t-mini", { texto: "Elemento Homebrew: nenhum efeito mecânico é aplicado automaticamente." }));
     if (af.conflito) linhas.push(el("p.t-mini.t-aviso", { texto: af.conflito }));
 
@@ -4306,6 +4523,7 @@
         situacao: situacao,
         motivos: a.motivos,
         faltam: a.faltam,
+        avisos: a.avisos,
         procedencia: r.procedencia || "",
         acoes: acoes,
       }) });
@@ -4341,6 +4559,7 @@
         rotuloSituacao ? el("span.etiqueta", { texto: rotuloSituacao }) : null,
         (d.motivos && d.motivos.length) ? el("span.t-mini" + (d.situacao === "mantida" ? "" : ".t-erro"), { texto: d.motivos.join(" ") }) : null,
         (d.faltam && d.faltam.length) ? el("span.t-mini.t-aviso", { texto: "Falta: " + d.faltam.join("; ") + "." }) : null,
+        (d.avisos && d.avisos.length) ? el("span.t-mini", { texto: d.avisos.join(" ") }) : null,
         d.procedencia ? el("span.t-mini", { texto: "Procedência: " + d.procedencia }) : null,
       ]),
       d.acoes && d.acoes.length ? el("div.faixa", {}, d.acoes) : null,
@@ -4362,12 +4581,14 @@
       }
     });
 
+    var presos = avisoDeAprimoramentos(antes, antes.adquiridos.filter(function (a) { return a.registroId === r.id; }).map(function (a) { return a.id; }));
+
     var certeza = await UI.confirmar({
       titulo: "Desfazer esta escolha?",
       texto: v.rotulo + " em " + v.rotuloEtapa + " volta a ficar pendente, e só os efeitos dela saem da ficha.",
-      detalhe: afetados.length
+      detalhe: (presos ? presos + " " : "") + (afetados.length
         ? "Isto faz outras escolhas deixarem de cumprir requisito: " + afetados.join(", ") + ". Elas não são apagadas; ficam marcadas."
-        : "Nenhuma outra escolha é afetada.",
+        : presos ? "" : "Nenhuma outra escolha é afetada."),
       rotuloConfirmar: "Desfazer",
     });
     if (!certeza) return;
@@ -5011,6 +5232,9 @@
     (ctx.ficha.inventario.itens || []).forEach(function (i) {
       if (!i || i.tipo !== "armadura") return;
       if ((R.tipoDeProtecao(i) === "escudo") !== ehEscudo) return;
+      /* Usar troca a peça; tirar de uso mexe só na que saiu — outra que
+         também esteja marcada continua marcada, e passa a valer. */
+      if (!usar && i !== alvo) return;
       if (!i.ordem || typeof i.ordem !== "object") i.ordem = I.normalizarDados(i.ordem, i.tipo);
       var deveUsar = usar && i === alvo;
       if (deveUsar) i.ordem.emUso = true;
@@ -5046,11 +5270,6 @@
     return texto;
   }
 
-  function textoDoCritico(margem, multiplicador) {
-    if (!margem) return "sem crítico";
-    return (margem >= 20 ? "20" : margem + "–20") + ", x" + multiplicador;
-  }
-
   function criticoCurto(margem, multiplicador) {
     if (!margem) return "—";
     return (margem >= 20 ? "x" : margem + "/x") + multiplicador;
@@ -5061,43 +5280,8 @@
     return rotulos[chave] || chave;
   }
 
-  function linhasDeArma(ctx, item) {
-    var o = ordemDe(ctx);
-    var ef = R.armaEfetiva(o, ctx.ficha.inventario, item, ctx.ficha.pericias);
-    var a = I.dadosDoItem(item).arma || {};
-    var linhas = [];
-
-    linhas.push(["Ataque", ef.pericia
-      ? ef.periciaNome + " · " + ef.dado + " " + U.comSinal(ef.ataque.total) + (ef.agilNoTeste ? " (Agilidade: arma ágil)" : "")
-      : "escolha a perícia no modo edição"]);
-    linhas.push(["Dano", textoDoDano(ef) + (a.tipoDano ? " · " + a.tipoDano : "") +
-      (ef.alternativo ? " — " + ef.alternativo.rotulo + ": " + textoDoDano(ef, true) : "")]);
-    linhas.push(["Crítico", textoDoCritico(ef.margem, ef.multiplicador) +
-      (ef.margem !== ef.margemBase ? " (base " + textoDoCritico(ef.margemBase, ef.multiplicador) + ")" : "")]);
-    if (ef.alcance) {
-      linhas.push(["Alcance", rotuloAlcance(ef.alcance) + (ef.alcance !== ef.alcanceBase ? " (base " + rotuloAlcance(ef.alcanceBase) + ")" : "")]);
-    }
-    if (IT()) {
-      var classe = [
-        a.proficiencia ? IT().PROFICIENCIAS[a.proficiencia] : "",
-        a.tipo ? IT().TIPOS_ARMA[a.tipo] : "",
-        a.empunhadura ? IT().EMPUNHADURAS[a.empunhadura] : "",
-      ].filter(Boolean).join(" · ");
-      if (classe) linhas.push(["Tipo", classe]);
-    }
-    if (ef.proficiencia.exigida) linhas.push(["Proficiência", ef.proficiencia.texto || ef.proficiencia.exigida]);
-    if (a.municao) linhas.push(["Munição", a.municao]);
-    else if (a.semMunicao) linhas.push(["Munição", "não precisa"]);
-    var props = [];
-    if (a.agil) props.push("ágil");
-    if (a.arremessavel) props.push("pode ser arremessada");
-    if (ef.automatica) props.push("automática");
-    if (a.dadosAtaque) props.push(a.dadosAtaque + " dado no ataque (já aplicado)");
-    if (a.capacidade) props.push(a.capacidade + " disparo(s) na contagem opcional");
-    if (props.length) linhas.push(["Propriedades", props.join(", ")]);
-    return linhas;
-  }
-
+  /* Como o item APARECE no inventário é de js/ordem/telas/ficha-item.js;
+     aqui ficam a carga, o uso das proteções e as rolagens. */
   var SecaoInventarioOrdem = {
     /* No lugar do peso, o painel inteiro de carga e capacidade: a conta,
        o ajuste temporário e os itens por categoria, logo acima dos itens
@@ -5135,133 +5319,11 @@
       return R.itensEfetivos(ordemDe(ctx), ctx.ficha.inventario);
     },
 
-    /* Pares [rótulo, valor] para a linha abaixo do nome do item — com os
-       valores EFETIVOS, depois das habilidades. A transformação (II → I,
-       e de onde vem) fica nos detalhes. */
-    resumoDoCartao: function (item, efetivos, ctx) {
-      var ef = efetivoDe(item, efetivos);
-      var pares = [["Categoria", ef.categoria.efetiva === null ? "—" : I.rotuloCategoria(ef.categoria.efetiva)]];
-      if (ef.quantidade > 1) {
-        /* Com mais de uma unidade, por unidade e total têm nomes
-           diferentes: "Espaços" sozinho seria ambíguo. */
-        pares.push(["Espaços por unidade", I.rotuloEspacos(ef.espacos.unitarioEfetivo)]);
-        pares.push(["Quantidade", String(ef.quantidade)]);
-        pares.push(["Ocupa", I.rotuloEspacos(ef.espacos.total)]);
-      } else {
-        pares.push(["Espaços", I.rotuloEspacos(ef.espacos.total)]);
-      }
-      /* Dano e crítico EFETIVOS: com o atributo e as modificações. */
-      if (ctx && item.tipo === "arma") {
-        var arma = R.armaEfetiva(ordemDe(ctx), ctx.ficha.inventario, item, ctx.ficha.pericias);
-        if (arma.dano || arma.tabelaD6) pares.push(["Dano", textoDoDano(arma)]);
-        pares.push(["Crítico", criticoCurto(arma.margem, arma.multiplicador)]);
-      }
-      if (item.tipo === "armadura") {
-        pares.push(["Defesa", U.comSinal(R.defesaDaProtecao(item).total)]);
-      }
-      if (ctx && global.RAMAFichaGrade && R.gradeLigada(ordemDe(ctx))) {
-        var onde = global.RAMAFichaGrade.lugarDoItem(ctx, ordemDe(ctx), item);
-        if (onde) pares.push(["Onde", onde]);
-      }
-      return pares;
-    },
-
-    detalhes: function (ctx, item, efetivos) {
-      var d = I.dadosDoItem(item);
-      var ef = efetivoDe(item, efetivos || SecaoInventarioOrdem.preparar(ctx));
-      var e = ef.espacos;
-      var cat = ef.categoria;
-      var fontes = function (lista) {
-        return lista.filter(Boolean).filter(function (f, i, todas) { return todas.indexOf(f) === i; }).join(", ");
-      };
-      var notasEspaco = e.notas.join("; ");
-
-      /* A categoria mostra de onde veio cada mudança: modificações e
-         maldições somam, habilidades reduzem. Sem somas, o formato é o
-         de sempre ("II → I — Mochila de Utilidades"). */
-      var acrescimos = cat.acrescimos || [];
-      var textoCategoria;
-      if (cat.base === null) {
-        textoCategoria = "Não informada" + (acrescimos.length ? " (modificações: " + fontes(acrescimos.map(function (x) { return x.fonte; })) + ")" : "");
-      } else if (!acrescimos.length) {
-        textoCategoria = I.rotuloCategoria(cat.base) + (cat.efetiva !== cat.base
-          ? " → " + I.rotuloCategoria(cat.efetiva) + " — " + fontes(cat.reducoes.map(function (r) { return r.fonte; }))
-          : "");
-      } else {
-        var mudancas = acrescimos.map(function (x) { return "+" + I.rotuloCategoria(x.valor) + " " + x.fonte; })
-          .concat(cat.reducoes.map(function (r) { return "−" + I.rotuloCategoria(r.valor) + " " + r.fonte; }));
-        textoCategoria = I.rotuloCategoria(cat.base) + " → " + I.rotuloCategoria(cat.efetiva) + " — " + mudancas.join("; ");
-      }
-      if (cat.acimaDeIV) textoCategoria += " (acima de IV: não pode ser requisitado sem reduzir a categoria)";
-
-      var linhas = [
-        ["Espaços por unidade", I.rotuloEspacos(e.unitario) + (e.padrao ? " (padrão do livro)" : "") +
-          (e.unitarioEfetivo !== e.unitario ? " → " + I.rotuloEspacos(e.unitarioEfetivo) : "")],
-        ["Quantidade", String(ef.quantidade)],
-        ["Ocupa no total", (e.total !== e.totalBase
-          ? I.rotuloEspacos(e.totalBase) + " → " + I.rotuloEspacos(e.total)
-          : I.rotuloEspacos(e.total)) + (notasEspaco ? " — " + notasEspaco : "")],
-        ["Categoria", textoCategoria],
-        ["Grupo", (I.GRUPOS.filter(function (g) { return g.valor === d.grupo; })[0] || {}).rotulo || d.grupo],
-      ];
-      if (d.capacidade) linhas.push(["Aumenta a capacidade", "+" + d.capacidade + " espaços"]);
-      if (item.tipo === "arma") linhas = linhas.concat(linhasDeArma(ctx, item));
-      if (item.tipo === "armadura") {
-        var defesaItem = R.defesaDaProtecao(item);
-        linhas.push(["Defesa", U.comSinal(defesaItem.total) + (defesaItem.ajustes.length
-          ? " (" + U.comSinal(defesaItem.base) + " + " + defesaItem.ajustes.map(function (x) { return x.fonte + " " + U.comSinal(x.valor); }).join(" + ") + ")"
-          : "")]);
-        var tipoProtecao = R.tipoDeProtecao(item);
-        if (tipoProtecao && IT()) linhas.push(["Tipo", IT().TIPOS_PROTECAO[tipoProtecao]]);
-        var uso = R.protecaoEmUso(ctx.ficha.inventario);
-        var emUsoAgora = uso.item === item || uso.escudo === item;
-        linhas.push(["Uso", emUsoAgora
-          ? "Em uso — soma " + U.comSinal(defesaItem.total) + " na Defesa" + (tipoProtecao === "escudo" ? ", junto com a proteção" : "") +
-            (tipoProtecao === "pesada" ? "; −5 nas perícias com penalidade de carga" : "")
-          : (d.emUso ? "Marcada em uso, mas outra de Defesa maior vale" : "Guardada — não soma na Defesa")]);
-      }
-      if (d.elemento && IT()) linhas.push(["Elemento", IT().ELEMENTOS[d.elemento]]);
-      if (d.modificacoes && d.modificacoes.length) {
-        linhas.push(["Modificações e maldições", d.modificacoes.map(function (m) {
-          return m.nome + (m.natureza === "maldicao" ? " (maldição" + (m.elemento && IT() ? " de " + (IT().nomeDoElemento ? IT().nomeDoElemento(m.elemento) : IT().ELEMENTOS[m.elemento]) : "") + ")" : "");
-        }).join("; ")]);
-      }
-      if (d.referencia && IT()) linhas.push(["Fonte", IT().NOME_FONTE[d.referencia.fonte] + ", p. " + d.referencia.pagina]);
-      return linhas;
-    },
-
-    /* v6.4: a classe do cartão de um item em uso (a proteção vestida, o
-       escudo) — o inventário destaca o que está valendo na Defesa. */
-    classeDoItem: function (ctx, item) {
-      if (!item || item.tipo !== "armadura") return "";
-      var uso = R.protecaoEmUso(ctx.ficha.inventario);
-      return uso.item === item || uso.escudo === item ? "recolhivel--em-uso" : "";
-    },
-
-    /* A faixa que fica à vista com o cartão fechado: numa proteção, o
-       estado de uso e o botão que troca. Usar uma tira as outras de uso. */
-    faixaDoItem: function (ctx, item) {
-      if (item.tipo !== "armadura") return null;
-      var uso = R.protecaoEmUso(ctx.ficha.inventario);
-      var escudo = R.tipoDeProtecao(item) === "escudo";
-      var emUso = escudo ? uso.escudo === item : uso.item === item;
-      var defesaDoItem = R.defesaDaProtecao(item).total;
-      return el("div.item__acoes.item__acoes--fora.item-uso", {}, [
-        el("span.t-mini.item-uso__estado", {
-          texto: emUso
-            ? "Em uso: soma " + U.comSinal(defesaDoItem) + " na Defesa" + (escudo ? " (acumula com a proteção)." : ".")
-            : (escudo ? "Guardado: não soma na Defesa." : "Guardada: não soma na Defesa."),
-        }),
-        el("button.r-botao.r-botao--mini", {
-          type: "button",
-          class: emUso ? "r-botao--principal" : "",
-          "aria-pressed": String(emUso),
-          "aria-label": (emUso ? "Tirar de uso " : "Usar ") + item.nome,
-          texto: emUso ? "Em uso" : "Usar",
-          onclick: function () { definirProtecaoEmUso(ctx, item, !emUso); },
-        }),
-      ]);
-    },
+    /* O que o cartão do item (ficha-item.js) usa daqui: os mesmos textos
+       da aba Geral e a mesma troca de proteção em uso. */
+    efetivoDe: efetivoDe,
+    definirProtecaoEmUso: definirProtecaoEmUso,
+    textos: { dano: textoDoDano, alcance: rotuloAlcance },
 
     /* Ataque e Dano da ficha de Ordem: rolam com os números de Ordem (a
        perícia com grau e poderes, o atributo efetivo, as modificações),
@@ -5915,7 +5977,11 @@
         copias: function () { return HO.copiasDaFicha(ordemDe(ctx)); },
         carregar: function () { return HO.carregarBiblioteca(true); },
         novas: function (bib) { return HO.versoesNovas(ordemDe(ctx), bib); },
-        aplicar: function (item) { HO.atualizarVersao(ordemDe(ctx), item); var cl = C.classe(ordemDe(ctx).classe); if (cl) ctx.ficha.classe = cl.nome; aoMudarOrdem(ctx); },
+        aplicar: function (item) { HO.atualizarVersao(ordemDe(ctx), item); var cl = C.classe(ordemDe(ctx).classe); if (cl) ctx.ficha.classe = cl.nome;
+          aoMudarOrdem(ctx);
+          var paradas = item.tipo === "poder" ? E.independentesParadas(ordemDe(ctx), item.def.chave) : 0;
+          if (paradas) UI.avisoAtencao(item.def.nome + " não se repete mais. " + (paradas === 1 ? "Uma aquisição ficou guardada, sem valer: decida" : paradas + " aquisições ficaram guardadas, sem valer: decida") + " na Progressão.");
+        },
         podeEditar: !ctx.podeEditar || !!ctx.podeEditar(),
       }),
     ]);

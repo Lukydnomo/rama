@@ -46,6 +46,7 @@
   var VERSAO_BLOCO = 1;
   var LIMITE_OPERACOES = 200;
   var LIMITE_HISTORICO = 300;
+  var LIMITE_TECNICAS_HB = 12;
   var SITUACOES = {
     ativo: "Ativo", morto: "Morto", explodiu: "Explodiu", explodiuDeAlegria: "Explodiu de alegria",
     louco: "Perdido para a loucura", sumiu: "Sumiu da existência", mortoVivo: "Morto-vivo",
@@ -220,7 +221,8 @@
 
   /* v9.17: ocupação e descritor Homebrew vêm com a CÓPIA guardada na
      ficha (ou, escolhidos de uma lista da biblioteca, do catálogo). Sem
-     cópia e sem catálogo, a escolha some: nada é inventado. */
+     cópia e sem catálogo, a chave fica guardada sem valer nada: nada é
+     inventado, e ela volta a valer se a definição voltar. */
   function homebrewDaFicha(b, o) {
     var Cc = C();
     if (!Cc.ehOcupacaoHomebrew) return;
@@ -287,28 +289,35 @@
     };
     o.nomeDeFamilia = texto(b.nomeDeFamilia, 60);
     homebrewDaFicha(b, o);
-    o.ocupacao = C().OCUPACOES[b.ocupacao] ? b.ocupacao : "";
-    o.descritor = C().DESCRITORES[b.descritor] ? b.descritor : "";
+    /* Uma ocupação que não existe aqui (ficha antiga, Homebrew sem cópia) não
+       vale nada nas contas, mas a escolha fica guardada: ninguém a trocou. O
+       mesmo para o descritor, as características e as escolhas abaixo: as
+       que não estão entre as opções de agora ficam, na ordem. */
+    o.ocupacao = texto(b.ocupacao, 80);
+    o.descritor = chaveValida(b.descritor) ? b.descritor : "";
     o.supimpa = C().CHAVES_ATRIBUTO.indexOf(b.supimpa) >= 0 ? b.supimpa : "";
     o.modEscolhido = C().CHAVES_ATRIBUTO.indexOf(b.modEscolhido) >= 0 ? b.modEscolhido : "";
     o.caracteristicas = lista(b.caracteristicas).slice(0, 12).map(function (c) {
       var y = objeto(c);
-      return { id: chaveValida(y.id) ? y.id : novoId("ca"), chave: C().CARACTERISTICAS[y.chave] ? y.chave : "", quantidade: y.quantidade === undefined || y.quantidade === null ? null : inteiro(y.quantidade, 0) };
+      return { id: chaveValida(y.id) ? y.id : novoId("ca"), chave: chaveValida(y.chave) ? y.chave : "", quantidade: y.quantidade === undefined || y.quantidade === null ? null : inteiro(y.quantidade, 0) };
     }).filter(function (c) { return c.chave; });
     o.equipamentoInicial = b.equipamentoInicial === null || b.equipamentoInicial === undefined ? null : inteiro(b.equipamentoInicial, 0);
     var es = objeto(b.escolhas);
     o.escolhas = {
-      armaFavorita: C().ARMAS[es.armaFavorita] ? es.armaFavorita : "",
+      armaFavorita: chaveValida(es.armaFavorita) ? es.armaFavorita : "",
       especieInimiga: texto(es.especieInimiga, 60),
-      magias: lista(es.magias).filter(function (m) { return (C().magiasDoBruxo ? C().magiasDoBruxo() : C().MAGIAS_DO_BRUXO).indexOf(m) >= 0; }).filter(function (m, i, t) { return t.indexOf(m) === i; }).slice(0, 3),
-      grupoWar: C().WARGOBLIN.grupos[es.grupoWar] ? es.grupoWar : "",
-      equipamentoWar: lista(es.equipamentoWar).filter(function (k) { return C().WARGOBLIN.equipamento.indexOf(k) >= 0; }).slice(0, 2),
-      inicialCthulin: C().CTHULIN.inicial.indexOf(es.inicialCthulin) >= 0 ? es.inicialCthulin : "",
+      magias: lista(es.magias).filter(chaveValida).filter(function (m, i, t) { return t.indexOf(m) === i; }).slice(0, 3),
+      grupoWar: chaveValida(es.grupoWar) ? es.grupoWar : "",
+      equipamentoWar: lista(es.equipamentoWar).filter(chaveValida).slice(0, 2),
+      inicialCthulin: chaveValida(es.inicialCthulin) ? es.inicialCthulin : "",
     };
     o.nivel = Math.max(1, Math.min(4, inteiro(b.nivel, 1, 1)));
     /* v9.30: Técnicas Homebrew concedidas pela mesa (registradas pela cópia). */
-    o.tecnicasHb = lista(b.tecnicasHb).filter(function (k, i, l) { var t = C().tecnica(k); return C().ehTecnicaHomebrew && C().ehTecnicaHomebrew(k) && t && t.concedida && l.indexOf(k) === i; }).slice(0, 12);
-    o.epicas = lista(b.epicas).map(function (e) { var y = objeto(e); return { ocupacao: C().OCUPACOES[y.ocupacao] ? y.ocupacao : "", nivel: Math.max(1, Math.min(4, inteiro(y.nivel, 1, 1))) }; }).filter(function (e) { return e.ocupacao; }).slice(0, 8);
+    /* A referência fica mesmo sem a definição à mão: a biblioteca da conta
+       chega depois da ficha, e o servidor nem a tem. Quem precisa da
+       técnica passa por tecnicasDe, que só devolve as definidas. */
+    o.tecnicasHb = lista(b.tecnicasHb).filter(function (k, i, l) { return C().ehTecnicaHomebrew && C().ehTecnicaHomebrew(k) && l.indexOf(k) === i; }).slice(0, LIMITE_TECNICAS_HB);
+    o.epicas = lista(b.epicas).map(function (e) { var y = objeto(e); return { ocupacao: texto(y.ocupacao, 80), nivel: Math.max(1, Math.min(4, inteiro(y.nivel, 1, 1))) }; }).filter(function (e) { return e.ocupacao; }).slice(0, 8);
     o.ajustes = lista(b.ajustes).slice(0, 60).map(function (a) {
       var y = objeto(a);
       return { id: chaveValida(y.id) ? y.id : novoId("aj"), atributo: C().CHAVES_ATRIBUTO.indexOf(y.atributo) >= 0 ? y.atributo : "combate", valor: inteiro(y.valor), motivo: texto(y.motivo, 200), pagina: y.pagina ? inteiro(y.pagina, 0) : null, dia: inteiro(y.dia, 0) };
@@ -360,20 +369,83 @@
   function ativo(o) { return o.estado.situacao === "ativo" || o.estado.situacao === "mortoVivo"; }
   function motivoInativo(o) { return ativo(o) ? "" : "Este goblin está fora de jogo (" + SITUACOES[o.estado.situacao] + ")."; }
 
+  /* A definição, ou null: vazia e desconhecida dão no mesmo. */
+  function definicao(mapa, k) { return Object.prototype.hasOwnProperty.call(mapa, k) ? mapa[k] : null; }
+  function defDaOcupacao(k) { return definicao(C().OCUPACOES, k); }
+  function defDoDescritor(k) { return definicao(C().DESCRITORES, k); }
+  function defDaCaracteristica(k) { return definicao(C().CARACTERISTICAS, k); }
+  function defDaArma(k) { return definicao(C().ARMAS, k); }
+  function defDaMagia(k) { return definicao(C().MAGIAS, k); }
+  /* As opções de uma escolha. Um item pode continuar no catálogo e já não ser
+     uma delas: como escolha, ele também não vale. */
+  function magiaDoBruxo(k) { return (C().magiasDoBruxo ? C().magiasDoBruxo() : C().MAGIAS_DO_BRUXO).indexOf(k) >= 0 ? defDaMagia(k) : null; }
+  function defDaTurminha(k) { return definicao(C().WARGOBLIN.grupos, k); }
+  function itemInicial(opcoes, k) { var c = opcoes.indexOf(k) >= 0 ? C().itemDoCatalogo(k) : null; return c ? c.def : null; }
+  function equipamentoDaGuerra(k) { return itemInicial(C().WARGOBLIN.equipamento, k); }
+  function inicialDoCthulin(k) { return itemInicial(C().CTHULIN.inicial, k); }
+  function nomeDaTurminha(k) { var def = defDaTurminha(k); return def ? def.nome : k ? "“" + k + "” (indisponível)" : ""; }
+  function nomeDoInicial(vale, k) {
+    var c = k ? C().itemDoCatalogo(k) : null;
+    return !k ? "" : vale(k) ? c.def.nome : (c ? c.def.nome : "“" + k + "”") + " (indisponível)";
+  }
+  function nomeDoEquipamentoDaGuerra(k) { return nomeDoInicial(equipamentoDaGuerra, k); }
+  function nomeDoInicialDoCthulin(k) { return nomeDoInicial(inicialDoCthulin, k); }
+  function nomeDoDescritor(o) {
+    var def = defDoDescritor(o.descritor);
+    if (def || !o.descritor) return def ? def.nome : "";
+    return (C().ehDescritorHomebrew(o.descritor) ? "Descritor Homebrew" : "“" + o.descritor + "”") + " (indisponível)";
+  }
+  function nomeDaCaracteristica(x) {
+    var def = defDaCaracteristica(x.chave);
+    return def ? def.nome : "“" + x.chave + "” (indisponível)";
+  }
+  /* A favorita: uma arma que não existe mais é diferente de uma cuja
+     adaptação está desligada, que volta ao ligá-la. */
+  function nomeDaArma(o) {
+    var k = o.escolhas.armaFavorita, def = defDaArma(k);
+    if (!def) return k ? "“" + k + "” (indisponível)" : "";
+    return def.nome + (def.adaptacao && !o.opcoes.adaptacoes[def.adaptacao] ? " (adaptação desligada)" : "");
+  }
+  function nomeDaMagia(k) {
+    var def = defDaMagia(k);
+    if (def) return def.nome + (magiaDoBruxo(k) ? "" : " (indisponível)");
+    return (C().ehMagiaHomebrew && C().ehMagiaHomebrew(k) ? "Magia Homebrew" : "“" + k + "”") + " (indisponível)";
+  }
+  /* Alguma ocupação deste goblin (a épica também) pede esta escolha? */
+  function pedeEscolha(o, qual) {
+    return ocupacoesDe(o).some(function (x) { return defDaOcupacao(x.ocupacao).escolhas.indexOf(qual) >= 0; });
+  }
+  /* As escolhas guardadas que não têm definição aqui, pelo nome. A arma e as
+     magias, só enquanto uma ocupação as pede; as de uma adaptação, só com ela
+     ligada (desligada, elas esperam sem valer nada). */
+  function escolhasIndisponiveis(o) {
+    var es = o.escolhas, ad = o.opcoes.adaptacoes;
+    return {
+      turminha: ad.wargoblin && es.grupoWar && !defDaTurminha(es.grupoWar) ? nomeDaTurminha(es.grupoWar) : "",
+      equipamentoWar: ad.wargoblin ? es.equipamentoWar.filter(function (k) { return !equipamentoDaGuerra(k); }).map(nomeDoEquipamentoDaGuerra) : [],
+      inicialCthulin: ad.cthulin && es.inicialCthulin && !inicialDoCthulin(es.inicialCthulin) ? nomeDoInicialDoCthulin(es.inicialCthulin) : "",
+      arma: o.escolhas.armaFavorita && !defDaArma(o.escolhas.armaFavorita) && pedeEscolha(o, "armaFavorita") ? nomeDaArma(o) : "",
+      magias: pedeEscolha(o, "magias") ? o.escolhas.magias.filter(function (k) { return !magiaDoBruxo(k); }).map(nomeDaMagia) : [],
+      descritor: o.descritor && !defDoDescritor(o.descritor) ? nomeDoDescritor(o) : "",
+      caracteristicas: o.caracteristicas.filter(function (x) { return !defDaCaracteristica(x.chave); }).map(nomeDaCaracteristica),
+    };
+  }
+
   function nomeDaOcupacao(o, chave) {
     var k = chave || o.ocupacao;
-    var def = C().OCUPACOES[k];
+    var def = defDaOcupacao(k);
     if (!def) return "";
-    if (o.opcoes.adaptacoes.wargoblin && o.escolhas.grupoWar && k === o.ocupacao) return C().WARGOBLIN.grupos[o.escolhas.grupoWar].nome;
+    if (o.opcoes.adaptacoes.wargoblin && k === o.ocupacao && defDaTurminha(o.escolhas.grupoWar)) return defDaTurminha(o.escolhas.grupoWar).nome;
     if (o.opcoes.adaptacoes.cthulin && C().CTHULIN.nomes[k]) return C().CTHULIN.nomes[k];
     return def.nome;
   }
 
-  /* As ocupações e o nível em cada uma (a principal + as épicas). */
+  /* As ocupações e o nível em cada uma (a principal + as épicas); as
+     desconhecidas ficam de fora. */
   function ocupacoesDe(o) {
     var r = [];
-    if (o.ocupacao) r.push({ ocupacao: o.ocupacao, nivel: o.nivel, epica: false });
-    o.epicas.forEach(function (e) { r.push({ ocupacao: e.ocupacao, nivel: e.nivel, epica: true }); });
+    if (defDaOcupacao(o.ocupacao)) r.push({ ocupacao: o.ocupacao, nivel: o.nivel, epica: false });
+    o.epicas.forEach(function (e) { if (defDaOcupacao(e.ocupacao)) r.push({ ocupacao: e.ocupacao, nivel: e.nivel, epica: true }); });
     return r;
   }
 
@@ -419,8 +491,8 @@
   /* Os atributos em camadas. */
   function calcular(o) {
     var At = C().CHAVES_ATRIBUTO;
-    var oc = C().OCUPACOES[o.ocupacao];
-    var de = C().DESCRITORES[o.descritor];
+    var oc = defDaOcupacao(o.ocupacao);
+    var de = defDoDescritor(o.descritor);
     var atributos = {};
     At.forEach(function (a) {
       var comp = [{ fonte: "Base", valor: 2, camada: "base" }];
@@ -859,7 +931,7 @@
     var parcelas = [];
     if (def && def.bonus) parcelas.push({ fonte: arma.nome, valor: def.bonus });
     var chaveBase = arma ? (C().ITENS_MAGICOS[arma.chave] && C().ITENS_MAGICOS[arma.chave].base) || arma.chave : "";
-    if (arma && temTecnica(o, "mestreDeArmas") && o.escolhas.armaFavorita && chaveBase === o.escolhas.armaFavorita) parcelas.push({ fonte: "Mestre de Armas", valor: 1 });
+    if (arma && temTecnica(o, "mestreDeArmas") && defDaArma(o.escolhas.armaFavorita) && chaveBase === o.escolhas.armaFavorita) parcelas.push({ fonte: "Mestre de Armas", valor: 1 });
     if (temTecnica(o, "inimigo") && o.escolhas.especieInimiga && alvo.especie && normalizarTexto(alvo.especie) === normalizarTexto(o.escolhas.especieInimiga)) parcelas.push({ fonte: "Inimigo (" + o.escolhas.especieInimiga + ")", valor: 1 });
     var escondido = temEfeito(o, "escondido");
     if ((p.furtivo || escondido) && temTecnica(o, "ataqueFurtivo")) parcelas.push({ fonte: "Ataque Furtivo", valor: 2 });
@@ -948,14 +1020,15 @@
   /* As magias que este goblin conjura e de onde: { magia, fonte, item }. */
   function magiasDisponiveis(o) {
     var r = [];
-    if (temTecnica(o, "magias")) o.escolhas.magias.forEach(function (m) { r.push({ magia: m, fonte: "tecnica", rotulo: "Bruxo" }); });
+    if (temTecnica(o, "magias")) o.escolhas.magias.filter(magiaDoBruxo).forEach(function (m) { r.push({ magia: m, fonte: "tecnica", rotulo: "Bruxo" }); });
     o.itens.forEach(function (i) {
       if (!disponivel(i)) return;
       if (i.chave === "necronomicon") r.push({ magia: "morte", fonte: i.id, rotulo: "Necronomicon" });
       if (i.chave === "livroEstranho" && i.magico.lido && i.magico.magia) r.push({ magia: i.magico.magia, fonte: i.id, rotulo: i.nome });
       if (i.chave === "livroEspecial" && i.magico.magia && o.opcoes.adaptacoes.cthulin) r.push({ magia: i.magico.magia, fonte: i.id, rotulo: i.nome });
     });
-    return r;
+    /* A que não existe mais não se conjura. */
+    return r.filter(function (x) { return defDaMagia(x.magia); });
   }
 
   /* pedido: { magia, fonte, condutorId, ciranda (amigos na roda),
@@ -963,7 +1036,7 @@
      extras, seZero } */
   function montarConjuracao(o, pedido) {
     var p = pedido || {};
-    var def = C().MAGIAS[p.magia];
+    var def = defDaMagia(p.magia);
     if (!def) return { ok: false, motivo: "Magia desconhecida." };
     if (!ativo(o)) return { ok: false, motivo: motivoInativo(o) };
     if (o.efeitos.some(function (e) { return e.semAgir; })) return { ok: false, motivo: "Este goblin não pode agir neste turno." };
@@ -1100,13 +1173,25 @@
     return null;
   }
 
+  /* Por que este goblin não pode rolar a progressão agora ("" = pode).
+     Conferido antes do dado: a recusa não gasta nem muda nada. */
+  function impedimentoDeProgredir(o) {
+    if (!ativo(o)) return motivoInativo(o);
+    if (o.estado.pendenteEpico) return "Escolha a ocupação épica antes (ou recuse).";
+    var ep = ocupacaoEmProgresso(o);
+    if ((ep ? ep.nivel : o.nivel) >= 4) return "Já está no nível 4 desta ocupação.";
+    var chave = ep ? ep.ocupacao : o.ocupacao;
+    if (defDaOcupacao(chave)) return "";
+    if (ep) return "A ocupação épica desta ficha não existe mais: sem ela, não dá para progredir.";
+    return chave ? "A ocupação desta ficha não existe mais. Escolha outra, na ficha, antes de rolar a progressão."
+      : "Este goblin ainda não tem ocupação. Escolha uma, na ficha, antes de rolar a progressão.";
+  }
+
   function derrotouOponente(o, opcoes, rolador) {
     var op = opcoes || {};
-    if (!ativo(o)) return falha(motivoInativo(o));
-    if (o.estado.pendenteEpico) return falha("Escolha a ocupação épica antes (ou recuse).");
+    var impede = impedimentoDeProgredir(o);
+    if (impede) return falha(impede);
     var ep = ocupacaoEmProgresso(o);
-    var nivelAtual = ep ? ep.nivel : o.nivel;
-    if (nivelAtual >= 4) return falha("Já está no nível 4 desta ocupação.");
     var f = D().quantidade("1d6", rolador);
     var eventos = [evento("progressao", { dados: f.dados, subiu: f.total === 6, oponente: op.oponente || "" })];
     registrar(o, "nivel", "Derrotou " + (op.oponente || "um oponente") + ": rolou " + f.total + (f.total === 6 ? " — subiu de nível!" : ""));
@@ -1114,7 +1199,7 @@
     if (ep) ep.nivel++; else o.nivel++;
     var novo = ep ? ep.nivel : o.nivel;
     var ocup = ep ? ep.ocupacao : o.ocupacao;
-    var tec = C().OCUPACOES[ocup].tecnicas.filter(function (t) { return t.nivel === novo; })[0];
+    var tec = defDaOcupacao(ocup).tecnicas.filter(function (t) { return t.nivel === novo; })[0];
     eventos.push(evento("nivel", { nivel: novo, ocupacao: ocup, tecnica: tec ? tec.nome : "" }));
     registrar(o, "nivel", "Nível " + novo + " de " + nomeDaOcupacao(o, ocup) + (tec ? ": " + tec.nome : ""));
     if (novo >= 4) {
@@ -1197,7 +1282,7 @@
   function restricaoDeUso(o, i) {
     var d = defDoItem(i).protecao;
     if (!d) return "";
-    var tem = function (k) { return o.caracteristicas.some(function (c) { return c.chave === k; }); };
+    var tem = function (k) { return !!defDaCaracteristica(k) && o.caracteristicas.some(function (c) { return c.chave === k; }); };
     if (d.elmo && (tem("cabecao") || tem("minicabeca"))) return (tem("cabecao") ? "Cabeção" : "Minicabeça") + " não pode usar elmos (p. 6).";
     if (d.calcado && tem("pesGigantes")) return "Pés gigantes não usa calçado nenhum (p. 6).";
     return "";
@@ -1936,27 +2021,44 @@
 
   function pendencias(o) {
     var p = [];
-    var oc = C().OCUPACOES[o.ocupacao];
+    var oc = defDaOcupacao(o.ocupacao);
     if (!oc) { p.push("Escolha (ou role) a ocupação."); return p; }
+    var deP = defDoDescritor(o.descritor);
+    /* Uma escolha que não existe mais não serve para concluir a criação; numa
+       ficha já criada, ela não impede de mudar o resto. */
+    var criada = o.criacao.concluida;
     if (!o.descritor) p.push("Escolha (ou role) o descritor.");
-    var deP = C().DESCRITORES[o.descritor];
+    else if (!deP && !criada) p.push("O descritor desta ficha não existe mais: escolha (ou role) outro.");
     if (deP && deP.escolha && !o.supimpa) p.push(deP.nome + ": escolha o atributo que ganha +1.");
     if (oc.modEscolha && !o.modEscolhido) p.push(oc.nome + ": escolha Habilidade ou Noção (+1).");
     if (!o.caracteristicas.length) p.push("Escolha (ou role) a característica.");
+    else if (!criada && !o.caracteristicas.some(function (x) { return defDaCaracteristica(x.chave); })) p.push("A característica desta ficha não existe mais: escolha (ou role) outra.");
     var war = o.opcoes.adaptacoes.wargoblin;
     if (war) {
       if (!o.escolhas.grupoWar) p.push("WarGoblin: escolha a turminha.");
-      if (o.escolhas.equipamentoWar.length < 2) p.push("WarGoblin: escolha dois equipamentos.");
+      else if (!criada && !defDaTurminha(o.escolhas.grupoWar)) p.push("WarGoblin: a turminha desta ficha não existe mais: escolha outra.");
+      var eq = o.escolhas.equipamentoWar, eqValem = eq.filter(equipamentoDaGuerra).length;
+      if (eq.length < 2) p.push("WarGoblin: escolha dois equipamentos.");
+      else if (!criada && eqValem < 2) p.push("WarGoblin: escolha dois equipamentos (" + eqValem + "/2 — " + (eqValem ? "um dos escolhidos não existe mais" : "os escolhidos não existem mais") + ").");
     } else if (oc.equipamento.length > 1 && (o.equipamentoInicial === null || !oc.equipamento[o.equipamentoInicial])) p.push("Escolha o equipamento inicial.");
     if (oc.escolhas.indexOf("armaFavorita") >= 0 && !o.escolhas.armaFavorita) p.push("Mestre de Armas: escolha a arma favorita.");
+    else if (!criada && oc.escolhas.indexOf("armaFavorita") >= 0 && !defDaArma(o.escolhas.armaFavorita)) p.push("A arma favorita desta ficha não existe mais: escolha outra.");
     if (oc.escolhas.indexOf("especieInimiga") >= 0 && !o.escolhas.especieInimiga) p.push("Inimigo: escolha a espécie de criatura.");
-    if (oc.escolhas.indexOf("magias") >= 0 && o.escolhas.magias.length < 3) p.push("Magias: escolha 3 (" + o.escolhas.magias.length + "/3).");
+    if (oc.escolhas.indexOf("magias") >= 0) {
+      var valem = o.escolhas.magias.filter(magiaDoBruxo).length, semDef = o.escolhas.magias.length - valem;
+      if ((criada ? valem + semDef : valem) < 3) p.push("Magias: escolha 3 (" + valem + "/3" + (semDef ? " — " + (semDef > 1 ? semDef + " das escolhidas não existem mais" : "uma das escolhidas não existe mais") : "") + ").");
+    }
     if (o.opcoes.adaptacoes.cthulin && !o.escolhas.inicialCthulin) p.push("Cthulin: comece com um Chapéu ou um Livro Especial.");
+    else if (!criada && o.opcoes.adaptacoes.cthulin && !inicialDoCthulin(o.escolhas.inicialCthulin)) p.push("Cthulin: o item inicial desta ficha não existe mais: escolha outro.");
     if (o.criacao.pendenciaDeNome) p.push(o.criacao.pendenciaDeNome === "comida" ? "Nome: a última coisa que você comeu." : "Nome: inverta o seu nome.");
     return p;
   }
 
-  function concluirCriacao(o, rolador) {
+  /* Concluir de novo uma ficha já criada (rever as escolhas) não dá outra vez
+     o que ela já ganhou, nem repõe o que se perdeu. A PokéPraga inicial só vem
+     se a ocupação acabou de mudar (`op.ocupacaoAntes`) para uma que a dá. */
+  function concluirCriacao(o, rolador, op) {
+    var jaCriada = o.criacao.concluida && !(op && op.ocupacaoAntes !== undefined && op.ocupacaoAntes !== o.ocupacao);
     var p = pendencias(o).filter(function (x) { return x.indexOf("Nome:") !== 0; });
     if (p.length) return falha(p[0], { pendencias: p });
     var eventos = [];
@@ -1982,7 +2084,7 @@
       registrar(o, "criacao", "Equipamento inicial: " + chaves.map(function (k) { var c = C().itemDoCatalogo(k); return c ? c.def.nome : k; }).join(", "));
     }
     if (temTecnica(o, "heranca")) heranca(o);
-    if (temTecnica(o, "pokepragaInicial") && !o.adaptacoes.pokepragas.pragas.length && rolador) {
+    if (!jaCriada && temTecnica(o, "pokepragaInicial") && !o.adaptacoes.pokepragas.pragas.length && rolador) {
       var g = gerarPraga("incomum", rolador);
       o.adaptacoes.pokepragas.pragas.push(g.praga);
       registrar(o, "poke", "PokéPraga inicial: " + g.praga.nome + " (" + g.praga.elementos.map(function (e) { return C().POKE.elementos[e].nome; }).join(", ") + ")");
@@ -2047,7 +2149,7 @@
     lista(objeto(o.escolhas).magias).forEach(function (k) { if (Cc.ehMagiaHomebrew(k) && Cc.MAGIAS[k] && Cc.MAGIAS[k].def) guardarCopia(o, "magias", Cc.MAGIAS[k].def); });
     lista(o.tecnicasHb).forEach(function (k) { var t = Cc.tecnica(k); if (t && t.concedida) guardarCopia(o, "tecnicas", Cc.normalizarTecnicaHomebrew(t)); });
     [o.ocupacao].concat(lista(o.epicas).map(function (e) { return objeto(e).ocupacao; })).forEach(function (k) { if (Cc.ehOcupacaoHomebrew(k) && Cc.OCUPACOES[k]) guardarCopia(o, "ocupacoes", Cc.OCUPACOES[k]); });
-    if (Cc.ehDescritorHomebrew(o.descritor) && Cc.DESCRITORES[o.descritor]) guardarCopia(o, "descritores", Cc.DESCRITORES[o.descritor]);
+    if (Cc.ehDescritorHomebrew(o.descritor) && defDoDescritor(o.descritor)) guardarCopia(o, "descritores", Cc.DESCRITORES[o.descritor]);
     if (Cc.ehPragaHomebrew) {
       var pk = objeto(objeto(o.adaptacoes).pokepragas);
       lista(pk.pragas).map(function (p) { return objeto(p).bicho; }).concat([objeto(pk.encontrada).bicho]).forEach(function (k) {
@@ -2081,7 +2183,7 @@
       v: 1, ocupacao: o.ocupacao, ocupacaoNome: nomeDaOcupacao(o), descritor: o.descritor, nivel: o.nivel,
       epicas: o.epicas.map(function (e) { return { ocupacao: e.ocupacao, nivel: e.nivel }; }),
       atributos: a, ferimentos: o.ferimentos, situacao: o.estado.situacao,
-      caracteristicas: o.caracteristicas.map(function (x) { return C().CARACTERISTICAS[x.chave].nome + (x.quantidade ? " (" + x.quantidade + ")" : ""); }),
+      caracteristicas: o.caracteristicas.map(function (x) { return nomeDaCaracteristica(x) + (x.quantidade ? " (" + x.quantidade + ")" : ""); }),
       efeitos: o.efeitos.map(function (e) { return { nome: e.nome, ate: e.ate, turnos: e.turnos }; }).slice(0, 12),
       protecoes: c.protecoes.filter(function (i) { return i.equipado; }).map(function (i) { return { id: i.id, nome: i.nome, atual: i.durabilidade ? i.durabilidade.atual : 0, original: i.durabilidade ? i.durabilidade.original : 0 }; }).slice(0, 8),
       armas: c.armas.map(function (i) { return { id: i.id, nome: i.nome, bonus: defDoItem(i).arma.bonus || 0, municao: i.municao ? { atual: i.municao.atual, max: i.municao.max } : null, recarregar: i.precisaRecarregar }; }).slice(0, 8),
@@ -2093,7 +2195,7 @@
   }
 
   global.RAMAGoblins = {
-    VERSAO_BLOCO: VERSAO_BLOCO, SITUACOES: SITUACOES, FIM: FIM, DURACOES: DURACOES,
+    VERSAO_BLOCO: VERSAO_BLOCO, LIMITE_TECNICAS_HB: LIMITE_TECNICAS_HB, SITUACOES: SITUACOES, FIM: FIM, DURACOES: DURACOES,
     fichaVazia: fichaVazia, normalizar: normalizar, normalizarItem: normalizarItem, inteiro: inteiro, novoId: novoId, copiar: copiar, evento: evento, registrar: registrar,
     ativo: ativo, nomeDaOcupacao: nomeDaOcupacao, ocupacoesDe: ocupacoesDe, tecnicasDe: tecnicasDe, temTecnica: temTecnica, usoDiario: usoDiario,
     defDoItem: defDoItem, disponivel: disponivel, vestido: vestido, calcular: calcular, valor: valor, imuneAFogo: imuneAFogo, verificarFim: verificarFim,
@@ -2104,7 +2206,10 @@
     montarAtaque: montarAtaque, atacar: atacar, recarregar: recarregar, reabastecer: reabastecer, pegarDeVolta: pegarDeVolta,
     magiasDisponiveis: magiasDisponiveis, montarConjuracao: montarConjuracao, conjurar: conjurar,
     usarTecnica: usarTecnica, receberEfeito: receberEfeito,
-    derrotouOponente: derrotouOponente, ocupacoesLivres: ocupacoesLivres, escolherOcupacaoEpica: escolherOcupacaoEpica,
+    derrotouOponente: derrotouOponente, impedimentoDeProgredir: impedimentoDeProgredir, defDaOcupacao: defDaOcupacao, defDoDescritor: defDoDescritor, defDaCaracteristica: defDaCaracteristica,
+    nomeDoDescritor: nomeDoDescritor, nomeDaCaracteristica: nomeDaCaracteristica, defDaArma: defDaArma, defDaMagia: defDaMagia, nomeDaArma: nomeDaArma, nomeDaMagia: nomeDaMagia, magiaDoBruxo: magiaDoBruxo,
+    defDaTurminha: defDaTurminha, nomeDaTurminha: nomeDaTurminha, equipamentoDaGuerra: equipamentoDaGuerra, nomeDoEquipamentoDaGuerra: nomeDoEquipamentoDaGuerra,
+    inicialDoCthulin: inicialDoCthulin, nomeDoInicialDoCthulin: nomeDoInicialDoCthulin, pedeEscolha: pedeEscolha, escolhasIndisponiveis: escolhasIndisponiveis, ocupacoesLivres: ocupacoesLivres, escolherOcupacaoEpica: escolherOcupacaoEpica,
     novoItem: novoItem, adicionarItem: adicionarItem, restricaoDeUso: restricaoDeUso, equipar: equipar, removerItem: removerItem, marcarDestruido: marcarDestruido, usarItem: usarItem,
     passarMinuto: passarMinuto, bombaRelogio: bombaRelogio,
     receberMedo: receberMedo, verHorror: verHorror, descansarEmLugarSagrado: descansarEmLugarSagrado,

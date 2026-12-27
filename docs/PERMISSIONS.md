@@ -2,6 +2,26 @@
 
 Quem alcança o quê, e onde isso é decidido.
 
+## Hora de Aventura (Mesa de Ooo) — entrega em desenvolvimento
+
+| ação | mestre | jogadora | espectador | de fora |
+|---|---|---|---|---|
+| `ler_hda` | o estado inteiro, as notas privadas e todas as fichas vinculadas | a vista: sem notas privadas, sem participantes ocultos, sem o bloco dos personagens do mestre (só a saúde e os estados que ele revelou); só as fichas que controla | `sem_permissao` | `nao_encontrado` |
+| tempo, combate, iniciativa, participantes, áreas, dano, cura, estados, PH do mestre, XP, notas, regras da mesa, competições (abrir, ajustar, registrar à mão, encerrar, cancelar) | sim | `sem_permissao` | `sem_permissao` | `nao_encontrado` |
+| teste (inclusive o da competição), reação (e repeti-la com PH), ajuda, ação gratuita (contra-ataque, investida), PH, forma, tamanho, fim do turno | por qualquer participante | só pelos que controla | `sem_permissao` | `nao_encontrado` |
+| mover um participante | sim | o que controla | `sem_permissao` | `nao_encontrado` |
+
+- Decidido no servidor (`acaoHdaOperar` e `RAMAHdAMesa.aplicar`), nunca na tela. Agir pela
+  ficha de outra pessoa é recusado (`dados_invalidos`).
+- O que a mesa muda numa ficha (dano, estados, PH, XP) passa pelo diário, com `opId`.
+- A vista da jogadora também tira `dono` e `autor`, as decisões e a reserva detalhada dos
+  personagens que ela não controla (a reserva chega só com dados e limiar), os alvos ocultos (e
+  os dados da reação deles) e as rolagens ocultas do mestre no histórico.
+- Se a leitura da mesa falha, a tela não vira mesa local: ninguém age como mestre e nenhuma
+  operação sai até a leitura voltar.
+- Homebrew: as cópias que entram pela mesa são normalizadas de novo no servidor; nenhum texto
+  vira código.
+
 ## Console administrativo — entrega em desenvolvimento
 
 | ação | conta autorizada, com elevação | conta autorizada, sem elevação | outra conta (inclusive mestre) |
@@ -15,7 +35,10 @@ Quem alcança o quê, e onde isso é decidido.
   ter a conta bloqueada ou trocar a senha administrativa a derruba. A sessão é lida da
   planilha, não do cache.
 - Administrar não abre fichas: o suporte vê nome, dono, revisão e integridade, nunca o conteúdo.
-- A conta administrativa não pode ser bloqueada pelo console. A auditoria não tem comando que a mude.
+- A conta administrativa não pode ser bloqueada nem excluída pelo console. A auditoria não tem comando que a mude.
+- `/conta excluir` não dá acesso a nada: antes de confirmar aparecem só quantidades e os nomes das campanhas que acabam para
+  outras pessoas, nunca o conteúdo. Pede o login digitado, e pede outra vez se o que sai ou quem é afetado mudou no meio. O que é de outras contas não muda, menos o vínculo das fichas
+  com uma campanha que acabou ([DATABASE](DATABASE.md#o-que-conta-excluir-tira-e-o-que-fica)).
 
 Decidido em `soAdmin` (Admin.gs).
 
@@ -212,7 +235,8 @@ gravada fora da ficha: uma linha por ficha e conta em `PERSONAGENS_ACESSOS`, que
   O jogador recebe nome, ordem e — só com "Mostrar vida das criaturas" — o par de
   vida; nunca `snapshot`, `instancia`, Enigma, ações ou PV escondido. O filtro é
   feito na resposta do servidor, não com CSS. `ler_imagem_do_turno` manda no máximo
-  o id do retrato do catálogo.
+  o id do retrato do catálogo, e o combate, o de quem está com a vez (`ativo.retrato`).
+  O participante e a versão que o pedido informa não escolhem a imagem.
 - Aliados continuam dentro da ficha do jogador, com as permissões da ficha.
 
 
@@ -266,7 +290,11 @@ Três coisas, e são deliberadas:
    de propósito numa gravação.
 2. **Apagar o personagem de outra pessoa.** Excluir e duplicar exigem ser dono.
    Também mover entre pastas (v2.26): as pastas da página Personagens são da
-   conta, e editar a ficha de um jogador não dá acesso à organização dele.
+   conta, e editar a ficha de um jogador não dá acesso à organização dele. A ordem
+   manual segue a mesma regra: fichas compartilhadas não entram nela.
+   O mesmo vale nas pastas do Homebrew: só o dono da criação E da pasta move. De uma
+   pública de outra conta, o que entra na sua pasta é a referência (o favorito), e
+   nenhuma lista de Públicas, pacote ou exportação leva a organização.
 3. **Abrir o catálogo Homebrew privado do jogador.**
 
 > **Catálogo e conteúdo já anexado à ficha são coisas diferentes.**
@@ -361,7 +389,33 @@ Registro gravado antes da v2 tem a célula de visibilidade vazia, e vazio é lid
 como **privado**. Nenhuma biblioteca que já existia virou pública sozinha.
 
 Tentar editar um registro público de outra conta não atualiza o original: cria
-um registro novo sob quem pediu.
+um registro novo, privado, sob quem pediu.
+
+**A visibilidade de uma criação nova é a que a pessoa escolheu**, em qualquer tipo, sistema e versão da página.
+Nasce **privado**, qualquer que seja a visibilidade enviada, o que não é uma escolha: a cópia feita a partir do id de uma
+criação de outra conta, e a que o site refaz quando a original foi excluída em outra tela (“Guardar como nova”).
+
+**Um pedido antigo não expõe nada de novo** (entrega em desenvolvimento). Excluída, a criação
+não volta por repetição do pedido que a criou, da edição, da imagem nem do “publicar”,
+por mais tarde que cheguem. Tornada privada, uma edição de quando era pública é recusada
+(`homebrew_editado`), e guardar um texto não mexe na visibilidade. A imagem retirada não volta por um envio atrasado.
+
+O limite é uma página da v10.0 ou de antes, que não identifica o pedido: criar de novo o que foi excluído (outro clique em Criar, em qualquer tipo; ou o mesmo pedido, fora ritual e habilidade) faz
+**outra** criação, com outra identidade e com a visibilidade daquele pedido. O favorito de quem guardou a antiga não passa para ela.
+
+**Favorito** (entrega em desenvolvimento): uma referência que a conta guarda de uma criação pública de outra.
+
+| | quem favoritou | quem criou | outras contas |
+|---|---|---|---|
+| ver que existe o favorito | sim | não | não |
+| pôr numa pasta, tirar | sim | não | não |
+| consultar, copiar, exportar, usar numa ficha | enquanto a criação for pública | sempre | enquanto for pública |
+| editar, publicar, excluir a criação | **não** | sim | não |
+
+Tornada privada ou excluída, a criação responde `nao_encontrado` a quem a favoritou, também num pedido direto de conteúdo, imagem ou exportação; a biblioteca
+diz só “Criação indisponível”, sem nome, sem autor e sem dizer qual dos dois foi. Na tela, a notícia mais recente vale para todas as listas, a consulta aberta, o menu, as prévias e as
+imagens: uma resposta pedida antes dela não traz nada de volta. Tudo o que muda uma criação (`salvar_homebrew`, `excluir_homebrew`, `visibilidade_homebrew`, e o
+`excluir` de `organizar_homebrew`) confere no servidor que ela é da conta: excluir uma pasta com favoritos dentro só tira as referências.
 
 As **bibliotecas da ficha** (`listar_homebrew` com `tipos`) não mudam nada disso:
 a do inventário pede os tipos de item e a da aba Rituais pede `ritual`, e o
@@ -380,6 +434,10 @@ linha não entra na resposta.
 
 A imagem é pedida à parte e a permissão é conferida **de novo** ali, porque quem
 descobrisse o id de um documento restrito tentaria baixá-la por fora da listagem.
+
+Em Ordem II, uma pista pode apontar para um documento. A ligação não dá acesso: quem
+não pode ver o documento recebe a pista sem nenhum sinal dele. Só o mestre compartilha,
+para as contas que a tela mostrou, e o servidor confere cada uma.
 
 ### Rolagens
 
@@ -504,7 +562,56 @@ A única coisa de campanha em cache é o que a atualização automática precisa
 
 ---
 
+## A permissão vale para o conteúdo que sai (entrega em desenvolvimento)
+
+Decidir o acesso e ler o conteúdo são momentos diferentes, e a planilha pode mudar entre eles.
+Nenhuma resposta leva conteúdo de um registro que não seja o que foi autorizado (o como está em
+[DATABASE.md](DATABASE.md), “A linha certa”):
+
+- o registro é reconhecido pelo id e pelas colunas de acesso lidos **com** o conteúdo, e nunca
+  pelo número da linha;
+- numa consulta por lista, cada id recebe o conteúdo dele ou fica de fora, nunca o do vizinho;
+- se algo mudou no meio, a ação recomeça e o acesso é decidido de novo. Excluído:
+  `nao_encontrado`. Acesso retirado: a recusa de sempre. Sem certeza em três tentativas:
+  `ocupado`, sem conteúdo nenhum;
+- uma ficha, foto ou imagem gravada **depois** de o acesso ter sido decidido só sai com a
+  permissão de agora;
+- uma falha de leitura não é tomada por “não participa”, “não há restrição” nem “não existe”.
+
+**O que fica como está**: numa **leitura**, quem participa de uma campanha é decidido no começo do pedido. Quem é
+tirado dela durante a leitura pode receber o que já estava sendo lido; o pedido seguinte é
+recusado. Uma **gravação** é decidida quando grava (abaixo).
+
+---
+
+## Gravar numa campanha (entrega em desenvolvimento)
+
+Vale o que está na planilha **no momento da gravação**, com a trava, e não o que valia quando o pedido chegou:
+
+- **a campanha existe**: a que está em exclusão já não existe para ninguém. Nenhuma gravação entra nela, nem a que esperava a vez quando a exclusão foi aceita;
+- **a pessoa ainda está na mesa**, com o papel de agora; e, na rolagem, **a ficha ainda está nela**;
+- **a visibilidade é a de agora**: a rolagem do mestre obedece à ocultação do momento em que é gravada. A que ele fez com a ocultação ligada
+  continua oculta se chegar depois de ele a desligar;
+- **a decisão ainda é a última**: um pedido antigo do mestre não passa por cima de uma escolha posterior dele, nem com a revisão nova
+  da campanha ([API.md](API.md), “As decisões do mestre”).
+
+Tirar uma ficha da mesa é só desta mesa: se ela já foi para outra campanha, um pedido antigo não a tira de lá, e a resposta não diz onde ela está.
+
+**Excluir** a campanha continua só do criador. O que sobrou de exclusões antigas só é contado e recolhido pelo administrador, no console, e a confirmação
+diz quantas linhas são e de quais mesas, sem nomes nem conteúdo.
+
+---
+
 ## O que os testes conferem
+
+`deno run --allow-read testes/executar-leituras-simultaneas.js` (também com `--servico-avancado`) põe
+outra conta mexendo em **cada** ponto em que uma leitura vai à planilha: uma linha de cima que sai, o
+próprio registro que sai, um conteúdo trocado, um acesso retirado. A resposta tem de ser a de antes ou
+a de depois, registro por registro.
+
+`deno run --allow-read testes/executar-campanha-simultaneas.js` (também com `--servico-avancado`) põe
+outra conta agindo entre a conferência e a gravação: a campanha excluída, a pessoa retirada, a ficha desvinculada, a
+ocultação mudada. Uma ação nova que grave em campanha precisa entrar nela.
 
 `deno run --allow-read testes/executar-backend.js` — 447 verificações, entrando
 por `doPost` como uma requisição de verdade. Entre elas:

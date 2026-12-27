@@ -180,6 +180,7 @@
           if (!(global.RAMATutorial && global.RAMATutorial.emCurso())) location.reload();
         } },
       global.RAMAFeedback ? { rotulo: "Feedback", icone: "balao", aoClicar: function () { global.RAMAFeedback.abrir(); } } : null,
+      o.secao !== "sobre" ? { rotulo: "Sobre o R.A.M.A.", icone: "cracha", aoClicar: function () { irPara(U.url("sobre/")); } } : null,
       "separador",
       { rotulo: "Sair", icone: "sair", perigo: true, aoClicar: confirmarSaida },
     ].filter(Boolean), { rotulo: "Opções do agente", icone: "tresPontos" });
@@ -211,7 +212,10 @@
         /* A versão vem do topo do CHANGELOG, nunca de uma constante
            escrita à mão aqui. Uma vez só, na casca compartilhada, para
            não existir uma cópia por página que possa divergir. */
-        versaoNoRodape(),
+        el("span.app-rodape__projeto", {}, [
+          el("a.app-rodape__sobre", { href: U.url("sobre/"), texto: "Sobre", "aria-current": o.secao === "sobre" ? "page" : null }),
+          versaoNoRodape(),
+        ]),
       ]),
     ]);
 

@@ -81,8 +81,8 @@ export async function testarDadosBackend({ t, preparar, novaConta, comoFn }) {
   A({ acao: "vincular_personagem", campanhaId: mesa, personagemId: lia });
   const semTema = M({ acao: "criar_personagem", dados: ficha("Importada", { id: "sigilo-violeta" }) });
   t.ok("importar para uma conta sem o tema: dado padrão, com aviso", semTema.avisos && semTema.avisos[0] === "tema_dados_indisponivel" && !ler(M, semTema.dados.id).aparencia.dados);
-  const doMestre = ler(M, lia);
-  const salvoPeloMestre = M({ acao: "salvar_personagem", personagemId: lia, rev: 2, dados: Object.assign({}, doMestre, { nome: "Lia (editada)", schemaVersion: 18 }) });
+  const lidaPeloMestre = M({ acao: "ler_personagem", personagemId: lia }), doMestre = lidaPeloMestre.dados;
+  const salvoPeloMestre = M({ acao: "salvar_personagem", personagemId: lia, rev: lidaPeloMestre.rev, dados: Object.assign({}, doMestre, { nome: "Lia (editada)", schemaVersion: 18 }) });
   t.ok("o mestre (sem o tema) edita outro campo: a escolha da dona fica", salvoPeloMestre.ok && ler(A, lia).aparencia.dados.id === "sigilo-violeta");
   const atual = ler(A, lia);
   const antigo = Object.assign({}, atual, { schemaVersion: 17, aparencia: { v: 1, modo: "escuro" } });

@@ -42,10 +42,22 @@
      PACOTES_HOMEBREW_IMPORTACOES  quem já copiou qual entrada, e para
                                  qual registro da biblioteca
 
-   `estado` = "montando" enquanto uma gravação troca as entradas: se a
-   execução cair no meio, o pacote não aparece como válido para mais
-   ninguém (o dono vê "incompleto" e salva de novo). `rev` + opId
-   (opsJson / opCriacao) protegem de aba velha e de reenvio.
+   `estado` diz em que pé está o pacote, e é por ele que uma execução que
+   caiu no meio é retomada:
+
+     montando    uma gravação está trocando as entradas. Não aparece como
+                 válido para mais ninguém; o dono vê "incompleto" e salva de
+                 novo. O mesmo pedido, repetido, refaz o conteúdo
+     pronto      vale
+     excluindo   já foi excluído: não existe para ninguém, nem para o dono.
+                 A linha só espera sair o que é dele (ver EXCLUIR)
+
+   `rev` + opId (opsJson / opCriacao) protegem de aba velha e de reenvio.
+
+   Quem LÊ não tem a trava, e lê em dois tempos: as colunas leves e, depois,
+   o conteúdo pelo número da linha. Por isso nada aqui desloca linhas: a que
+   sai é esvaziada e fica de descanso (esvaziarLinhas, em Dados.gs). Tirá-la
+   entregaria a quem estava lendo o conteúdo do pacote de outra pessoa.
    ===================================================================== */
 
 var LIMITE_ENTRADAS_PACOTE = 40;
@@ -64,7 +76,7 @@ var ALTURA_CAPA_PACOTE = 480;
    criatura, só ao sistema NATIVO dela (nunca convertida). */
 var TIPOS_GENERICOS_PACOTE = ['item', 'arma', 'armadura', 'mochila', 'habilidade'];
 var SISTEMAS_COM_RITUAIS = ['ordem', 'universal'];
-var SISTEMAS_NATIVOS_DE_CRIATURA = ['oblivio', 'vampiro', 'goblins', 'tormenta20', 'ordem2'];
+var SISTEMAS_NATIVOS_DE_CRIATURA = ['oblivio', 'vampiro', 'goblins', 'tormenta20', 'ordem2', 'hda'];
 var ALFABETO_CODIGO_PACOTE = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 function rotasDosPacotes() {
@@ -86,11 +98,8 @@ function rotasDosPacotes() {
    --------------------------------------------------------------------- */
 
 function pacotesProntos() {
-  try {
-    aba(ABAS.PACOTES_HOMEBREW); aba(ABAS.PACOTES_HOMEBREW_ENTRADAS); aba(ABAS.PACOTES_HOMEBREW_IMAGENS);
-    aba(ABAS.PACOTES_HOMEBREW_CAPAS); aba(ABAS.PACOTES_HOMEBREW_IMPORTACOES);
-    return true;
-  } catch (erro) { return false; }
+  return [ABAS.PACOTES_HOMEBREW, ABAS.PACOTES_HOMEBREW_ENTRADAS, ABAS.PACOTES_HOMEBREW_IMAGENS,
+    ABAS.PACOTES_HOMEBREW_CAPAS, ABAS.PACOTES_HOMEBREW_IMPORTACOES].every(abaExiste);
 }
 function instalacaoDePacotes() { return { ok: false, erro: 'instalacao_incompleta', detalhe: 'PACOTES_HOMEBREW' }; }
 
@@ -166,6 +175,9 @@ function listaDeIds(v, max) {
   return saida.length > max ? null : saida;
 }
 
+/* Um pacote que está sendo excluído já não existe. */
+function pacoteVivo(p) { return !!p && String(p.estado) !== 'excluindo'; }
+
 function entradasDoPacote(pacoteId) {
   return lerLeves(ABAS.PACOTES_HOMEBREW_ENTRADAS)
     .filter(function (e) { return String(e.pacoteId) === String(pacoteId); })
@@ -176,7 +188,7 @@ function entradasDoPacote(pacoteId) {
 function pacoteAlcancavel(pacoteId, usuario, codigo) {
   if (!idSimples(pacoteId)) return null;
   var p = linhaLeve(ABAS.PACOTES_HOMEBREW, 'id', pacoteId);
-  if (!p) return null;
+  if (!pacoteVivo(p)) return null;
   if (meu(p, usuario)) return { pacote: p, dono: true, via: 'dono' };
   if (String(p.estado) !== 'pronto') return null;
   if (codigo) {
@@ -217,11 +229,17 @@ function importadasPor(pacoteId, usuario) {
 
 function conteudoCompleto(alc, usuario) {
   var p = alc.pacote;
-  var completo = acharPor(ABAS.PACOTES_HOMEBREW, 'id', p.id);
   var linhas = entradasDoPacote(p.id);
   var conteudo = lerCelulas(ABAS.PACOTES_HOMEBREW_ENTRADAS, linhas, 'dadosJson');
+  linhas = linhas.filter(function (e) { return !!conteudo[e._linha]; });
   var imagens = {};
   lerLeves(ABAS.PACOTES_HOMEBREW_IMAGENS).forEach(function (i) { if (String(i.pacoteId) === String(p.id)) imagens[String(i.entradaId)] = true; });
+  /* O pacote por último: se ele mudou desde que o acesso foi decidido, as
+     entradas podem ser parte de antes e parte de depois. */
+  var completo = acharPor(ABAS.PACOTES_HOMEBREW, 'id', p.id);
+  if (!completo || ['rev', 'estado', 'visibilidade', 'codigoHash'].some(function (c) { return String(completo[c]) !== String(p[c]); })) {
+    throw planilhaMudou(ABAS.PACOTES_HOMEBREW);
+  }
   var origens = {};
   if (alc.dono) lerLeves(ABAS.HOMEBREW).forEach(function (h) { if (meu(h, usuario)) origens[String(h.id)] = h; });
   var importadas = importadasPor(p.id, usuario);
@@ -242,7 +260,7 @@ function conteudoCompleto(alc, usuario) {
     return saida;
   });
   return pacoteParaCliente(p, usuario, {
-    descricao: String((completo && completo.descricao) || ''),
+    descricao: String(completo.descricao || ''),
     entradas: entradas, via: alc.via,
   });
 }
@@ -256,13 +274,16 @@ function conteudoCompleto(alc, usuario) {
    não entra em lista nem contagem. Sem capa e sem conteúdo: leve. */
 function acaoListarPacotes(corpo, usuario) {
   if (!pacotesProntos()) return instalacaoDePacotes();
-  var escopo = String(corpo.escopo || 'meus') === 'publicos' ? 'publicos' : 'meus';
+  var escopo = String(corpo.escopo || 'meus') === 'publicos' ? 'publicos' : 'meus', parados = false;
   var lista = lerLeves(ABAS.PACOTES_HOMEBREW).filter(function (p) {
     var dono = meu(p, usuario);
+    if (!pacoteVivo(p)) { parados = parados || dono; return false; }
     if (escopo === 'meus') return dono;
     return !dono && visibilidadeDe(p.visibilidade) === VIS_PUBLICO && String(p.estado) === 'pronto';
   }).map(function (p) { return pacoteParaCliente(p, usuario); })
     .sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); });
+  /* Uma exclusão que parou no meio termina aqui, se a trava estiver livre. */
+  if (parados) concluirPacotes(usuario, true);
   return { ok: true, dados: lista };
 }
 
@@ -284,7 +305,7 @@ function acaoAbrirPacoteCodigo(corpo, usuario) {
   var p = lerLeves(ABAS.PACOTES_HOMEBREW).filter(function (x) {
     return x.codigoHash && iguaisEmTempoConstante(String(x.codigoHash), hash);
   })[0];
-  if (!p || (String(p.estado) !== 'pronto' && !meu(p, usuario))) return { ok: false, erro: 'codigo_invalido' };
+  if (!pacoteVivo(p) || (String(p.estado) !== 'pronto' && !meu(p, usuario))) return { ok: false, erro: 'codigo_invalido' };
   var alc = { pacote: p, dono: meu(p, usuario), via: meu(p, usuario) ? 'dono' : 'codigo' };
   return { ok: true, rev: Number(p.rev) || 0, dados: conteudoCompleto(alc, usuario) };
 }
@@ -338,25 +359,34 @@ function acaoSalvarPacote(corpo, usuario) {
     if (img.length > MAX_IMAGEM) return { ok: false, erro: 'dados_grandes', detalhe: 'capa' };
   }
   if (!pacotesProntos()) return instalacaoDePacotes();
+  if (capa && capa.acao === 'trocar' && !cabeImagem(ABAS.PACOTES_HOMEBREW_CAPAS, 'imagem', capa.imagem)) return { ok: false, erro: 'instalacao_incompleta', detalhe: 'imagemCont' };
 
   return comTrava(function () {
+    concluirPacotes(usuario);
     var agora = new Date().toISOString();
     var pacote = null;
     if (corpo.pacoteId) {
       pacote = acharPor(ABAS.PACOTES_HOMEBREW, 'id', String(corpo.pacoteId));
-      if (!pacote || !meu(pacote, usuario)) return { ok: false, erro: 'nao_encontrado' };
+      if (!pacoteVivo(pacote) || !meu(pacote, usuario)) return { ok: false, erro: 'nao_encontrado' };
       var feitas = lerJson(pacote.opsJson, []) || [];
       if (feitas.indexOf(corpo.opId) >= 0) return { ok: true, repetida: true, rev: Number(pacote.rev) || 0, dados: pacoteParaCliente(pacote, usuario) };
       if (Number(corpo.rev) !== (Number(pacote.rev) || 0)) return { ok: false, erro: 'conflito', rev: Number(pacote.rev) || 0 };
     } else {
       var meus = lerLeves(ABAS.PACOTES_HOMEBREW).filter(function (p) { return meu(p, usuario); });
       var mesmo = meus.filter(function (p) { return String(p.opCriacao) === String(corpo.opId); })[0];
-      if (mesmo) return { ok: true, repetida: true, rev: Number(mesmo.rev) || 0, dados: pacoteParaCliente(mesmo, usuario) };
-      if (meus.length >= LIMITE_PACOTES_POR_CONTA) return { ok: false, erro: 'limite', limite: LIMITE_PACOTES_POR_CONTA };
+      /* Esta criação parou antes de o pacote ficar pronto pela primeira vez? */
+      var parada = pacoteVivo(mesmo) && String(mesmo.estado) === 'montando' && !Number(mesmo.rev);
+      if (pacoteVivo(mesmo) && !parada) return { ok: true, repetida: true, rev: Number(mesmo.rev) || 0, dados: pacoteParaCliente(mesmo, usuario) };
+      if ((mesmo && !parada) || foiExcluida(usuario, marcaDoPacote(corpo.opId))) return { ok: false, erro: 'nao_encontrado', detalhe: 'pacote_excluido' };
+      if (!parada && meus.filter(pacoteVivo).length >= LIMITE_PACOTES_POR_CONTA) return { ok: false, erro: 'limite', limite: LIMITE_PACOTES_POR_CONTA };
       if (!c) return { ok: false, erro: 'dados_invalidos', detalhe: 'conteudo' };
+      if (parada) pacote = acharPor(ABAS.PACOTES_HOMEBREW, 'id', mesmo.id);
     }
 
     /* ---- o conteúdo final, conferido ANTES de gravar qualquer coisa ---- */
+    /* Uma gravação parou no meio deste pacote: o que há dele nas outras abas
+       pode não ser o que a linha diz. */
+    var retomando = !!pacote && String(pacote.estado) === 'montando';
     var existentes = pacote ? entradasDoPacote(pacote.id) : [];
     var porId = {}; existentes.forEach(function (e) { porId[String(e.id)] = e; });
     var plano = null;
@@ -415,21 +445,21 @@ function acaoSalvarPacote(corpo, usuario) {
         rev: 0, qtd: 0, tiposJson: '{}', temCapa: '', codigoHash: '', codigoEm: '', opCriacao: String(corpo.opId),
         criadoEm: agora, atualizadoEm: agora, descricao: descricao, opsJson: '[]',
       };
-      inserir(ABAS.PACOTES_HOMEBREW, pacote);
+      ocuparLinhas(ABAS.PACOTES_HOMEBREW, [pacote]);
       pacote = acharPor(ABAS.PACOTES_HOMEBREW, 'id', id);
-    } else if (plano) {
+    } else if (plano && !retomando) {
       pacote.estado = 'montando';
       atualizarLinha(ABAS.PACOTES_HOMEBREW, pacote._linha, pacote);
     }
 
     if (plano) {
-      /* Sai o que não ficou (com a imagem copiada). */
+      /* Sai o que não ficou, com a imagem copiada. As imagens, pelo que FICA:
+         a gravação que parou pode ter tirado a entrada e não a imagem dela. */
       var sair = existentes.filter(function (e) { return plano.manter.indexOf(String(e.id)) < 0; });
-      if (sair.length) {
-        var idsSair = {}; sair.forEach(function (e) { idsSair[String(e.id)] = true; });
-        apagarLinhas(ABAS.PACOTES_HOMEBREW_ENTRADAS, sair.map(function (e) { return e._linha; }));
-        var imgsSair = lerLeves(ABAS.PACOTES_HOMEBREW_IMAGENS).filter(function (x) { return idsSair[String(x.entradaId)]; });
-        if (imgsSair.length) apagarLinhas(ABAS.PACOTES_HOMEBREW_IMAGENS, imgsSair.map(function (x) { return x._linha; }));
+      if (sair.length || retomando) {
+        esvaziarLinhas(ABAS.PACOTES_HOMEBREW_ENTRADAS, sair.map(function (e) { return e._linha; }));
+        esvaziarLinhas(ABAS.PACOTES_HOMEBREW_IMAGENS, doPacote(ABAS.PACOTES_HOMEBREW_IMAGENS, id)
+          .filter(function (x) { return plano.manter.indexOf(String(x.entradaId)) < 0; }).map(function (x) { return x._linha; }));
       }
       var ordem = 0;
       plano.manter.forEach(function (eid) {
@@ -442,34 +472,33 @@ function acaoSalvarPacote(corpo, usuario) {
           linha.tipo = String(cp.dados.tipo); linha.nome = String(cp.dados.nome || '').slice(0, 120);
           linha.copiadoEm = agora; linha.origemAtualizadaEm = String(cp.origem.atualizadoEm || '');
           linha.dadosJson = cp.json;
-          copiarImagemParaEntrada(cp, eid, id, usuario, agora);
+          copiarImagemParaEntrada(cp, eid, id, linhaLeve(ABAS.PACOTES_HOMEBREW_IMAGENS, 'entradaId', eid), agora);
         }
         atualizarLinha(ABAS.PACOTES_HOMEBREW_ENTRADAS, linha._linha, linha);
       });
-      plano.novos.forEach(function (hid) {
+      var novas = plano.novos.map(function (hid) {
         ordem++;
         var cp = plano.copias[hid];
-        var eid = novoId();
-        inserir(ABAS.PACOTES_HOMEBREW_ENTRADAS, {
-          id: eid, pacoteId: id, ownerId: usuario.id, tipo: String(cp.dados.tipo), nome: String(cp.dados.nome || '').slice(0, 120),
+        return {
+          id: novoId(), pacoteId: id, ownerId: usuario.id, tipo: String(cp.dados.tipo), nome: String(cp.dados.nome || '').slice(0, 120),
           ordem: ordem, origemId: hid, copiadoEm: agora, origemAtualizadaEm: String(cp.origem.atualizadoEm || ''), dadosJson: cp.json,
-        });
-        copiarImagemParaEntrada(cp, eid, id, usuario, agora);
+        };
       });
+      /* As imagens antes: uma entrada que existe já tem a dela. */
+      novas.forEach(function (e) { copiarImagemParaEntrada(plano.copias[e.origemId], e.id, id, null, agora); });
+      ocuparLinhas(ABAS.PACOTES_HOMEBREW_ENTRADAS, novas);
     }
 
     /* ---- a capa ---- */
-    var temCapa = String(pacote.temCapa) === 'sim';
+    var linhaCapa = linhaLeve(ABAS.PACOTES_HOMEBREW_CAPAS, 'pacoteId', id), temCapa = !!linhaCapa;
     if (capa && capa.acao === 'trocar') {
-      var linhaCapa = linhaLeve(ABAS.PACOTES_HOMEBREW_CAPAS, 'pacoteId', id);
       var reg = linhaCapa ? acharPor(ABAS.PACOTES_HOMEBREW_CAPAS, 'pacoteId', id) : { pacoteId: id };
       reg.ownerId = usuario.id; reg.atualizadoEm = agora; reg.largura = LARGURA_CAPA_PACOTE; reg.altura = ALTURA_CAPA_PACOTE;
-      if (!aplicarImagem(ABAS.PACOTES_HOMEBREW_CAPAS, reg, 'imagem', String(capa.imagem))) return { ok: false, erro: 'instalacao_incompleta', detalhe: 'imagemCont' };
-      if (linhaCapa) atualizarLinha(ABAS.PACOTES_HOMEBREW_CAPAS, reg._linha, reg); else inserir(ABAS.PACOTES_HOMEBREW_CAPAS, reg);
+      aplicarImagem(ABAS.PACOTES_HOMEBREW_CAPAS, reg, 'imagem', String(capa.imagem));
+      if (linhaCapa) atualizarLinha(ABAS.PACOTES_HOMEBREW_CAPAS, reg._linha, reg); else ocuparLinhas(ABAS.PACOTES_HOMEBREW_CAPAS, [reg]);
       temCapa = true;
     } else if (capa && capa.acao === 'remover') {
-      var velha = linhaLeve(ABAS.PACOTES_HOMEBREW_CAPAS, 'pacoteId', id);
-      if (velha) apagarLinha(ABAS.PACOTES_HOMEBREW_CAPAS, velha._linha);
+      if (linhaCapa) esvaziarLinhas(ABAS.PACOTES_HOMEBREW_CAPAS, [linhaCapa._linha]);
       temCapa = false;
     }
 
@@ -496,16 +525,17 @@ function acaoSalvarPacote(corpo, usuario) {
 
 /* A imagem da criação vai junto (cópia, não vínculo) — de qualquer tipo
    desde a v9.14, com a miniatura. A entrada mostra a imagem DAQUELA
-   versão do pacote, mesmo que a original mude ou suma. */
-function copiarImagemParaEntrada(cp, entradaId, pacoteId, usuario, agora) {
-  var velha = linhaLeve(ABAS.PACOTES_HOMEBREW_IMAGENS, 'entradaId', entradaId);
-  if (velha) apagarLinha(ABAS.PACOTES_HOMEBREW_IMAGENS, velha._linha);
+   versão do pacote, mesmo que a original mude ou suma. `velha`: a linha da
+   que a entrada já tinha, trocada numa gravação só. */
+function copiarImagemParaEntrada(cp, entradaId, pacoteId, velha, agora) {
   var origem = acharPor(ABAS.CRIATURAS_IMAGENS, 'criaturaId', String(cp.origem.id));
   var imagem = imagemDe(origem, 'imagem');
-  if (!imagem) return;
   var reg = { entradaId: entradaId, pacoteId: pacoteId, atualizadoEm: agora };
   if (temColuna(ABAS.PACOTES_HOMEBREW_IMAGENS, 'miniatura')) reg.miniatura = String((origem && origem.miniatura) || '');
-  if (aplicarImagem(ABAS.PACOTES_HOMEBREW_IMAGENS, reg, 'imagem', imagem)) inserir(ABAS.PACOTES_HOMEBREW_IMAGENS, reg);
+  if (!imagem || !aplicarImagem(ABAS.PACOTES_HOMEBREW_IMAGENS, reg, 'imagem', imagem)) {
+    if (velha) esvaziarLinhas(ABAS.PACOTES_HOMEBREW_IMAGENS, [velha._linha]);
+  } else if (velha) gravarRegistros(ABAS.PACOTES_HOMEBREW_IMAGENS, velha._linha, [reg]);
+  else ocuparLinhas(ABAS.PACOTES_HOMEBREW_IMAGENS, [reg]);
 }
 
 /* As imagens das entradas de um pacote (v9.14): a mesma porta de ler o
@@ -525,36 +555,163 @@ function acaoLerImagensPacote(corpo, usuario) {
   var linhas = lerLeves(ABAS.PACOTES_HOMEBREW_IMAGENS).filter(function (l) { return quer[String(l.entradaId)] && String(l.pacoteId) === String(alc.pacote.id); });
   var saida = {};
   if (!linhas.length) return { ok: true, dados: saida };
-  var minis = !corpo.completa && temColuna(ABAS.PACOTES_HOMEBREW_IMAGENS, 'miniatura') ? lerCelulas(ABAS.PACOTES_HOMEBREW_IMAGENS, linhas, 'miniatura') : {};
-  var precisam = linhas.filter(function (l) { return !minis[l._linha]; });
-  var inteiras = precisam.length ? imagensDasLinhas(ABAS.PACOTES_HOMEBREW_IMAGENS, precisam, 'imagem') : {};
-  linhas.forEach(function (l) {
-    var v = String(minis[l._linha] || inteiras[l._linha] || '');
-    if (v) saida[String(l.entradaId)] = v;
-  });
+  var imagens = corpo.completa ? imagensComVersao(ABAS.PACOTES_HOMEBREW_IMAGENS, linhas, 'imagem') : miniaturasComVersao(ABAS.PACOTES_HOMEBREW_IMAGENS, linhas);
+  linhas.forEach(function (l) { if (imagens[l._linha].imagem) saida[String(l.entradaId)] = imagens[l._linha].imagem; });
   return { ok: true, dados: saida };
 }
 
 /* ---------------------------------------------------------------------
-   EXCLUIR, CÓDIGO
+   EXCLUIR
+   ---------------------------------------------------------------------
+   A exclusão é UMA célula: `estado` passa a "excluindo", e daí em diante o
+   pacote não existe para ninguém. O resto é limpeza, e pode parar em
+   qualquer ponto: a linha do pacote só sai por último, e enquanto está lá é
+   ela quem diz o que falta. Termina na mesma execução ou na próxima em que
+   o dono abrir a lista dele, salvar, excluir, importar ou mexer no código
+   de um pacote. Se essa também parar, na seguinte.
+
+   Sai só o que cita este pacote: as entradas, as imagens delas, a capa e os
+   recibos de quem importou. As CÓPIAS são registros da biblioteca de quem
+   importou, e ficam, com as imagens delas. Uma leitura que falha para a
+   limpeza onde está: sem ter lido a aba, nada sai dela.
    --------------------------------------------------------------------- */
+/* O que fica de um pacote excluído: a impressão digital da operação que o
+   criou (Codigo.gs, O QUE FOI EXCLUÍDO NÃO VOLTA). O mesmo pedido de criar,
+   chegando de novo depois, não o põe outra vez no ar. */
+function marcaDoPacote(operacao) { return 'pacote|' + operacao; }
+
+function doPacote(definicao, pacoteId) {
+  return lerLeves(definicao).filter(function (x) { return String(x.pacoteId) === String(pacoteId); });
+}
+
 function acaoExcluirPacote(corpo, usuario) {
   if (!pacotesProntos()) return instalacaoDePacotes();
+  if (!idSimples(corpo.pacoteId)) return { ok: false, erro: 'nao_encontrado' };
   return comTrava(function () {
-    var p = idSimples(corpo.pacoteId) ? linhaLeve(ABAS.PACOTES_HOMEBREW, 'id', corpo.pacoteId) : null;
-    if (!p || !meu(p, usuario)) return { ok: false, erro: 'nao_encontrado' };
-    var id = String(p.id);
-    apagarLinha(ABAS.PACOTES_HOMEBREW, p._linha);
-    var de = function (def, col) { return lerLeves(def).filter(function (x) { return String(x[col]) === id; }).map(function (x) { return x._linha; }); };
-    apagarLinhas(ABAS.PACOTES_HOMEBREW_ENTRADAS, de(ABAS.PACOTES_HOMEBREW_ENTRADAS, 'pacoteId'));
-    apagarLinhas(ABAS.PACOTES_HOMEBREW_IMAGENS, de(ABAS.PACOTES_HOMEBREW_IMAGENS, 'pacoteId'));
-    apagarLinhas(ABAS.PACOTES_HOMEBREW_CAPAS, de(ABAS.PACOTES_HOMEBREW_CAPAS, 'pacoteId'));
-    /* Os recibos de importação saem; as CÓPIAS na biblioteca de quem
-       importou são registros dessas contas e ficam. */
-    apagarLinhas(ABAS.PACOTES_HOMEBREW_IMPORTACOES, de(ABAS.PACOTES_HOMEBREW_IMPORTACOES, 'pacoteId'));
+    var id = String(corpo.pacoteId), p = linhaLeve(ABAS.PACOTES_HOMEBREW, 'id', id);
+    if (!p) {
+      /* Até a v10.0 a linha do pacote saía primeiro, e o resto podia ficar.
+         As entradas e a capa dizem de quem ele era. */
+      var era = doPacote(ABAS.PACOTES_HOMEBREW_ENTRADAS, id).concat(doPacote(ABAS.PACOTES_HOMEBREW_CAPAS, id));
+      if (!era.length || !era.every(function (x) { return meu(x, usuario); })) return { ok: false, erro: 'nao_encontrado' };
+      tirarDoPacote(id);
+      return { ok: true, repetida: true };
+    }
+    if (!meu(p, usuario)) return { ok: false, erro: 'nao_encontrado' };
+    if (pacoteVivo(p)) {
+      p.estado = 'excluindo';
+      atualizarCampos(ABAS.PACOTES_HOMEBREW, p, ['estado']);
+      SpreadsheetApp.flush();
+    }
+    concluirPacotes(usuario);
     return { ok: true };
   });
 }
+
+/* Tudo o que cita o pacote, menos a linha dele. Só DENTRO da trava. Repetir é
+   seguro: o que já saiu não é encontrado. */
+function tirarDoPacote(id) {
+  function tirar(definicao, linhas) { esvaziarLinhas(definicao, linhas.map(function (x) { return x._linha; })); }
+  /* Uma importação que parou entre a imagem e a criação deixou, na conta de
+     quem importava, a imagem de uma criação que não chegou a existir. Só o
+     recibo a liga a este pacote: ela sai antes dele. */
+  var recibos = doPacote(ABAS.PACOTES_HOMEBREW_IMPORTACOES, id), deQuem = {};
+  if (recibos.length) {
+    recibos.forEach(function (r) { deQuem[String(r.homebrewId)] = String(r.userId); });
+    lerLeves(ABAS.HOMEBREW).forEach(function (h) { delete deQuem[String(h.id)]; });
+    if (Object.keys(deQuem).length) tirar(ABAS.CRIATURAS_IMAGENS, lerLeves(ABAS.CRIATURAS_IMAGENS).filter(function (l) { return l.ownerId && deQuem[String(l.criaturaId)] === String(l.ownerId); }));
+  }
+  [ABAS.PACOTES_HOMEBREW_ENTRADAS, ABAS.PACOTES_HOMEBREW_IMAGENS, ABAS.PACOTES_HOMEBREW_CAPAS].forEach(function (d) { tirar(d, doPacote(d, id)); });
+  tirar(ABAS.PACOTES_HOMEBREW_IMPORTACOES, recibos);
+}
+
+/* Termina as exclusões desta conta que pararam. Só DENTRO da trava. */
+function terminarExclusoes(usuario) {
+  lerLeves(ABAS.PACOTES_HOMEBREW).filter(function (p) { return meu(p, usuario) && !pacoteVivo(p); }).forEach(function (p) {
+    if (p.opCriacao) lembrarExcluidas(usuario, [marcaDoPacote(String(p.opCriacao))]);
+    tirarDoPacote(String(p.id));
+    SpreadsheetApp.flush();
+    esvaziarLinhas(ABAS.PACOTES_HOMEBREW, [p._linha]);
+  });
+}
+/* O mesmo, para quem pediu outra coisa: não dar agora não impede o pedido, e
+   o que falta continua anotado. `semTrava`: quem chama ainda não a tem. */
+function concluirPacotes(usuario, semTrava) {
+  try {
+    if (semTrava) comTrava(function () { terminarExclusoes(usuario); }, 1500);
+    else terminarExclusoes(usuario);
+  } catch (erro) { console.warn('R.A.M.A.: exclusão de pacote ainda por terminar: ' + erro); }
+}
+
+/* ---------------------------------------------------------------------
+   O QUE EXCLUSÕES ANTIGAS DEIXARAM
+   ---------------------------------------------------------------------
+   Até a v10.0, uma exclusão ou importação que parava no meio deixava linhas
+   que nenhuma tela alcança. Uma linha dessas só diz de quem é pelo id que
+   cita. Esse id não existir, numa leitura inteira da aba em que existiria,
+   feita com a trava, é a prova de que ela sobrou.
+
+   Sem a prova, fica: a linha que não cita ninguém; a de um pacote ainda
+   "incompleto", que pode ser retomado; e todas, se a aba que serviria de
+   prova estiver vazia ou tiver uma linha com conteúdo e sem id — sinal de
+   que mexeram nela à mão.
+
+   Quem usa é o console: /manutencao homebrew conta, limpar-homebrew recolhe.
+   --------------------------------------------------------------------- */
+function sobrasDoHomebrew() {
+  var pacotes = registrosDaAba(ABAS.PACOTES_HOMEBREW), entradas = registrosDaAba(ABAS.PACOTES_HOMEBREW_ENTRADAS), criacoes = registrosDaAba(ABAS.HOMEBREW);
+  var s = { total: 0, semProva: 0, paradas: [], grupos: [] };
+  Object.keys(pacotes.por).forEach(function (id) { if (!pacoteVivo(pacotes.por[id])) s.paradas.push(pacotes.por[id]); });
+
+  /* `onde` a linha deveria ter dono, e o id dele: false, é de alguém. */
+  function sobrou(onde, id) { return !!(id && !onde.por[id]) && (onde.prova || null); }
+  function separar(definicao, um, varios, conferir) {
+    var linhas = [];
+    lerLeves(definicao).forEach(function (l) {
+      if (linhaEmBranco(definicao, l)) return;
+      var r = conferir(l);
+      if (r) linhas.push(l._linha); else if (r === null) s.semProva++;
+    });
+    s.total += linhas.length;
+    s.grupos.push({ definicao: definicao, um: um, varios: varios, linhas: linhas });
+  }
+  function doPacoteQueSaiu(l) { return l.pacoteId ? sobrou(pacotes, String(l.pacoteId)) : null; }
+
+  separar(ABAS.PACOTES_HOMEBREW_ENTRADAS, 'entrada de pacote', 'entradas de pacote', doPacoteQueSaiu);
+  separar(ABAS.PACOTES_HOMEBREW_IMAGENS, 'imagem de pacote', 'imagens de pacote', function (l) {
+    var p = pacotes.por[String(l.pacoteId)];
+    return p && String(p.estado) === 'pronto' ? (l.entradaId ? sobrou(entradas, String(l.entradaId)) : null) : doPacoteQueSaiu(l);
+  });
+  separar(ABAS.PACOTES_HOMEBREW_CAPAS, 'capa de pacote', 'capas de pacote', doPacoteQueSaiu);
+  separar(ABAS.PACOTES_HOMEBREW_IMPORTACOES, 'recibo de importação', 'recibos de importação', doPacoteQueSaiu);
+  separar(ABAS.CRIATURAS_IMAGENS, 'imagem de criação', 'imagens de criação', function (l) {
+    var id = String(l.criaturaId || '').replace(chaveDaRetirada(''), '');
+    return id ? sobrou(criacoes, id) : null;
+  });
+  s.total += s.paradas.length;
+  return s;
+}
+
+/* Um lote, com a trava: { feitos, fim, notas }. Refazer é seguro: cada um
+   olha de novo o que ainda sobra. */
+function recolherSobrasDoHomebrew(quantas) {
+  var s = sobrasDoHomebrew(), r = { feitos: s.paradas.length, notas: {} }, donos = {};
+  s.paradas.forEach(function (p) { donos[String(p.ownerId)] = true; });
+  Object.keys(donos).forEach(function (id) { terminarExclusoes({ id: id }); });
+  if (s.paradas.length) r.notas['exclusões de pacote terminadas'] = s.paradas.length;
+  s.grupos.forEach(function (g) {
+    var agora = g.linhas.slice(0, Math.max(0, quantas - r.feitos));
+    if (!esvaziarLinhas(g.definicao, agora)) return;
+    r.feitos += agora.length;
+    r.notas[g.varios + ' sem dono'] = agora.length;
+  });
+  r.fim = r.feitos === s.total;
+  return r;
+}
+
+/* ---------------------------------------------------------------------
+   CÓDIGO
+   --------------------------------------------------------------------- */
 
 /* tipo 'gerar' (também "gerar novo": invalida o anterior) ou 'revogar'
    (`acao` é o nome da rota). O código em claro só existe nesta resposta. */
@@ -563,8 +720,9 @@ function acaoCodigoPacote(corpo, usuario) {
   var acao = String(corpo.tipo || '');
   if (acao !== 'gerar' && acao !== 'revogar') return { ok: false, erro: 'dados_invalidos' };
   return comTrava(function () {
+    concluirPacotes(usuario);
     var p = idSimples(corpo.pacoteId) ? acharPor(ABAS.PACOTES_HOMEBREW, 'id', String(corpo.pacoteId)) : null;
-    if (!p || !meu(p, usuario)) return { ok: false, erro: 'nao_encontrado' };
+    if (!pacoteVivo(p) || !meu(p, usuario)) return { ok: false, erro: 'nao_encontrado' };
     var codigo = '';
     if (acao === 'gerar') {
       codigo = novoCodigoDePacote();
@@ -636,6 +794,7 @@ function acaoImportarPacote(corpo, usuario) {
   if (!pacotesProntos()) return instalacaoDePacotes();
 
   return comTrava(function () {
+    concluirPacotes(usuario);
     var alc = pacoteAlcancavel(corpo.pacoteId, usuario, corpo.codigo);
     if (!alc) return { ok: false, erro: 'nao_encontrado' };
     var p = alc.pacote;
@@ -648,14 +807,27 @@ function acaoImportarPacote(corpo, usuario) {
     var recibosVelhos = lerLeves(ABAS.PACOTES_HOMEBREW_IMPORTACOES).filter(function (r) {
       return String(r.pacoteId) === String(p.id) && String(r.userId) === String(usuario.id) && !ja[String(r.entradaId)];
     });
-    var conteudo = lerCelulas(ABAS.PACOTES_HOMEBREW_ENTRADAS, pedidas.filter(function (id) { return porId[id] && !ja[id]; }).map(function (id) { return porId[id]; }), 'dadosJson');
+    /* v9.34: os ids novos antes de copiar, para remapear as chaves que
+       apontam para as entradas (as desta importação e as já importadas).
+       Cada um sai desta operação e da entrada: o mesmo pedido, chegando de
+       novo, cai nas mesmas cópias, e uma que a pessoa já excluiu não volta. */
+    var idsNovos = {}, jaTiveram = {}, faltam = pedidas.filter(function (eid) { return porId[eid] && !ja[eid]; });
+    faltam.forEach(function (eid) { idsNovos[eid] = idDaCriacaoHomebrew(usuario, 'importar|' + corpo.opId + '|' + eid); });
+    var excluidas = excluidasEntre(usuario, faltam.map(function (eid) { return idsNovos[eid]; }));
+    recibosVelhos.forEach(function (r) {
+      var eid = String(r.entradaId);
+      if (String(r.opId) === String(corpo.opId) && idsNovos[eid] && String(r.homebrewId) !== idsNovos[eid]) excluidas.push(idsNovos[eid]);
+      jaTiveram[String(r.homebrewId)] = true;
+    });
+    faltam = faltam.filter(function (eid) {
+      if (excluidas.indexOf(idsNovos[eid]) < 0) return true;
+      delete idsNovos[eid];
+      return false;
+    });
+    var conteudo = lerCelulas(ABAS.PACOTES_HOMEBREW_ENTRADAS, faltam.map(function (id) { return porId[id]; }), 'dadosJson');
     var completo = acharPor(ABAS.PACOTES_HOMEBREW, 'id', p.id);
     var saida = { copiados: [], existentes: [], falhas: [] };
-    var agora = new Date().toISOString();
-    /* v9.34: os ids novos antes de copiar, para remapear as chaves que
-       apontam para as entradas (as desta importação e as já importadas). */
-    var idsNovos = {};
-    pedidas.forEach(function (eid) { if (porId[eid] && !ja[eid]) idsNovos[eid] = novoId(); });
+    var agora = new Date().toISOString(), prontas = [];
     var mapa = linhas.filter(function (e) { return e.origemId && (idsNovos[String(e.id)] || ja[String(e.id)]); }).map(function (e) {
       return { velho: String(e.origemId), novo: idsNovos[String(e.id)] || String(ja[String(e.id)].homebrewId) };
     });
@@ -667,6 +839,7 @@ function acaoImportarPacote(corpo, usuario) {
         (ja[eid].opId === String(corpo.opId) ? saida.copiados : saida.existentes).push({ entradaId: eid, homebrewId: ja[eid].homebrewId, nome: String(e.nome) });
         return;
       }
+      if (!idsNovos[eid]) { saida.falhas.push({ entradaId: eid, nome: String(e.nome), motivo: 'A cópia que este pedido fez já foi excluída da sua biblioteca. Importe de novo, se ainda a quiser.' }); return; }
       try {
         var dados = lerJson(conteudo[e._linha], null);
         if (!dados || typeof dados !== 'object') throw new Error('conteúdo ilegível');
@@ -677,33 +850,48 @@ function acaoImportarPacote(corpo, usuario) {
         dados.pacote = { id: String(p.id), entradaId: eid, nome: String(completo ? completo.nome : p.nome).slice(0, MAX_NOME_PACOTE), rev: Number(p.rev) || 0, importadoEm: agora };
         var json = remapearChavesDePacote(JSON.stringify(dados), mapa);
         if (json.length > MAX_CELULA) { saida.falhas.push({ entradaId: eid, nome: String(e.nome), motivo: 'Grande demais para a biblioteca.' }); return; }
-        var hid = idsNovos[eid] || novoId();
-        inserir(ABAS.HOMEBREW, {
-          id: hid, ownerId: usuario.id, tipo: tipo, nome: String(dados.nome || e.nome || 'Criação').trim().slice(0, 120) || 'Criação',
-          visibilidade: VIS_PRIVADO, criadoEm: agora, atualizadoEm: agora, rev: 1, dadosJson: json,
-        });
-        /* v9.14: a imagem de qualquer tipo vai junto, com a miniatura. */
-        var imgEntrada = acharPor(ABAS.PACOTES_HOMEBREW_IMAGENS, 'entradaId', eid);
-        var imagem = imagemDe(imgEntrada, 'imagem');
-        if (imagem) {
-          var reg = { criaturaId: hid, ownerId: usuario.id, atualizadoEm: agora };
-          if (temColuna(ABAS.CRIATURAS_IMAGENS, 'miniatura')) reg.miniatura = String((imgEntrada && imgEntrada.miniatura) || '');
-          if (aplicarImagem(ABAS.CRIATURAS_IMAGENS, reg, 'imagem', imagem)) inserir(ABAS.CRIATURAS_IMAGENS, reg);
-        }
-        inserir(ABAS.PACOTES_HOMEBREW_IMPORTACOES, {
-          id: novoId(), pacoteId: String(p.id), entradaId: eid, userId: String(usuario.id), homebrewId: hid, opId: String(corpo.opId), criadoEm: agora,
-        });
-        saida.copiados.push({ entradaId: eid, homebrewId: hid, nome: String(dados.nome || e.nome) });
+        prontas.push({ eid: eid, hid: idsNovos[eid], tipo: tipo, nome: String(dados.nome || e.nome || 'Criação').trim().slice(0, 120) || 'Criação', json: json });
       } catch (erro) {
         saida.falhas.push({ entradaId: eid, nome: String(e.nome), motivo: 'Não foi possível copiar agora. Tente de novo.' });
       }
     });
 
-    /* Recibos de cópias que a pessoa apagou: saem (a entrada pode vir de
-       novo, e o recibo novo já foi gravado acima). */
-    var reimportadas = {}; saida.copiados.forEach(function (x) { reimportadas[x.entradaId] = true; });
-    var limpar = recibosVelhos.filter(function (r) { return reimportadas[String(r.entradaId)]; });
-    if (limpar.length) apagarLinhas(ABAS.PACOTES_HOMEBREW_IMPORTACOES, limpar.map(function (r) { return r._linha; }));
+    /* Primeiro o recibo, depois a imagem, por último a criação. Um recibo só
+       conta enquanto a cópia existe (importadasPor), e a criação só aparece
+       inteira: parada em qualquer ponto, a importação pode ser repetida, e
+       nada fica em dobro nem pela metade. */
+    ocuparLinhas(ABAS.PACOTES_HOMEBREW_IMPORTACOES, prontas.filter(function (x) { return !jaTiveram[x.hid]; }).map(function (x) {
+      return { id: novoId(), pacoteId: String(p.id), entradaId: x.eid, userId: String(usuario.id), homebrewId: x.hid, opId: String(corpo.opId), criadoEm: agora };
+    }));
+    prontas.forEach(function (x) {
+      try {
+        /* v9.14: a imagem de qualquer tipo vai junto, com a miniatura. */
+        var imgEntrada = acharPor(ABAS.PACOTES_HOMEBREW_IMAGENS, 'entradaId', x.eid);
+        var imagem = imagemDe(imgEntrada, 'imagem');
+        if (imagem && !(jaTiveram[x.hid] && linhaLeve(ABAS.CRIATURAS_IMAGENS, 'criaturaId', x.hid))) {
+          var reg = { criaturaId: x.hid, ownerId: usuario.id, atualizadoEm: agora };
+          if (temColuna(ABAS.CRIATURAS_IMAGENS, 'miniatura')) reg.miniatura = String((imgEntrada && imgEntrada.miniatura) || '');
+          if (aplicarImagem(ABAS.CRIATURAS_IMAGENS, reg, 'imagem', imagem)) ocuparLinhas(ABAS.CRIATURAS_IMAGENS, [reg]);
+        }
+        ocuparLinhas(ABAS.HOMEBREW, [comResumo({
+          id: x.hid, ownerId: usuario.id, tipo: x.tipo, nome: x.nome,
+          visibilidade: VIS_PRIVADO, criadoEm: agora, atualizadoEm: agora, rev: 1, dadosJson: x.json,
+        }, lerJson(x.json, {}))]);
+        saida.copiados.push({ entradaId: x.eid, homebrewId: x.hid, nome: x.nome });
+      } catch (erro) {
+        saida.falhas.push({ entradaId: x.eid, nome: x.nome, motivo: 'Não foi possível copiar agora. Tente de novo.' });
+      }
+    });
+
+    /* Recibos de cópias que a pessoa apagou, ou de uma importação que parou
+       antes da cópia: saem, com a imagem que tenha ficado sem dono (a entrada
+       pode vir de novo, e o recibo novo já foi gravado acima). */
+    var reimportadas = {}; prontas.forEach(function (x) { reimportadas[x.eid] = x.hid; });
+    var limpar = recibosVelhos.filter(function (r) { var hid = reimportadas[String(r.entradaId)]; return hid && hid !== String(r.homebrewId); });
+    if (limpar.length) {
+      apagarCriacoes(usuario, limpar.map(function (r) { return r.homebrewId; }));
+      esvaziarLinhas(ABAS.PACOTES_HOMEBREW_IMPORTACOES, limpar.map(function (r) { return r._linha; }));
+    }
     return { ok: true, rev: Number(p.rev) || 0, dados: saida };
   });
 }

@@ -224,7 +224,7 @@
       s.alvo = normalizarAlvo(g.alvo);
       var ops = s.alvo.tipo ? ALVOS[s.alvo.tipo].partes[s.alvo.parte].ops : [];
       s.operacao = ops.indexOf(g.operacao) >= 0 ? g.operacao : (ops[0] || "somar");
-      s.valor = txt(g.valor === undefined || g.valor === null ? "" : String(g.valor), 200);
+      s.valor = D.guardarFormula(g.valor === undefined || g.valor === null ? "" : String(g.valor));
       var conc = normalizarConcessao(g.concessao);
       if (Object.keys(conc).length) s.concessao = conc;
     } else if (tipo === "escolha") {
@@ -240,7 +240,7 @@
       s.pontos = Math.max(1, Math.min(999, U.inteiro(g.pontos, 1)));
       s.opcoes = lista(g.opcoes).map(function (o) {
         if (!o || typeof o !== "object") return null;
-        var op = { id: txt(o.id, 80) || idNovo(), alvo: normalizarAlvo(o.alvo), custo: Math.max(1, Math.min(999, U.inteiro(o.custo, 1))), valor: txt(o.valor === undefined || o.valor === null || o.valor === "" ? "1" : String(o.valor), 40) };
+        var op = { id: txt(o.id, 80) || idNovo(), alvo: normalizarAlvo(o.alvo), custo: Math.max(1, Math.min(999, U.inteiro(o.custo, 1))), valor: D.guardarFormula(o.valor === undefined || o.valor === null || o.valor === "" ? "1" : String(o.valor)) };
         var n = txt(o.nome, 80); if (n) op.nome = n;
         var mx = numOuNulo(o.maximo); if (mx !== null && mx >= 1) op.maximo = Math.floor(mx);
         return op;
@@ -1247,7 +1247,7 @@
     else if (passos.length && parada && parada.motivo !== "maximo") proxima = parada;
     var custoTotal = {};
     passos.forEach(function (x) { if (x.custo) custoTotal[x.custo.contadorId] = arred((custoTotal[x.custo.contadorId] || 0) + x.custo.valor); });
-    passos.forEach(function (x) { x.digital = digitalDoPasso(x); });
+    passos.forEach(function (x) { x.digital = digitalDoPasso(x, ficha); });
     return {
       ok: passos.length > 0 && !imp.length, tipo: "etapa", eixoId: eixoId, manual: !!o.manual, atual: valorDoEixo(ficha, eixoId),
       passos: passos, custoTotal: custoTotal, impedimentos: imp, proxima: proxima,
@@ -1276,10 +1276,29 @@
      e `digital` (a definição e os números calculados). Uma etapa que vem
      depois de um dado ou de uma escolha pendente só pode ser conferida
      pela definição — o número dela depende do que ainda não aconteceu. */
-  function digitalDoPasso(p) {
+  /* O ganho sem os nomes que ele cita: "@NIV * 2" e "@EXC * 2" são a mesma
+     oferta se NIV só mudou de sigla (ou FOR, de nome) em outro aparelho.
+     Vale o id de quem é citado, e o do alvo. */
+  function semNomes(ficha) {
+    var tab = T() && ficha ? T().nomesDe(ficha) : null;
+    return function limpar(x) {
+      if (Array.isArray(x)) return x.map(limpar);
+      if (!x || typeof x !== "object") return x;
+      var o = {};
+      Object.keys(x).forEach(function (k) {
+        if (k === "chave" && x.id) return;
+        o[k] = k === "valor" && tab && typeof x[k] === "string" && x[k].indexOf("@") >= 0
+          ? D.mapearReferencias(x[k], function (nome) { var d = T().donoDe(tab, nome); return d ? { literal: "@{#" + d.id + "}" } : null; })
+          : limpar(x[k]);
+      });
+      return o;
+    };
+  }
+  function digitalDoPasso(p, ficha) {
+    var puro = semNomes(ficha);
     var def = [
       p.tipo, p.id, p.tipo === "compra" ? p.vez : p.valor, p.motivo, p.custo ? [p.custo.contadorId, p.custo.valor] : null, !!p.manual,
-      p._itens.map(function (i) { return [i.ref, semDescricao(i.ganho), ehManual(i.ganho, i.dono, null)]; }),
+      p._itens.map(function (i) { return [i.ref, semDescricao(puro(i.ganho)), ehManual(i.ganho, i.dono, null)]; }),
     ];
     p.digitalDef = hash(JSON.stringify(def));
     var previstos = lista(p.ganhos).map(function (g) { return g.valorPrevisto === undefined ? null : g.valorPrevisto; });
@@ -1341,7 +1360,7 @@
       if (sim.ok) passo.ganhos = previas;
       else imp.push(sim.mensagem);
     }
-    passo.digital = digitalDoPasso(passo);
+    passo.digital = digitalDoPasso(passo, ficha);
     return { ok: !imp.length, tipo: "compra", melhoriaId: mel.id, passos: [passo], custoTotal: custo ? (function () { var x = {}; x[custo.contadorId] = custo.valor; return x; })() : {}, impedimentos: imp, assinatura: assinatura([passo]) };
   }
 
@@ -2830,7 +2849,7 @@
     /* o que foi autorizado; a aquisição antiga, sem digital, não tem com
        o que comparar e só passa pelo saldo e pelos requisitos */
     var cmp = Object.assign({}, passo, { id: a.id, vez: a.vez, valor: a.valor, motivo: a.motivo });
-    var cheia = digitalDoPasso(cmp);
+    var cheia = digitalDoPasso(cmp, W);
     /* a prévia é refeita COM as escolhas que a pessoa fez (a alternativa
        de +2 em Força alimenta o +@FOR seguinte, como a conferência
        mostrou). Uma escolha feita só depois da confirmação (pendente na
@@ -2839,7 +2858,7 @@
     var semEscolhas = null;
     if (a.digital && a.digital !== cheia && Object.keys(escolhasDe(a)).length) {
       var pSem = a.tipo === "compra" ? planejarCompra(W, a.melhoriaId).passos[0] : planejarEvolucao(W, a.eixoId, { manual: a.motivo === "manual", ate: a.valor }).passos[0];
-      if (pSem) semEscolhas = digitalDoPasso(Object.assign({}, pSem, { id: a.id, vez: a.vez, valor: a.valor, motivo: a.motivo }));
+      if (pSem) semEscolhas = digitalDoPasso(Object.assign({}, pSem, { id: a.id, vez: a.vez, valor: a.valor, motivo: a.motivo }), W);
     }
     if ((a.digitalDef && cmp.digitalDef !== a.digitalDef) || (!a.digitalDef && a.digital && a.digital !== cheia && a.digital !== cmp.digitalDef && a.digital !== semEscolhas))
       return { texto: "a oferta mudou em outro aparelho (ganho, custo, contador ou forma de aplicar)." + OFERTA_NOVA, reconferir: true };

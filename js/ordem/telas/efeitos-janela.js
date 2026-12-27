@@ -614,6 +614,13 @@
         estado.ocupado = false;
         conteudo.removeAttribute("aria-busy");
         if (r && r.ok === false) {
+          /* As condições do alvo mudaram em outra tela: a janela passa a
+             mostrar as de agora, com o rascunho como estava. */
+          if (r.cond) {
+            o.cond = r.cond;
+            if (estado.etapa === "conflito") estado.etapa = "revisar";
+            desenhar();
+          }
           U.$$("button", conteudo).forEach(function (b) { b.disabled = false; });
           if (r.motivo) UI.avisoAtencao(r.motivo);
           return;

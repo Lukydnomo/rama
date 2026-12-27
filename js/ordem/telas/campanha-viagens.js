@@ -2,16 +2,12 @@
    R.A.M.A. — aba Viagens da campanha (Arquivos Secretos 11)
    ---------------------------------------------------------------------
    As regras opcionais de viagem do AS11 (Mestrando nas Estradas,
-   p. 36–55) e a missão Carcaças Vermelhas (p. 60–91), como mecânica
-   OPCIONAL da campanha de Ordem — liga em Configurações → Mecânicas
-   opcionais. Ligada, o mestre prepara uma viagem livre ou inicia os
-   controles da missão; os jogadores veem o que foi liberado e fazem as
-   próprias operações (dados de caçada, Sonnenblume, teste de passageiro,
-   pessoa querida).
+   p. 36–55), como mecânica OPCIONAL da campanha de Ordem — liga em
+   Configurações → Mecânicas opcionais. Ligada, o mestre prepara e conduz
+   a viagem; os jogadores veem o que foi liberado.
 
    O painel do dia a dia é o da viagem atual: etapa, veículos e
-   ocupantes, autonomia, encontro pendente e as próximas ações; com a
-   missão, os controles da cena atual. Toda operação vai ao servidor com
+   ocupantes, autonomia, encontro pendente e as próximas ações. Toda operação vai ao servidor com
    um opId (js/ordem/viagens.js aplica lá, com os dados rolados lá):
    repetir não rola nem cobra de novo, e cada linha do histórico pode ser
    desfeita pelo mestre com os efeitos dela.
@@ -52,10 +48,11 @@
     async function carregar(segundoPlano) {
       var vez = leituras.pedir();
       var r = await global.RAMAApi.lerViagens(ctx.campanhaId, { segundoPlano: !!segundoPlano, incluirVeiculos: ctx.ehMestre() });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.rev)) return;
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.rev)) return r;
       receber(r);
       if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      return r;
     }
     function receber(r) {
       var d = r.dados || {};
@@ -69,31 +66,54 @@
       if (d.veiculosOperacionais) memoria.veiculosOperacionais = d.veiculosOperacionais;
     }
 
-    ctx.aoAtualizar("viagens", function () { if (!memoria.ocupado) carregar(true); });
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return memoria.ocupado ? global.RAMASincronia.OCUPADA : carregar(true); }
+    ctx.aoAtualizar("viagens", reler);
 
-    /* Uma operação no servidor. O texto do resultado vira aviso. */
-    async function operar(op, sucesso) {
+    /* Uma operação no servidor. O texto do resultado vira aviso. Ela leva o
+       que vai escrever por cima, como a tela mostra: se outra janela mudou
+       isso antes, o servidor não troca. `de`: a viagem de quando uma janela
+       ou uma pergunta abriu, porque a operação vale para a atual. `j`, o que
+       uma janela tem: `id`, o da criação que ela faz; e, no lugar do recado
+       daqui, quem diz o que mudou em outra tela (`mudouLa`) e quem se lembra
+       do envio sem resposta (`semResposta`). */
+    async function operar(op, sucesso, de, j) {
+      j = j || {};
       /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
       U.tentarGravar(alvo);
       if (memoria.ocupado) return null;
       /* Restaurar rascunhos não grava; o envio é o formulário de onde a
          ação partiu. */
       if (U.restaurandoRascunhos()) return null;
+      if (trocou(de)) return null;
+      var antes = V().antesDe(atual(), op);
       var envio = U.prepararEnvio(alvo);
       memoria.ocupado = true;
+      function outraTela(r, texto) {
+        if (leituras.gravou(r.rev)) receber(r);
+        U.manterRascunhos(alvo, pintar);
+        if (j.mudouLa) j.mudouLa(); else UI.recado(texto + " Nada foi alterado, e a tela mostra como está agora: confira e, se ainda quiser, repita.");
+        return null;
+      }
       try {
-        var r = await global.RAMAApi.operarViagem(ctx.campanhaId, opId(), op);
+        var r = await global.RAMAApi.operarViagem(ctx.campanhaId, j.id || opId(), Object.assign({ antes: antes }, op));
         if (!r.ok) {
-          if (r.erro === "operacao_recusada") UI.avisoAtencao(r.motivo || "O servidor recusou a operação.");
+          if (j.semResposta && global.RAMAApi.semResposta(r)) j.semResposta();
+          if (r.erro === "conflito" && r.dados) return outraTela(r, "Isto mudou em outra tela antes.");
+          else if (r.erro === "operacao_recusada") UI.avisoAtencao(r.motivo || "O servidor recusou a operação.");
           else if (r.erro === "suplemento_desligado") UI.avisoAtencao("O Arquivos Secretos 11 está desligado nos suplementos desta campanha: dá para consultar e desligar, mas não operar.");
           else UI.avisoDeFalha(r, "operação da viagem");
           return null;
         }
+        var substitui = Object.keys(antes).length > 1;
+        if (substitui && r.reconhecida && r.dados && r.dados.mestre && V().mudouDepois(V().normalizar(r.dados.estado), r.opId, Object.keys(antes)))
+          return outraTela(r, "O envio anterior tinha chegado, e outra tela mudou isto depois.");
         /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
         if (leituras.gravou(r.rev)) receber(r);
         U.confirmarEnvio(envio);
         var res = r.resultado || {};
-        if (res.texto) UI.aviso(res.texto, { duracao: 9000 });
+        /* O que substitui um valor pode ser repetido: só o que soma avisa. */
+        if ((substitui || !UI.avisoDeGesto(r)) && res.texto) UI.aviso(res.texto, { duracao: 9000 });
         if (sucesso) sucesso(res.resultado || {}, res);
         U.manterRascunhos(alvo, pintar, { envio: envio });
         return r;
@@ -101,6 +121,36 @@
         memoria.ocupado = false;
       }
     }
+    function atual() { return memoria.estado && V().viagemAtual(memoria.estado); }
+    function trocou(de) {
+      var a = atual();
+      if (!de || (a && a.id === de.id)) return false;
+      UI.recado("A viagem atual agora é outra: isto valia para “" + de.nome + "”. Nada foi alterado.");
+      return true;
+    }
+    /* A de uma janela que acrescenta (a viagem, o veículo, o trecho): faz uma
+       só, e a janela só fecha quando o servidor aceita. */
+    function daJanela(fechar, op, de, sucesso) {
+      fechar.opId = fechar.opId || opId();
+      return operar(op, sucesso, de, { id: fechar.opId }).then(function (r) { if (r) fechar(); return r; });
+    }
+    /* A janela que muda um registro que já existe (UI.edicao).
+       `registro(viagem)`: o dela, na viagem atual; `montar(v)`: a operação,
+       com os valores conferidos. Se outra tela gravou antes de o pedido
+       chegar, confere com o que ela gravou. */
+    async function salvarEdicao(fechar, edicao, registro, montar, de) {
+      for (var mudou = true, volta = 0; mudou && volta < 3; volta++) {
+        mudou = false;
+        if (trocou(de)) return;
+        var agora = registro(atual()), form = edicao.valores(), rev = memoria.rev, v = edicao.conferir(form, agora, rev);
+        if (!v) return;
+        if (Object.keys(v).every(function (k) { return U.iguais(v[k], agora[k]); })) { fechar(); return; }
+        if (await operar(montar(v), null, de, { mudouLa: function () { mudou = true; }, semResposta: function () { edicao.semResposta(form, v, rev); } })) fechar();
+      }
+      if (mudou) UI.recado("A viagem está mudando em outra tela, e nada foi salvo daqui. Tente de novo.");
+    }
+    function valorDe(chave, rotulo, valor, mostrar) { return { chave: chave, rotulo: rotulo, valor: valor, mostrar: mostrar }; }
+    function daLista(lista, id) { return lista.filter(function (x) { return x.id === id; })[0]; }
 
     function pintar() {
       /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
@@ -126,47 +176,11 @@
       if (!v.viagem) return [UI.vazio({ titulo: "Nenhuma viagem ainda", texto: "Quando o mestre preparar a viagem, o itinerário e os veículos aparecem aqui." })];
       var vg = v.viagem;
       var partes = [painelDoResumo(vg, false)];
-      if (vg.carcacas) partes.push(painelDaMissaoJogador(vg));
       partes.push(painelDeEtapas(vg, false));
       partes.push(painelDeVeiculos(vg, false));
       if (vg.encontros.length || vg.acidentes.length || vg.registros.length) partes.push(painelDeEventos(vg, false));
       partes.push(painelDoHistorico(v.historico || [], false));
       return partes;
-    }
-
-    function painelDaMissaoJogador(vg) {
-      var cv = vg.carcacas;
-      var meus = cv.meus || [];
-      var corpo = [
-        el("div.vg-contador", { role: "status", "aria-live": "polite" }, [el("span.vg-contador__rotulo", { texto: "Contador de perseguição" }), el("strong.vg-contador__valor", { texto: String(cv.perseguicao) }), el("span.t-mini", { texto: "de 1 a 10" })]),
-        linha("Cena atual: " + (V().POR_CENA[cv.cena] || {}).nome + "."),
-        grupo("Dados de caçada", cv.agentes.map(function (pid) {
-          return linha(nome(pid) + (meus.indexOf(pid) >= 0 ? " (seu)" : "") + ": " + (cv.caca[pid] || 0) + " dado(s). Cada um dá +1d4 num teste, ou +1d6 contra um Carcaça Vermelha; gaste no resultado do teste, na sua ficha.");
-        })),
-      ];
-      if (cv.cenasVistas.indexOf(3) >= 0 && !cv.encerrada) corpo.push(cardapio(cv, meus));
-      if (cv.confronto) corpo.push(painelDoConfronto(vg, false));
-      if (cv.desfecho) corpo.push(linha("Desfecho: " + (cv.desfecho.resultado === "vitoria" ? "vitória" : "derrota") + (cv.desfecho.texto ? " — " + cv.desfecho.texto : "") + "."));
-      if (cv.encerrada) corpo.push(linha("A missão terminou: os pontos temporários do Sonnenblume expiraram."));
-      return UI.painel("Carcaças Vermelhas", el("div.pilha", {}, corpo));
-    }
-
-    function cardapio(cv, podem) {
-      var linhas = podem.map(function (pid) {
-        var ja = cv.sonnenblume[pid];
-        if (ja) {
-          var item = V().CARDAPIO.filter(function (c) { return c.chave === ja.item; })[0];
-          return linha(nome(pid) + " comeu " + (item ? item.nome : ja.item) + (ja.valor ? " (" + ja.valor + ")" : "") + ".");
-        }
-        var escolha = V().CARDAPIO[0].chave;
-        return el("div.faixa", { dataset: { registro: "cardapio:" + pid } }, [
-          el("span.t-mini", { texto: nome(pid) + ":" }),
-          selecao(V().CARDAPIO.map(function (c) { return { valor: c.chave, rotulo: c.nome + " — " + c.efeito }; }), escolha, function (x) { escolha = x; }, "Prato de " + nome(pid)),
-          mini("Alimentar-se", function () { operar({ tipo: "sonnenblume", personagemId: pid, item: escolha }); }),
-        ]);
-      });
-      if (!linhas.length) return null;
-      return grupo("Cardápio do Sonnenblume (" + ref(77) + ")", [linha("Uma escolha por agente, como ação de alimentar-se. Os pontos temporários vão para a ficha com a origem e expiram no fim da missão (ou ao serem consumidos).")].concat(linhas));
     }
 
     /* =============================================================
@@ -178,11 +192,10 @@
       if (!e.ativo) return partes;
       var vg = V().viagemAtual(e);
       if (!vg) {
-        partes.push(UI.vazio({ titulo: "Nenhuma viagem preparada", texto: "Prepare uma viagem livre (itinerário ou trecho a trecho) ou inicie a missão Carcaças Vermelhas." }));
+        partes.push(UI.vazio({ titulo: "Nenhuma viagem preparada", texto: "Prepare uma viagem livre (itinerário ou trecho a trecho)." }));
         return partes;
       }
       partes.push(painelDoResumo(vg, true));
-      if (vg.carcacas) partes.push(painelDaMissao(vg));
       partes.push(painelDeEtapas(vg, true));
       partes.push(painelDeVeiculos(vg, true));
       partes.push(painelDeEventos(vg, true));
@@ -194,15 +207,14 @@
       var corpo = [
         linha("Arquivos Secretos 11, p. 36–55: regras opcionais de viagem — não precisam dos Veículos Operacionais (AS3, p. 125), mas um veículo operacional de uma ficha pode ser vinculado. Liberar o suplemento não liga nada; desligar a ferramenta guarda tudo."),
         el("label.r-marca", {}, [
-          el("input", { type: "checkbox", checked: e.ativo, onchange: function (ev) { operar({ tipo: "ligar", ativo: ev.target.checked }).then(function (r) { if (!r) ev.target.checked = !ev.target.checked; else ctx.definirMecanica("viagens", ev.target.checked); }); } }),
+          el("input", { type: "checkbox", checked: e.ativo, onchange: function (ev) { ctx.ligarMecanica("viagens", ev.target.checked, ev.target); } }),
           el("span", { texto: "Viagens ligadas nesta campanha" }),
         ]),
       ];
       if (e.ativo) {
         corpo.push(el("div.faixa", {}, [
-          mini("Nova viagem livre…", function () { novaViagem(); }),
-          mini("Iniciar Carcaças Vermelhas…", function () { iniciarMissao(); }),
-          e.viagens.length > 1 ? selecao(e.viagens.slice().reverse().map(function (x) { return { valor: x.id, rotulo: x.nome + (x.carcacas ? " (missão)" : "") + (x.concluida ? " · concluída" : "") }; }), e.atual,
+          mini("Nova viagem…", function () { novaViagem(); }),
+          e.viagens.length > 1 ? selecao(e.viagens.slice().reverse().map(function (x) { return { valor: x.id, rotulo: x.nome + (x.concluida ? " · concluída" : "") }; }), e.atual,
             function (id) { operar({ tipo: "selecionar", viagemId: id }); }, "Viagem atual") : null,
         ]));
       }
@@ -226,30 +238,7 @@
           linha("Bicicleta e cavalo andam sempre na velocidade padrão; um dia deles vale um módulo médio (p. 37)."),
         ],
         botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Criar", classe: "r-botao--principal", aoClicar: function (fechar) {
-          fechar();
-          operar({ tipo: "nova_viagem", nome: nomeC.entrada.value, origem: origem.entrada.value, destino: destino.entrada.value, metodo: metodo, modulo: modulo, velocidade: velocidade, dias: inteiroDe(dias) || 1, distancia: inteiroDe(distancia) || 0 });
-        } }],
-      });
-    }
-
-    function iniciarMissao() {
-      var velocidade = "padrao";
-      var marcados = {};
-      memoria.personagens.forEach(function (p) { marcados[p.id] = true; });
-      UI.modal({
-        titulo: "Carcaças Vermelhas",
-        largo: true,
-        conteudo: [
-          linha(V().MISSAO.orientacao),
-          linha("Contador de perseguição em 6; dados de caçada por agente (p. 62). Os apoios das cenas registram a escolha da mesa e os efeitos uma vez — nenhuma decisão narrativa é imposta."),
-          el("label.r-campo", {}, [el("span.r-rotulo", { texto: "Velocidade da perseguição" }), selecao([{ valor: "padrao", rotulo: "Padrão — cenas 1 a 7" }, { valor: "imprudente", rotulo: "Imprudente — cenas 1, 2, 3, 4 e 7" }], velocidade, function (x) { velocidade = x; })]),
-          grupo("Agentes", memoria.personagens.length ? memoria.personagens.map(function (p) {
-            return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: true, onchange: function (ev) { marcados[p.id] = ev.target.checked; } }), el("span", { texto: p.nome })]);
-          }) : [linha("Nenhuma ficha vinculada à campanha ainda.")]),
-        ],
-        botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Iniciar", classe: "r-botao--principal", aoClicar: function (fechar) {
-          fechar();
-          operar({ tipo: "carcacas_iniciar", velocidade: velocidade, agentes: Object.keys(marcados).filter(function (k) { return marcados[k]; }) });
+          daJanela(fechar, { tipo: "nova_viagem", nome: nomeC.entrada.value, origem: origem.entrada.value, destino: destino.entrada.value, metodo: metodo, modulo: modulo, velocidade: velocidade, dias: inteiroDe(dias) || 1, distancia: inteiroDe(distancia) || 0 });
         } }],
       });
     }
@@ -272,8 +261,8 @@
       var acoes = [];
       if (mestre && !vg.concluida) {
         if (atual) acoes.push(mini("Concluir etapa", function () { operar({ tipo: "avancar", etapaId: atual.id }); }, { dica: "Marca a etapa atual como percorrida" }));
-        if (atual && (atual.tipo === "encontro" || atual.tipo === "fixo") && vg.veiculos.length) acoes.push(mini("Rolar encontro aleatório (d100)", function () { escolherVeiculo(vg, function (vid) { operar({ tipo: "encontro", veiculoId: vid, etapaId: atual.id }); }); }));
-        else if (vg.veiculos.length) acoes.push(mini("Encontro fora do itinerário", function () { escolherVeiculo(vg, function (vid) { operar({ tipo: "encontro", veiculoId: vid }); }); }, { dica: "O mestre pode pedir um encontro sempre que quiser (p. 44)" }));
+        if (atual && (atual.tipo === "encontro" || atual.tipo === "fixo") && vg.veiculos.length) acoes.push(mini("Rolar encontro aleatório (d100)", function () { escolherVeiculo(vg, function (vid) { operar({ tipo: "encontro", veiculoId: vid, etapaId: atual.id }, null, vg); }); }));
+        else if (vg.veiculos.length) acoes.push(mini("Encontro fora do itinerário", function () { escolherVeiculo(vg, function (vid) { operar({ tipo: "encontro", veiculoId: vid }, null, vg); }); }, { dica: "O mestre pode pedir um encontro sempre que quiser (p. 44)" }));
         if (vg.granular && vg.veiculos.length) acoes.push(mini("Trecho de 100 km…", function () { trechoGranular(vg); }));
         acoes.push(mini("Preparar…", function () { prepararViagem(vg); }));
         acoes.push(mini("Concluir viagem", function () { operar({ tipo: "concluir" }); }));
@@ -284,7 +273,7 @@
     }
 
     function notasDoMestre(valor, salvar, rotulo) {
-      var area = el("textarea.r-area", { rows: 2, maxlength: 2000, "aria-label": rotulo, placeholder: rotulo });
+      var area = el("textarea.r-area", { rows: 2, maxlength: V().MAX_NOTAS, "aria-label": rotulo, placeholder: rotulo });
       area.value = valor || "";
       return el("div.faixa", {}, [area, mini("Guardar", function () { salvar(area.value); })]);
     }
@@ -302,19 +291,28 @@
       var destino = UI.campo({ rotulo: "Destino", valor: vg.destino, limite: 80 });
       var modulo = vg.modulo, velocidade = vg.velocidade, metodo = vg.metodo, emboscada = vg.emboscada;
       var dias = numero("Dias", vg.dias);
+      var edicao = UI.edicao(vg, [
+        valorDe("nome", "Nome", function () { return nomeC.entrada.value; }),
+        valorDe("origem", "Origem", function () { return origem.entrada.value; }),
+        valorDe("destino", "Destino", function () { return destino.entrada.value; }),
+        valorDe("modulo", "Módulo", function () { return modulo; }, function (k) { return (V().MODULOS[k] || {}).nome; }),
+        valorDe("velocidade", "Velocidade", function () { return velocidade; }, function (k) { return k === "imprudente" ? "Imprudente" : "Padrão"; }),
+        valorDe("metodo", "Condução", function () { return metodo; }, function (k) { return k === "granular" ? "Trecho a trecho" : "Por itinerário"; }),
+        valorDe("dias", "Dias", function () { return inteiroDe(dias) || 1; }),
+        valorDe("emboscada", "Escolta", function () { return emboscada; }),
+      ]);
       UI.modal({
         titulo: "Preparar " + vg.nome,
         conteudo: [nomeC, origem, destino,
-          vg.carcacas ? null : el("label.r-campo", {}, [el("span.r-rotulo", { texto: "Módulo" }), selecao(Object.keys(V().MODULOS).map(function (k) { return { valor: k, rotulo: V().MODULOS[k].nome }; }), modulo, function (x) { modulo = x; })]),
+          el("label.r-campo", {}, [el("span.r-rotulo", { texto: "Módulo" }), selecao(Object.keys(V().MODULOS).map(function (k) { return { valor: k, rotulo: V().MODULOS[k].nome }; }), modulo, function (x) { modulo = x; })]),
           el("label.r-campo", {}, [el("span.r-rotulo", { texto: "Velocidade" }), selecao([{ valor: "padrao", rotulo: "Padrão" }, { valor: "imprudente", rotulo: "Imprudente" }], velocidade, function (x) { velocidade = x; })]),
-          vg.carcacas ? null : el("label.r-campo", {}, [el("span.r-rotulo", { texto: "Condução" }), selecao([{ valor: "itinerario", rotulo: "Por itinerário" }, { valor: "granular", rotulo: "Trecho a trecho" }], metodo, function (x) { metodo = x; })]),
-          vg.carcacas ? null : el("label.r-campo", {}, [el("span.r-rotulo", { texto: "Dias (longa)" }), dias]),
+          el("label.r-campo", {}, [el("span.r-rotulo", { texto: "Condução" }), selecao([{ valor: "itinerario", rotulo: "Por itinerário" }, { valor: "granular", rotulo: "Trecho a trecho" }], metodo, function (x) { metodo = x; })]),
+          el("label.r-campo", {}, [el("span.r-rotulo", { texto: "Dias (longa)" }), dias]),
           el("label.r-marca", {}, [el("input", { type: "checkbox", checked: emboscada, onchange: function (ev) { emboscada = ev.target.checked; } }), el("span", { texto: "Escolta: resultado 02–49 no d100 vira a emboscada (p. 42)" })]),
           linha("Trocar módulo, velocidade ou dias remonta as etapas que ainda não aconteceram; as percorridas e os encontros fixos ficam."),
         ],
         botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) {
-          fechar();
-          operar({ tipo: "preparar", nome: nomeC.entrada.value, origem: origem.entrada.value, destino: destino.entrada.value, modulo: modulo, velocidade: velocidade, metodo: metodo, dias: inteiroDe(dias) || 1, emboscada: emboscada });
+          salvarEdicao(fechar, edicao, atual, function (v) { return Object.assign({ tipo: "preparar" }, v); }, vg);
         } }],
       });
     }
@@ -332,8 +330,7 @@
           el("div.faixa", {}, [mot, nav, km]),
         ],
         botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Registrar", classe: "r-botao--principal", aoClicar: function (fechar) {
-          fechar();
-          operar({ tipo: "trecho", veiculoId: vid, motorista: inteiroDe(mot), navegador: inteiroDe(nav), km: inteiroDe(km) || 100 }, function (res) {
+          daJanela(fechar, { tipo: "trecho", veiculoId: vid, motorista: inteiroDe(mot), navegador: inteiroDe(nav), km: inteiroDe(km) || 100 }, vg, function (res) {
             if (res.falhou) UI.avisoAtencao("Alguém falhou no trecho: role um encontro aleatório.", { duracao: 8000 });
           });
         } }],
@@ -350,16 +347,16 @@
         var filhos = [el("span.vg-etapa__nome", { texto: texto })];
         if (mestre && e.tipo === "fixo") filhos.push(el("span.t-mini", { texto: (e.revelada ? " · revelado" : " · escondido dos jogadores") + (e.nota ? " · " + e.nota : "") }));
         if (!mestre && e.nota) filhos.push(el("span.t-mini", { texto: " · " + e.nota }));
-        if (mestre && !e.feita && (e.tipo === "fixo" || e.tipo === "cena")) filhos.push(mini(e.revelada ? "Esconder" : "Revelar", function () { operar({ tipo: "revelar", etapaId: e.id, revelada: !e.revelada }); }));
+        if (mestre && !e.feita && e.tipo === "fixo") filhos.push(mini(e.revelada ? "Esconder" : "Revelar", function () { operar({ tipo: "revelar", etapaId: e.id, revelada: !e.revelada }); }));
         if (mestre && !e.feita && ["encontro", "fixo", "parada"].indexOf(e.tipo) >= 0) {
-          filhos.push(mini("Nota…", function () { UI.pedirTexto({ titulo: "Nota da etapa", rotulo: "Só o mestre vê (até ser revelada, num encontro fixo)", valor: e.nota, limite: 600 }).then(function (t) { if (t !== null && t !== undefined) operar({ tipo: "etapa", acao: "editar", etapaId: e.id, nota: t }); }); }));
+          filhos.push(mini("Nota…", function () { notaDaEtapa(vg, e); }));
           if (e.tipo === "encontro") filhos.push(mini("Tornar fixo", function () { operar({ tipo: "etapa", acao: "editar", etapaId: e.id, etapa: "fixo" }); }, { dica: "Um encontro fixo substitui a rolagem (p. 40)" }));
           filhos.push(mini("Tirar", function () { operar({ tipo: "etapa", acao: "remover", etapaId: e.id }); }, { rotulo: "Tirar a etapa " + V().rotuloDaEtapa(e) }));
         }
         return el("li", { class: classes, "aria-current": atual ? "step" : null }, filhos);
       }));
-      var acoes = mestre && !vg.carcacas ? el("div.faixa", {}, [
-        mini("Encontro fixo…", function () { inserirEtapa("fixo"); }),
+      var acoes = mestre ? el("div.faixa", {}, [
+        mini("Encontro fixo…", function () { inserirEtapa(vg, "fixo"); }),
         mini("Parada", function () { operar({ tipo: "etapa", acao: "inserir", etapa: "parada", rotulo: "Parada" }); }),
         mini("Encontro aleatório", function () { operar({ tipo: "etapa", acao: "inserir", etapa: "encontro" }); }),
       ]) : null;
@@ -369,11 +366,21 @@
       ]));
     }
 
-    function inserirEtapa(tipo) {
+    function notaDaEtapa(vg, e) {
+      var nota = UI.campo({ rotulo: "Só o mestre vê (até ser revelada, num encontro fixo)", valor: e.nota, tipo: "area", linhas: 3, limite: 600 });
+      nota.chave = "nota";
+      var edicao = UI.edicao(e, [nota]);
+      UI.modal({ titulo: "Nota da etapa", conteudo: [nota],
+        botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) {
+          salvarEdicao(fechar, edicao, function (viagem) { return daLista(viagem.etapas, e.id); }, function (v) { return { tipo: "etapa", acao: "editar", etapaId: e.id, nota: v.nota }; }, vg);
+        } }] });
+    }
+
+    function inserirEtapa(vg, tipo) {
       var rot = UI.campo({ rotulo: "Nome do encontro fixo", valor: "", limite: 80 });
       var nota = UI.campo({ rotulo: "O que acontece (só o mestre vê até revelar)", valor: "", tipo: "area", limite: 600 });
       UI.modal({ titulo: "Encontro fixo", conteudo: [rot, nota, linha("Entra antes da chegada. Fica escondido dos jogadores até você revelar ou chegar nele.")],
-        botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Acrescentar", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); operar({ tipo: "etapa", acao: "inserir", etapa: tipo, rotulo: rot.entrada.value, nota: nota.entrada.value }); } }] });
+        botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Acrescentar", classe: "r-botao--principal", aoClicar: function (fechar) { daJanela(fechar, { tipo: "etapa", acao: "inserir", etapa: tipo, rotulo: rot.entrada.value, nota: nota.entrada.value }, vg); } }] });
     }
 
     /* ---------- veículos ---------- */
@@ -414,7 +421,7 @@
         if (!v.vinculo) acoes.push(mini("Equipamento…", function () { editarEquipamento(vg, v); }));
         if (v.combustivelModo !== "dados" && !m.porDia) {
           acoes.push(mini("Abastecer", function () { operar({ tipo: "abastecer", veiculoId: v.id }); }));
-          acoes.push(mini("Registrar km…", function () { UI.pedirTexto({ titulo: "Quilômetros rodados", rotulo: "km (baixa pelo itinerário)", valor: "", limite: 5 }).then(function (t) { if (t) operar({ tipo: "consumo", veiculoId: v.id, km: parseInt(t, 10) || 0, origem: "itinerário" }); }); }));
+          acoes.push(mini("Registrar km…", function () { UI.pedirTexto({ titulo: "Quilômetros rodados", rotulo: "km (baixa pelo itinerário)", valor: "", limite: 5 }).then(function (t) { if (t) operar({ tipo: "consumo", veiculoId: v.id, km: parseInt(t, 10) || 0, origem: "itinerário" }, null, vg); }); }));
         }
         if (!v.vinculo) {
           ["estepe", "extintor"].forEach(function (k) {
@@ -423,9 +430,9 @@
             acoes.push(mini("Repor " + k, function () { operar({ tipo: "reserva", veiculoId: v.id, item: k, delta: 1 }); }));
           });
         }
-        acoes.push(mini("Estado…", function () { estadoDoVeiculo(v); }));
+        acoes.push(mini("Estado…", function () { estadoDoVeiculo(vg, v); }));
         acoes.push(mini("Acidente…", function () { abrirAcidente(vg, v); }));
-        acoes.push(mini("Tirar", function () { UI.confirmar({ titulo: "Tirar " + v.nome + "?", texto: "O veículo sai da viagem (o registro fica no histórico, e dá para desfazer).", rotuloConfirmar: "Tirar" }).then(function (s) { if (s) operar({ tipo: "veiculo", acao: "remover", veiculoId: v.id }); }); }));
+        acoes.push(mini("Tirar", function () { UI.confirmar({ titulo: "Tirar " + v.nome + "?", texto: "O veículo sai da viagem (o registro fica no histórico, e dá para desfazer).", rotuloConfirmar: "Tirar" }).then(function (s) { if (s) operar({ tipo: "veiculo", acao: "remover", veiculoId: v.id }, null, vg); }); }));
         partes.push(el("div.faixa", {}, acoes));
       }
       return el("div.vg-cartao", {}, partes);
@@ -452,9 +459,8 @@
           linha("O modelo de viagem dá proporções, vagas, autonomia e categoria de requisição; não dá PV, Defesa nem RD. Vinculado, o veículo operacional continua o mesmo registro da ficha (PV, combustível e regalias) — a viagem só lê."),
         ],
         botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Acrescentar", classe: "r-botao--principal", aoClicar: function (fechar) {
-          fechar();
           var o = operacionais[vinculo];
-          operar({ tipo: "veiculo", acao: "criar", modelo: modelo, nome: nomeC.entrada.value || (o ? o.nome : ""), vinculo: o ? { personagemId: o.personagemId, veiculoId: o.veiculoId } : null, combustivelModo: o ? modo : "itinerario" });
+          daJanela(fechar, { tipo: "veiculo", acao: "criar", modelo: modelo, nome: nomeC.entrada.value || (o ? o.nome : ""), vinculo: o ? { personagemId: o.personagemId, veiculoId: o.veiculoId } : null, combustivelModo: o ? modo : "itinerario" }, vg);
         } }],
       });
     }
@@ -466,6 +472,18 @@
       var extras = UI.campo({ rotulo: "Outros ocupantes (nomes, separados por vírgula)", valor: v.ocupantes.filter(function (p) { return !p.personagemId; }).map(function (p) { return p.nome; }).join(", "), limite: 400 });
       var pessoas = [{ valor: "", rotulo: "—" }].concat(memoria.personagens.map(function (p) { return { valor: p.id, rotulo: p.nome }; }));
       var motorista = v.motorista.personagemId || "", navegador = v.navegador.personagemId || "", navegacao = v.navegacao, sinal = v.sinal, intox = v.intoxicado;
+      function pessoa(pid) { return { personagemId: pid, nome: pid ? nome(pid) : "" }; }
+      var edicao = UI.edicao(v, [
+        valorDe("ocupantes", "Ocupantes", function () {
+          return Object.keys(marcados).filter(function (k) { return marcados[k]; }).map(pessoa)
+            .concat(extras.entrada.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean).map(function (n) { return { personagemId: "", nome: n }; }));
+        }, function (l) { return l.map(quem).join(", "); }),
+        valorDe("motorista", "Motorista", function () { return pessoa(motorista); }, quem),
+        valorDe("navegador", "Navegador", function () { return pessoa(navegador); }, quem),
+        valorDe("navegacao", "Como navega", function () { return navegacao; }, function (k) { return (V().NAVEGACAO[k] || {}).nome; }),
+        valorDe("sinal", "Sinal", function () { return sinal; }),
+        valorDe("intoxicado", "Motorista intoxicado", function () { return intox; }),
+      ]);
       UI.modal({
         titulo: "Ocupantes de " + v.nome,
         largo: true,
@@ -483,17 +501,19 @@
           linha("Se o motorista também navegar: –1d20 nos testes de dirigir e de navegar (p. 40). A dificuldade a mais por estrada remota ou mapa ruim é do mestre."),
         ],
         botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) {
-          var oc = Object.keys(marcados).filter(function (k) { return marcados[k]; }).map(function (pid) { return { personagemId: pid, nome: nome(pid) }; })
-            .concat(extras.entrada.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean).map(function (n) { return { nome: n }; }));
-          fechar();
-          operar({ tipo: "veiculo", veiculoId: v.id, dados: { ocupantes: oc, motorista: motorista ? { personagemId: motorista, nome: nome(motorista) } : {}, navegador: navegador ? { personagemId: navegador, nome: nome(navegador) } : {}, navegacao: navegacao, sinal: sinal, intoxicado: intox } });
+          salvarVeiculo(fechar, edicao, vg, v);
         } }],
       });
+    }
+
+    function salvarVeiculo(fechar, edicao, vg, v) {
+      salvarEdicao(fechar, edicao, function (viagem) { return daLista(viagem.veiculos, v.id); }, function (dados) { return { tipo: "veiculo", veiculoId: v.id, dados: dados }; }, vg);
     }
 
     function editarEquipamento(vg, v) {
       var m = V().POR_VEICULO[v.modelo];
       var escolhidas = v.equipamentos.slice();
+      var edicao = UI.edicao(v, [valorDe("equipamentos", "Equipamento", function () { return escolhidas.slice(); }, function (l) { return l.map(function (k) { return (V().REGALIAS_NA_VIAGEM[k] || {}).nome || k; }).join(", "); })]);
       var corpo = el("div.pilha--curta", { class: "pilha" });
       function pintarEq() {
         U.trocar(corpo, [linha("As regalias do AS11 (p. 56–57) como equipamento do veículo de viagem. Três menores valem uma inteira nos Veículos Operacionais; aqui, sem vagas na fonte, a mesa decide o que o veículo tem. Estepe e extintor: até 3 cada, cada um com a sua unidade.")].concat(V().CHAVES_AS11.filter(function (k) {
@@ -511,19 +531,25 @@
       pintarEq();
       UI.modal({ titulo: "Equipamento de " + v.nome, largo: true, conteudo: [corpo], botoes: [
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
-        { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); operar({ tipo: "veiculo", veiculoId: v.id, dados: { equipamentos: escolhidas } }); } },
+        { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) { salvarVeiculo(fechar, edicao, vg, v); } },
       ] });
     }
 
-    function estadoDoVeiculo(v) {
+    function estadoDoVeiculo(vg, v) {
       var est = v.estado, vaz = v.vazamento, ele = v.semEletronica;
       var pens = v.penalidades.slice();
+      var edicao = UI.edicao(v, [
+        valorDe("estado", "Estado", function () { return est; }, function (k) { return NOMES_ESTADO[k]; }),
+        valorDe("vazamento", "Vazamento", function () { return vaz; }),
+        valorDe("semEletronica", "Sem GPS e eletrônicos", function () { return ele; }),
+        valorDe("penalidades", "Penalidades", function () { return pens; }, function (l) { return l.length ? l.map(function (p) { return p.chave === "semFreio" ? "sem freio" : "sem estepe"; }).join(", ") : "nenhuma"; }),
+      ]);
       UI.modal({ titulo: "Estado de " + v.nome, conteudo: [
         selecao(Object.keys(NOMES_ESTADO).map(function (k) { return { valor: k, rotulo: NOMES_ESTADO[k] }; }), est, function (x) { est = x; }, "Estado"),
         el("label.r-marca", {}, [el("input", { type: "checkbox", checked: vaz, onchange: function (ev) { vaz = ev.target.checked; } }), el("span", { texto: "Vazamento (autonomia pela metade)" })]),
         el("label.r-marca", {}, [el("input", { type: "checkbox", checked: ele, onchange: function (ev) { ele = ev.target.checked; } }), el("span", { texto: "Sem GPS e eletrônicos" })]),
         el("label.r-marca", {}, [el("input", { type: "checkbox", checked: !pens.length, onchange: function (ev) { if (ev.target.checked) pens = []; } }), el("span", { texto: "Sem penalidade de pneu ou freio (consertado)" })]),
-      ], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); operar({ tipo: "veiculo", veiculoId: v.id, dados: { estado: est, vazamento: vaz, semEletronica: ele, penalidades: pens } }); } }] });
+      ], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (fechar) { salvarVeiculo(fechar, edicao, vg, v); } }] });
     }
 
     /* ---------- encontros, acidentes e registros ---------- */
@@ -563,7 +589,7 @@
           if (x) filhos.push(cartaoDeEstendido(x, mestre));
         });
         if (mestre && ev.aplicavel && !ev.substituido) filhos.push(el("div.faixa", {}, [
-          mini("Substituir / rolar de novo…", function () { UI.pedirTexto({ titulo: "Substituir o evento", rotulo: "O que entra no lugar (outro evento, um combate, nova rolagem)", valor: "", limite: 200 }).then(function (t) { if (t !== null && t !== undefined) operar({ tipo: "encontro_substituir", encontroId: enc.id, evento: i, texto: t }); }); }, { dica: "O mestre pode adaptar, trocar por combate ou rolar o d100 de novo (p. 44)" }),
+          mini("Substituir / rolar de novo…", function () { UI.pedirTexto({ titulo: "Substituir o evento", rotulo: "O que entra no lugar (outro evento, um combate, nova rolagem)", valor: "", limite: 200 }).then(function (t) { if (t !== null && t !== undefined) operar({ tipo: "encontro_substituir", encontroId: enc.id, evento: i, texto: t }, null, vg); }); }, { dica: "O mestre pode adaptar, trocar por combate ou rolar o d100 de novo (p. 44)" }),
         ]));
         partes.push(el("div.vg-evento.pilha--curta", { class: "pilha" }, filhos));
       });
@@ -597,10 +623,8 @@
       if (mestre && !x.fim) {
         var por = el("input.r-entrada", { type: "text", "aria-label": "Quem testa", placeholder: "Quem (e a perícia)", maxlength: 80 });
         var total = numero("Total");
-        var semTiros = false;
         filhos.push(el("div.faixa", {}, [por, total,
-          x.porFalha === "tiros" ? el("label.r-marca", {}, [el("input", { type: "checkbox", onchange: function (ev) { semTiros = ev.target.checked; } }), el("span.t-mini", { texto: "sem tiros (falha: 1d6 PE em vez de 1d8 PV)" })]) : null,
-          mini("Registrar", function () { var n = inteiroDe(total); if (n === null) { UI.avisoAtencao("Digite o total."); return; } operar({ tipo: "estendido_teste", estendidoId: x.id, total: n, por: por.value, semTiros: semTiros }); })]));
+          mini("Registrar", function () { var n = inteiroDe(total); if (n === null) { UI.avisoAtencao("Digite o total."); return; } operar({ tipo: "estendido_teste", estendidoId: x.id, total: n, por: por.value }); })]));
       }
       return el("div.vg-estendido.pilha--curta", { class: "pilha" }, filhos);
     }
@@ -627,7 +651,7 @@
       return el("div.vg-registro.pilha--curta", { class: "pilha" }, filhos);
     }
 
-    function abrirAcidente(vg, v, extra) {
+    function abrirAcidente(vg, v) {
       var outro = "sortear";
       var c = { imprudente: vg.velocidade === "imprudente", intoxicado: v.intoxicado, semFreio: v.penalidades.some(function (p) { return p.chave === "semFreio"; }), paranormal: false };
       UI.modal({
@@ -640,7 +664,7 @@
             return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: c[k], onchange: function (ev) { c[k] = ev.target.checked; } }), el("span", { texto: nomes[k] })]);
           }),
         ],
-        botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Abrir", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); operar(Object.assign({ tipo: "acidente", veiculoId: v.id, outro: outro, causa: c }, extra || {})); } }],
+        botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Abrir", classe: "r-botao--principal", aoClicar: function (fechar) { daJanela(fechar, { tipo: "acidente", veiculoId: v.id, outro: outro, causa: c }, vg); } }],
       });
     }
 
@@ -665,163 +689,6 @@
       return el("div.vg-cartao.vg-cartao--acidente", {}, filhos);
     }
 
-    /* ---------- Carcaças Vermelhas (mestre) ---------- */
-
-    function painelDaMissao(vg) {
-      var cv = vg.carcacas;
-      var cena = V().POR_CENA[cv.cena];
-      var origem = el("input.r-entrada", { type: "text", "aria-label": "Origem do ajuste", placeholder: "Origem (ex.: decisão da mesa)", maxlength: 120 });
-      var corpo = [
-        linha(V().MISSAO.orientacao),
-        el("div.vg-contador", { role: "status", "aria-live": "polite" }, [
-          el("span.vg-contador__rotulo", { texto: "Contador de perseguição (p. 62)" }),
-          mini("−1", function () { operar({ tipo: "perseguicao", delta: -1, origem: origem.value }); }, { rotulo: "Reduzir o contador em 1", desligado: cv.perseguicao <= 1 }),
-          el("strong.vg-contador__valor", { texto: String(cv.perseguicao) }),
-          mini("+1", function () { operar({ tipo: "perseguicao", delta: 1, origem: origem.value }); }, { rotulo: "Aumentar o contador em 1", desligado: cv.perseguicao >= 10 }),
-          origem,
-        ]),
-        grupo("Dados de caçada (p. 62)", cv.agentes.map(function (pid) {
-          return el("div.faixa", {}, [el("span.t-mini", { texto: nome(pid) + ": " + (cv.caca[pid] || 0) }),
-            mini("+1", function () { operar({ tipo: "caca_conceder", personagemId: pid, quantidade: 1, origem: origem.value || "concedido pelo mestre" }); }, { rotulo: "Dar 1 dado de caçada a " + nome(pid) }),
-            mini("−1", function () { operar({ tipo: "caca_conceder", personagemId: pid, quantidade: -1, origem: origem.value || "correção do mestre" }); }, { rotulo: "Tirar 1 dado de caçada de " + nome(pid), desligado: !(cv.caca[pid] > 0) })]);
-        }).concat([linha("Cada dado: +1d4 num teste, ou +1d6 contra um Carcaça Vermelha; vários se somam. O jogador gasta no resultado do teste, na ficha — o servidor rola e grava.")])),
-        el("div.faixa", {}, [el("span.t-mini", { texto: "Cena atual:" }), selecao(V().MISSAO.roteiro[cv.velocidade].map(function (n) { return { valor: n, rotulo: V().POR_CENA[n].nome }; }), cv.cena, function (x) { operar({ tipo: "cena", cena: parseInt(x, 10) }); }, "Cena atual")]),
-        cenaAtual(vg, cena),
-      ];
-      corpo.push(cardapio(cv, cv.agentes));
-      corpo.push(UI.recolhivel({ titulo: "Fichas e remissões da missão (só o mestre)", conteudo: el("ul.pilha--curta", { class: "pilha" }, V().REMISSOES.map(function (r) { return el("li.t-mini", { texto: r.quem + " (" + ref(r.pagina) + "): " + r.como }); })) }));
-      corpo.push(el("div.faixa", {}, [
-        cv.desfecho ? linha("Desfecho: " + (cv.desfecho.resultado === "vitoria" ? "vitória" : "derrota") + ".") : mini("Desfecho…", function () { desfecho(); }),
-        cv.encerrada ? linha("Missão encerrada.") : mini("Encerrar a missão", function () { UI.confirmar({ titulo: "Encerrar a missão?", texto: "Os pontos temporários do Sonnenblume que restarem e o Apfelstrudel expiram nas fichas.", rotuloConfirmar: "Encerrar" }).then(function (s) { if (s) operar({ tipo: "missao_encerrar" }); }); }),
-      ]));
-      corpo.push(notasDoMestre(cv.notas, function (t) { operar({ tipo: "notas", texto: t, missao: true }); }, "Notas da missão (só você vê)"));
-      return UI.painel("Carcaças Vermelhas · " + ref("60–91"), el("div.pilha", {}, corpo));
-    }
-
-    function cenaAtual(vg, cena) {
-      var cv = vg.carcacas;
-      var filhos = [el("span.t-forte", { texto: cena.nome + " — " + ref(cena.paginas) })];
-      if (cena.decisoes.length) {
-        filhos.push(linha("Registre o que a mesa decidiu ou descobriu; os efeitos entram uma vez e podem ser desfeitos no histórico."));
-        filhos.push(el("div.vg-decisoes", {}, cena.decisoes.map(function (d) {
-          var feita = !!cv.decisoes["c" + cena.n + "." + d.chave];
-          var efeitos = [d.perseguicao ? (d.perseguicao > 0 ? "+" : "") + d.perseguicao + " no contador" : "", d.caca ? "+" + d.caca + " dado(s) de caçada por agente" : "", d.condicao ? d.condicao : ""].filter(Boolean).join("; ");
-          return mini((feita ? "✓ " : "") + d.rotulo + (efeitos ? " (" + efeitos + ")" : ""), function () {
-            operar({ tipo: "decisao", cena: cena.n, decisao: d.chave }, function (res) { if (res.acidente && vg.veiculos[0]) abrirAcidente(vg, vg.veiculos[0], { cena: cena.n }); });
-          }, { desligado: feita, dica: d.nota || "" });
-        })));
-      }
-      if (cena.n === 3) filhos.push(linha("Chuva forte (Pilotagem DT 30) e pneu furado (Pilotagem DT 20): registre o desfecho acima. Fracos e frustrados: condições da mesa."));
-      if (cena.estendido) {
-        var x = cv.estendidos.filter(function (y) { return y.cena === cena.n && !y.desfeito; })[0];
-        if (x) filhos.push(cartaoDeEstendido(x, true));
-        else filhos.push(mini(cena.estendido.rotulo + " (DT " + cena.estendido.dt + ", " + cena.estendido.sucessos + " sucessos)", function () { operar({ tipo: "cena_estendido", cena: cena.n }); }));
-        if (x && x.fim === "derrota" && x.derrotaAcidente && vg.veiculos[0]) filhos.push(mini("Abrir o acidente contra o caminhão", function () { abrirAcidente(vg, vg.veiculos[0], { cena: cena.n }); }));
-      }
-      if (cena.n === 4) filhos.push(explosao(vg));
-      if (cena.n === 7) filhos.push(painelDoConfronto(vg, true));
-      return el("div.vg-cena.pilha--curta", { class: "pilha" }, filhos);
-    }
-
-    function explosao(vg) {
-      var ex = vg.carcacas.explosao;
-      var filhos = [el("span.t-forte", { texto: "Explosão da viatura (p. 79–80)" })];
-      if (!ex) { filhos.push(mini("Começar a contagem (10)", function () { operar({ tipo: "explosao" }); })); return el("div.vg-grupo.pilha--curta", { class: "pilha" }, filhos); }
-      filhos.push(el("div.vg-contador", {}, [el("span.vg-contador__rotulo", { texto: "Contagem" }), el("strong.vg-contador__valor", { texto: String(ex.contador) })]));
-      if (ex.contador > 0) {
-        var quemE = el("input.r-entrada", { type: "text", "aria-label": "Quem age", placeholder: "Quem age", maxlength: 80 });
-        filhos.push(el("div.faixa", {}, [quemE,
-          mini("Ação padrão (−1)", function () { operar({ tipo: "explosao_acao", acao: "padrao", quem: quemE.value }); }),
-          mini("Movimento (−1)", function () { operar({ tipo: "explosao_acao", acao: "movimento", quem: quemE.value }); }),
-          mini("Completa (−2)", function () { operar({ tipo: "explosao_acao", acao: "completa", quem: quemE.value }); })]));
-      } else if (!ex.registro) {
-        var marcados = {};
-        filhos.push(linha("Explodiu: 12d6 (6d6 de fogo + 6d6 de impacto) e em chamas num raio de 6 m; Reflexos DT 25 reduz à metade e evita a condição. Quem estava no raio?"));
-        filhos.push(el("div.faixa", {}, vg.carcacas.agentes.map(function (pid) { return el("label.r-marca", {}, [el("input", { type: "checkbox", onchange: function (ev) { marcados[pid] = ev.target.checked; } }), el("span", { texto: nome(pid) })]); })));
-        var outros = el("input.r-entrada", { type: "text", "aria-label": "Outros atingidos", placeholder: "Outros (nomes, vírgula)", maxlength: 200 });
-        filhos.push(el("div.faixa", {}, [outros, mini("Rolar o dano", function () {
-          operar({ tipo: "explosao_atingidos", personagens: Object.keys(marcados).filter(function (k) { return marcados[k]; }), outros: outros.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean) });
-        })]));
-      } else filhos.push(linha("Dano rolado: veja o registro em Encontros e acidentes."));
-      return el("div.vg-grupo.pilha--curta", { class: "pilha" }, filhos);
-    }
-
-    function desfecho() {
-      var resultado = "vitoria";
-      var texto = UI.campo({ rotulo: "Destinos de personagens e reféns (confirmados pela mesa)", tipo: "area", valor: "", limite: 1200 });
-      UI.modal({ titulo: "Desfecho do confronto", conteudo: [
-        selecao([{ valor: "vitoria", rotulo: "Vitória — os agentes derrotam os Carcaças Vermelhas (p. 90)" }, { valor: "derrota", rotulo: "Derrota ou incapacidade de continuar — acidente (p. 90–91)" }], resultado, function (x) { resultado = x; }, "Resultado"),
-        texto,
-        linha("Sobreviventes: orientação de +5% de NEX e prestígio conforme as ações. Nada é aplicado sozinho: cada ficha sobe pelo fluxo de progressão."),
-      ], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Registrar", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); operar({ tipo: "desfecho", resultado: resultado, texto: texto.entrada.value }); } }] });
-    }
-
-    /* ---------- confronto final (mestre e jogador) ---------- */
-
-    function painelDoConfronto(vg, mestre) {
-      var cv = vg.carcacas;
-      var cf = cv.confronto;
-      var filhos = [el("span.t-forte", { texto: "Confronto final (p. 86–89)" })];
-      if (!cf) {
-        if (mestre) filhos.push(mini("Preparar o confronto (reféns pelo contador)", function () { UI.confirmar({ titulo: "Preparar o confronto final?", texto: "Com o contador em " + cv.perseguicao + ": " + V().refensPeloContador(cv.perseguicao).vivos + " reféns vivos de 14. Isso acontece uma vez só.", rotuloConfirmar: "Preparar" }).then(function (s) { if (s) operar({ tipo: "confronto_preparar" }); }); }));
-        return el("div.vg-grupo.pilha--curta", { class: "pilha" }, filhos);
-      }
-      var rodada = cf.rodadas.filter(function (r) { return r.n === cf.rodada; })[0] || { passageiros: [], motoristas: [] };
-      var anterior = cf.rodadas.filter(function (r) { return r.n === cf.rodada - 1; })[0];
-      var sucessos = rodada.passageiros.filter(function (p) { return p.sucesso && !p.desfeito; }).length;
-      var dtMot = V().dtDoMotorista(sucessos);
-      filhos.push(linha("Reféns: " + cf.refens.vivos + " vivos (" + cf.refens.mortosAntes + " sacrificados antes, contador " + cf.contador + "). Sacrifícios " + (cf.sacrificiosAtivos ? "ATIVOS" : "interrompidos") + " · carroceria " + (cf.carroceriaAberta ? "aberta" : "fechada (+5 para impedir os sacrifícios)") + "."));
-      filhos.push(linha("Rodada " + cf.rodada + ": passageiros primeiro (DT 35, perícia justificada, uma vez por rodada, sem repetir a da rodada anterior); cada sucesso tira 5 da DT do motorista nesta rodada. Motorista: DT " + dtMot + (sucessos ? " (25 − " + sucessos * 5 + ")" : "") + ", 7 sucessos antes de 3 falhas."));
-      if (mestre) filhos.push(el("div.faixa", {}, [
-        mini(cf.carroceriaAberta ? "Fechar a carroceria" : "Abrir a carroceria", function () { operar({ tipo: "carroceria", aberta: !cf.carroceriaAberta }); }),
-        cf.sacrificiosAtivos ? mini("Marcar os sacrifícios como impedidos", function () { operar({ tipo: "carroceria", aberta: cf.carroceriaAberta, sacrificios: false }); }) : null,
-      ]));
-      /* Pessoas queridas. */
-      filhos.push(grupo("Pessoa querida de cada agente", Object.keys(cf.querida).map(function (pid) {
-        var q = cf.querida[pid];
-        var meu = memoria.meus.indexOf(pid) >= 0;
-        if (q.estado !== "pendente") return linha(nome(pid) + ": " + (q.estado === "morta" ? "sacrificada" + (q.quando ? " (" + q.quando + ")" : "") : "viva" + (q.rolado ? " (escolheu " + q.escolhido + ", saiu " + q.rolado + " no d" + q.dado + ")" : q.quando ? " — " + q.quando : "")) + ".");
-        if (!mestre && !meu) return linha(nome(pid) + ": a verificar.");
-        var esc = el("input.r-entrada.r-entrada--numero.vg-numero", { type: "text", inputmode: "numeric", "aria-label": "Número escolhido no d" + q.dado + " por " + nome(pid), placeholder: "1–" + q.dado, maxlength: 2 });
-        return el("div.faixa", {}, [el("span.t-mini", { texto: nome(pid) + ": escolha um número do d" + q.dado + "; se sair, ela já foi sacrificada." }), esc,
-          mini("Rolar d" + q.dado, function () { var n = inteiroDe(esc); if (!n || n < 1 || n > q.dado) { UI.avisoAtencao("Escolha de 1 a " + q.dado + "."); return; } operar({ tipo: "querida", personagemId: pid, escolhido: n }); })]);
-      })));
-      /* Passageiros desta rodada. */
-      var lp = rodada.passageiros.filter(function (p) { return !p.desfeito; }).map(function (p) {
-        return linha(p.nome + " · " + p.pericia + ": " + p.total + " contra DT " + p.dt + (p.impedir ? " (impedir sacrifícios)" : "") + " — " + (p.sucesso ? "sucesso" : "falha" + (p.d12 ? " (d12 " + p.d12 + ", veja o registro)" : "")));
-      });
-      var podem = cv.agentes.filter(function (pid) { return (mestre || memoria.meus.indexOf(pid) >= 0) && !rodada.passageiros.some(function (p) { return p.personagemId === pid && !p.desfeito; }); });
-      if (podem.length && !cv.desfecho) {
-        var quemP = podem[0];
-        var pericia = el("input.r-entrada", { type: "text", "aria-label": "Perícia e como ajuda", placeholder: "Perícia (e como protege ou ataca)", maxlength: 40 });
-        var total = numero("Total");
-        var impedir = false;
-        var usadas = function (pid) { return anterior ? anterior.passageiros.filter(function (p) { return p.personagemId === pid && !p.desfeito; }).map(function (p) { return p.pericia; }) : []; };
-        var aviso = linha(usadas(quemP).length ? "Na rodada anterior, " + nome(quemP) + " usou " + usadas(quemP).join(", ") + ": indisponível agora." : "");
-        lp.push(el("div.faixa", {}, [
-          podem.length > 1 ? selecao(podem.map(function (pid) { return { valor: pid, rotulo: nome(pid) }; }), quemP, function (x) { quemP = x; aviso.textContent = usadas(x).length ? "Na rodada anterior, " + nome(x) + " usou " + usadas(x).join(", ") + ": indisponível agora." : ""; }, "Passageiro") : el("span.t-mini", { texto: nome(quemP) + ":" }),
-          pericia, total,
-          cf.sacrificiosAtivos ? el("label.r-marca", {}, [el("input", { type: "checkbox", onchange: function (ev) { impedir = ev.target.checked; } }), el("span.t-mini", { texto: "para impedir os sacrifícios" + (cf.carroceriaAberta ? "" : " (+5)") })]) : null,
-          mini("Registrar passageiro", function () { var n = inteiroDe(total); if (n === null) { UI.avisoAtencao("Digite o total do teste (rolado na ficha)."); return; } operar({ tipo: "passageiro", personagemId: quemP, pericia: pericia.value, total: n, impedir: impedir }); }),
-        ]));
-        lp.push(aviso);
-      }
-      filhos.push(grupo("Passageiros · rodada " + cf.rodada, lp.length ? lp : [linha("Ninguém agiu ainda nesta rodada.")]));
-      /* Motoristas. */
-      filhos.push(grupo("Motoristas", vg.veiculos.map(function (v) {
-        var p = cf.progresso[v.id] || { sucessos: 0, falhas: 0 };
-        var feito = rodada.motoristas.filter(function (m) { return m.veiculoId === v.id && !m.desfeito; })[0];
-        var l = [el("span.t-mini", { texto: v.nome + ": " + p.sucessos + "/7 sucessos, " + p.falhas + "/3 falhas" + (feito ? " · nesta rodada: " + feito.total + " contra DT " + feito.dt + " (" + (feito.sucesso ? "sucesso" : "falha") + ")" : "") })];
-        if (mestre && !feito && p.sucessos < 7 && p.falhas < 3 && !cv.desfecho) {
-          var t = numero("Pilotagem");
-          l.push(t, mini("Registrar (DT " + dtMot + ")", function () { var n = inteiroDe(t); if (n === null) { UI.avisoAtencao("Digite o total."); return; } operar({ tipo: "motorista", veiculoId: v.id, total: n }); }));
-        }
-        return el("div.faixa", {}, l);
-      }).concat([linha("Opcional (p. 86): o motorista também pode fazer, uma vez por rodada, um teste de sobrevivência como passageiro, sem deixar de dirigir.")])));
-      if (mestre && !cv.desfecho) filhos.push(el("div.faixa", {}, [mini("Fim da rodada " + cf.rodada, function () { operar({ tipo: "rodada_fim", rodada: cf.rodada }); }, { dica: "Com sacrifícios ativos e reféns vivos, um refém morre (1 em 1d4: a pessoa querida de um agente)" })]));
-      return el("div.vg-grupo.vg-confronto.pilha--curta", { class: "pilha" }, filhos);
-    }
-
     /* ---------- histórico ---------- */
 
     function painelDoHistorico(lista, mestre) {
@@ -829,8 +696,8 @@
         var feito = !!h.desfeitoEm;
         return el("li.vg-historico__item" + (feito ? ".vg-historico__item--desfeito" : ""), {}, [
           el("span.t-mini", { texto: (h.em || "").slice(11, 16) + " · " + (h.autorNome || "—") + ": " + h.texto + (feito ? " (desfeito" + (h.desfeitoPor ? " por " + h.desfeitoPor : "") + ")" : "") }),
-          mestre && !feito && h.tipo !== "desfazer" && h.tipo !== "ligar" && h.tipo !== "selecionar" ? mini("Desfazer", function () {
-            UI.confirmar({ titulo: "Desfazer?", texto: h.texto, detalhe: "Os efeitos desta operação voltam (contadores, estados, registros e o que ela escreveu nas fichas). A linha fica no histórico.", rotuloConfirmar: "Desfazer" }).then(function (s) { if (s) operar({ tipo: "desfazer", alvo: h.id }); });
+          mestre && !feito && ["desfazer", "ligar", "selecionar"].indexOf(h.tipo) < 0 && V().OPS_DO_MESTRE.indexOf(h.tipo) >= 0 ? mini("Desfazer", function () {
+            UI.confirmar({ titulo: "Desfazer?", texto: h.texto, detalhe: "Os efeitos desta operação voltam (contadores, estados e registros). A linha fica no histórico.", rotuloConfirmar: "Desfazer" }).then(function (s) { if (s) operar({ tipo: "desfazer", alvo: h.id }); });
           }) : null,
         ]);
       });
@@ -841,10 +708,10 @@
     return alvo;
   }
 
-  /* Ligar ou desligar de fora da aba (Configurações → Mecânicas
-     opcionais). Só o mestre: o servidor confere. */
-  async function definirAtivo(campanhaId, ativo) {
-    return global.RAMAApi.operarViagem(campanhaId, opId(), { tipo: "ligar", ativo: !!ativo });
+  /* Ligar ou desligar de fora da aba (Configurações → Mecânicas opcionais).
+     `decisao` é a de quem clicou (js/api.js). Só o mestre: o servidor confere. */
+  function definirAtivo(campanhaId, ativo, decisao) {
+    return global.RAMAApi.operarViagem(campanhaId, "", { tipo: "ligar", ativo: !!ativo }, decisao);
   }
 
   global.RAMACampanhaViagens = { aba: aba, definirAtivo: definirAtivo };

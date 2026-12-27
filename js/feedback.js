@@ -48,6 +48,7 @@
     "": "Home", personagens: "Personagens", ficha: "Ficha", campanhas: "Campanhas",
     campanha: "Campanha", homebrew: "Homebrew", perfil: "Perfil",
     ajuda: "Ajuda", catalogo: "Catálogo", criaturas: "Criaturas",
+    sobre: "Sobre",
   };
 
   /* =================================================================

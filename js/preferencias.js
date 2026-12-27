@@ -2,9 +2,12 @@
    R.A.M.A. — preferencias.js
    Preferências de apresentação da conta (v2.35).
 
-   Hoje uma: `exibicaoPastas` — como a página Personagens mostra as pastas
-   ("abas", o padrão, ou "icones"). O tema tem módulo próprio (tema.js),
-   carregado no <head>; este segue o mesmo desenho:
+   `exibicaoPastas` — como a página Personagens mostra as pastas ("abas",
+   o padrão, ou "icones"). `bibliotecaNoComputador` e `bibliotecaNoCelular` —
+   lista ou grade na biblioteca de Homebrew, uma escolha para cada tamanho de
+   tela (`exibicaoPastasHomebrew` é a de antes dela, que nenhuma tela usa
+   mais). O tema tem módulo próprio (tema.js), carregado no <head>; este
+   segue o mesmo desenho:
 
    - a CONTA manda: o valor chega com a sessão (agente.preferencias) e
      fica num cache local POR CONTA (rama.pref.<id>.<chave>), que só
@@ -27,6 +30,9 @@
 
   var ACEITAS = {
     exibicaoPastas: { valores: ["abas", "icones"], padrao: "abas" },
+    exibicaoPastasHomebrew: { valores: ["abas", "icones"], padrao: "abas" },
+    bibliotecaNoComputador: { valores: ["lista", "grade"], padrao: "lista" },
+    bibliotecaNoCelular: { valores: ["lista", "grade"], padrao: "grade" },
   };
   var CHAVE_AGENTE = "rama.sessao.agente";
   var PREFIXO = "rama.pref.";

@@ -449,10 +449,12 @@
       if (criando) return;
       criando = true;
       avancar.disabled = true;
+      var rotulo = avancar.textContent;
       avancar.textContent = "Criando…";
-      await gravar();
+      await gravar(rotulo);
       criando = false;
       avancar.disabled = false;
+      atualizarRodape();
     }
 
     /* =================================================================
@@ -1940,7 +1942,8 @@
       return ordem;
     }
 
-    async function gravar() {
+    /* A ficha que a revisão mostra. Cada chamada gera outros ids. */
+    function montarFicha() {
       /* As escolhas feitas na revisão vão junto. As que ficaram em
          aberto NÃO são gravadas como nada: a ficha as calcula a partir
          da classe e do NEX, e elas aparecem na Progressão esperando. */
@@ -1985,13 +1988,13 @@
         });
       }
 
-      if (EX) { m.fechar(); EX.aoCriar(ficha); return; }
+      return ficha;
+    }
 
-      var r = await global.RAMAApi.criarPersonagem(ficha);
-      if (!r.ok) { UI.avisoDeFalha(r, "criação de personagem"); return; }
-
-      m.fechar();
-      location.href = U.url("ficha/?id=" + encodeURIComponent(r.dados.id));
+    var envio = UI.criacaoDeFicha({ janela: function () { return m; }, contexto: "criação de personagem" });
+    async function gravar(botao) {
+      if (EX) { var ficha = montarFicha(); m.fechar(); EX.aoCriar(ficha); return; }
+      await envio.enviar({ botao: botao, rascunho: function () { return d; }, montar: montarFicha });
     }
 
     /* =================================================================

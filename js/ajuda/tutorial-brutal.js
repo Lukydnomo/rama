@@ -818,7 +818,7 @@
           var p = pedidoDela(e);
           if (!p || (!p.aberto && !p.respostas[s.id])) { naMesa(e, { tipo: "pedirTeste", teste: "comum", alvos: [s.id], rotulo: "Teste pedido de novo (Trazer de volta)" }); memo.pedido = e.pedidos[e.pedidos.length - 1].id; }
         }
-        if ((passo.id === "encontro" || passo.id === "acao") && !e.encontro && M().motivoDoEncontro(e, [])) {
+        if ((passo.id === "encontro" || passo.id === "acao") && !e.encontro && M().motivoDoEncontro(e)) {
           var menor = Math.min.apply(null, M().naCena(e).filter(function (y) { return y.situacao === "viva"; }).map(function (y) { return y.pilha; }));
           naMesa(e, { tipo: "ajustarDiretora", campo: "pilha", delta: Math.max(1, menor + 1 - e.diretora.pilha) });
         }
@@ -892,7 +892,7 @@
           texto: ["A Pilha da Diretora tem de ser maior que a de alguma Sobrevivente na cena.", fonte("p. 21"),
             leitura("o tamanho da Pilha de Fuga é decisão da Diretora a cada Encontro, de 1 a 6: o Corte Rápido não traz o valor de cada Assassino.")],
           tarefa: "inicie um Encontro e escolha o tamanho da Pilha de Fuga.", dica: "Iniciar Encontro, na aba Jogo. Dificultar custa 4 PH e é opcional.",
-          tem: function () { var e = thriller(); return !!e.encontro || !M().motivoDoEncontro(e, []); },
+          tem: function () { var e = thriller(); return !!e.encontro || !M().motivoDoEncontro(e); },
           alvo: naMesaDaTela("jogo", function () { return botaoCom("Iniciar Encontro"); }),
           conferir: function () { return thriller().encontro ? true : null; },
           feitoTexto: "A Iniciativa ficou pelo Arquétipo, com o Assassino por último. A meta da Fuga fica escondida das jogadoras." }),

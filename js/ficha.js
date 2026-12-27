@@ -281,12 +281,11 @@
      recusa abrir a ficha e pede para recarregar.
      Ver docs/CHARACTER_SCHEMA.md. */
   /* 37 (v9.16): ordem.extras e ordem.importacao.reconstrucao.
-     38 (Arquivos Secretos 11): ordem.arquivo11 (os temporários do
-     Sonnenblume com a origem e o Apfelstrudel, escritos pelo servidor) e,
-     no veículo operacional, as regalias do AS11 e as reservas de estepe e
-     extintor. Sem conversão: a ficha 37 abre sem o bloco e com as reservas
-     cheias. Uma aba antiga descartaria as regalias novas e o registro dos
-     temporários ao gravar — com o schema maior ela recusa.
+     38 (Arquivos Secretos 11): no veículo operacional, as regalias do AS11
+     e as reservas de estepe e extintor. Sem conversão: a ficha 37 abre com
+     as reservas cheias. Uma aba antiga descartaria as regalias novas ao
+     gravar — com o schema maior ela recusa. O bloco ordem.arquivo11, de uma
+     missão que saiu do RAMA, é retirado ao abrir (js/ordem/regras.js).
      39: os testes da universal — `testes` (campos auxiliares e padrões) na
      ficha; `regras` no atributo; `descricao`, `paiId`, `modos`, `padroes`,
      `semPadroes`, `semRegras`, `regras` e `campos` na perícia. A contagem do
@@ -310,8 +309,20 @@
      `modulos.progressao` (desligado até alguém ligar) e, nas regras dos
      testes, `sempre` e `concedida` (o componente que uma aquisição deu).
      Sem conversão: a ficha sem o bloco continua sem ele. Uma aba antiga
-     apagaria o bloco ao gravar — com o schema maior ela recusa. */
-  var VERSAO_SCHEMA = 41;
+     apagaria o bloco ao gravar — com o schema maior ela recusa.
+     42: Hora de Aventura. A ficha aceita `tipoFicha: "hda"` e o bloco
+     `hda` (js/hda/regras.js): classificação narrativa, identificação,
+     tamanho, atributos da criação, proezas com origem e identidade,
+     defeito, equipamento (objetos iniciais com id derivado da criação),
+     magia (escola, foco, encantamentos), XP (lançamentos e compras —
+     o valor efetivo é derivado, nunca gravado), a criação (etapa e
+     escolhas, para retomar), o estado de jogo (dano, PH, estados com
+     duração e turno de aplicação, formas, marcadores, usos de PH), a
+     mesa local da ficha avulsa, o histórico e o registro de operações.
+     Sem conversão. Uma aba antiga trataria a ficha como de um sistema
+     desconhecido; o schema maior faz as ainda mais antigas recusarem em
+     vez de gravar. */
+  var VERSAO_SCHEMA = 42;
 
   var MODULOS = {
     atributos: "Atributos", status: "Status/recursos", defesa: "Defesa",
@@ -1416,7 +1427,7 @@
     if (!a || typeof a !== "object") return null;
     var nome = U.aparar(a.nome, 40);
     if (!nome) return null;
-    var formula = U.aparar(a.formula, D.MAX_FORMULA || 200);
+    var formula = D.guardarFormula(a.formula);
     var contagem = D.contagemValida(a.contagem === undefined || (contagemSoDaFormula && !formula) ? "maior" : a.contagem);
     var regras = T.normalizarRegras(a.regras);
     var atributo = {
@@ -1478,7 +1489,7 @@
       dadosExtras: lista(p.dadosExtras).map(normalizarDadoExtra).filter(Boolean),
       /* Guardada como foi escrita (até o limite), mesmo com erro: quem
          digitou conserta, a ficha não apaga. A rolagem é que recusa. */
-      formula: U.aparar(p.formula, D.MAX_FORMULA || 200),
+      formula: D.guardarFormula(p.formula),
       contagem: D.contagemValida ? D.contagemValida(p.contagem === undefined ? "soma" : p.contagem) : "soma",
     }, T.extrasDaPericia(p));
   }
@@ -1591,7 +1602,7 @@
       campo.valor = U.inteiro(c.valor, 0);
       campo.dado = D.normalizar(c.dado) || DADO_PADRAO;
     } else if (natureza === NATUREZA.FORMULA) {
-      campo.formula = U.aparar(c.formula, 200);
+      campo.formula = D.guardarFormula(c.formula);
     } else if (natureza === NATUREZA.CONTADOR) {
       /* Mínimo e máximo opcionais (null: sem limite), como em Ordem. */
       campo.minimo = limitado(c.minimo, null);
@@ -1644,9 +1655,9 @@
 
   function temFormula(pericia) { return !!(pericia && U.aparar(pericia.formula)); }
 
-  /* Renomear a sigla ou o nome de um atributo leva junto as fórmulas que
-     o citam — das perícias, dos atributos, dos padrões e das regras, e em
-     qualquer forma: @FOR, rolar(@FOR), ultimo(@FOR). Devolve quantas
+  /* Troca um nome por outro em todas as fórmulas, em qualquer forma: @FOR,
+     rolar(@FOR), ultimo(@FOR). É troca de TEXTO: quem renomeia um atributo
+     usa T.reescrever, que segue a identidade dele. Devolve quantas
      mudaram. */
   function renomearReferencia(ficha, antiga, nova) {
     var mudou = 0;
@@ -1658,13 +1669,15 @@
   }
 
   /* As perícias, os padrões e os outros atributos cuja fórmula (ou regra)
-     cita um atributo, pela sigla ou pelo nome. */
+     cita um atributo — a referência que VALE ele, pela sigla ou pelo nome:
+     com a sigla repetida, a de outro não conta. */
   function formulasQueUsam(ficha, atributo) {
-    var chaves = [U.chaveDeBusca(atributo.sigla), U.chaveDeBusca(atributo.nome)];
+    var nomes = T.nomesDe(ficha);
     return T.formulas(ficha).filter(function (x) {
       if (x.dono.id === atributo.id) return false;
-      var l = D.lerFormula(x.onde[x.chave]);
-      return l.ok && l.referencias.some(function (r) { return chaves.indexOf(U.chaveDeBusca(r)) >= 0; });
+      var cita = false;
+      D.mapearReferencias(x.onde[x.chave], function (n) { var d = T.donoDe(nomes, n); if (d && d.id === atributo.id) cita = true; return null; });
+      return cita;
     }).map(function (x) { return x.dono; }).filter(function (d, i, l) { return l.indexOf(d) === i; });
   }
 

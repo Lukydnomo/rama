@@ -1,0 +1,1089 @@
+/* =====================================================================
+   R.A.M.A. — Hora de Aventura · a ficha e a Mesa de Ooo
+   ---------------------------------------------------------------------
+   A plataforma cuida da INTERFACE; a obra, da ARTE.
+
+     A interface é a do R.A.M.A., sem repintar nada: superfícies, letra,
+     botões, campos, abas, janelas e estados vêm dos componentes comuns
+     (css/componentes.css, css/ficha.css e as camadas Modern20) e dos
+     tokens do tema. Esta folha só ORGANIZA: onde cada parte fica, o que
+     é linha, o que é grupo, o que muda de tamanho. O que é próprio do
+     Modern20 está em css/modern20/hda.css.
+
+     A arte é a do livro (docs/HDA.md, "De onde vem a arte") e só existe
+     com .hda-tema: o retrato na nuvem da folha, os emblemas dourados dos
+     atributos, os corações, o escudo e a medalha, as cenas das cartas
+     de estado, o logotipo — e a letra da folha, em nome próprio e em
+     título de momento, nunca em regra, número de conta ou controle.
+
+   Com data-hda-apresentacao="rama" a raiz é .hda-rama: a MESMA
+   organização, sem uma peça de arte.
+
+   Como decidir (docs/INTERFACE.md, "Hora de Aventura"): caixa só para o
+   que se separa do resto; o que pertence ao mesmo grupo é lista com
+   linha fina; o que não se aperta não parece botão; o que está escolhido
+   usa a seleção da interface; o dourado é a assinatura do sistema e fica
+   no que é da obra, no que decide agora e nos magníficos.
+   ===================================================================== */
+
+@font-face {
+  font-family: "Walter Turncoat";
+  src: url("../assets/fonts/WalterTurncoat-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  /* 16px na escala da pessoa: o rem do site muda com a interface. */
+  --hf-u: calc(16px * var(--escala));
+  --hf-linha: var(--cor-traco-fraca);
+  /* O realce do sistema. Sem a arte, é o aviso da casa. */
+  --hf-ouro: var(--cor-aviso);
+  --hf-ouro-tinta: var(--cor-fundo);
+  --hf-ouro-letra: var(--cor-aviso);
+  /* O papel das peças da folha (os dados que contam). */
+  --hf-papel: var(--fundo-superficie-2);
+  --hf-papel-tinta: var(--cor-texto);
+  --hf-papel-borda: var(--cor-traco-forte);
+  /* A letra de nome próprio. */
+  --hf-letra: var(--fonte-corpo);
+  --hf-letra-peso: 700;
+  /* A escolha marcada: a mesma do seletor Normal/Edição. */
+  --hf-marcado: var(--fundo-selecao);
+  --hf-marcado-tinta: var(--cor-selecao-texto);
+  --hf-marcado-borda: var(--cor-traco-forte);
+  --hf-canto: var(--raio);
+}
+.hda-tema {
+  --hf-ouro: #dbaa44;
+  --hf-ouro-tinta: #1c1503;
+  --hf-ouro-letra: #7d5506;
+  --hf-papel: #f5eacb;
+  --hf-papel-tinta: #2b1f0a;
+  --hf-papel-borda: #b98527;
+  --hf-letra: "Walter Turncoat", var(--fonte-corpo);
+  --hf-letra-peso: 400;
+}
+:root[data-tema="escuro"] .hda-tema { --hf-ouro-letra: #e3b758; }
+
+/* ---------------------------------------------------------------
+   A ARTE DO LIVRO
+   --------------------------------------------------------------- */
+.hda-emblema { position: relative; flex: none; display: inline-grid; place-items: center; width: var(--lado, 3em); height: var(--lado, 3em); }
+.hda-emblema__arte { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.hda-emblema__valor { position: relative; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(var(--lado, 3em) * .44); line-height: 1; }
+.hda-tema .hda-emblema__valor { color: #2b1f0a; }
+/* O miolo de cada desenho não é o centro da caixa: o número acompanha. */
+.hda-tema [data-atributo="jeitinho"] > .hda-emblema__valor { top: 11%; }
+.hda-tema [data-atributo="confusao"] > .hda-emblema__valor { top: -5%; }
+.hda-tema [data-atributo="musculos"] > .hda-emblema__valor { top: 10%; }
+.hda-tema [data-atributo="cachola"] > .hda-emblema__valor { top: 1%; }
+.hda-tema [data-atributo="contatos"] > .hda-emblema__valor { top: 3%; }
+.hda-tema [data-atributo="esperteza"] > .hda-emblema__valor { top: 14%; font-size: calc(var(--lado, 3em) * .4); }
+.hda-tema [data-atributo="falastrice"] > .hda-emblema__valor { left: 1%; font-size: calc(var(--lado, 3em) * .4); }
+.hda-tema [data-atributo="maneirice"] > .hda-emblema__valor { top: 5%; font-size: calc(var(--lado, 3em) * .38); }
+.hda-tema [data-atributo="teimosia"] > .hda-emblema__valor { top: 16%; }
+.hda-rama .hda-emblema { border: 2px solid var(--cor-traco-forte); border-radius: 50%; }
+
+.hda-glifo { flex: none; display: inline-block; width: 1.4em; height: 1.4em; background: currentColor; -webkit-mask: var(--glifo) center / contain no-repeat; mask: var(--glifo) center / contain no-repeat; }
+.hda-glifo[data-atributo="jeitinho"] { --glifo: url("../assets/hda/glifos/jeitinho.svg"); }
+.hda-glifo[data-atributo="confusao"] { --glifo: url("../assets/hda/glifos/confusao.svg"); }
+.hda-glifo[data-atributo="musculos"] { --glifo: url("../assets/hda/glifos/musculos.svg"); }
+.hda-glifo[data-atributo="cachola"] { --glifo: url("../assets/hda/glifos/cachola.svg"); }
+.hda-glifo[data-atributo="contatos"] { --glifo: url("../assets/hda/glifos/contatos.svg"); }
+.hda-glifo[data-atributo="esperteza"] { --glifo: url("../assets/hda/glifos/esperteza.svg"); }
+.hda-glifo[data-atributo="falastrice"] { --glifo: url("../assets/hda/glifos/falastrice.svg"); }
+.hda-glifo[data-atributo="maneirice"] { --glifo: url("../assets/hda/glifos/maneirice.svg"); }
+.hda-glifo[data-atributo="teimosia"] { --glifo: url("../assets/hda/glifos/teimosia.svg"); }
+
+/* A cena de uma carta de estado, no recorte largo em que o livro a traz. */
+.hda-cena { flex: none; width: 3.5em; aspect-ratio: 7 / 4; object-fit: cover; border-radius: var(--hf-canto); }
+
+.hda-coracoes { display: inline-flex; align-items: center; gap: var(--e2); max-width: 100%; }
+.hda-coracoes__fila { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.hda-coracao { width: 1.4em; height: 1.4em; object-fit: contain; }
+.hda-coracoes__conta { font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.hda-coracoes--derrotado .hda-coracoes__conta::after { content: " · fora"; font-weight: 400; }
+
+/* ---------------------------------------------------------------
+   PEÇAS COMUNS
+   --------------------------------------------------------------- */
+.hda-secao, .hda-topo-ficha, .hda-mesa { font-size: var(--texto-base); line-height: var(--altura-linha); color: var(--cor-texto); }
+.hda-secao { display: flex; flex-direction: column; gap: var(--e5); min-width: 0; }
+.hda-secao p, .hda-topo-ficha p { overflow-wrap: break-word; }
+.hda-dica { margin: 0; font-size: var(--texto-base); color: var(--cor-texto-3); overflow-wrap: break-word; }
+.hda-vazio { margin: 0; color: var(--cor-texto-3); }
+.hda-nada { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e4); }
+
+.hda-titulo-secao { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e1) var(--e3); margin: 0; }
+.hda-titulo-secao__texto { flex: 1 1 auto; margin: 0; font-size: var(--texto-medio); font-weight: 700; line-height: 1.3; }
+.hda-titulo-secao > .hda-dica { flex: 1 1 100%; }
+
+/* O corpo de um painel: grupos separados por espaço; quem é lista tem
+   linha fina entre os itens. */
+.hda-corpo { display: flex; flex-direction: column; gap: var(--e4); min-width: 0; }
+
+/* Escolher (uma entre várias, ou liga/desliga): só aqui há contorno em
+   volta de cada opção, e a marcada usa a seleção da interface. */
+.hda-escolhas { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.hda-escolhas--grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11em), 1fr)); }
+.hda-chip {
+  display: inline-flex; align-items: center; gap: var(--e2); min-width: 0; max-width: 100%; min-height: var(--alvo-toque); padding: var(--e1) var(--e3);
+  font: inherit; line-height: 1.3; text-align: left; color: var(--cor-texto); background: transparent;
+  border: var(--borda) solid var(--cor-traco-media); border-radius: var(--hf-canto); cursor: pointer;
+  transition: background-color var(--tempo-seco), border-color var(--tempo-seco);
+}
+.hda-chip:hover:not(:disabled) { background: var(--fundo-superficie-2); }
+.hda-chip[aria-pressed="true"], .hda-chip[aria-pressed="true"]:hover:not(:disabled) { color: var(--hf-marcado-tinta); background: var(--hf-marcado); border-color: var(--hf-marcado-borda); }
+.hda-chip:focus-visible, .hda-lista-linha:focus-visible, .hda-atributo-jogo:focus-visible, .hda-recurso-jogo:focus-visible, .hda-carta:focus-visible, .hda-nivel__opcao:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.hda-chip:disabled { color: var(--cor-texto-3); border-color: var(--hf-linha); cursor: not-allowed; }
+.hda-chip > span { min-width: 0; overflow-wrap: break-word; }
+.hda-chip .hda-dica { color: inherit; opacity: .8; }
+.hda-chip--largo { width: 100%; }
+.hda-chip__marca { flex: none; display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border: var(--borda) solid currentColor; border-radius: 2px; font-weight: 700; line-height: 1; }
+.hda-chip__numero { flex: none; min-width: 1em; font-size: var(--texto-medio); font-weight: 700; line-height: 1; text-align: center; }
+.hda-chip__motivo { display: block; font-size: var(--texto-mini); font-family: var(--fonte-mini); }
+
+.hda-passo-mini { display: inline-flex; align-items: center; flex-wrap: wrap; }
+.hda-passo-mini__rotulo { margin-right: var(--e2); color: var(--cor-texto-2); }
+.hda-passo-mini__bt { width: var(--alvo-toque); height: var(--alvo-toque); padding: 0; font: 700 var(--texto-medio)/1 var(--fonte-corpo); color: var(--cor-texto); background: transparent; border: var(--borda) solid var(--cor-traco-media); border-radius: var(--hf-canto); cursor: pointer; }
+.hda-passo-mini__bt:hover:not(:disabled) { background: var(--fundo-superficie-2); }
+.hda-passo-mini__bt:disabled { color: var(--cor-texto-3); border-color: var(--hf-linha); cursor: not-allowed; }
+.hda-passo-mini__valor { min-width: 2.4em; text-align: center; font-size: var(--texto-medio); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.hda-campo { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
+.hda-campo__rotulo { font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-2); letter-spacing: var(--espaco-letra); }
+.hda-campo__entrada { width: 100%; min-height: var(--alvo-toque); padding: var(--e2) var(--e3); font: inherit; font-size: max(16px, var(--texto-base)); color: var(--cor-texto); background: var(--cor-campo); border: var(--borda) solid var(--cor-traco-media); border-radius: var(--hf-canto); }
+@media (hover: hover) and (pointer: fine) { .hda-campo__entrada { font-size: var(--texto-base); } }
+.hda-campo__entrada::placeholder { color: var(--cor-texto-3); }
+textarea.hda-campo__entrada { resize: vertical; line-height: 1.6; }
+.hda-grupo-escolha { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--e2); }
+.hda-grupo-escolha > legend { padding: 0; margin-bottom: var(--e2); font-weight: 700; }
+
+/* Uma linha que faz alguma coisa: o nome, o que esclarece e a seta. */
+.hda-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: var(--borda) solid var(--hf-linha); }
+.hda-lista-linha {
+  display: flex; align-items: center; gap: var(--e1) var(--e3); width: 100%; min-height: calc(var(--alvo-toque) + 4px); padding: var(--e2) var(--e1);
+  font: inherit; line-height: 1.35; text-align: left; color: var(--cor-texto); background: transparent; border: 0; border-radius: 0; cursor: pointer;
+}
+.hda-lista > * { border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-lista-linha:hover:not(:disabled) { background: var(--fundo-superficie-2); }
+.hda-lista-linha:disabled { color: var(--cor-texto-3); cursor: not-allowed; }
+.hda-lista-linha > span { min-width: 0; overflow-wrap: break-word; }
+.hda-lista-linha__nome { font-weight: 700; }
+.hda-lista-linha__info { color: var(--cor-texto-3); }
+.hda-lista-linha:not(:disabled)::after { content: ""; flex: none; width: .5em; height: .5em; margin: 0 var(--e2) 0 auto; border: solid var(--cor-texto-3); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+
+/* ---------------------------------------------------------------
+   A BARRA DA FICHA E AS ABAS: as da casa
+   ---------------------------------------------------------------
+   Duas diferenças de organização, nas duas apresentações: o nome está
+   grande logo abaixo, então a barra só passa a dizê-lo quando ele sai da
+   tela (data-rolou, posto por js/hda/telas/ficha-hda.js); e as abas
+   acompanham a leitura.
+   --------------------------------------------------------------- */
+.ficha[data-sistema="hda"]:not([data-rolou]) .ficha-topo__nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ficha[data-sistema="hda"] .ficha-topo__identidade { position: relative; }
+/* Já com a altura de quando o nome entra: a página não pula na rolagem. */
+@media (min-width: 641px) { .ficha[data-sistema="hda"] .ficha-topo__identidade { min-height: calc(3 * var(--hf-u)); justify-content: center; } }
+/* A assinatura: o logotipo da edição, no lugar em que a barra diz o que
+   é esta ficha. */
+.ficha.hda-tema .ficha-topo__identidade { padding-left: calc(5.6 * var(--hf-u)); justify-content: center; }
+@media (max-width: 640px) { .ficha.hda-tema .ficha-topo__identidade { min-height: calc(2.5 * var(--hf-u)); } }
+.ficha.hda-tema .ficha-topo__identidade::before { content: ""; position: absolute; left: 0; top: 50%; width: calc(5 * var(--hf-u)); height: calc(2.4 * var(--hf-u)); transform: translateY(-50%); background: url("../assets/hda/ficha/logo.webp") 0 50% / contain no-repeat; }
+
+.ficha[data-sistema="hda"] .ficha-abas { container: hda-abas / inline-size; font-size: var(--hf-u); position: relative; z-index: 4; background: var(--cor-fundo); }
+.ficha[data-sistema="hda"] .r-aba__curto { display: none; }
+@container hda-abas (max-width: 60em) {
+  .r-aba .r-aba__longo { display: none; }
+  .ficha[data-sistema="hda"] .r-aba .r-aba__curto { display: inline; }
+}
+/* No celular as seis cabem numa fileira: nada escondido de lado. */
+@container hda-abas (max-width: 34em) {
+  .ficha[data-sistema="hda"] .ficha-abas .r-aba { flex: 1 1 auto; padding-inline: 2px; letter-spacing: 0; text-align: center; }
+  .ficha[data-sistema="hda"] .ficha-abas .r-aba--novo-grupo { margin-left: 0; }
+  .ficha[data-sistema="hda"] .ficha-abas .r-aba--novo-grupo::before { content: none; }
+}
+@media (max-width: 640px) { .ficha[data-sistema="hda"] .ficha-abas { gap: 0; overflow: visible; flex-wrap: wrap; } }
+@container hda-abas (max-width: 16em) { .ficha[data-sistema="hda"] .ficha-abas .r-aba { flex-basis: 32%; } }
+@media (min-height: 560px) {
+  /* Acima de 120% de letra elas não grudam: o recuo as deixa passar. */
+  .ficha[data-sistema="hda"] .ficha-abas { position: sticky; top: calc(var(--hf-barra, 0px) - max(0px, (var(--escala) - 1.2) * 4000px)); }
+}
+
+/* Celular: a barra tem duas linhas. A de cima (voltar, o que é a ficha)
+   sai com a rolagem; a de baixo (salvamento, modo e menu) fica. */
+@media (max-width: 640px) {
+  .ficha[data-sistema="hda"] .ficha-topo { top: calc(-1 * var(--hf-recolhe, 0px)); }
+  /* A linha do nome sai com a rolagem: se ele entrasse nela nessa hora,
+     a página pularia debaixo do dedo sem mostrar nada. */
+  .ficha[data-sistema="hda"][data-rolou] .ficha-topo__nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ficha[data-sistema="hda"] .ficha-topo__faixa { padding: var(--e2) 0; gap: var(--e2); flex-wrap: wrap; }
+  .ficha[data-sistema="hda"] .ficha-topo__identidade { flex: 1 1 0; }
+  .ficha[data-sistema="hda"] .ficha-topo__ferramentas { font-size: var(--hf-u); }
+}
+/* Salvamento, modo e menu numa linha só quando cabem de verdade; senão
+   vale a regra do site (o selo do salvamento na linha de cima). */
+@container ferramentas-da-ficha (min-width: 17em) and (max-width: 40em) {
+  .ficha[data-sistema="hda"] .ficha-topo__ferramentas > .r-estado { flex: 0 1 auto; max-width: max-content; }
+  .ficha[data-sistema="hda"] .ficha-topo__ferramentas > .modo { margin: 0 0 0 auto; }
+}
+/* Nem assim: enquanto corre bem, o selo divide a linha de cima com o
+   logotipo, no lugar do número do registro. Uma falha (sem conexão,
+   recusa, conflito, sessão expirada) volta a ter a própria linha, na
+   parte da barra que fica à vista. */
+@media (max-width: 640px) { .ficha[data-sistema="hda"] .ficha-topo__identidade { container: hda-identidade / inline-size; font-size: var(--hf-u); } }
+/* Os dois pontos são aquele em que o selo sobe (17em nas ferramentas,
+   abaixo), descontados o botão de voltar e, com o tema, o logotipo. */
+@container hda-identidade (max-width: calc(17em - 44px)) {
+  .ficha[data-sistema="hda"]:not(.hda-tema) .ficha-topo__meta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container hda-identidade (max-width: calc(11.5em - 46px)) {
+  .ficha.hda-tema .ficha-topo__meta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* Onde a barra não fica presa (tela baixa, teclado aberto), a falha ao
+   salvar fica por ela: é o que não pode sair da vista. */
+@media (max-width: 560px) and (max-height: 640px), (max-height: 480px) {
+  .ficha[data-sistema="hda"] .ficha-topo__ferramentas > .r-estado:is([data-estado="offline"], [data-estado="erro"], [data-estado="conflito"], [data-estado="expirado"]) {
+    position: fixed; z-index: var(--z-cabecalho); left: var(--e2); bottom: var(--e2); max-width: calc(100vw - 2 * var(--e2)); background: var(--cor-fundo);
+  }
+}
+@media (max-width: 640px) {
+  .ficha[data-sistema="hda"] .ficha-topo__ferramentas { position: relative; }
+  /* O seletor de modo está logo acima, preso à tela: a faixa não repete
+     o botão de sair. */
+  .ficha[data-sistema="hda"] .ficha__aviso-edicao { padding-block: var(--e1); }
+  .ficha[data-sistema="hda"] .ficha__aviso-edicao > .r-botao { display: none; }
+}
+@container ferramentas-da-ficha (max-width: 17em) {
+  .ficha[data-sistema="hda"] .ficha-topo__ferramentas > .r-estado:is([data-estado="salvo"], [data-estado="salvando"], [data-estado="pendente"], [data-estado="carregando"]) {
+    position: absolute; right: 0; bottom: calc(100% + var(--e2) + .4 * var(--hf-u)); width: min-content; white-space: normal;
+  }
+}
+
+/* A decisão que espera, quando a faixa dela ficou lá em cima: é da
+   barra, nunca por cima do texto que se está lendo. */
+.hda-chamado {
+  flex: none; display: inline-flex; align-items: center; gap: var(--e2); min-height: 32px; padding: var(--e1) var(--e3);
+  font: inherit; font-size: var(--texto-base); font-weight: 700; line-height: 1.2; text-align: left; color: var(--hf-ouro-tinta); background: var(--hf-ouro); border: 0; border-radius: var(--hf-canto); cursor: pointer;
+}
+.hda-chamado::after { content: ""; width: .5em; height: .5em; margin-left: auto; border: solid currentColor; border-width: 2px 0 0 2px; transform: translateY(25%) rotate(45deg); }
+.hda-chamado:hover { filter: brightness(1.08); }
+.hda-chamado:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+@media (max-width: 640px) { .hda-chamado { position: absolute; inset-inline: 0; top: calc(100% + var(--hf-abas, 0px)); min-height: var(--alvo-toque); border-radius: 0; } }
+/* Onde a barra não fica presa (tela baixa), o aviso fica por ela. */
+@media (max-width: 560px) and (max-height: 640px), (max-height: 480px) { .hda-chamado { position: fixed; z-index: var(--z-cabecalho); inset-inline: 0; top: 0; min-height: var(--alvo-toque); border-radius: 0; } }
+
+/* ---------------------------------------------------------------
+   O TOPO: quem é, como está, onde a mesa está
+   --------------------------------------------------------------- */
+.hda-topo-ficha { display: flex; flex-direction: column; gap: var(--e4); container: hda-topo / inline-size; font-size: var(--hf-u); }
+.hda-topo-ficha > * { font-size: var(--texto-base); }
+.hda-heroi {
+  display: grid; align-items: center; gap: var(--e3) var(--e5);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "retrato id estado" "retrato id mesa" "gaveta gaveta gaveta";
+}
+/* Em combate, a vez e o turno têm a linha inteira. */
+.hda-heroi:has(> .hda-heroi__mesa--combate) { grid-template-areas: "retrato id estado" "gaveta gaveta gaveta" "mesa mesa mesa"; }
+
+/* O retrato. */
+.hda-heroi__retrato { grid-area: retrato; position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--e2); }
+.hda-retrato { --larg: calc(104px * min(var(--escala), 1.3)); position: relative; display: block; width: var(--larg); aspect-ratio: 1; padding: 0; font: inherit; color: var(--cor-texto); background: none; border: 0; }
+.hda-retrato__foto { position: absolute; inset: 0; display: grid; place-items: center; background: var(--fundo-superficie-2); }
+.hda-retrato__foto img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
+.hda-retrato__iniciais { font-size: calc(var(--larg) * .3); font-weight: 700; line-height: 1; color: var(--cor-texto-2); }
+.hda-rama .hda-retrato { border: var(--borda) solid var(--hf-linha); }
+.hda-tema { --larg-nuvem: calc(168px * min(var(--escala), 1.25)); }
+.hda-tema .hda-retrato { --larg: var(--larg-nuvem); aspect-ratio: 242.8 / 191.4; }
+.hda-tema .hda-retrato__foto { -webkit-mask: url("../assets/hda/glifos/nuvem.svg") center / 100% 100% no-repeat; mask: url("../assets/hda/glifos/nuvem.svg") center / 100% 100% no-repeat; }
+.hda-tema .hda-retrato__iniciais { font-size: calc(var(--larg) * .2); }
+.hda-retrato__nuvem { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+button.hda-retrato { cursor: zoom-in; }
+button.hda-retrato:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 3px; }
+.hda-heroi__jake { position: absolute; left: 0; top: calc(var(--larg-nuvem) * .5); width: calc(var(--larg-nuvem) * .38); height: auto; pointer-events: none; }
+.hda-heroi__retratos { position: relative; z-index: 1; }
+
+.hda-heroi__id { grid-area: id; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--e1); }
+.hda-heroi__nome { margin: 0; max-width: 100%; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(2 * var(--hf-u)); line-height: 1.1; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; }
+.hda-tema .hda-heroi__nome { font-size: calc(2.6 * var(--hf-u)); }
+.hda-heroi .hda-heroi__nome[data-comprido] { font-size: calc(1.8 * var(--hf-u)); }
+@container hda-topo (max-width: 84em) { .hda-tema .hda-heroi__nome { font-size: calc(2.25 * var(--hf-u)); } }
+.hda-heroi__tipo { margin: 0; color: var(--cor-texto-2); }
+.hda-heroi__conceito { margin: 0; max-width: 64ch; }
+button.hda-heroi__conceito { position: relative; padding: 0; font: inherit; line-height: inherit; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; }
+button.hda-heroi__conceito::after { content: ""; position: absolute; inset: -6px 0; }
+.hda-heroi__conceito-mais { margin-left: .5em; white-space: nowrap; color: var(--cor-texto-2); text-decoration: underline; text-underline-offset: 3px; }
+.hda-heroi__defeito { position: relative; padding: 0; font: inherit; line-height: inherit; text-align: left; color: var(--cor-texto-2); background: none; border: 0; cursor: pointer; }
+.hda-heroi__defeito::after { content: ""; position: absolute; inset: -8px 0; }
+.hda-heroi__defeito-texto { text-decoration: underline; text-decoration-color: var(--cor-texto-3); text-underline-offset: 3px; }
+.hda-heroi__defeito-rotulo { color: var(--cor-texto-3); }
+.hda-heroi__defeito:hover { color: var(--cor-texto); }
+.hda-heroi__defeito:focus-visible, .hda-heroi__conceito:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 4px; }
+
+/* Os recursos: um conjunto só, separado por linhas finas. */
+.hda-heroi__estado { grid-area: estado; align-self: end; display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
+.hda-recursos { display: flex; align-items: stretch; }
+.hda-recurso-jogo {
+  position: relative; display: grid; grid-template-columns: auto auto; grid-template-areas: "arte valor" "arte rotulo"; align-content: center; justify-content: start; gap: var(--e1) var(--e3);
+  min-height: calc(3.6 * var(--hf-u)); padding: var(--e2) var(--e5); font: inherit; text-align: left; color: var(--cor-texto); background: none; border: 0; border-left: var(--borda) solid var(--hf-linha); cursor: pointer;
+}
+.hda-recurso-jogo:hover { background: var(--fundo-superficie-2); }
+.hda-recurso-jogo:hover .hda-recurso-jogo__rotulo { color: var(--cor-texto); }
+.hda-recurso-jogo[aria-expanded="true"] { background: var(--fundo-superficie-2); box-shadow: inset 0 -2px 0 var(--cor-traco-forte); }
+.hda-recurso-jogo > .hda-coracoes__fila, .hda-recurso-jogo__arte { grid-area: arte; align-self: center; }
+.hda-recurso-jogo > .hda-coracoes__fila { max-width: calc(4 * 2 * var(--hf-u) + 8px); }
+.hda-recurso-jogo .hda-coracao { width: calc(1.9 * var(--hf-u)); height: calc(1.9 * var(--hf-u)); }
+.hda-recurso-jogo__arte { width: calc(2.6 * var(--hf-u)); height: calc(2.8 * var(--hf-u)); object-fit: contain; }
+.hda-recurso-jogo__valor { grid-area: valor; align-self: end; font-size: var(--texto-numero); font-weight: 700; line-height: .9; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hda-recurso-jogo__valor small { font-size: .55em; font-weight: 400; color: var(--cor-texto-3); }
+.hda-recurso-jogo__rotulo { grid-area: rotulo; font-family: var(--fonte-mini); font-size: var(--texto-mini); letter-spacing: var(--espaco-letra); line-height: 1.2; color: var(--cor-texto-2); white-space: nowrap; }
+.hda-recurso-jogo__curto { display: none; }
+.hda-recurso-jogo--critico .hda-recurso-jogo__valor { color: var(--cor-erro); }
+
+/* Muitos estados quebram na largura dos recursos: sem isto, uma fila deles
+   alargava a coluna e espremia o nome. */
+.hda-estados-topo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); padding-left: var(--e5); width: 0; min-width: 100%; }
+.hda-estados-topo__conta { display: inline-flex; align-items: center; gap: var(--e2); min-height: 32px; padding: 0; font-family: var(--fonte-mini); font-size: var(--texto-mini); letter-spacing: var(--espaco-letra); color: var(--cor-texto-2); background: none; border: 0; cursor: pointer; }
+.hda-estados-topo__conta > span:first-child { text-decoration: underline; text-decoration-color: var(--cor-texto-3); text-underline-offset: 3px; }
+.hda-estados-topo__conta:hover { color: var(--cor-texto); }
+.hda-estados-topo__conta:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.hda-estados-topo__numero { font-family: var(--fonte-corpo); font-size: var(--texto-base); font-weight: 700; color: var(--cor-texto); }
+.hda-estados-topo__vazio { color: var(--cor-texto-3); }
+.hda-carta { display: inline-flex; align-items: center; gap: var(--e2); min-height: 32px; padding: 0 var(--e3) 0 0; font: inherit; font-weight: 700; line-height: 1.2; text-align: left; color: var(--cor-texto); background: var(--fundo-superficie-2); border: 0; border-radius: var(--hf-canto); overflow: hidden; cursor: pointer; }
+.hda-carta > .hda-cena { align-self: stretch; width: 4em; height: auto; min-height: 32px; aspect-ratio: auto; border-radius: 0; }
+.hda-carta > .hda-carta__nome:first-child { padding-left: var(--e3); }
+.hda-carta:hover { background: var(--cor-superficie-3); }
+.hda-carta--suspensa { font-weight: 400; color: var(--cor-texto-3); }
+.hda-carta--suspensa > .hda-cena { opacity: .45; }
+@media (pointer: coarse) {
+  .hda-carta, .hda-estados-topo__conta, .ficha[data-sistema="hda"] .hda-heroi__teste { min-height: var(--alvo-toque); }
+  /* No jogo se toca depressa: o botão pequeno do site cresce aqui. */
+  :is(.ficha[data-sistema="hda"], .hda-mesa, .hda-tema.r-modal, .hda-rama.r-modal) .r-botao--mini { min-height: 38px; }
+}
+
+/* A gaveta de um recurso, abaixo dele. */
+.hda-gaveta { grid-area: gaveta; position: relative; padding: var(--e4); padding-right: calc(var(--alvo-toque) + var(--e3)); background: var(--fundo-superficie); border: var(--borda) solid var(--cor-traco-media); border-radius: var(--hf-canto); }
+.hda-gaveta__fechar { position: absolute; top: 0; right: 0; width: var(--alvo-toque); height: var(--alvo-toque); font-size: calc(1.4 * var(--hf-u)); line-height: 1; color: var(--cor-texto-2); background: none; border: 0; cursor: pointer; }
+.hda-gaveta__fechar:hover { color: var(--cor-texto); }
+.hda-gaveta__fechar:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -3px; }
+.hda-gaveta__corpo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e3); }
+.hda-gaveta__corpo > * { max-width: 100%; }
+.hda-gaveta__titulo { margin: 0; font-weight: 700; }
+.hda-gaveta__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); }
+.hda-estados-detalhe { list-style: none; margin: 0; padding: 0; width: 100%; border-top: var(--borda) solid var(--hf-linha); }
+.hda-estado-detalhe { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--e4); align-items: center; padding: var(--e3) 0; border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-estado-detalhe > .hda-cena { grid-row: 1 / span 2; width: calc(6.5 * var(--hf-u)); }
+.hda-estado-detalhe__nome, .hda-estado-detalhe > .hda-dica { grid-column: 2; margin: 0; }
+.hda-estado-detalhe__nome { display: flex; flex-wrap: wrap; gap: 0 var(--e2); align-items: baseline; }
+.hda-estado-detalhe > .r-botao { grid-column: 3; grid-row: 1 / span 2; }
+.hda-estado-detalhe--suspenso { color: var(--cor-texto-3); }
+
+/* A mesa: uma linha. Na vez da personagem, ela chama. */
+.hda-heroi__mesa { grid-area: mesa; align-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e4); padding-left: var(--e5); color: var(--cor-texto-3); }
+.hda-heroi__mesa--combate { padding: var(--e3) 0 0; border-top: var(--borda) solid var(--hf-linha); color: var(--cor-texto-2); }
+.hda-heroi__mesa-texto { flex: 1 1 auto; margin: 0; }
+.hda-heroi__mesa-texto > span { white-space: nowrap; }
+.hda-heroi__mesa-texto > * + *::before { content: " · "; color: var(--cor-texto-3); font-weight: 400; }
+.hda-heroi__mesa-orcamento { flex: 1 1 calc(14 * var(--hf-u)); margin: 0; }
+.hda-heroi__agir { display: flex; flex-wrap: wrap; gap: var(--e2); margin-left: auto; }
+.hda-heroi__agir:empty { display: none; }
+.hda-heroi__mesa--combate .hda-heroi__mesa-texto strong { font-size: var(--texto-medio); color: var(--cor-texto); }
+.hda-heroi__mesa--minha-vez { border-top: 2px solid var(--hf-ouro); }
+.hda-heroi__mesa--minha-vez .hda-heroi__mesa-texto strong { font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.35 * var(--hf-u)); color: var(--hf-ouro-letra); }
+
+/* Nome comprido ao lado dos recursos já não cabe inteiro aqui: eles descem
+   antes, e as palavras ficam inteiras. */
+@container hda-topo (min-width: 58.01em) and (max-width: 68em) {
+  .hda-heroi:has(.hda-heroi__nome[data-comprido]), .hda-heroi:has(.hda-heroi__nome[data-comprido]):has(> .hda-heroi__mesa--combate) { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "retrato id" "estado estado" "gaveta gaveta" "mesa mesa"; }
+  .hda-heroi:has(.hda-heroi__nome[data-comprido]) > .hda-heroi__estado { padding-top: var(--e2); border-top: var(--borda) solid var(--hf-linha); }
+  .hda-heroi:has(.hda-heroi__nome[data-comprido]) .hda-recurso-jogo:first-child { border-left: 0; padding-left: var(--e2); }
+  .hda-heroi:has(.hda-heroi__nome[data-comprido]) :is(.hda-estados-topo, .hda-heroi__mesa) { padding-left: 0; }
+}
+@container hda-topo (max-width: 58em) {
+  .hda-heroi, .hda-heroi:has(> .hda-heroi__mesa--combate) { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "retrato id" "estado estado" "gaveta gaveta" "mesa mesa"; }
+  .hda-heroi__estado { flex-flow: row wrap; align-items: center; gap: var(--e3) var(--e5); padding-block: var(--e2); border-block: var(--borda) solid var(--hf-linha); }
+  .hda-recurso-jogo:first-child { border-left: 0; padding-left: var(--e2); }
+  .hda-estados-topo { flex: 1 1 auto; padding-left: 0; width: auto; min-width: 0; }
+  .hda-heroi__mesa { align-self: center; padding: 0; border-top: 0; }
+  .hda-heroi__mesa--minha-vez { padding-top: var(--e2); }
+}
+@container hda-topo (max-width: 36em) {
+  /* O nome ao lado do retrato; o conceito e o defeito, na largura toda. */
+  .hda-heroi, .hda-heroi:has(> .hda-heroi__mesa--combate) { gap: var(--e1) var(--e3); grid-template-areas: "retrato nome" "retrato tipo" "conceito conceito" "defeito defeito" "estado estado" "gaveta gaveta" "mesa mesa"; }
+  .hda-heroi__id { display: contents; }
+  .hda-heroi__nome { grid-area: nome; align-self: end; }
+  .hda-heroi__tipo { grid-area: tipo; align-self: start; }
+  .hda-heroi__conceito { grid-area: conceito; }
+  .hda-heroi__defeito { grid-area: defeito; }
+  .hda-heroi__estado, .hda-heroi__mesa, .hda-gaveta { margin-top: var(--e1); }
+  .hda-retrato { --larg: calc(76px * min(var(--escala), 1.1)); }
+  .hda-tema .hda-heroi { --larg-nuvem: calc(116px * min(var(--escala), 1.1)); }
+  .hda-tema .hda-heroi__nome { font-size: calc(1.65 * var(--hf-u)); }
+  .hda-heroi__nome { font-size: calc(1.4 * var(--hf-u)); }
+  .hda-heroi .hda-heroi__nome[data-comprido] { font-size: calc(1.25 * var(--hf-u)); }
+  /* Em jogo, a frase cabe numa linha; "mais" abre o resto. */
+  .hda-heroi__conceito--longo[aria-expanded="false"] { display: flex; max-width: 100%; }
+  .hda-heroi__conceito--longo[aria-expanded="false"] .hda-heroi__conceito-texto { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .hda-heroi__conceito-mais { flex: none; }
+  .hda-carta > .hda-cena { width: 2.6em; }
+  .hda-carta { gap: var(--e1); padding-right: var(--e2); }
+  .hda-heroi__estado { gap: var(--e2); }
+  .hda-recursos { width: 100%; }
+  .hda-recurso-jogo { flex: 1 1 auto; justify-content: center; column-gap: var(--e2); padding: var(--e1) var(--e2); min-height: calc(3.2 * var(--hf-u)); }
+  .hda-recurso-jogo:first-child { padding-left: 0; }
+  .hda-recurso-jogo:last-child { padding-right: 0; }
+  .hda-recurso-jogo__valor { font-size: calc(var(--texto-numero) * .75); }
+  .hda-recurso-jogo__arte { width: calc(1.9 * var(--hf-u)); height: calc(2.1 * var(--hf-u)); }
+  .hda-recurso-jogo .hda-coracao { width: calc(1.9 * var(--hf-u)); height: calc(1.9 * var(--hf-u)); }
+  /* Apertado: um coração e a conta. A fila inteira está na gaveta. */
+  .hda-recurso-jogo .hda-coracao + .hda-coracao, .hda-recurso-jogo .hda-caixa + .hda-caixa { display: none; }
+  .hda-recurso-jogo__longo { display: none; }
+  .hda-recurso-jogo__curto { display: inline; }
+  .hda-estados-topo { flex-basis: 100%; padding-top: var(--e1); border-top: var(--borda) solid var(--hf-linha); }
+  .hda-heroi__mesa-longe { display: none; }
+  .hda-gaveta { padding: var(--e3); }
+  .hda-gaveta__titulo { padding-right: var(--alvo-toque); }
+  .hda-estado-detalhe { grid-template-columns: auto minmax(0, 1fr); }
+  .hda-estado-detalhe > .hda-cena { width: min(calc(5.6 * var(--hf-u)), 30cqw); }
+  .hda-estado-detalhe > .r-botao { grid-column: 2; grid-row: auto; justify-self: start; margin-top: var(--e2); }
+}
+@container hda-topo (max-width: 19em) {
+  .hda-tema .hda-heroi__nome { font-size: calc(1.28 * var(--hf-u)); }
+  .hda-heroi .hda-heroi__nome[data-comprido] { font-size: calc(1.05 * var(--hf-u)); }
+  /* A cena e o botão dividem a linha: o texto cede primeiro. */
+  .hda-heroi__mesa:not(.hda-heroi__mesa--combate) > .hda-heroi__mesa-texto { flex: 1 1 0; min-width: 5em; }
+  .hda-recurso-jogo { column-gap: var(--e1); }
+}
+@container hda-topo (max-width: 15.5em) {
+  /* Letra ampliada: o efeito usa a largura toda, abaixo da cena e do nome. */
+  .hda-estado-detalhe { gap: var(--e2) var(--e3); }
+  .hda-estado-detalhe > .hda-cena { grid-row: 1; }
+  .hda-estado-detalhe > .hda-dica, .hda-estado-detalhe > .r-botao { grid-column: 1 / -1; }
+  .hda-estado-detalhe > .r-botao { margin-top: 0; }
+  .hda-heroi__mesa:not(.hda-heroi__mesa--combate) > .hda-heroi__mesa-texto > span:not(.hda-heroi__mesa-longe) { display: block; }
+  .hda-heroi__mesa:not(.hda-heroi__mesa--combate) > .hda-heroi__mesa-texto > * + *::before { content: none; }
+  .hda-recurso-jogo { padding-inline: var(--e1); }
+  .hda-recurso-jogo__arte, .hda-recurso-jogo .hda-coracao { width: calc(1.4 * var(--hf-u)); height: calc(1.5 * var(--hf-u)); }
+}
+/* Letra muito ampliada em tela estreita. */
+@container hda-topo (max-width: 13em) {
+  .hda-heroi, .hda-heroi:has(> .hda-heroi__mesa--combate) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "retrato" "nome" "tipo" "conceito" "defeito" "estado" "gaveta" "mesa"; }
+  .hda-heroi__retrato { justify-self: start; }
+  /* O XP pode passar de linha: sem fios de coluna, que sobrariam no
+     começo da segunda. */
+  .hda-recursos { flex-wrap: wrap; }
+  .hda-recurso-jogo { justify-content: start; padding-inline: 0 var(--e2); border-left: 0; }
+}
+/* Em tela larga o painel de ação já está ao lado dos atributos. */
+@media (min-width: 960px) { .ficha:has(#aba-geral[aria-selected="true"]) .hda-heroi__teste { display: none; } }
+
+/* As decisões que esperam pela pessoa: num lugar só, em toda aba. */
+.hda-fita { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e3) var(--e4); background: var(--fundo-superficie); border: var(--borda) solid var(--hf-ouro); border-left-width: 4px; border-radius: var(--hf-canto); }
+.hda-fita__titulo { margin: 0; font-weight: 700; color: var(--hf-ouro-letra); }
+.hda-fita__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e2); }
+.hda-fita__item { display: flex; flex-direction: column; gap: var(--e3); scroll-margin-top: calc(var(--hf-topo, 60px) + var(--e3)); }
+.hda-fita__item + .hda-fita__item { padding-top: var(--e2); border-top: var(--borda) solid var(--hf-linha); }
+.hda-fita__linha { display: flex; align-items: center; gap: var(--e2) var(--e3); flex-wrap: wrap; }
+.hda-fita__texto { flex: 1 1 calc(12 * var(--hf-u)); min-width: 0; }
+
+.hda-aviso-criacao { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3) var(--e4); padding: var(--e3) var(--e4); background: var(--fundo-superficie); border: var(--borda) solid var(--hf-linha); border-radius: var(--hf-canto); }
+.hda-aviso-criacao > p { margin: 0; flex: 1 1 calc(18 * var(--hf-u)); }
+.hda-faixas { display: flex; flex-direction: column; gap: var(--e2); }
+
+/* ---------------------------------------------------------------
+   ABA AVENTURA: os atributos e o painel de ação
+   --------------------------------------------------------------- */
+.hda-jogo { display: grid; gap: var(--e5); grid-template-columns: minmax(0, 1fr); grid-template-areas: "atributos" "painel" "mesa"; }
+.hda-jogo__atributos { grid-area: atributos; min-width: 0; container: hda-atr / inline-size; font-size: var(--hf-u); }
+.hda-jogo__atributos > * { font-size: var(--texto-base); }
+.hda-jogo__painel { grid-area: painel; min-width: 0; }
+.hda-jogo__mesa { grid-area: mesa; min-width: 0; display: flex; flex-direction: column; gap: var(--e5); }
+@media (min-width: 960px) {
+  .hda-jogo { grid-template-columns: minmax(0, 1fr) minmax(calc(20 * var(--hf-u)), calc(27 * var(--hf-u))); grid-template-rows: auto 1fr; grid-template-areas: "atributos painel" "mesa painel"; align-items: start; }
+}
+
+.hda-atributo-jogo { font: inherit; text-align: left; color: var(--cor-texto); background: none; border: 0; cursor: pointer; min-width: 0; }
+.hda-atributo-jogo:hover { background: var(--fundo-superficie-2); }
+.hda-atributo-jogo[aria-pressed="true"] { background: var(--fundo-superficie-2); box-shadow: inset 0 -2px 0 var(--hf-ouro); }
+
+/* Em destaque: o emblema do livro com o número dentro. */
+.hda-destaques { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.hda-atributo-jogo--destaque { --lado: calc(5 * var(--hf-u)); display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: center; gap: 0 var(--e3); padding: var(--e2) var(--e3); }
+.hda-atributo-jogo--destaque + .hda-atributo-jogo--destaque { border-left: var(--borda) solid var(--hf-linha); }
+.hda-atributo-jogo--destaque > .hda-emblema { grid-row: 1 / span 3; }
+.hda-atributo-jogo--destaque > .hda-atributo-jogo__nome { align-self: end; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.25 * var(--hf-u)); line-height: 1.2; }
+.hda-atributo-jogo--destaque > :not(.hda-emblema) { grid-column: 2; }
+.hda-atributo-jogo__proezas { align-self: start; display: flex; flex-direction: column; color: var(--cor-texto-2); line-height: 1.4; }
+.hda-atributo-jogo__quantas { display: none; font-family: var(--fonte-mini); font-size: var(--texto-mini); line-height: 1.2; color: var(--cor-texto-3); }
+.hda-atributo-jogo__forma { color: var(--hf-ouro-letra); }
+
+/* Os outros: uma lista curta em colunas. */
+.hda-outros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--e5); margin-top: var(--e4); }
+.hda-atributo-jogo:not(.hda-atributo-jogo--destaque) { display: flex; align-items: center; gap: var(--e2); min-height: calc(var(--alvo-toque) + 2px); padding: var(--e1) var(--e2); border-top: var(--borda) solid var(--hf-linha); }
+.hda-outros .hda-glifo { color: var(--cor-texto-3); }
+.hda-outros .hda-atributo-jogo__nome { flex: 1 1 auto; min-width: 0; }
+.hda-atributo-jogo__valor { font-size: var(--texto-medio); font-weight: 700; font-variant-numeric: tabular-nums; }
+@container hda-atr (max-width: 44em) {
+  .hda-atributo-jogo--destaque { --lado: calc(4.2 * var(--hf-u)); padding-inline: var(--e2); }
+}
+/* Quatro lado a lado: o nome desce para baixo do emblema antes de ter
+   de quebrar no meio. */
+@container hda-atr (max-width: 56em) {
+  .hda-destaques:has(> :nth-child(4)) > .hda-atributo-jogo--destaque { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; justify-items: center; align-content: start; gap: var(--e1) 0; text-align: center; }
+  .hda-destaques:has(> :nth-child(4)) > * > .hda-atributo-jogo__proezas { align-self: start; }
+  .hda-destaques:has(> :nth-child(4)) > * > .hda-emblema { grid-row: auto; }
+  .hda-destaques:has(> :nth-child(4)) > * > :not(.hda-emblema) { grid-column: 1; }
+  .hda-destaques:has(> :nth-child(4)) .hda-atributo-jogo__proezas { align-items: center; }
+}
+/* Cinco pedem isso mais cedo; de seis em diante (a personagem já evoluiu
+   muito), eles ocupam mais de uma linha. */
+@container hda-atr (max-width: 74em) {
+  .hda-destaques:has(> :nth-child(5)) > .hda-atributo-jogo--destaque { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; justify-items: center; align-content: start; gap: var(--e1) 0; text-align: center; }
+  .hda-destaques:has(> :nth-child(5)) > * > .hda-atributo-jogo__proezas { align-self: start; align-items: center; }
+  .hda-destaques:has(> :nth-child(5)) > * > .hda-emblema { grid-row: auto; }
+  .hda-destaques:has(> :nth-child(5)) > * > :not(.hda-emblema) { grid-column: 1; }
+}
+.hda-destaques:has(> :nth-child(6)) { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(calc(8 * var(--hf-u)), 1fr)); row-gap: var(--e2); }
+/* Estreito: o emblema em cima do nome, como na folha. */
+@container hda-atr (max-width: 32em) {
+  .hda-destaques > .hda-atributo-jogo--destaque { --lado: calc(4.4 * var(--hf-u)); grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: var(--e1) 0; padding: var(--e2) 0; text-align: center; }
+  .hda-atributo-jogo--destaque > .hda-emblema { grid-row: auto; }
+  .hda-atributo-jogo--destaque > :not(.hda-emblema) { grid-column: 1; }
+  .hda-atributo-jogo--destaque > .hda-atributo-jogo__nome { font-size: calc(1.05 * var(--hf-u)); }
+  .hda-atributo-jogo__proezas { display: none; }
+  .hda-atributo-jogo__quantas { display: block; }
+  .hda-destaques:has(> :nth-child(4)) > .hda-atributo-jogo--destaque { --lado: calc(3.7 * var(--hf-u)); }
+  .hda-destaques:has(> :nth-child(4)) .hda-atributo-jogo__nome { font-size: calc(.86 * var(--hf-u)); }
+  .hda-outros { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--e4); margin-top: var(--e3); }
+  .hda-atributo-jogo:not(.hda-atributo-jogo--destaque) { padding-inline: 0; }
+}
+
+/* Quatro em destaque numa tela de celular: dois por linha, antes de os
+   nomes encostarem uns nos outros. O nome fica ao lado do emblema, e o
+   painel de ação continua perto. */
+@container hda-atr (max-width: 23em) {
+  .hda-destaques:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--e1); }
+  .hda-destaques:has(> :nth-child(4)) > .hda-atributo-jogo--destaque { --lado: calc(3.5 * var(--hf-u)); grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; justify-items: start; gap: 0 var(--e2); padding: var(--e1) 0 var(--e1) var(--e2); text-align: left; }
+  .hda-destaques:has(> :nth-child(4)) > * > .hda-emblema { grid-row: 1 / -1; }
+  .hda-destaques:has(> :nth-child(4)) > * > :not(.hda-emblema) { grid-column: 2; }
+  .hda-destaques:has(> :nth-child(4)) > * > .hda-atributo-jogo__nome { grid-row: 2; font-size: calc(.95 * var(--hf-u)); }
+  .hda-destaques:has(> :nth-child(4)) > * > .hda-atributo-jogo__quantas { grid-row: 3; }
+  .hda-destaques:has(> :nth-child(4)) > :nth-child(odd) { border-left: 0; padding-left: 0; }
+}
+@container hda-atr (max-width: 20em) {
+  .hda-destaques:has(> :nth-child(4)) > .hda-atributo-jogo--destaque { --lado: calc(2.9 * var(--hf-u)); column-gap: calc(.35 * var(--hf-u)); }
+  .hda-destaques:has(> :nth-child(4)) > * > .hda-atributo-jogo__nome { font-size: calc(.86 * var(--hf-u)); }
+  .hda-destaques:has(> :nth-child(3)):not(:has(> :nth-child(4))) .hda-atributo-jogo__nome { font-size: calc(.86 * var(--hf-u)); }
+}
+/* Letra ampliada: o nome volta para baixo do emblema. */
+@container hda-atr (max-width: 16.6em) {
+  .hda-destaques:has(> :nth-child(4)) > .hda-atributo-jogo--destaque, .hda-destaques:has(> :nth-child(4)) > :nth-child(odd) { --lado: calc(3 * var(--hf-u)); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; justify-items: center; gap: 0; padding: var(--e1) 0; text-align: center; }
+  .hda-destaques:has(> :nth-child(4)) > * > .hda-emblema { grid-row: 1; }
+  .hda-destaques:has(> :nth-child(4)) > * > :not(.hda-emblema) { grid-column: 1; }
+  .hda-destaques > .hda-atributo-jogo--destaque { --lado: calc(3.6 * var(--hf-u)); }
+  .hda-destaques:has(> :nth-child(3)):not(:has(> :nth-child(4))) .hda-atributo-jogo__nome { font-size: calc(.74 * var(--hf-u)); }
+}
+@container hda-atr (max-width: 13em) {
+  .hda-destaques > .hda-atributo-jogo--destaque > .hda-atributo-jogo__nome { font-size: calc(.86 * var(--hf-u)); }
+  /* Três não cabem de lado: um por linha, com o nome ao lado. */
+  .hda-destaques:has(> :nth-child(3)):not(:has(> :nth-child(4))) { grid-auto-flow: row; }
+  .hda-destaques:has(> :nth-child(3)):not(:has(> :nth-child(4))) > .hda-atributo-jogo--destaque { --lado: calc(2.8 * var(--hf-u)); grid-template-columns: auto minmax(0, 1fr); justify-items: start; column-gap: var(--e3); padding: var(--e1) 0; border-left: 0; text-align: left; }
+  .hda-destaques:has(> :nth-child(3)):not(:has(> :nth-child(4))) > * > .hda-emblema { grid-row: 1 / span 2; }
+  .hda-destaques:has(> :nth-child(3)):not(:has(> :nth-child(4))) > * > :not(.hda-emblema) { grid-column: 2; }
+  .hda-destaques:has(> :nth-child(3)):not(:has(> :nth-child(4))) .hda-atributo-jogo__nome { font-size: calc(1.05 * var(--hf-u)); }
+}
+@container hda-atr (max-width: 14.9em) { .hda-outros { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------------- o painel de ação ---------------- */
+.hda-painel-acao { min-width: 0; scroll-margin-top: calc(var(--hf-topo, 60px) + var(--e4)); }
+.hda-painel-acao__corpo { display: flex; flex-direction: column; gap: var(--e4); min-width: 0; }
+.hda-painel-acao__cabeca { display: flex; align-items: center; gap: var(--e3); }
+.hda-painel-acao__cabeca .hda-emblema { --lado: calc(3.6 * var(--hf-u)); }
+.hda-painel-acao__titulos { flex: 1; min-width: 0; }
+.hda-painel-acao__titulo { flex: 1; margin: 0; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.35 * var(--hf-u)); line-height: 1.2; overflow-wrap: break-word; }
+:is(.hda-painel-acao__titulo, .hda-preparo__titulo):focus { outline: none; }
+:is(.hda-painel-acao__titulo, .hda-preparo__titulo):focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 3px; }
+/* A etapa ("Na mesa", "Resultado") não disputa com o nome do teste. */
+.hda-painel-acao__titulo--etapa { font-family: inherit; font-weight: 400; font-size: var(--texto-base); color: var(--cor-texto-2); }
+.hda-painel-acao__subtitulo { margin: 0 0 var(--e2); font-weight: 700; }
+.hda-painel-acao__bmo { flex: none; width: calc(3.6 * var(--hf-u)); height: auto; }
+.hda-painel-acao__ator { margin: 0; font-weight: 700; }
+.hda-painel-acao__depois { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.hda-painel-acao__volta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); padding-left: var(--e3); border-left: 3px solid var(--hf-ouro); }
+.hda-painel-acao__volta > span { flex: 1 1 calc(12 * var(--hf-u)); min-width: 0; }
+.hda-painel-acao__proezas { margin: 0; color: var(--cor-texto-2); }
+
+/* Dentro de um cartão ou da mesa, o painel não abre outra caixa. */
+.hda-painel-acao:not(.r-painel) { padding-top: var(--e3); border-top: var(--borda) solid var(--cor-traco-media); }
+
+.hda-busca { display: flex; flex-direction: column; gap: var(--e2); }
+.hda-busca__lista:empty { display: none; }
+.hda-busca__nada { padding: var(--e3) 0; color: var(--cor-texto-3); }
+.hda-acao-linha { display: flex; align-items: stretch; }
+.hda-acao-linha__testar { flex: 1; min-width: 0; flex-wrap: wrap; gap: 0 var(--e2); }
+.hda-acao-linha__testar::after { content: none !important; }
+.hda-acao-linha__regra { flex: none; width: calc(var(--alvo-toque) + 4px); font: 700 var(--texto-base)/1 var(--fonte-corpo); color: var(--cor-texto-2); background: transparent; border: 0; cursor: pointer; }
+.hda-acao-linha__regra:hover { color: var(--cor-texto); background: var(--fundo-superficie-2); }
+.hda-acao-linha__regra:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -2px; }
+
+/* Um recolhível dentro da ficha é uma linha que abre, não outra caixa. */
+.hda-recolhivel.recolhivel { margin: 0; background: none; border: 0; border-top: var(--borda) solid var(--hf-linha); border-radius: 0; }
+.hda-recolhivel > .recolhivel__topo { padding-inline: 0; background: none; border-radius: 0; }
+.hda-recolhivel > .recolhivel__corpo { padding: var(--e2) 0 var(--e4); border: 0; background: none; }
+.hda-recolhivel + .hda-recolhivel.recolhivel { margin-top: calc(-1 * var(--e5)); }
+.hda-secao > .hda-recolhivel:last-child { border-bottom: var(--borda) solid var(--hf-linha); }
+
+/* Dentro de um painel do site, os grupos do conteúdo. */
+.hda-corpo > .r-botao, .hda-corpo > .hda-nada { align-self: flex-start; }
+.hda-corpo > .hda-recolhivel + .hda-recolhivel.recolhivel { margin-top: calc(-1 * var(--e4)); }
+
+/* ---------------- a mesa, na Aventura ---------------- */
+.hda-mesa-local__tempo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); }
+.hda-vez { flex: none; padding: 0 var(--e2); font-family: var(--fonte-mini); font-size: var(--texto-mini); line-height: 1.7; color: var(--hf-ouro-tinta); background: var(--hf-ouro); border-radius: calc(var(--hf-canto) / 2); white-space: nowrap; }
+.hda-elenco-jogo { list-style: none; margin: 0; padding: 0; border-top: var(--borda) solid var(--hf-linha); }
+.hda-elenco-jogo__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e3); min-height: var(--alvo-toque); padding-block: var(--e2); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-elenco-jogo__nome { flex: 1 1 calc(9 * var(--hf-u)); min-width: 0; overflow-wrap: break-word; }
+.hda-elenco-jogo__nome > .hda-dica { display: block; }
+/* Dentro de um painel, a borda dele já é a primeira e a última linha. */
+.hda-corpo > :is(.hda-elenco-jogo, .hda-participantes, .hda-melhorias__grade, .hda-compras):first-child { border-top: 0; margin-top: calc(-1 * var(--e2)); }
+.hda-corpo > :is(.hda-elenco-jogo, .hda-participantes):last-child > :last-child { border-bottom: 0; padding-bottom: 0; }
+
+/* ---------------------------------------------------------------
+   PROEZAS: um índice por atributo
+   ---------------------------------------------------------------
+   O emblema e o nome à esquerda, as proezas em leitura corrida à
+   direita. O que muda de uma para outra é o que ela pede de quem joga:
+   isso fica dito em palavra, na ponta da linha.
+   --------------------------------------------------------------- */
+.hda-filtros { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.hda-grupos-proezas { display: flex; flex-direction: column; container: hda-proezas / inline-size; font-size: var(--hf-u); }
+.hda-grupos-proezas > * { font-size: var(--texto-base); }
+.hda-proezas .hda-grupo-proezas { display: grid; grid-template-columns: calc(11 * var(--hf-u)) minmax(0, 1fr); gap: var(--e3) var(--e5); padding-block: var(--e5); border-top: var(--borda) solid var(--cor-traco-media); }
+.hda-grupo-proezas__cabeca { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e1); }
+.hda-grupo-proezas__cabeca > .hda-emblema { --lado: calc(4.4 * var(--hf-u)); margin-left: -4px; }
+.hda-grupo-proezas__nome { margin: 0; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.3 * var(--hf-u)); line-height: 1.2; }
+.hda-grupo-proezas__cabeca > .r-botao { margin-top: var(--e2); }
+.hda-proezas-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(24 * var(--hf-u))), 1fr)); gap: var(--e5); align-content: start; }
+.hda-proeza-cartao { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--e1); }
+.hda-proeza-cartao p { margin: 0; }
+.hda-proeza-cartao > :is(p, details, .r-campo) { max-width: 68ch; }
+.hda-proeza-cartao__topo { align-self: stretch; display: flex; align-items: baseline; justify-content: space-between; gap: var(--e3); }
+.hda-proeza-cartao__nome { margin: 0; font-size: var(--texto-medio); font-weight: 700; line-height: 1.3; overflow-wrap: break-word; min-width: 0; }
+.hda-uso { flex: none; color: var(--cor-texto-3); }
+.hda-uso--ativavel { font-weight: 700; color: var(--hf-ouro-letra); }
+.hda-uso--condicional, .hda-uso--mesa { color: var(--cor-texto-2); }
+.hda-proeza-cartao__meta { color: var(--cor-texto-3); }
+.hda-simbolo::before, .hda-proeza-cartao__meta > .hda-fonte::before, .hda-simbolo + .hda-fonte::before { content: " · "; white-space: pre; }
+.hda-proeza-cartao__mais > summary { cursor: pointer; list-style: none; }
+.hda-proeza-cartao__mais > summary::-webkit-details-marker { display: none; }
+.hda-proeza-cartao__mais > summary::after { content: " ler tudo"; color: var(--cor-texto-2); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.hda-proeza-cartao__mais > summary > span { display: inline; }
+.hda-proeza-cartao__mais[open] > summary { display: none; }
+.hda-proeza-cartao__condicao { color: var(--cor-texto-2); }
+.hda-proeza-cartao__aplicacoes { color: var(--cor-texto-3); }
+.hda-aplicacao + .hda-aplicacao::before { content: " · "; }
+.hda-proeza-cartao__acoes { display: flex; flex-wrap: wrap; align-items: end; gap: var(--e2); margin-top: var(--e2); }
+/* A forma assumida é o único caso de proeza "ligada". */
+.hda-proeza-cartao--ativa { padding-left: var(--e3); border-left: 3px solid var(--hf-ouro); }
+.hda-proeza-cartao--ativa .hda-proeza-cartao__custo { font-weight: 700; color: var(--hf-ouro-letra); }
+.hda-proeza-cartao--inativa > :not(.hda-proeza-cartao__aviso) { color: var(--cor-texto-3); }
+@container hda-proezas (max-width: 44em) {
+  .hda-proezas .hda-grupo-proezas { grid-template-columns: minmax(0, 1fr); gap: var(--e4); padding-block: var(--e4); }
+  .hda-grupo-proezas__cabeca { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--e3); align-items: center; }
+  .hda-grupo-proezas__cabeca > .hda-emblema { --lado: calc(3.4 * var(--hf-u)); grid-row: 1 / span 2; }
+  .hda-grupo-proezas__cabeca > .hda-grupo-proezas__nome { align-self: end; }
+  .hda-grupo-proezas__cabeca > .hda-dica { grid-column: 2; align-self: start; }
+  .hda-grupo-proezas__cabeca > .r-botao { grid-column: 3; grid-row: 1 / span 2; margin: 0; }
+}
+
+/* ---------------------------------------------------------------
+   EQUIPAMENTO E MAGIA: duas regiões, listas curtas
+   --------------------------------------------------------------- */
+.hda-equipamento { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 960px) { .hda-equipamento { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hda-equipamento > .hda-dica { grid-column: 1 / -1; }
+.hda-equipamento__coluna, .hda-magia { min-width: 0; }
+.hda-corpo > .hda-titulo-secao { margin-bottom: calc(-1 * var(--e3)); }
+.hda-grupo-itens { display: flex; flex-direction: column; gap: var(--e1); }
+.hda-itens, .hda-encantamentos { container: hda-itens / inline-size; font-size: var(--hf-u); display: flex; flex-direction: column; border-top: var(--borda) solid var(--hf-linha); }
+.hda-item-cartao { font-size: var(--texto-base); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--e1) var(--e4); min-height: calc(var(--alvo-toque) + var(--e3)); padding-block: var(--e2); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-item-cartao__corpo { min-width: 0; display: flex; flex-direction: column; }
+.hda-item-cartao__corpo p { margin: 0; overflow-wrap: break-word; }
+.hda-item-cartao__topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e2); }
+.hda-item-cartao__nome { margin: 0; font-size: var(--texto-base); font-weight: 700; line-height: inherit; min-width: 0; overflow-wrap: break-word; }
+.hda-item-cartao__linha { color: var(--cor-texto-2); }
+.hda-item-cartao__bonus { list-style: none; margin: 0; padding: 0; color: var(--cor-texto-2); }
+.hda-item-cartao__bonus strong { color: var(--cor-texto); }
+.hda-item-cartao__notas > summary { display: inline-block; cursor: pointer; color: var(--cor-texto-2); text-decoration: underline; text-underline-offset: 3px; list-style: none; }
+.hda-item-cartao__notas > summary::-webkit-details-marker { display: none; }
+.hda-item-cartao__reserva { color: var(--hf-ouro-letra); }
+.hda-item-cartao__acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--e2); }
+.hda-item-cartao__acoes:empty { display: none; }
+.hda-item-cartao__edicao { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--e2); padding-block: var(--e1) var(--e2); }
+.hda-item-cartao > .hda-painel-acao { grid-column: 1 / -1; margin-block: var(--e2); }
+.hda-item-cartao--fora .hda-item-cartao__nome { font-weight: 400; color: var(--cor-texto-2); }
+@container hda-itens (max-width: 14em) {
+  .hda-item-cartao { grid-template-columns: minmax(0, 1fr); }
+  .hda-item-cartao__acoes { justify-content: flex-start; }
+}
+.hda-acrescentar { display: flex; flex-wrap: wrap; gap: var(--e2); }
+
+.hda-escola { display: flex; flex-direction: column; gap: var(--e1); }
+.hda-escola p { margin: 0; }
+.hda-escola__nome { margin: 0; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.3 * var(--hf-u)); line-height: 1.25; }
+.hda-escola__foco { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e1) var(--e3); min-height: var(--alvo-toque); }
+.hda-escola__foco > p { flex: 1 1 calc(12 * var(--hf-u)); }
+.hda-escola__foco--sem > p { color: var(--cor-aviso); }
+
+/* ---------------------------------------------------------------
+   PERSONAGEM E DIÁRIO
+   --------------------------------------------------------------- */
+.hda-personagem { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 960px) {
+  .hda-personagem { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+  .hda-personagem__onde, .hda-credito { grid-column: 1 / -1; }
+}
+.hda-personagem__grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(14 * var(--hf-u))), 1fr)); gap: var(--e4) var(--e5); }
+.hda-texto-ficha { min-width: 0; display: flex; flex-direction: column; gap: var(--e1); }
+.hda-texto-ficha__cabeca { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); }
+.hda-texto-ficha__rotulo { margin: 0; font-family: var(--fonte-mini); font-size: var(--texto-mini); font-weight: 400; letter-spacing: var(--espaco-letra); color: var(--cor-texto-3); }
+.hda-texto-ficha__texto { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; max-width: 72ch; }
+.hda-texto-ficha__area { width: 100%; padding: var(--e2) var(--e3); font: inherit; font-size: max(16px, var(--texto-base)); line-height: var(--altura-linha); color: var(--cor-texto); background: var(--cor-campo); border: var(--borda) solid var(--cor-traco-media); border-radius: var(--hf-canto); resize: vertical; }
+@media (hover: hover) and (pointer: fine) { .hda-texto-ficha__area { font-size: var(--texto-base); } }
+.hda-defeito-cartao { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e2); }
+.hda-defeito-cartao__texto { margin: 0; font-weight: 700; }
+
+/* O diário é a página da folha: o título na letra dela, o filete
+   dourado e as linhas de caderno. A escrita fica na letra da casa. */
+.hda-caderno__topo { display: flex; align-items: flex-end; gap: var(--e3); }
+.hda-caderno__titulo { flex: 1; min-width: 0; margin: 0; font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: min(calc(1.6 * var(--hf-u)), 8vw); line-height: 1.2; }
+.hda-caderno__figura { flex: none; width: min(calc(4.4 * var(--hf-u)), 20vw); height: auto; margin-bottom: -10px; }
+.hda-caderno__divisoria { display: block; width: min(100%, calc(19 * var(--hf-u))); height: auto; margin: calc(-1 * var(--e4)) 0 0 -4px; }
+.hda-tema .hda-caderno .hda-texto-ficha__texto { max-width: none; background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--hf-linha) 0); background-size: 100% 1lh; }
+
+.hda-onde { margin: 0; }
+.hda-onde__linha { display: grid; grid-template-columns: calc(11 * var(--hf-u)) minmax(0, 1fr); gap: 0 var(--e4); padding-block: var(--e2); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-onde dd { margin: 0; color: var(--cor-texto-2); }
+@media (max-width: 640px) { .hda-onde__linha { grid-template-columns: minmax(0, 1fr); } }
+.hda-credito { display: flex; align-items: center; gap: var(--e3); margin: 0; font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-3); }
+.hda-credito__logo { width: calc(5.6 * var(--hf-u)); height: auto; }
+
+/* ---------------------------------------------------------------
+   EXPERIÊNCIA: o que tenho, o que dá para comprar, o que acontece
+   --------------------------------------------------------------- */
+.hda-xp-cabeca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3) var(--e4); }
+.hda-xp-cabeca p { margin: 0; }
+.hda-xp-cabeca__arte { flex: none; width: calc(3.2 * var(--hf-u)); height: calc(3.8 * var(--hf-u)); object-fit: contain; }
+.hda-xp-cabeca__texto { flex: 1 1 calc(14 * var(--hf-u)); min-width: 0; }
+.hda-xp-cabeca__saldo { font-size: var(--texto-medio); line-height: 1.1; }
+.hda-xp-cabeca__saldo > strong { font-size: var(--texto-numero); font-variant-numeric: tabular-nums; }
+.hda-melhorias__grade { container: hda-xp / inline-size; font-size: var(--hf-u); }
+.hda-melhoria { display: grid; grid-template-columns: calc(4.6 * var(--hf-u)) minmax(0, 1fr) auto calc(6.5 * var(--hf-u)); align-items: center; gap: var(--e1) var(--e4); min-height: calc(var(--alvo-toque) + var(--e4)); padding-block: var(--e3); font-size: var(--texto-base); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-melhoria p { margin: 0; }
+.hda-melhoria__custo { font-size: var(--texto-medio); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hda-melhoria__nome { margin: 0; font-size: var(--texto-base); font-weight: 700; line-height: inherit; }
+.hda-melhoria__texto > p { color: var(--cor-texto-2); }
+.hda-melhoria__ok, .hda-melhoria__motivo { color: var(--cor-texto-2); text-align: right; }
+.hda-melhoria__motivo { grid-column: 3 / -1; color: var(--cor-texto-3); }
+.hda-melhoria > .r-botao { justify-self: end; }
+.hda-melhoria--indisponivel > :is(.hda-melhoria__custo, .hda-melhoria__texto) { color: var(--cor-texto-3); }
+.hda-melhoria--indisponivel .hda-melhoria__texto > p { color: inherit; }
+@container hda-xp (max-width: 44em) {
+  .hda-melhoria { grid-template-columns: calc(4 * var(--hf-u)) minmax(0, 1fr) auto; align-items: start; }
+  .hda-melhoria > .hda-melhoria__texto { grid-column: 2 / -1; }
+  .hda-melhoria > :is(.hda-melhoria__ok, .hda-melhoria__motivo) { grid-column: 2; align-self: center; text-align: left; }
+}
+@container hda-xp (max-width: 14em) {
+  .hda-melhoria { grid-template-columns: minmax(0, 1fr); }
+  .hda-melhoria > * { grid-column: 1 !important; justify-self: start; }
+}
+.hda-compras { border-top: var(--borda) solid var(--hf-linha); }
+.hda-compra { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--e4); min-height: var(--alvo-toque); padding-block: var(--e2); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-compra p { margin: 0; }
+.hda-compra > .r-botao { grid-column: 2; grid-row: 1 / span 2; }
+.hda-compra--desfeita strong { font-weight: 400; text-decoration: line-through; }
+
+/* ---------------- escolher uma proeza; a oferta ---------------- */
+.hda-seletor, .hda-seletor__lista { display: flex; flex-direction: column; gap: var(--e4); }
+.hda-seletor__atributo { display: flex; align-items: center; gap: var(--e2); margin: 0 0 var(--e1); font-size: var(--texto-medio); }
+.hda-seletor__outros > summary { min-height: var(--alvo-toque); display: flex; align-items: center; cursor: pointer; color: var(--cor-texto-2); text-decoration: underline; text-underline-offset: 3px; }
+.hda-lista-proezas { display: flex; flex-direction: column; border-top: var(--borda) solid var(--hf-linha); }
+.hda-opcao-proeza { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--e3); padding: var(--e3) var(--e2); font: inherit; text-align: left; color: var(--cor-texto); background: none; border: 0; border-bottom: var(--borda) solid var(--hf-linha); cursor: pointer; }
+.hda-opcao-proeza:hover:not(:disabled) { background: var(--fundo-superficie-2); }
+.hda-opcao-proeza:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -2px; }
+.hda-opcao-proeza--sel, .hda-opcao-proeza--sel:hover:not(:disabled) { background: var(--fundo-superficie-2); box-shadow: inset 4px 0 0 var(--hf-ouro); padding-left: var(--e4); }
+.hda-opcao-proeza:disabled { color: var(--cor-texto-3); cursor: not-allowed; }
+.hda-opcao-proeza__marcas { color: var(--cor-texto-3); }
+.hda-opcao-proeza__marcas > .hda-simbolo:first-child::before { content: none; }
+.hda-opcao-proeza__resumo, .hda-opcao-proeza__motivo { grid-column: 1 / -1; color: var(--cor-texto-2); overflow-wrap: break-word; }
+.hda-opcao-proeza:disabled > * { color: inherit; }
+.hda-opcao-proeza > .hda-opcao-proeza__motivo { font-weight: 700; }
+.hda-entra { display: flex; flex-direction: column; gap: var(--e2); }
+.hda-entra__rotulo { margin: 0; font-weight: 700; }
+.hda-escolhida { display: flex; align-items: center; gap: var(--e4); padding-block: var(--e3); border-block: var(--borda) solid var(--hf-linha); }
+.hda-escolhida__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hda-oferta { padding: var(--e3) var(--e4); background: var(--fundo-superficie-2); border-radius: var(--hf-canto); }
+.hda-oferta p { margin: 0; }
+.hda-oferta p + p { margin-top: var(--e1); }
+.hda-oferta strong { font-size: var(--texto-medio); }
+.hda-conflito { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e3) var(--e4); margin-bottom: var(--e2); border: var(--borda) solid var(--cor-aviso); border-radius: var(--hf-canto); }
+.hda-conflito p, .hda-conflito ul { margin: 0; }
+.hda-conflito__titulo { font-weight: 700; }
+
+/* ---------------------------------------------------------------
+   CRIAÇÃO GUIADA (js/hda/telas/hda-criar.js)
+   ---------------------------------------------------------------
+   A janela e as opções são as do site; a personagem é que aparece aos
+   poucos, no alto: rosto, nome, frase e os emblemas que ela ganha.
+   --------------------------------------------------------------- */
+.hda-janela-criar .r-modal__corpo { overscroll-behavior: contain; }
+.hda-criar, .hda-criar__etapa, .hda-criar .pilha { display: flex; flex-direction: column; gap: var(--e4); min-width: 0; }
+.hda-criar p { margin: 0; }
+.hda-criar .faixa { flex-wrap: wrap; }
+.hda-criar .faixa > .r-campo { flex: 1 1 12rem; min-width: 0; }
+
+.hda-estreia { container: hda-estreia / inline-size; font-size: var(--hf-u); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--e4); }
+.hda-estreia > * { font-size: var(--texto-base); }
+.hda-criar .hda-estreia .hda-retrato { --larg: calc(7.4 * var(--hf-u)); }
+.hda-criar .hda-estreia .hda-retrato__iniciais { font-size: calc(1.7 * var(--hf-u)); }
+.hda-estreia__bmo { width: calc(4.6 * var(--hf-u)); height: auto; }
+.hda-estreia__id { min-width: 0; display: flex; flex-direction: column; gap: var(--e1); }
+.hda-estreia__nome { font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.7 * var(--hf-u)); line-height: 1.12; overflow-wrap: break-word; }
+.hda-estreia__frase { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--cor-texto-2); overflow-wrap: break-word; }
+.hda-estreia__atributos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--e1); }
+.hda-estreia__atributos .hda-emblema { --lado: calc(2.5 * var(--hf-u)); }
+
+.hda-trilha { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; border-bottom: var(--borda) solid var(--cor-traco-media); }
+.hda-trilha__ir { display: flex; align-items: center; justify-content: center; gap: var(--e2); width: 100%; min-height: var(--alvo-toque); margin-bottom: calc(-1 * var(--borda)); padding: 0 var(--e2); font: inherit; color: var(--cor-texto-3); background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; }
+.hda-trilha__ir:hover { color: var(--cor-texto); }
+.hda-trilha__ir:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -2px; }
+.hda-trilha__no { font-weight: 700; font-variant-numeric: tabular-nums; }
+.hda-trilha__passo--pronta .hda-trilha__ir { color: var(--cor-texto-2); }
+.hda-trilha__passo--pronta .hda-trilha__no::after { content: " ✓"; }
+.hda-trilha__passo--falta .hda-trilha__ir { color: var(--cor-aviso); }
+.hda-trilha__passo--falta .hda-trilha__no::after { content: " !"; }
+.hda-trilha__passo--atual .hda-trilha__ir { color: var(--cor-texto); font-weight: 700; border-bottom-color: var(--hf-ouro); }
+@media (max-width: 760px) {
+  .hda-trilha { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .hda-trilha__nome { display: none; }
+}
+.hda-criar__titulo { display: flex; flex-direction: column; }
+.hda-criar .criacao-etapa__titulo { margin: 0; }
+.hda-criar__campo-explicado { display: flex; flex-direction: column; gap: var(--e1); }
+.hda-criar__par { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(14 * var(--hf-u))), 1fr)); gap: var(--e4); }
+.hda-criar__mais { border-top: var(--borda) solid var(--hf-linha); }
+.hda-criar__mais > summary { display: flex; align-items: center; min-height: var(--alvo-toque); cursor: pointer; color: var(--cor-texto-2); text-decoration: underline; text-underline-offset: 3px; }
+.hda-criar__mais[open] { display: flex; flex-direction: column; gap: var(--e3); }
+
+/* Uma escolha entre poucas: o botão de opção, com o que muda em cada uma. */
+.hda-escolha-cartoes, .hda-marcas-cx { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(10 * var(--hf-u))), 1fr)); gap: var(--e2); }
+.hda-escolha-cartoes--duas { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(16 * var(--hf-u))), 1fr)); }
+.hda-escolha-cartoes > legend, .hda-marcas-cx > legend { padding: 0 0 var(--e1); font-family: var(--fonte-mini); font-size: var(--texto-mini); color: var(--cor-texto-2); }
+.hda-criar .hda-grupo-proezas > .r-campo { margin-top: var(--e3); }
+.hda-criar .hda-marcas-cx { margin-top: var(--e3); gap: 0 var(--e4); }
+.hda-escolha-cartao { display: flex; align-items: flex-start; gap: var(--e2); min-height: var(--alvo-toque); padding: var(--e2) var(--e3); border: var(--borda) solid var(--cor-traco-media); border-radius: var(--hf-canto); cursor: pointer; }
+.hda-marca-cx { display: flex; align-items: center; gap: var(--e2); min-height: var(--alvo-toque); cursor: pointer; }
+.hda-escolha-cartao:hover { border-color: var(--cor-texto-2); }
+.hda-escolha-cartao:has(input:checked) { border-color: var(--hf-ouro); box-shadow: inset 4px 0 0 var(--hf-ouro); background: var(--fundo-superficie-2); }
+.hda-escolha-cartao:has(input:focus-visible), .hda-marca-cx:has(input:focus-visible) { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.hda-escolha-cartao > input, .hda-marca-cx > input { flex: none; margin: .2em 0 0; width: 1.15em; height: 1.15em; accent-color: var(--hf-ouro); }
+.hda-marca-cx > input { margin: 0; }
+.hda-escolha-cartao__texto { min-width: 0; display: flex; flex-direction: column; overflow-wrap: break-word; }
+.hda-escolha-cartao__coracoes { display: inline-flex; gap: 2px; margin-block: 2px; }
+.hda-escolha-cartao__coracoes .hda-coracao { width: calc(1.2 * var(--hf-u)); height: calc(1.2 * var(--hf-u)); }
+
+/* Distribuir: os lugares recebem o emblema do atributo escolhido. */
+.hda-distribuir { display: flex; flex-direction: column; gap: var(--e3); }
+.hda-lugares { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: var(--borda) solid var(--hf-linha); }
+.hda-lugar { display: flex; flex-direction: column; align-items: center; gap: var(--e1); min-width: 0; padding: var(--e3) var(--e1); font: inherit; color: var(--cor-texto); background: none; border: 0; cursor: pointer; }
+.hda-lugar + .hda-lugar { border-left: var(--borda) solid var(--hf-linha); }
+.hda-lugar:hover { background: var(--fundo-superficie-2); }
+.hda-lugar[aria-pressed="true"] { background: var(--fundo-superficie-2); box-shadow: inset 0 -4px 0 var(--hf-ouro); }
+.hda-lugar:focus-visible, .hda-peca:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -2px; }
+.hda-lugar .hda-emblema { --lado: calc(4.4 * var(--hf-u)); }
+.hda-lugar__valor { display: grid; place-items: center; width: calc(4.4 * var(--hf-u)); height: calc(4.4 * var(--hf-u)); font-size: var(--texto-numero); font-weight: 700; color: var(--cor-texto-3); }
+.hda-lugar__nome { max-width: 100%; font-weight: 700; overflow-wrap: break-word; }
+.hda-lugar--vazio .hda-lugar__nome { font-weight: 400; color: var(--cor-texto-3); }
+.hda-distribuir__guia { font-weight: 700; }
+.hda-tabuleiro-atributos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(17 * var(--hf-u))), 1fr)); column-gap: var(--e5); }
+.hda-peca { display: grid; grid-template-columns: calc(1.8 * var(--hf-u)) minmax(0, 1fr) auto; align-items: center; gap: var(--e3); min-height: calc(var(--alvo-toque) + var(--e2)); padding: var(--e2); font: inherit; text-align: left; color: var(--cor-texto); background: none; border: 0; border-bottom: var(--borda) solid var(--hf-linha); cursor: pointer; }
+.hda-peca:hover { background: var(--fundo-superficie-2); }
+.hda-peca__texto { min-width: 0; display: flex; flex-direction: column; overflow-wrap: break-word; }
+.hda-peca__valor { min-width: 2ch; text-align: right; font-size: var(--texto-medio); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cor-texto-3); }
+.hda-peca--posta { box-shadow: inset 4px 0 0 var(--hf-ouro); padding-left: var(--e4); }
+.hda-peca--posta .hda-peca__valor { color: var(--hf-ouro-letra); }
+
+/* Passo a passo (o menos e o mais). */
+.hda-atributos-criacao { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(15 * var(--hf-u))), 1fr)); column-gap: var(--e5); }
+.hda-passo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); min-height: calc(var(--alvo-toque) + var(--e2)); padding-block: var(--e1); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-passo__nome { flex: 1 1 7rem; min-width: 0; overflow-wrap: break-word; }
+.hda-passo--destaque .hda-passo__nome { font-weight: 700; }
+.hda-passo__controle { flex: none; display: inline-flex; align-items: center; margin-left: auto; }
+.hda-passo__valor { min-width: 2.2ch; text-align: center; font-size: var(--texto-medio); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hda-passo--destaque .hda-passo__valor { color: var(--hf-ouro-letra); }
+.hda-passo .r-botao { min-width: var(--alvo-toque); min-height: var(--alvo-toque); }
+.hda-contador { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e4); }
+
+.hda-espacos { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.hda-espaco { width: calc(.7 * var(--hf-u)); height: calc(.7 * var(--hf-u)); border: 2px solid var(--hf-ouro); border-radius: 50%; }
+.hda-espaco--cheio { background: var(--hf-ouro); }
+.hda-espaco--demais { border-color: var(--cor-erro); background: var(--cor-erro); }
+.hda-espacos__texto { margin-left: var(--e1); color: var(--cor-texto-2); }
+
+/* Grupos da etapa e da revisão: cabeçalho e linhas, sem caixa. */
+.hda-criar__grupos, .hda-criar__revisao { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(19 * var(--hf-u))), 1fr)); gap: var(--e5); align-items: start; }
+.hda-criar .hda-grupo-proezas { display: flex; flex-direction: column; min-width: 0; }
+.hda-criar__grupo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e2); min-height: calc(3 * var(--hf-u)); padding-bottom: var(--e2); border-bottom: var(--borda) solid var(--cor-traco-media); }
+.hda-criar__grupo > .hda-emblema { --lado: calc(2.8 * var(--hf-u)); }
+.hda-criar__grupo > .hda-glifo { width: calc(1.5 * var(--hf-u)); height: calc(1.5 * var(--hf-u)); }
+.hda-criar__grupo > :last-child:not(.hda-criar__grupo-nome) { margin-left: auto; }
+.hda-criar__grupo-nome { margin: 0; font-size: var(--texto-medio); font-weight: 700; line-height: 1.3; }
+.hda-proeza { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding-block: var(--e3); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-proeza__topo { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); }
+.hda-proeza__topo > strong { min-width: 0; overflow-wrap: break-word; }
+.hda-proeza__marcas { color: var(--cor-texto-3); }
+.hda-proeza__marcas > .hda-simbolo:first-child::before { content: none; }
+.hda-proeza__marcas:empty { display: none; }
+.hda-proeza > .r-botao { align-self: flex-start; }
+.hda-criar .hda-vaga { align-self: flex-start; margin-top: var(--e3); }
+.hda-narrativos { list-style: none; margin: 0; padding: 0; }
+.hda-narrativos > li { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); min-height: var(--alvo-toque); border-bottom: var(--borda) solid var(--hf-linha); overflow-wrap: break-word; }
+.hda-narrativo-novo { display: flex; flex-wrap: wrap; align-items: end; gap: var(--e2); margin-top: var(--e3); }
+.hda-narrativo-novo > .r-campo { flex: 1 1 calc(12 * var(--hf-u)); min-width: 0; }
+.hda-criar .criacao-lista { max-height: none; overflow: visible; grid-auto-flow: row dense; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(16 * var(--hf-u))), 1fr)); }
+.hda-revisao__bloco { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
+.hda-revisao__bloco ul { margin: 0; }
+.hda-revisao__bloco > .hda-criar__grupo { margin-bottom: var(--e2); }
+.hda-conclusao { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--e1) var(--e4); padding-top: var(--e4); border-top: var(--borda) solid var(--cor-traco-media); }
+.hda-conclusao > * { grid-column: 2; }
+.hda-conclusao__bmo { grid-column: 1; grid-row: 1 / span 3; width: calc(4 * var(--hf-u)); height: auto; }
+
+@media (max-width: 640px) {
+  /* Rodapé fixo com a janela inteira: Voltar e Continuar lado a lado,
+     Salvar e Concluir na linha de baixo; nada muda de lugar ao digitar. */
+  .hda-janela-criar { max-height: 100dvh; }
+  .hda-janela-criar .r-modal__corpo { min-height: 0; flex: 1 1 auto; }
+  .hda-janela-criar .r-modal__rodape { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--e2); }
+  .hda-janela-criar .r-modal__rodape .criacao-rodape__info { grid-column: 1 / -1; margin: 0; }
+  .hda-janela-criar .r-modal__rodape .r-botao { width: 100%; }
+  .hda-janela-criar .r-modal__rodape .hda-criar__salvar { grid-column: 1 / -1; grid-row: 3; }
+  .hda-janela-criar .r-modal__rodape .hda-criar__concluir { grid-column: 1 / -1; grid-row: 4; }
+  /* "Concluir" antes da revisão não ocupa o rodapé do celular. */
+  .hda-janela-criar .r-modal__rodape .hda-criar__concluir--cedo { display: none; }
+  .hda-janela-criar .r-modal__rodape .criacao-rodape__avancar[hidden] ~ .hda-criar__concluir { grid-column: 2; grid-row: 2; }
+  .hda-estreia { gap: var(--e3); }
+  .hda-criar .hda-estreia .hda-retrato { --larg: calc(5.6 * var(--hf-u)); }
+  .hda-estreia__nome { font-size: calc(1.35 * var(--hf-u)); }
+  .hda-estreia__frase { -webkit-line-clamp: 1; line-clamp: 1; }
+}
+/* Teclado aberto (ou tela baixa): título numa linha, a pendência ao lado
+   de Salvar, e o resto da altura para o campo em que se escreve. */
+@media (max-width: 640px) and (max-height: 560px) {
+  .hda-janela-criar .r-modal__topo { flex: none; min-height: 48px; padding-block: var(--e1); }
+  .hda-janela-criar .r-modal__topo > :first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .hda-janela-criar .r-modal__rodape { padding-block: var(--e2); }
+  .hda-janela-criar .r-modal__rodape .criacao-rodape__info { grid-area: auto; grid-column: 1; grid-row: 1; align-self: center; line-height: 1.25; }
+  .hda-janela-criar .r-modal__rodape .hda-criar__salvar { grid-column: 2; grid-row: 1; min-height: 36px; padding: 0 var(--e1); letter-spacing: 0; font-size: var(--texto-mini); line-height: 1.15; white-space: normal; }
+  .hda-janela-criar .r-modal__rodape .r-botao:not(.hda-criar__salvar, .hda-criar__concluir) { min-height: 40px; }
+}
+/* Letra grande em tela estreita: a prévia encolhe para a etapa aparecer. */
+@container hda-estreia (max-width: 17em) {
+  .hda-criar .hda-estreia .hda-retrato { --larg: calc(3.8 * var(--hf-u)); }
+  .hda-criar .hda-estreia .hda-retrato__iniciais { font-size: calc(1.1 * var(--hf-u)); }
+  .hda-estreia__bmo { width: calc(3 * var(--hf-u)); }
+  .hda-estreia__nome { font-size: calc(1.1 * var(--hf-u)); }
+  .hda-estreia__frase { display: none; }
+  .hda-estreia__atributos .hda-emblema { --lado: calc(1.9 * var(--hf-u)); }
+}
+
+/* ---------------------------------------------------------------
+   A MESA DE OOO (js/hda/telas/campanha-hda.js)
+   ---------------------------------------------------------------
+   Uma ferramenta dentro da campanha: a situação no alto, as decisões,
+   e quem está na cena em linhas. A série aparece nos corações, nos
+   escudos e nos emblemas, que são os marcadores do jogo.
+   --------------------------------------------------------------- */
+.hda-mesa__corpo { gap: var(--e5); }
+.hda-situacao { display: flex; flex-direction: column; gap: var(--e3); }
+.hda-situacao p { margin: 0; }
+.hda-situacao__linha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e3) var(--e4); }
+.hda-situacao__texto { flex: 1 1 calc(15 * var(--hf-u)); min-width: 0; }
+.hda-situacao__titulo { font-family: var(--hf-letra); font-weight: var(--hf-letra-peso); font-size: calc(1.6 * var(--hf-u)); line-height: 1.2; }
+.hda-situacao__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+
+/* A iniciativa, na ordem; quem está na vez fica em ouro. */
+.hda-ordem { list-style: none; counter-reset: vez; margin: 0; padding: 0; display: flex; flex-wrap: wrap; border: var(--borda) solid var(--hf-linha); border-radius: var(--hf-canto); }
+.hda-ordem__item { counter-increment: vez; display: inline-flex; align-items: baseline; gap: var(--e1); min-width: 0; max-width: 100%; padding: var(--e1) var(--e3); color: var(--cor-texto-2); }
+.hda-ordem__item::before { content: counter(vez); font-variant-numeric: tabular-nums; color: var(--cor-texto-3); }
+.hda-ordem__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: calc(14 * var(--hf-u)); }
+.hda-ordem__item--meu { color: var(--cor-texto); font-weight: 700; }
+.hda-ordem__item--vez, .hda-ordem__item--vez::before { color: var(--hf-ouro-tinta); }
+.hda-ordem__item--vez { background: var(--hf-ouro); font-weight: 700; border-radius: calc(var(--hf-canto) / 1.5); }
+
+/* As decisões: a que é minha chama; as dos outros são linhas. */
+.hda-mesa__decisoes:not(.hda-mesa__decisoes--calma) { border-color: var(--hf-ouro); }
+.hda-mesa__decisoes > .hda-corpo { gap: var(--e3); }
+.hda-decisao-alheia { border-top: var(--borda) solid var(--hf-linha); }
+.hda-mesa__decisoes--calma .hda-decisao-alheia:first-child { border-top: 0; }
+.hda-decisao-alheia + .hda-decisao-alheia { margin-top: calc(-1 * var(--e3)); }
+.hda-decisao-alheia > summary { display: flex; align-items: center; gap: var(--e3); min-height: var(--alvo-toque); cursor: pointer; list-style: none; }
+.hda-decisao-alheia > summary::-webkit-details-marker { display: none; }
+.hda-decisao-alheia > summary > span { flex: 1; padding-block: var(--e2); min-width: 0; overflow-wrap: break-word; }
+.hda-decisao-alheia > summary::after { content: ""; flex: none; width: .45em; height: .45em; margin-right: var(--e2); border: solid var(--cor-texto-2); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.hda-decisao-alheia[open] > summary::after { transform: rotate(-135deg); }
+.hda-decisao-alheia > summary:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: -2px; }
+.hda-decisao-alheia > .hda-resolucao { padding-block: var(--e2) var(--e4); }
+
+/* Quem está na cena: uma linha por participante. */
+.hda-participantes { display: flex; flex-direction: column; container: hda-elenco / inline-size; font-size: var(--hf-u); border-top: var(--borda) solid var(--hf-linha); }
+.hda-participante { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "quem saude" "detalhe detalhe" "acoes acoes" "painel painel"; align-items: center; gap: var(--e2) var(--e4); min-width: 0; padding-block: var(--e3); font-size: var(--texto-base); border-bottom: var(--borda) solid var(--hf-linha); }
+.hda-participante p { margin: 0; }
+.hda-participante__cabeca { grid-area: quem; display: flex; align-items: center; gap: var(--e3); min-width: 0; }
+.hda-participante__titulos { flex: 1; min-width: 0; }
+.hda-participante__nome { overflow-wrap: break-word; }
+.hda-participante__titulos > .hda-vez { margin-left: var(--e2); }
+.hda-participante__saude { grid-area: saude; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--e1) var(--e4); }
+.hda-participante__detalhe { grid-area: detalhe; display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
+.hda-participante__detalhe:empty, .hda-participante__saude:empty { display: none; }
+.hda-participante__atributos { color: var(--cor-texto-2); }
+.hda-participante__atributos--iguais { color: var(--cor-texto-3); }
+.hda-participante__acoes { grid-area: acoes; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+.hda-participante__painel { grid-area: painel; display: flex; flex-direction: column; gap: var(--e3); min-width: 0; margin-block: var(--e2); padding-left: var(--e4); border-left: 3px solid var(--hf-ouro); }
+.hda-participante__painel > .r-botao { align-self: flex-start; }
+.hda-participante__painel > .hda-painel-acao { padding: 0; border: 0; }
+.hda-participante--vez::before { content: ""; position: absolute; inset: 0 auto 0 calc(-1 * var(--e3)); width: 4px; background: var(--hf-ouro); }
+.hda-participante--fora { color: var(--cor-texto-3); }
+@container hda-elenco (min-width: 52em) {
+  .hda-participante { grid-template-columns: minmax(0, 5fr) calc(11.5 * var(--hf-u)) minmax(0, 5fr) minmax(calc(15 * var(--hf-u)), auto); grid-template-areas: "quem saude detalhe acoes" "painel painel painel painel"; }
+  .hda-participante__saude { justify-content: flex-start; }
+  .hda-participante__acoes { justify-content: flex-end; }
+}
+@container hda-elenco (max-width: 24em) {
+  .hda-participante { grid-template-columns: minmax(0, 1fr); grid-template-areas: "quem" "saude" "detalhe" "acoes" "painel"; }
+  .hda-participante__atributos--iguais { display: none; }
+  .hda-participante__painel { padding: var(--e3) 0 0; border-left: 0; border-top: 3px solid var(--hf-ouro); }
+  .hda-participante__saude { justify-content: flex-start; }
+}
+.hda-elenco-jogo__iniciais, .hda-participante__iniciais { flex: none; display: grid; place-items: center; width: calc(2.5 * var(--hf-u)); height: calc(2.5 * var(--hf-u)); overflow: hidden; font-family: var(--fonte-mini); font-size: var(--texto-mini); font-weight: 700; color: var(--cor-texto-2); background: var(--fundo-superficie-2); border: var(--borda) solid var(--hf-linha); border-radius: var(--hf-canto); }
+:is(.hda-elenco-jogo__iniciais, .hda-participante__iniciais) img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; display: block; }
+.hda-ph-mini { display: inline-flex; align-items: center; gap: var(--e1); font-variant-numeric: tabular-nums; }
+.hda-ph-mini__arte { width: calc(1.5 * var(--hf-u)); height: auto; }
+
+/* Áreas e concessão de XP: grupos numa grade, sem moldura. */
+.hda-oponentes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(17 * var(--hf-u))), 1fr)); gap: var(--e4) var(--e5); }
+.hda-oponente { display: flex; flex-direction: column; gap: var(--e1); padding-top: var(--e3); border-top: var(--borda) solid var(--hf-linha); }
+.hda-oponente p { margin: 0; }
+/* Marcas de XP: todas à vista (a lista de ações é que rola). */
+.hda-oponentes > .hda-acoes-item { max-height: none; overflow: visible; padding: 0; border: 0; }
+.hda-mesa .pilha > .r-botao { align-self: flex-start; }
+.hda-oponente .faixa { flex-wrap: wrap; gap: var(--e2); margin-top: var(--e1); }
+
+/* No celular o pé da tela é onde ficam “Rolar” e “Aplicar”: o aviso
+   passageiro sai de cima deles e aparece no alto. O selo “Atualizando…”
+   repete o que a barra da ficha já diz, então ali ele não aparece. */
+@media (max-width: 640px) {
+  body:has(.ficha[data-sistema="hda"], .hda-mesa) .r-avisos { bottom: auto; top: calc(var(--e2) + env(safe-area-inset-top, 0px)); --avisos-no-alto: 1; }
+  body:has(.ficha[data-sistema="hda"], .hda-mesa) .r-avisos:not(.r-avisos--rola) { flex-direction: column-reverse; }
+  body:has(.ficha[data-sistema="hda"]) .r-sincronia { display: none; }
+}

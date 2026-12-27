@@ -71,21 +71,12 @@ function roladorT20(expr) {
   return (n % f) + 1;
 }
 
-function tormenta20TemMesa(campanhaId) {
-  try { return lerLeves(ABAS.CAMPANHA_TORMENTA20).some(function (r) { return String(r.campanhaId) === String(campanhaId); }); }
-  catch (erro) { return false; }
-}
-function registroDaMesaT20(campanhaId) {
-  try { return acharPor(ABAS.CAMPANHA_TORMENTA20, 'campanhaId', String(campanhaId)); }
-  catch (erro) { return null; }
-}
+function tormenta20TemMesa(campanhaId) { return !!mesaLeveDaCampanha(ABAS.CAMPANHA_TORMENTA20, campanhaId); }
+function registroDaMesaT20(campanhaId) { return mesaDaCampanha(ABAS.CAMPANHA_TORMENTA20, campanhaId); }
 function estadoDaMesaT20(registro) {
   return RAMATormenta20Mesa.normalizar(registro ? lerJson(registro.dadosJson, {}) : {});
 }
-function instalacaoDaMesaT20() {
-  try { aba(ABAS.CAMPANHA_TORMENTA20); return null; }
-  catch (erro) { return { ok: false, erro: 'instalacao_incompleta', detalhe: 'CAMPANHA_TORMENTA20' }; }
-}
+function instalacaoDaMesaT20() { return faltaAba(ABAS.CAMPANHA_TORMENTA20); }
 
 /* Os personagens de Tormenta20 da campanha: id, nome, dono e o resumo. */
 function personagensDeTormenta20(campanhaId) {
@@ -185,7 +176,7 @@ function fichasDeTormenta20(campanhaId, ids) {
     var reg = acharPor(ABAS.PERSONAGENS, 'id', String(ids[i]));
     if (!reg || String(reg.campanhaId || '') !== String(campanhaId)) return { ok: false, erro: 'nao_encontrado' };
     var lido = lerFichaDoPersonagem(reg);
-    if (!lido.ok) return lido;
+    if (!lido.ok) return acaoSemAFicha(reg, lido);
     var ficha = comVinculoDaColuna(lido.ficha, reg);
     if (String(ficha.tipoFicha || '') !== 'tormenta20') return { ok: false, erro: 'dados_invalidos', detalhe: 'nao_e_tormenta20' };
     ficha.tormenta20 = RAMATormenta20.normalizar(ficha.tormenta20);
@@ -195,14 +186,13 @@ function fichasDeTormenta20(campanhaId, ids) {
 }
 
 /* Grava TODAS as fichas tocadas; o opId em cada uma faz a repetição
-   terminar o que faltou sem aplicar de novo. */
-function gravarFichasDeTormenta20(fichas, opId, campanhaId) {
+   terminar o que faltou sem aplicar de novo. `aoGravar`, depois de cada uma. */
+function gravarFichasDeTormenta20(fichas, opId, campanhaId, aoGravar) {
   var quando = new Date().toISOString();
-  var gravadas = 0, ids = Object.keys(fichas);
+  var gravadas = 0, ids = fichasQueMudaram(fichas, 'tormenta20');
   for (var i = 0; i < ids.length; i++) {
     var f = fichas[ids[i]];
-    if (JSON.stringify(f.ficha.tormenta20) === f.antes) continue;
-    if (f.ficha.tormenta20.operacoes.indexOf(opId) < 0) f.ficha.tormenta20.operacoes.push(opId);
+    marcarParte(f.ficha.tormenta20.operacoes, opId, operacoesDasFichas(fichas, ids.slice(i + 1), 'tormenta20'));
     try { f.ficha.resumoTormenta20 = RAMATormenta20.resumoParaMesa(f.ficha.tormenta20); } catch (erro) { /* o painel recalcula */ }
     f.ficha.atualizadoEm = quando;
     f.registro.atualizadoEm = quando;
@@ -210,6 +200,7 @@ function gravarFichasDeTormenta20(fichas, opId, campanhaId) {
     var publicado = publicarFicha(f.registro, f.ficha, { operacao: opId });
     if (!publicado.ok) return Object.assign({ parcial: gravadas > 0 }, publicado);
     gravadas++;
+    aoGravar();
   }
   if (gravadas) marcarMesa(campanhaId, ['personagens']);
   return { ok: true, gravadas: gravadas };
@@ -236,7 +227,7 @@ function registrarRolagemT20(ctx, usuario, personagemId, nome, r, opId, sufixo) 
       id: id, campanhaId: ctx.campanha.id, autorUserId: usuario.id, personagemId: String(personagemId || ''), tipo: 'tormenta20',
       nome: String(nome || 'Rolagem').slice(0, 160), visibilidade: visibilidade, criadoEm: new Date().toISOString(), dadosJson: JSON.stringify(dados),
     });
-    marcarMesa(ctx.campanha.id, ['rolagens']);
+    marcarMesa(ctx.campanha.id, ['rolagens'], config.rolagensLimpasEm || 0);
   } catch (erro) { /* o histórico é bônus: a operação já valeu */ }
 }
 
@@ -305,12 +296,22 @@ function acaoTormenta20Operar(corpo, usuario) {
       feitasMesa = registroMesa ? (lerJson(registroMesa.opsJson, []) || []) : [];
       if (!Array.isArray(feitasMesa)) feitasMesa = [];
     }
-    /* Repetição: a operação já está numa ficha que ela toca, ou na mesa. */
-    if (feitasMesa.indexOf(opId) >= 0 || Object.keys(blocos).some(function (id) { return blocos[id].operacoes.indexOf(opId) >= 0; })) {
-      return { ok: true, repetida: true, dados: { resultado: {} } };
+    /* Repetição: a que terminou não faz nada; a que parou no meio segue nas
+       fichas que faltam, ou diz quem já recebeu, quando dependia dos dados. */
+    var partes = { mesa: feitasMesa };
+    Object.keys(blocos).forEach(function (id) { partes[id] = blocos[id].operacoes; });
+    var andamento = andamentoDaAcao(opId, partes);
+    if (andamento.feita) return { ok: true, repetida: true, dados: { resultado: {} } };
+    if (andamento.receberam.length && ['recompensa', 'condicao', 'descanso', 'fimDeCena'].indexOf(tipo) < 0) {
+      return acaoPelaMetade(andamento.receberam.map(function (k) { return k === 'mesa' ? 'a mesa' : daMesa[k].nome; }));
     }
+    ids = ids.filter(andamento.vale);
 
     var resultado = {};
+    /* No histórico logo depois da primeira parte gravada: antes dela, a ação
+       refeita rola outra vez; dali em diante, estes são os dados que valeram. */
+    var rolagens = [];
+    function aoHistorico() { rolagens.splice(0).forEach(function (x) { registrarRolagemT20(ctx, usuario, x[0], x[1], x[2], opId, x[3]); }); }
     var M = RAMATormenta20Mesa, R = RAMATormenta20;
     function vulneraveis(t20) {
       if (!estadoMesa && !op.parceirosVulneraveis) return [];
@@ -363,7 +364,7 @@ function acaoTormenta20Operar(corpo, usuario) {
     }
     if (tipo === 'sangramento') {
       resultado = R.aplicarOperacao(blocos[ids[0]], opId, function (t) { return R.testeDeSangramento(t, roladorT20); });
-      if (resultado && resultado.rolagem) registrarRolagemT20(ctx, usuario, ids[0], daMesa[ids[0]].nome + ' · sangrando (Constituição CD 15)', { expressao: '1d20', rolagens: [resultado.rolagem], natural: resultado.rolagem, total: resultado.total }, opId, 'sang');
+      if (resultado && resultado.rolagem) rolagens.push([ids[0], daMesa[ids[0]].nome + ' · sangrando (Constituição CD 15)', { expressao: '1d20', rolagens: [resultado.rolagem], natural: resultado.rolagem, total: resultado.total }, 'sang']);
     }
     if (tipo === 'ataqueAmeaca') {
       var atacante = M.participante(estadoMesa, textoT20(op.participante));
@@ -374,7 +375,7 @@ function acaoTormenta20Operar(corpo, usuario) {
       var at = M.ataqueDaAmeaca(estadoMesa, atacante.id, textoT20(op.ataque), defesa, roladorT20, { bonusAtaque: inteiroT20(op.bonus, -20, 20) });
       if (!at.ok) return { ok: false, erro: 'dados_invalidos', motivo: at.motivo };
       resultado.ataque = at;
-      registrarRolagemT20(ctx, usuario, '', atacante.nome + ' ataca ' + daMesa[ids[0]].nome + ' (' + at.ataque + ')', { expressao: '1d20', rolagens: at.teste.rolagens, natural: at.teste.d20, total: at.teste.total, critico: at.critico, marcas: [at.acertou ? (at.critico ? 'crítico' : 'acertou') : 'errou'] }, opId, 'atq');
+      rolagens.push(['', atacante.nome + ' ataca ' + daMesa[ids[0]].nome + ' (' + at.ataque + ')', { expressao: '1d20', rolagens: at.teste.rolagens, natural: at.teste.d20, total: at.teste.total, critico: at.critico, marcas: [at.acertou ? (at.critico ? 'crítico' : 'acertou') : 'errou'] }, 'atq']);
       if (at.dano && (at.acertou || at.bando === 'metade')) {
         var aplicado = R.aplicarOperacao(bAlvo, opId, function (t) {
           var x = R.aplicarDano(t, at.dano.total, at.dano.tipo === 'C' ? 'corte' : at.dano.tipo === 'P' ? 'perfuracao' : at.dano.tipo === 'I' ? 'impacto' : null, { calc: calcAlvo });
@@ -393,7 +394,7 @@ function acaoTormenta20Operar(corpo, usuario) {
       if (!pIni) { var add = M.adicionarPC(estadoMesa, { personagemId: quem, nome: daMesa[quem].nome }); pIni = add.participante; }
       pIni.iniciativa = tIni.total;
       if (estadoMesa.combate.ativo) M.ordenar(estadoMesa);
-      registrarRolagemT20(ctx, usuario, quem, daMesa[quem].nome + ' · Iniciativa', { expressao: '1d20+' + cIni.pericias.iniciativa.total, rolagens: tIni.rolagens, natural: tIni.d20, total: tIni.total }, opId, 'ini');
+      rolagens.push([quem, daMesa[quem].nome + ' · Iniciativa', { expressao: '1d20+' + cIni.pericias.iniciativa.total, rolagens: tIni.rolagens, natural: tIni.d20, total: tIni.total }, 'ini']);
       resultado.iniciativa = tIni.total;
     }
     if (tipo === 'atacarAmeaca') {
@@ -408,7 +409,7 @@ function acaoTormenta20Operar(corpo, usuario) {
       var critImune = (alvoA.imune || []).indexOf('critico') >= 0;
       var ra = R.rolarAtaque(roladorT20, arma, defA, { bonusAtaque: inteiroT20(op.bonus, -20, 20), bonusDano: inteiroT20(op.bonusDano, -50, 50), imuneCritico: critImune });
       resultado.ataque = { acertou: ra.acertou, critico: ra.critico, teste: ra.teste, dano: ra.dano || null, defesa: defA };
-      registrarRolagemT20(ctx, usuario, quem, daMesa[quem].nome + ' ataca ' + alvoA.nome + ' (' + arma.nome + ')', { expressao: '1d20+' + arma.ataque, rolagens: ra.teste.rolagens, natural: ra.teste.d20, total: ra.teste.total, critico: ra.critico, marcas: [ra.acertou ? (ra.critico ? 'crítico' : 'acertou') : 'errou'] }, opId, 'atq');
+      rolagens.push([quem, daMesa[quem].nome + ' ataca ' + alvoA.nome + ' (' + arma.nome + ')', { expressao: '1d20+' + arma.ataque, rolagens: ra.teste.rolagens, natural: ra.teste.d20, total: ra.teste.total, critico: ra.critico, marcas: [ra.acertou ? (ra.critico ? 'crítico' : 'acertou') : 'errou'] }, 'atq']);
       if (ra.acertou && ra.dano) {
         var tipoArma = String(arma.tipo || '').indexOf('C') >= 0 ? 'corte' : String(arma.tipo || '').indexOf('P') >= 0 ? 'perfuracao' : String(arma.tipo || '').indexOf('I') >= 0 ? 'impacto' : null;
         var magica = (bAt.inventario.itens.filter(function (it) { return it.id === arma.itemId; })[0] || {}).encantos;
@@ -434,7 +435,7 @@ function acaoTormenta20Operar(corpo, usuario) {
       var rm = R.resolverManobra(roladorT20, mbId, (pcAtaca ? bonusPc : bonusAm) + extraMb, pcAtaca ? bonusAm : bonusPc);
       resultado.manobra = rm;
       var nomeA = pcAtaca ? daMesa[pcMb].nome : ameacaMb.nome, nomeB = pcAtaca ? ameacaMb.nome : daMesa[pcMb].nome;
-      registrarRolagemT20(ctx, usuario, pcAtaca ? pcMb : '', nomeA + ' · ' + rm.nome + ' contra ' + nomeB, { expressao: '1d20 oposto', rolagens: [rm.oposto.dA, rm.oposto.dB], natural: rm.oposto.dA, total: rm.oposto.totalA, marcas: [rm.venceu ? 'venceu (' + rm.oposto.totalA + ' × ' + rm.oposto.totalB + ')' : 'perdeu (' + rm.oposto.totalA + ' × ' + rm.oposto.totalB + ')'] }, opId, 'mnb');
+      rolagens.push([pcAtaca ? pcMb : '', nomeA + ' · ' + rm.nome + ' contra ' + nomeB, { expressao: '1d20 oposto', rolagens: [rm.oposto.dA, rm.oposto.dB], natural: rm.oposto.dA, total: rm.oposto.totalA, marcas: [rm.venceu ? 'venceu (' + rm.oposto.totalA + ' × ' + rm.oposto.totalB + ')' : 'perdeu (' + rm.oposto.totalA + ' × ' + rm.oposto.totalB + ')'] }, 'mnb']);
       if (rm.venceu && rm.condicao) {
         if (pcAtaca) resultado.condicao = M.condicaoEmParticipante(estadoMesa, ameacaMb.id, rm.condicao, { origem: rm.nome + ' de ' + nomeA });
         else resultado.condicao = R.aplicarOperacao(blocos[pcMb], opId, function (t) { return R.aplicarCondicao(t, rm.condicao, rm.nome + ' de ' + nomeA, { duracao: 'cena' }); });
@@ -450,7 +451,7 @@ function acaoTormenta20Operar(corpo, usuario) {
       resultado.custo = lanc.custo;
       resultado.alvos = [];
       var danoTotal = null;
-      if (prep.dano) { var rr = R.rolarExpressao(roladorT20, prep.dano); danoTotal = rr; registrarRolagemT20(ctx, usuario, quem, daMesa[quem].nome + ' · ' + prep.nome + ' (dano)', { expressao: prep.dano, rolagens: [], total: rr.total, parcelas: [rr.detalhe] }, opId, 'dano'); }
+      if (prep.dano) { var rr = R.rolarExpressao(roladorT20, prep.dano); danoTotal = rr; rolagens.push([quem, daMesa[quem].nome + ' · ' + prep.nome + ' (dano)', { expressao: prep.dano, rolagens: [], total: rr.total, parcelas: [rr.detalhe] }, 'dano']); }
       var resChave = /fortitude/i.test(prep.res || '') ? 'fort' : /reflexos/i.test(prep.res || '') ? 'ref' : /vontade/i.test(prep.res || '') ? 'von' : null;
       (Array.isArray(op.alvos) ? op.alvos : []).map(String).slice(0, 20).forEach(function (pid, i) {
         var p = M.participante(estadoMesa, pid);
@@ -473,12 +474,13 @@ function acaoTormenta20Operar(corpo, usuario) {
       M.registrar(estadoMesa, daMesa[quem].nome + ' lançou ' + prep.nome);
     }
 
-    if (estadoMesa) {
-      feitasMesa.push(opId);
+    if (estadoMesa && feitasMesa.indexOf(opId) < 0) {
+      marcarParte(feitasMesa, opId, operacoesDasFichas(carregadas.fichas, fichasQueMudaram(carregadas.fichas, 'tormenta20'), 'tormenta20'));
       var gm = gravarMesaT20(ctx, registroMesa, RAMATormenta20Mesa.normalizar(estadoMesa), revMesa, feitasMesa);
       if (!gm.ok) return gm;
+      aoHistorico();
     }
-    var g = gravarFichasDeTormenta20(carregadas.fichas, opId, ctx.campanha.id);
+    var g = gravarFichasDeTormenta20(carregadas.fichas, opId, ctx.campanha.id, aoHistorico);
     if (!g.ok) return g;
     return { ok: true, dados: { resultado: resultado, gravadas: g.gravadas } };
   });
@@ -626,7 +628,8 @@ function acaoTormenta20Operar(corpo, usuario) {
     v.recursos = { pv: rc.pv === null || rc.pv === undefined ? null : inteiro(rc.pv), pm: rc.pm === null || rc.pm === undefined ? null : inteiro(rc.pm),
       pvRef: rc.pvRef === null || rc.pvRef === undefined ? null : inteiro(rc.pvRef), pmRef: rc.pmRef === null || rc.pmRef === undefined ? null : inteiro(rc.pmRef),
       pvTemp: Math.max(0, inteiro(rc.pvTemp)), pmTemp: Math.max(0, inteiro(rc.pmTemp)), naoLetal: Math.max(0, inteiro(rc.naoLetal)), sangrando: !!rc.sangrando, estavel: rc.estavel !== false };
-    v.operacoes = lista(b.operacoes).map(function (x) { return texto(x, 80); }).filter(Boolean).slice(-120);
+    /* `parte:…` diz quais fichas vinham depois na mesma ação (Dados.gs). */
+    v.operacoes = lista(b.operacoes).map(function (x) { return texto(x, String(x).indexOf("parte:") === 0 ? 4000 : 80); }).filter(Boolean).slice(-120);
     v.condicoes = lista(b.condicoes).slice(0, 40).map(function (c) { var y = obj(c); return { id: texto(y.id, 40), origem: texto(y.origem, 120), duracao: texto(y.duracao, 60), rodadas: y.rodadas === undefined || y.rodadas === null ? null : inteiro(y.rodadas), notas: texto(y.notas, 300) }; }).filter(function (c) { return c.id; });
     v.ativos = lista(b.ativos).slice(0, 40).map(function (a) { var y = obj(a); return { id: texto(y.id, 80) || novoId(), fonte: texto(y.fonte, 120), nome: texto(y.nome, 120), x: Math.max(0, inteiro(y.x)), duracao: texto(y.duracao, 40), sustentada: !!y.sustentada, estado: texto(y.estado, 40), escolha: y.escolha === undefined ? null : clone(y.escolha), efeitos: clone(lista(y.efeitos)).slice(0, 20), categoria: ["habilidade", "magia", "item", "parceiro", "ambiente"].indexOf(y.categoria) >= 0 ? y.categoria : "habilidade", alvo: texto(y.alvo, 120), contador: Math.max(0, inteiro(y.contador)), magia: texto(y.magia, 60) || undefined, engenhoca: texto(y.engenhoca, 80) || undefined, naoMagico: y.naoMagico === true || undefined }; });
     v.usos = {};

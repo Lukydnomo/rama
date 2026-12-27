@@ -83,7 +83,7 @@
 
   function aba(ctx) {
     var alvo = el("div.pilha.oblivio-mesa", {}, [UI.carregando("Abrindo a mesa de Oblívio", { forma: "mesa", recursos: 2 })]);
-    var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, ocupado: false, buracoAberto: "" };
+    var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, buracoAberto: "" };
 
     /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
        a revisão nem o papel. */
@@ -91,10 +91,12 @@
     async function carregar(segundoPlano) {
       var vez = leituras.pedir();
       var r = await global.RAMAApi.lerOblivio(ctx.campanhaId, "", { segundoPlano: !!segundoPlano });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.rev)) return;
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.rev)) return r;
       receber(r);
       if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      mesa.conferir();
+      return r;
     }
     function receber(r) {
       mem.rev = U.inteiro(r.rev, 0);
@@ -103,8 +105,10 @@
       mem.vista = mem.mestre ? null : r.dados.vista;
     }
 
-    ctx.aoAtualizar("oblivio", function () { if (!mem.ocupado) carregar(true); });
-    ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) U.manterRascunhos(alvo, pintar); });
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return mesa.ocupada() ? global.RAMASincronia.OCUPADA : carregar(true); }
+    ctx.aoAtualizar("oblivio", reler);
+    ctx.aoAtualizar("personagens", function () { return mesa.ocupada() ? global.RAMASincronia.OCUPADA : void U.manterRascunhos(alvo, pintar); });
 
     /* As Personas de Oblívio da campanha (o painel já as tem). */
     function personas() { return ctx.personagens.filter(function (p) { return p.tipoFicha === "oblivio"; }); }
@@ -117,54 +121,41 @@
       return a ? a.nome : "—";
     }
 
+    /* A gravação do estado inteiro, os momentos que ela leva às fichas, e o
+       que cada parte faz sem resposta (js/fila.js). */
+    var mesa = global.RAMAFila.mesa({
+      chave: "oblivio:" + ctx.campanhaId, raiz: alvo, contexto: "gravação da mesa de Oblívio",
+      outra: "Outra janela mudou a mesa antes. A tela foi atualizada: confira e refaça.",
+      rev: function () { return mem.rev; }, novoId: opId,
+      salvar: function (rev, id, estado) { return global.RAMAApi.salvarOblivio(ctx.campanhaId, rev, id, estado); },
+      /* Só uma revisão mais nova já aceita fica no lugar do estado desta resposta. */
+      receber: function (g) { if (leituras.gravou(g.rev)) receber(g); },
+      reler: function () { return carregar(true); }, pintar: pintar,
+      antes: function (p) { narrar(p.r.eventos); },
+      depois: function (p) {
+        var momentos = (p.r.momentos || []).filter(function (m) { return MOMENTOS_DAS_FICHAS.indexOf(m.tipo) >= 0; });
+        return momentos.length ? aplicarMomentos(p.id + "-m", momentos) : null;
+      },
+    });
+
     /* Uma operação: cópia → regra → gravação → momentos nas fichas. */
-    async function operar(fn, aoTerminar) {
-      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
-      U.tentarGravar(alvo);
-      if (mem.ocupado) return false;
-      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
-         ação partiu. */
-      if (U.restaurandoRascunhos()) return false;
-      var envio = U.prepararEnvio(alvo);
-      var copia = M().normalizar(U.copiar(mem.estado));
-      var r = fn(copia);
-      if (!r || r.ok === false) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return false; }
-      mem.ocupado = true;
-      var id = opId();
-      try {
-        var g = await global.RAMAApi.salvarOblivio(ctx.campanhaId, mem.rev, id, copia);
-        if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) { if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar); UI.avisoAtencao("Outra janela mudou a mesa antes. A tela foi atualizada: confira e refaça."); return false; }
-          UI.avisoDeFalha(g, "gravação da mesa de Oblívio");
-          return false;
-        }
-        /* Confirmado: revisão, estado e envio valem desde já — uma leitura
-           antiga que chegue enquanto os momentos vão às fichas não volta a
-           tela nem a revisão da próxima gravação; a confirmação atrasada não
-           volta uma leitura mais nova já aceita. */
-        if (leituras.gravou(g.rev)) receber(g);
-        U.confirmarEnvio(envio);
-        narrar(r.eventos);
-        var momentos = (r.momentos || []).filter(function (m) { return MOMENTOS_DAS_FICHAS.indexOf(m.tipo) >= 0; });
-        if (momentos.length) await aplicarMomentos(id + "-m", momentos);
-        if (aoTerminar) aoTerminar(r);
-        U.manterRascunhos(alvo, pintar, { envio: envio });
-        return true;
-      } finally {
-        mem.ocupado = false;
-      }
+    function operar(fn, aoTerminar) {
+      return mesa.operar(function () {
+        var copia = M().normalizar(U.copiar(mem.estado));
+        var r = fn(copia);
+        if (!r || r.ok === false) { UI.avisoAtencao((r && r.motivo) || "Não deu para aplicar."); return null; }
+        return { estado: copia, r: r };
+      }, aoTerminar);
     }
 
     async function aplicarMomentos(id, momentos) {
-      var mm = await global.RAMAApi.oblivioOperar(ctx.campanhaId, id, { tipo: "momentos", momentos: momentos });
-      if (!mm.ok) {
-        UI.avisoDeFalha(mm, "aplicar o tempo da mesa nas fichas", { tentarDeNovo: function () { aplicarMomentos(id, momentos); } });
-        return;
-      }
+      var mm = await global.RAMAApi.oblivioOperar(ctx.campanhaId, id, { tipo: "momentos", momentos: momentos }, true);
+      if (!mm.ok) return mm;
       var evs = (mm.dados && mm.dados.eventos) || [];
       var fora = evs.filter(function (e) { return e.tipo === "atingiuLimite" || e.tipo === "foraDeAcao" || e.tipo === "morte"; });
       if (fora.length) UI.avisoAtencao(fora.map(function (e) { return nomeDe(e.persona) + ": " + (e.tipo === "morte" ? "morreu (" + e.causa + ")" : e.tipo === "foraDeAcao" ? "Fora de Ação" : "atingiu o limite"); }).join(" · "), { duracao: 12000 });
-      if (mm.dados && mm.dados.gravadas && ctx.sincronizarAgora) ctx.sincronizarAgora();
+      if (ctx.sincronizarAgora && (mm.repetida || (mm.dados && mm.dados.gravadas))) ctx.sincronizarAgora();
+      return mm;
     }
 
     /* Repinta a aba sem tirar a Testemunha do lugar em que estava. */
@@ -559,11 +550,13 @@
       var pp = persona(p.persona);
       var regs = pp && pp.oblivio && Array.isArray(pp.oblivio.regioes) ? pp.oblivio.regioes.filter(function (r) { return r.estado !== "ausente"; }) : [];
       var reg = selecao("Região", regs.map(function (r) { return { valor: r.chave, rotulo: C().regiao[r.chave].nome + " (" + r.estresse + "/" + r.limite + ")" }; }));
+      var id = opId();
       UI.modal({ titulo: "Aplicar " + p.dano + " em " + nomeDe(p.persona), conteudo: [reg, linha("Sem Durável absorvendo: isso é escolha de quem recebe, na ficha.")],
         botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: async function (f) {
-          f();
-          var r = await global.RAMAApi.oblivioOperar(ctx.campanhaId, opId(), { tipo: "receberAtaque", quem: p.persona, pendente: p.id, regiao: reg.entrada.value });
+          var r = await global.RAMAApi.oblivioOperar(ctx.campanhaId, id, { tipo: "receberAtaque", quem: p.persona, pendente: p.id, regiao: reg.entrada.value });
           if (!r.ok) { UI.avisoDeFalha(r, "aplicar o acerto"); return; }
+          f();
+          if (r.outroConteudo) UI.avisoDeGesto(r);
           carregar(true);
           if (ctx.sincronizarAgora) ctx.sincronizarAgora();
         } }] });

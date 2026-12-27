@@ -132,9 +132,12 @@
       return global.RAMAApi.oblivioOperar(cid, opId, Object.assign({ quem: ctx.personagemId }, operacao));
     }).then(function (r) {
       if (!r || !r.ok) {
-        UI().avisoAtencao((rotulo || "A mesa") + ": " + (r && r.motivo ? r.motivo : (global.RAMAApi.frase(r || {}) || {}).texto || "não foi possível."));
+        if (r && r.motivo) UI().avisoAtencao((rotulo || "A mesa") + ": " + r.motivo);
+        else UI().avisoDeFalha(r, "ação na mesa", { nome: rotulo || "" });
         return null;
       }
+      /* Numa repetição, o que a primeira deu não volta: a ficha e a mesa vêm. */
+      var repetida = UI().avisoDeRepetida(r);
       var res = r.dados || {};
       var minhas = (res.eventos || []).filter(function (e) { return !e.persona || e.persona === ctx.personagemId; });
       if (FX()) FX().narrar(minhas);
@@ -146,7 +149,7 @@
       var recarga = painel && painel.recarregarSeLivre ? Promise.resolve(painel.recarregarSeLivre()) : Promise.resolve();
       return recarga.then(function () {
         if (FX() && FX().tratarLimite) FX().tratarLimite(ctx, minhas);
-        return res;
+        return repetida ? null : res;
       });
     });
   }

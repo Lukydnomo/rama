@@ -130,68 +130,79 @@ export async function testarOrdem2Backend({ t, preparar, novaConta, comoFn }) {
     const volta = M({ acao: "ler_ordem2", campanhaId: camp });
     t.ok("voltando a Ordem II, o estado está como estava", volta.ok && volta.dados.estado.investigacao.pontos.length === 1 && volta.dados.estado.combate.ativo === true);
 
-    /* ---------------- v9.1: pacote de missão no servidor ---------------- */
-    t.grupo("Ordem II · pacote de missão (conteúdo do Mestre só no servidor)");
-    (0, eval)(await ler("testes/fixtures/ordem2-pacote-sintetico.js"));
-    const pacoteAntes = G.PACOTES_ORDEM2;
-    G.PACOTES_ORDEM2 = G.PACOTE_SINTETICO_ORDEM2;
-    try {
+    /* ---------------- a mesa do Mestre e os documentos ---------------- */
+    t.grupo("Ordem II · pistas ligadas a documentos da campanha");
+    {
       const fA = A({ acao: "criar_personagem", dados: ficha("alan", "Alan") }).dados.id;
       const fV = B({ acao: "criar_personagem", dados: ficha("val", "Val") }).dados.id;
-      const c2 = M({ acao: "criar_campanha", dados: { sistema: "ordem2", nome: "Porão sintético" } }).dados.id;
+      const nova = (nome) => M({ acao: "criar_campanha", dados: { sistema: "ordem2", nome } }).dados.id;
+      const c2 = nova("Escritório"), outra = nova("Outra mesa");
       M({ acao: "salvar_participantes", campanhaId: c2, membros: [{ userId: ana.id, papel: "jogador" }, { userId: bia.id, papel: "jogador" }] });
       A({ acao: "vincular_personagem", campanhaId: c2, personagemId: fA });
       B({ acao: "vincular_personagem", campanhaId: c2, personagemId: fV });
       const op2 = (C, operacao, opId, rev) => C(Object.assign({ acao: "ordem2_operar", campanhaId: c2, opId: opId || id("op"), operacao }, rev === undefined ? {} : { rev }));
-      const l1 = M({ acao: "ler_ordem2", campanhaId: c2 });
-      t.ok("o Mestre vê a lista de pacotes (só nomes)", l1.ok && l1.dados.pacotes.some((p) => p.id === "sintetico" && p.cenas.length === 3) && !JSON.stringify(l1.dados.pacotes).includes("SOLUCAO"));
-      t.ok("a jogadora não recebe a lista de pacotes", A({ acao: "ler_ordem2", campanhaId: c2 }).dados.pacotes === undefined);
-      op2(M, { tipo: "configurar", perfil: "alpha-contemporaneo" }, id("cfg"), l1.rev);
-      const lc2 = M({ acao: "ler_ordem2", campanhaId: c2 });
-      const car = op2(M, { tipo: "carregarCena", pacote: "sintetico", cena: "sala" }, id("car"), lc2.rev);
-      t.ok("carregar a cena: o Mestre recebe pontos com contexto, anexos e compêndio", car.ok && car.dados.estado.investigacao.pontos.some((p) => p.notaPrivada === "SOLUCAO-SECRETA") && car.dados.cena && car.dados.cena.anexos.length === 3);
-      const linha = G.acharPor(G.ABAS.CAMPANHA_ORDEM2, "campanhaId", c2);
-      t.ok("a planilha guarda só o estado dinâmico (nem pistas nem solução)", !String(linha.dadosJson).includes("SOLUCAO-SECRETA") && !String(linha.dadosJson).includes("Uma caixa tem fundo falso") && String(linha.dadosJson).includes('"pacote"'));
-      const vj = JSON.stringify(A({ acao: "ler_ordem2", campanhaId: c2 }).dados);
-      t.ok("payload da jogadora: sem pista não revelada, senha, solução, roteiro nem ponto oculto", vj.includes("Estante sintética") && !/SOLUCAO-SECRETA|Uma caixa tem fundo falso|482915|"senha":\[|Fulano|PISTA-DO-OCULTO|A caixa está vazia/.test(vj));
-      // Handout privado: documento da campanha ligado ao anexo.
-      const doc = M({ acao: "salvar_documento", campanhaId: c2, dados: { nome: "Foto da estante", descricao: "handout", visiveis: [] } });
-      t.ok("o Mestre guarda o handout como documento privado", doc.ok);
-      op2(M, { tipo: "anexo", id: "h-foto", documentoId: doc.dados.id });
-      const docsAntes = A({ acao: "listar_documentos", campanhaId: c2 });
-      t.ok("antes da pista, a jogadora nem sabe que o documento existe", docsAntes.ok && !JSON.stringify(docsAntes.dados).includes("Foto da estante"));
-      op2(M, { tipo: "revelarPista", ponto: "estante", pista: "e2", para: [fA] });
-      t.ok("revelada a pista com o anexo, só quem a recebeu vê o documento", JSON.stringify(A({ acao: "listar_documentos", campanhaId: c2 }).dados).includes("Foto da estante") && !JSON.stringify(B({ acao: "listar_documentos", campanhaId: c2 }).dados).includes("Foto da estante"));
-      // Tranca e senha.
-      const tr = op2(A, { tipo: "desafioAgir", id: "cofre", acao: "tentar", quem: fA, valores: [4, 5, 1] });
-      t.iguais("tranca no servidor: 4-5-1 → baixo, exato, alto", tr.ok && tr.resultado.resultado.resposta, ["baixo", "exato", "alto"]);
-      // Arrombar no meio: recarregar e continuar.
-      rolar(6, 5);
-      op2(B, { tipo: "desafioAgir", id: "porta", acao: "tentar", quem: fV, confirmar: true });
-      const recarregada = B({ acao: "ler_ordem2", campanhaId: c2 }).dados.vista.proc.desafios.find((d) => d.id === "porta");
-      t.ok("recarregar no meio do arrombamento mantém a pontuação (6/10)", recarregada && recarregada.dados.pa === 6);
-      // Sobrecarga: encerrar a rodada com o mesmo opId duas vezes.
-      const pd0 = [fichaDe(A, fA).recursos.pd.atual, fichaDe(B, fV).recursos.pd.atual];
-      op2(M, { tipo: "encerrarRodada", rodada: 1 }); op2(M, { tipo: "encerrarRodada", rodada: 2 });
-      const opR3 = id("r3");
-      const r3 = op2(M, { tipo: "encerrarRodada", rodada: 3 }, opR3);
-      const r3b = op2(M, { tipo: "encerrarRodada", rodada: 3 }, opR3);
-      const r3c = op2(M, { tipo: "encerrarRodada", rodada: 3 });
-      t.ok("rodada 3 encerrada uma vez: repetir o opId devolve 'repetida', outro pedido é recusado", r3.ok && r3b.ok && r3b.repetida && !r3c.ok);
-      t.iguais("sobrecarga aplicada uma vez nas fichas (−1 PD cada)", [fichaDe(A, fA).recursos.pd.atual, fichaDe(B, fV).recursos.pd.atual], [pd0[0] - 1, pd0[1] - 1]);
-      // Encontro com ondas: repetir o fim de rodada não duplica a onda.
-      const l3 = M({ acao: "ler_ordem2", campanhaId: c2 });
-      op2(M, { tipo: "carregarCena", pacote: "sintetico", cena: "gruta" }, id("car"), l3.rev);
-      op2(M, { tipo: "configurar", perfil: "beta-vigilia" }, id("cfg"), M({ acao: "ler_ordem2", campanhaId: c2 }).rev);
-      op2(M, { tipo: "iniciarCombate", personagens: [fA, fV], antecipar: false });
-      op2(M, { tipo: "encontro", acao: "iniciar" });
-      const opR = id("onda");
-      const o1 = op2(M, { tipo: "proximaRodada", rodada: 1 }, opR);
-      const o2 = op2(M, { tipo: "proximaRodada", rodada: 1 }, opR);
-      const crias = M({ acao: "ler_ordem2", campanhaId: c2 }).dados.estado.combate.participantes.filter((p) => p.ameaca === "cria-da-floresta").length;
-      t.ok("onda da rodada 2 gerada uma vez (repetir o opId não duplica)", o1.ok && o2.repetida && crias === 2);
-      const vg = JSON.stringify(A({ acao: "ler_ordem2", campanhaId: c2 }).dados);
-      t.ok("bastidores do encontro (roteiro, ordem das runas) fora do payload da jogadora", !/ROTEIRO-SECRETO|"ordem":\["terra"/.test(vg));
+      const le = (C) => C({ acao: "ler_ordem2", campanhaId: c2 });
+      const doc = (camp, nome) => M({ acao: "salvar_documento", campanhaId: camp, dados: { nome, descricao: "Texto de " + nome, visiveis: [] } }).dados.id;
+      const linhaDoc = (d) => G.acharPor(G.ABAS.CAMPANHA_DOCUMENTOS, "id", d);
+      const veem = (d) => JSON.parse(linhaDoc(d).visiveisJson).map(String);
+      const carta = doc(c2, "CARTA-PRIVADA"), foto = doc(c2, "FOTO-PRIVADA"), alheio = doc(outra, "DE-OUTRA-MESA");
+      const ponto = (pistas) => ({ id: "esc", nome: "Escritório abandonado", descricao: "Papéis.", revelado: true, pistas: pistas.map((p, i) => Object.assign({ id: "q" + i, pericias: ["percepcao"], dt: 9, texto: "Pista " + i }, p)) });
+      const salvarPonto = (pistas) => op2(M, { tipo: "ponto", ponto: ponto(pistas) }, id("pt"), le(M).rev);
+
+      t.recusa("V · ligar documento de outra campanha é recusado", salvarPonto([{ documentoId: alheio }]), "dados_invalidos");
+      t.recusa("  e um id inventado também", salvarPonto([{ documentoId: "nao-existe" }]), "dados_invalidos");
+      const ligou = salvarPonto([{ documentoId: carta }, { documentoId: foto }, {}]);
+      t.ok("o Mestre liga, e recebe o nome e quem vê", ligou.ok && ligou.dados.documentos.map((d) => d.nome).sort().join() === "CARTA-PRIVADA,FOTO-PRIVADA" && ligou.dados.documentos.every((d) => !d.visiveis.length), ligou.motivo);
+      t.ok("  e a campanha dona do personagem, para saber quem ganharia acesso", ligou.dados.personagens.find((p) => p.id === fA).dono === String(ana.id));
+      const proibido = (r) => /PRIVADA|documento/i.test(JSON.stringify(r.dados)) || [carta, foto].some((d) => JSON.stringify(r.dados).includes(d));
+      t.ok("Q · antes de revelar, quem joga não recebe sinal nenhum", !proibido(le(A)));
+      op2(M, { tipo: "revelarPista", ponto: "esc", pista: "q0", para: [fA] });
+      const semDoc = le(A);
+      t.ok("  revelada sem compartilhar: o texto chega, o documento não", JSON.stringify(semDoc.dados).includes("Pista 0") && !proibido(semDoc) && veem(carta).length === 0);
+      t.ok("  nem pela imagem ou pela lista", !A({ acao: "ler_imagem_documento", campanhaId: c2, documentoId: carta }).ok && !A({ acao: "listar_documentos", campanhaId: c2 }).dados.length);
+
+      const semConta = op2(M, { tipo: "compartilharDocumento", ponto: "esc", pista: "q0", documentoId: carta, para: [fA], contas: [] });
+      t.recusa("compartilhar com uma conta que a tela não mostrou: conflito", semConta, "conflito");
+      const opC = id("doc"), comp = { tipo: "revelarPista", ponto: "esc", pista: "q1", para: [fA], compartilhar: true, documentoId: foto, contas: [String(ana.id)] };
+      const comp1 = op2(M, comp, opC), revDoc = linhaDoc(foto).rev, comp2 = op2(M, comp, opC);
+      t.ok("R · compartilhar ao revelar: só a conta escolhida, uma vez", comp1.ok && comp2.repetida && veem(foto).join() === String(ana.id) && linhaDoc(foto).rev === revDoc, JSON.stringify(comp1.motivo));
+      const daAna = le(A).dados.vista.investigacao.descobertas[fA].find((d) => d.pista === "q1");
+      t.iguais("P · a pista de quem pode ver traz o documento", daAna.documento, { id: foto, nome: "FOTO-PRIVADA" });
+      t.ok("  a outra jogadora não vê nem a pista nem o documento", !proibido(le(B)) && !JSON.stringify(le(B).dados).includes("Pista 1"));
+      const grupo = op2(M, { tipo: "revelarPista", ponto: "esc", pista: "q0", para: "grupo", compartilhar: true, documentoId: carta, contas: [String(ana.id), String(bia.id)] });
+      t.ok("  para o grupo: as duas contas", grupo.ok && veem(carta).sort().join() === [String(ana.id), String(bia.id)].sort().join() && le(B).dados.vista.proc.grupo[0].documento.id === carta, grupo.motivo);
+
+      const editar = (d, dados) => { const x = M({ acao: "listar_documentos", campanhaId: c2 }).dados.find((y) => y.id === d); return M({ acao: "salvar_documento", campanhaId: c2, rev: x.rev, dados: Object.assign({ id: d, nome: x.nome, descricao: x.descricao, visiveis: x.visiveis }, dados) }); };
+      const nomeou = editar(foto, { nome: "FOTO-RENOMEADA" });
+      t.ok("S · renomear mantém a ligação", nomeou.ok && le(A).dados.vista.investigacao.descobertas[fA].find((d) => d.pista === "q1").documento.nome === "FOTO-RENOMEADA", nomeou.erro);
+      editar(foto, { visiveis: [] });
+      const rev = le(A).dados.vista.investigacao.descobertas[fA].find((d) => d.pista === "q1");
+      t.ok("T · tirado o acesso, a pista fica e a ligação some", rev.texto === "Pista 1" && !rev.documento && !JSON.stringify(rev).includes(foto) && !A({ acao: "ler_imagem_documento", campanhaId: c2, documentoId: foto }).ok);
+      const x = M({ acao: "listar_documentos", campanhaId: c2 }).dados.find((y) => y.id === foto);
+      const apagou = M({ acao: "excluir_documento", campanhaId: c2, documentoId: foto, visto: x.rev });
+      const edita = salvarPonto([{ documentoId: carta }, { documentoId: foto, texto: "Pista 1, melhor" }, {}]);
+      t.ok("U · documento excluído: a pista continua legível e editável", apagou.ok && edita.ok && le(A).dados.vista.investigacao.descobertas[fA].some((d) => d.pista === "q1" && d.texto === "Pista 1") && !edita.dados.documentos.some((d) => d.id === foto), edita.motivo);
+      const morto = op2(M, { tipo: "compartilharDocumento", ponto: "esc", pista: "q1", documentoId: foto, para: [fA], contas: [String(ana.id)] });
+      t.recusa("  compartilhar o que foi excluído: recusa com explicação", morto, "dados_invalidos");
+      t.recusa("quem joga não compartilha", op2(A, { tipo: "compartilharDocumento", ponto: "esc", pista: "q0", documentoId: carta, para: [fA], contas: [] }), "sem_permissao");
+      op2(M, { tipo: "encerrarRodada", rodada: 1 });
+      t.igual("a ligação sobrevive às outras ações da mesa", le(M).dados.estado.investigacao.pontos[0].pistas[0].documentoId, carta);
+
+      t.grupo("Ordem II · o servidor sem missões prontas");
+      const pronta = op2(M, { tipo: "carregarCena", pacote: "qualquer", cena: "sala" }, id("car"), le(M).rev);
+      t.recusa("uma página desatualizada pede uma cena pronta: recusa segura", pronta, "dados_invalidos");
+      const antigas = JSON.parse(await ler("testes/fixtures/ordem2-mesas-antigas.json"));
+      const linhaMesa = G.acharPor(G.ABAS.CAMPANHA_ORDEM2, "campanhaId", c2);
+      const guardada = linhaMesa.dadosJson;
+      Object.keys(antigas).forEach((k) => {
+        const l = G.acharPor(G.ABAS.CAMPANHA_ORDEM2, "campanhaId", c2);
+        l.dadosJson = JSON.stringify(antigas[k]); G.atualizarLinha(G.ABAS.CAMPANHA_ORDEM2, l._linha, l);
+        const abre = le(M), joga = le(A);
+        const seg = op2(M, { tipo: "ponto", ponto: Object.assign(ponto([{}]), { id: "novo-" + k }) }, id("pt"), abre.rev);
+        t.ok("F, Y · a mesa antiga (" + k + ") abre para os dois, e o Mestre monta a cena dele", abre.ok && joga.ok && seg.ok && seg.dados.estado.investigacao.pontos.some((p) => p.id === "novo-" + k) && seg.dados.estado.investigacao.pontos.some((p) => p.nome === "Escritório abandonado"), seg.motivo);
+      });
+      const l = G.acharPor(G.ABAS.CAMPANHA_ORDEM2, "campanhaId", c2);
+      l.dadosJson = guardada; G.atualizarLinha(G.ABAS.CAMPANHA_ORDEM2, l._linha, l);
 
       /* ---------------- v9.2: evolução e paranormal (experimentais) ---------------- */
       t.grupo("Ordem II · evolução por marcos e paranormal experimental no servidor");
@@ -244,7 +255,7 @@ export async function testarOrdem2Backend({ t, preparar, novaConta, comoFn }) {
       op2(M, { tipo: "paranormalConfigurar", config: { ativo: false } }, id("par"), M({ acao: "ler_ordem2", campanhaId: c2 }).rev);
       t.recusa("desligado: conjuração bloqueada", op2(A, { tipo: "conjurar", quem: fA, ritual: rit, confirmar: true }), "dados_invalidos");
       t.ok("…e o ritual e o histórico continuam na ficha", fichaDe(A, fA).paranormal.rituais.length === 1 && fichaDe(A, fA).paranormal.historico.length >= 2);
-    } finally { G.PACOTES_ORDEM2 = pacoteAntes; }
+    }
   } finally {
     G.roladorDeOrdem2 = original;
   }

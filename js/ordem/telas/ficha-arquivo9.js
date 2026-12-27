@@ -719,7 +719,7 @@
     var dr = A9().drone(item);
     var d = dadosDoItem(item);
     var l = [];
-    l.push({ rotulo: d.empunhada ? "Parar de operar o drone" : "Operar o drone (duas mãos)", aoClicar: function () {
+    l.push({ jogo: d.empunhada ? "Parar de operar" : "Operar", rotulo: d.empunhada ? "Parar de operar o drone" : "Operar o drone (duas mãos)", aoClicar: function () {
       if (!item.ordem) item.ordem = {};
       if (d.empunhada) delete item.ordem.empunhada; else item.ordem.empunhada = true;
       salvar(ctx);
@@ -746,8 +746,9 @@
     var dr = A9().drone(item);
     var l = [];
     l.push(["Drone", dr.tipos.length ? dr.tipos.map(function (t) { return A9().TIPOS_DRONE[t].nome; }).join(", ") + (dr.pericia && C().pericia(dr.pericia) ? " (Utilitário: " + C().pericia(dr.pericia).nome + ")" : "") : "sem tipo escolhido"]);
-    l.push(["Habilidades", A9().podeUsarHabilidade(dr) ? "disponíveis (" + (dr.empunhado ? "operado com as duas mãos" : "comandos de voz") + ")" : dr.estado === "quebrado" ? "quebrado" : "só operando com as duas mãos"]);
-    if (dr.estado !== "ok") l.push(["Estado", dr.estado]);
+    l.push(["Habilidades", A9().podeUsarHabilidade(dr) ? "disponíveis (" + (dr.empunhado ? "operado com as duas mãos" : "comandos de voz") + ")" : dr.estado === "quebrado" ? "quebrado" : "só operando com as duas mãos",
+      { tom: A9().podeUsarHabilidade(dr) ? "ativo" : dr.estado === "quebrado" ? "restricao" : "condicao" }]);
+    if (dr.estado !== "ok") l.push(["Estado", "Drone " + dr.estado + ".", { tom: "restricao", curto: "Drone " + dr.estado }]);
     if (dr.daTrilha) l.push(["Da trilha", dr.modificacoesDaTrilha + "/" + A9().limiteDaTrilha(o) + " modificações (sem acréscimo de categoria)"]);
     return l;
   }

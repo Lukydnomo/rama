@@ -56,9 +56,17 @@
        exemplo) voltam para quem salva mostrar à pessoa. */
     var avisos = [];
     var original = local;
+    var contexto = null;
     if (typeof e.preparar === "function") {
       var p = e.preparar(base, local, servidor);
-      if (p) { local = p.local; servidor = p.servidor; avisos = p.avisos || []; }
+      if (p) {
+        local = p.local; servidor = p.servidor; avisos = p.avisos || [];
+        /* O esquema também pode acertar a base (os nomes das fórmulas) e
+           guardar para o fim o que precisar. */
+        if (p.base) base = p.base;
+        if (p.original) original = p.original;
+        contexto = p.contexto || null;
+      }
     }
     var estado = {
       listas: e.listas || {},
@@ -84,18 +92,53 @@
        chama `concluir()` logo depois de aplicarEscolhas: decidir com o
        valor provisório recusaria (ou aceitaria) a compra pelo número
        errado. Recebe a versão desta aba como ela era antes de preparar. */
-    var resultado = { estado: saida, conflitos: estado.conflitos, automaticos: estado.automaticos, avisos: avisos, reconferir: [] };
+    var resultado = { estado: saida, conflitos: estado.conflitos, automaticos: estado.automaticos, avisos: avisos, reconferir: [], perdidas: [] };
     resultado.concluir = function () {
       if (resultado.concluida) return resultado;
       resultado.concluida = true;
       if (typeof e.finalizar === "function") {
-        var f = e.finalizar(saida, base, original, servidor);
-        if (f) { resultado.avisos = resultado.avisos.concat(f.avisos || []); resultado.reconferir = f.reconferir || []; }
+        var f = e.finalizar(saida, base, original, servidor, contexto);
+        if (f) { resultado.perdidas = f.perdidas || []; resultado.avisos = resultado.avisos.concat(f.avisos || []); resultado.reconferir = f.reconferir || []; }
       }
       return resultado;
     };
-    if (!estado.conflitos.length) resultado.concluir();
+    /* O que não é um campo em disputa e mesmo assim só a pessoa decide
+       (uma fórmula daqui cita o atributo que o outro lado excluiu; os dois
+       lados deram a mesma sigla a atributos diferentes). Olha o estado com
+       as escolhas já aplicadas; null quando não há nada. Com pendência, a
+       mescla NÃO se conclui sozinha: `decidir` pergunta. */
+    resultado.pendencias = function () { return !resultado.concluida && typeof e.pendencias === "function" ? e.pendencias(saida, contexto) : null; };
+    resultado.resolver = function (p, o) { return typeof e.resolver === "function" ? e.resolver(saida, contexto, p, o) : Promise.resolve(null); };
+    /* As fórmulas pendentes ficam como foram escritas (a janela de edição,
+       que mostra o texto e o corrige ali mesmo). A que só não coube fica
+       com os nomes de agora: ela sabe de quem fala, e a janela não a
+       grava enquanto não couber (T.grandesDemais). */
+    resultado.manterTextos = function (p) { if (contexto && contexto.prontas) p.formulas.forEach(function (f) { contexto.prontas[f.lugar] = f.longa && !f.perdidas.length ? f.texto : f.antes.texto; }); };
+    if (!estado.conflitos.length && !resultado.pendencias()) resultado.concluir();
     return resultado;
+  }
+
+  /* Leva a mescla até o fim com a pessoa: primeiro os campos em disputa,
+     depois cada pendência, uma janela por vez, até não sobrar nenhuma.
+     Devolve true com a mescla concluída, ou false se ela preferiu deixar
+     para depois (ou se não há tela para perguntar) — e aí nada do que ela
+     respondeu vale: a próxima vez recomeça, sobre o estado que houver
+     então. Com `conflitosResolvidos`, só faltam as pendências. */
+  async function decidir(m, opcoes) {
+    var o = opcoes || {};
+    if (m.conflitos.length && !m.concluida && !o.conflitosResolvidos) {
+      var escolhas = await new Promise(function (resolver) {
+        global.RAMASync.abrirConflito({ conflitos: m.conflitos, automaticos: m.automaticos, aviso: o.aviso, rotuloCancelar: o.rotuloCancelar, aoResolver: resolver, aoCancelar: function () { resolver(null); } });
+      });
+      if (!escolhas) return false;
+      aplicarEscolhas(m.conflitos, escolhas);
+    }
+    for (var p = m.pendencias(); p; p = m.pendencias()) {
+      var r = await m.resolver(p, o);
+      if (!r) return false;
+    }
+    m.concluir();
+    return true;
   }
 
   function ehObjeto(v) {
@@ -110,7 +153,7 @@
     var saida = U.copiar(servidor);
     if (!ehObjeto(saida)) saida = {};
 
-    var chaves = {};
+    var chaves = Object.create(null);
     [base, local, servidor].forEach(function (o) {
       if (ehObjeto(o)) Object.keys(o).forEach(function (k) { chaves[k] = true; });
     });
@@ -190,7 +233,7 @@
     var S = U.indexar(servidor, chave);
 
     var saida = [];
-    var vistos = {};
+    var vistos = Object.create(null);
 
     /* A ordem do servidor manda, e o que só existe aqui vai no fim.
        Assim duas listas reordenadas nos dois lados não brigam por
@@ -260,9 +303,9 @@
   /* As duas listas põem os ids que têm em comum na mesma ordem? Entrar
      ou sair um item não é reordenar. */
   function mesmaOrdem(a, b) {
-    var emB = {};
+    var emB = Object.create(null);
     b.forEach(function (id) { emB[id] = true; });
-    var emA = {};
+    var emA = Object.create(null);
     a.forEach(function (id) { emA[id] = true; });
     var x = a.filter(function (id) { return emB[id]; });
     var y = b.filter(function (id) { return emA[id]; });
@@ -288,7 +331,7 @@
      ================================================================= */
 
   function lugaresDe(raiz, movimento) {
-    var mapa = {};
+    var mapa = Object.create(null);
     if (!ehObjeto(raiz)) return mapa;
     movimento.conteineres.forEach(function (caminho) {
       pegarListas(raiz, caminho).forEach(function (par) {
@@ -449,6 +492,7 @@
         el("div.pilha", {}, linhas),
       ],
       botoes: [
+        o.aoCancelar ? { rotulo: o.rotuloCancelar || "Resolver depois", classe: "r-botao--fantasma" } : null,
         {
           rotulo: "Usar tudo do servidor",
           classe: "r-botao--fantasma",
@@ -475,7 +519,7 @@
             if (o.aoResolver) o.aoResolver(escolhas);
           },
         },
-      ],
+      ].filter(Boolean),
       aoFechar: function () { if (!resolvido && o.aoCancelar) o.aoCancelar(); },
     });
 
@@ -562,6 +606,7 @@
          pelo id, como as escolhas. */
       "ordem.registrosDeRitual": "id",
       "ordem.ajustes": "id",
+      "ordem.proficienciasManuais": "id",
       "ordem.extras": "ref",
       "ordem.progressao": "id",
       "ordem.personalizacoes": "id",
@@ -647,13 +692,22 @@
       "ordem.arquivo7.usos": "opId",
       "ordem.arquivo9.tatica.planos": "id",
       "ordem.arquivo9.usos": "opId",
-      /* Arquivos Secretos 11: o servidor escreve os temporários do
-         Sonnenblume e o Apfelstrudel; cada um casa pelo id. */
-      "ordem.arquivo11.temporarios": "id",
-      "ordem.arquivo11.efeitos": "id",
       /* Barganha Insana (v2.41): cada conjuração casa pelo id. */
       "ordem.barganhaInsana.pendentes": "id",
       "ordem.barganhaInsana.resolvidas": "id",
+      /* Hora de Aventura (schema 42): proezas, objetos, encantamentos,
+         lançamentos e compras de XP, estados ativos e o histórico casam
+         pelo id; as operações já aplicadas (opId) se acumulam dos dois
+         lados, para um efeito da mesa nunca valer duas vezes. */
+      "hda.proezas": "id",
+      "hda.equipamento": "id",
+      "hda.magia.encantamentos": "id",
+      "hda.xp.lancamentos": "id",
+      "hda.xp.compras": "id",
+      "hda.estado.estados": "id",
+      /* O registro mecânico é lista (por id); o histórico, o diário,
+         os conhecidos e as notas são texto da pessoa (3 vias comum). */
+      "hda.registro": "id",
     },
     /* Contadores de gasto: a diferença de cada lado se soma. */
     somaveis: [
@@ -672,15 +726,38 @@
     /* A progressão personalizada separa, antes de casar as folhas, o que
        cada aquisição escreveu do ajuste à mão (js/progressao.js). */
     preparar: function (base, local, servidor) {
-      return global.RAMAProgressao ? global.RAMAProgressao.prepararMescla(base, local, servidor) : null;
+      /* Primeiro os nomes: as fórmulas das três versões passam a citar os
+         atributos pelos nomes que vão ficar (js/testes-universais.js). */
+      var T = global.RAMATestes, P = global.RAMAProgressao;
+      var n = T && T.prepararMescla ? T.prepararMescla(base, local, servidor, function () {
+        function so(f) { var x = {}; if (f && f.atributos) x.atributos = f.atributos; if (f && f.progressao) x.progressao = f.progressao; return x; }
+        return mesclar(so(base), so(local), so(servidor), { listas: ESQUEMA_FICHA.listas, ignorar: ESQUEMA_FICHA.ignorar }).estado;
+      }) : null;
+      if (n) { base = n.base; local = n.local; servidor = n.servidor; }
+      var p = P ? P.prepararMescla(base, local, servidor) : null;
+      if (!n) return p;
+      return { base: base, original: local, local: p ? p.local : local, servidor: p ? p.servidor : servidor, avisos: p ? p.avisos : [], contexto: n };
     },
+    /* Os nomes que se repetiram e as fórmulas que ficaram sem o atributo
+       delas: a pergunta é de js/paginas/ficha-referencias.js. */
+    pendencias: function (mesclado, nomes) { return nomes ? global.RAMATestes.pendenciasDaMescla(mesclado, nomes) : null; },
+    resolver: function (mesclado, nomes, p, o) { return global.RAMAReferencias ? global.RAMAReferencias.resolver(mesclado, nomes, p, o) : Promise.resolve(null); },
     /* E confere, já mesclada, cada aquisição que só esta aba tem. */
-    finalizar: function (mesclado, base, local, servidor) {
-      return global.RAMAProgressao ? global.RAMAProgressao.validarMescla(mesclado, base, local, servidor) : null;
+    finalizar: function (mesclado, base, local, servidor, nomes) {
+      var avisos = [], reconferir = [];
+      var perdidas = nomes ? global.RAMATestes.finalizarMescla(mesclado, nomes) : [];
+      if (perdidas.length) avisos = perdidas.slice(0, 4).map(global.RAMATestes.explicarPerdida).concat(["Confira antes de rolar."]);
+      [global.RAMAProgressao, global.RAMAHdA].forEach(function (m, i) {
+        var f = m ? (i === 0 ? m.validarMescla(mesclado, base, local, servidor) : m.validarMesclaDaFicha(mesclado, base, local, servidor)) : null;
+        if (f) { avisos = avisos.concat(f.avisos || []); reconferir = reconferir.concat(f.reconferir || []); }
+      });
+      return avisos.length || reconferir.length ? { avisos: avisos, reconferir: reconferir, perdidas: perdidas } : null;
     },
     /* Carimbos de tempo mudam em toda gravação e não são decisão de
        ninguém: perguntar sobre eles seria ruído puro. */
-    ignorar: ["atualizadoEm", "schemaVersion"],
+    /* hda.operacoes: os opId que já valeram na ficha. Fica o do servidor
+       e a validação de Hora de Aventura junta os desta aba (união). */
+    ignorar: ["atualizadoEm", "schemaVersion", "hda.operacoes"],
     rotulos: {
       aliados: "Aliados", criatura: "Criatura", imagem: "Imagem", modulos: "Módulos",
       progressao: "Progressão", eixos: "Eixos", etapas: "Etapas", melhorias: "Melhorias", contadores: "Contadores",
@@ -730,6 +807,7 @@
     mesclar: mesclar,
     aplicarEscolhas: aplicarEscolhas,
     abrirConflito: abrirConflito,
+    decidir: decidir,
     paraGente: paraGente,
     ESQUEMA_FICHA: ESQUEMA_FICHA,
   };

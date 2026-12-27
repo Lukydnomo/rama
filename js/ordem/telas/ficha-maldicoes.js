@@ -63,12 +63,12 @@
     var mundanos = E() && E().itensTranscendidos ? E().itensTranscendidos(o) : {};
     if (mundanos[item.id]) {
       linhas.push(["Mundano", "Usado em Transcender com Itens" + (mundanos[item.id].poder ? " (" + mundanos[item.id].poder + ")" : "") +
-        ": perdeu os efeitos (Arquivos Secretos 1, p. 57)."]);
+        ": perdeu os efeitos (Arquivos Secretos 1, p. 57).", { tom: "restricao", curto: "Mundano: sem efeitos" }]);
     }
     if (d.tatuagem) linhas.push(["Tatuagem", "Maldições marcadas no corpo: valem como se o item fosse usado. Uma por pessoa."]);
     var temporarias = M() ? M().temporariasDe(item) : [];
     if (temporarias.length) {
-      linhas.push(["Até o fim da missão", temporarias.map(function (m) { return m.nome; }).join(", ") + " (Reproduzir Maldição)."]);
+      linhas.push(["Até o fim da missão", temporarias.map(function (m) { return m.nome; }).join(", ") + " (Reproduzir Maldição).", { tom: "condicao" }]);
     }
     return linhas;
   }
@@ -86,7 +86,7 @@
     var maldicoes = M().maldicoesDe(item);
 
     if (item.origemCatalogoId === "as1.paranormal.rubra") {
-      lista.push({ rotulo: "Usar uma dose de rubra…", aoClicar: function () { usarRubra(ctx, item); } });
+      lista.push({ jogo: "Usar dose", rotulo: "Usar uma dose de rubra…", aoClicar: function () { usarRubra(ctx, item); } });
     }
     if (d.tatuagem) {
       lista.push({ rotulo: "Destruir a tatuagem (interlúdio)…", aoClicar: function () { destruirTatuagem(ctx, item); } });

@@ -251,6 +251,33 @@
     return base;
   }
 
+  /* Hora de Aventura: classificação e atributos em destaque identificam;
+     saúde, pontos de Herói, XP e estados vêm do resumo calculado no
+     SERVIDOR com o motor (js/hda/regras.js) e seguem "Esconder status
+     dos jogadores". */
+  function resumirHda(p, base) {
+    var K = global.RAMAHdACatalogo;
+    var b = p.hda && typeof p.hda === "object" ? p.hda : {};
+    var tipos = { heroi: "Herói", principal: "Personagem principal", secundaria: "Personagem secundária", figurante: "Figurante" };
+    var destaque = (Array.isArray(b.destaque) ? b.destaque : []).map(function (d) {
+      return (K && K.ATRIBUTO_POR_CHAVE && K.ATRIBUTO_POR_CHAVE[d.atributo] ? K.ATRIBUTO_POR_CHAVE[d.atributo].nome : String(d.atributo || "")) + " " + U.inteiro(d.valor, 2);
+    });
+    base.linhas.push("Hora de Aventura" + (tipos[b.tipo] ? " · " + tipos[b.tipo] : "") + (b.criacaoConcluida === false ? " · criação em andamento" : ""));
+    if (destaque.length) base.linhas.push(destaque.join(" · "));
+    if (!b.saude) return base;
+    var conds = (Array.isArray(b.estados) ? b.estados : []).slice(0, 8).map(function (e) {
+      return { chave: e.chave, nome: K && K.ESTADO_POR_CHAVE && K.ESTADO_POR_CHAVE[e.chave] ? K.ESTADO_POR_CHAVE[e.chave].nome : String(e.chave || ""), ativa: true };
+    });
+    if (b.foraDeCombate) conds.unshift({ chave: "fora", nome: "Fora de combate", ativa: true });
+    base.condicoes = condicoesDoCartao(conds);
+    base.estatisticas = [
+      { chave: "saude", rotulo: "Saúde", valor: Math.max(0, U.inteiro(b.saude.capacidade, 0) - U.inteiro(b.saude.dano, 0)) + "/" + U.inteiro(b.saude.capacidade, 0) },
+      b.tipo === "heroi" ? { chave: "ph", rotulo: "Pontos de Herói", valor: String(U.inteiro(b.ph, 0)) } : null,
+      { chave: "xp", rotulo: "XP", valor: String(U.inteiro(b.xp, 0)) },
+    ].filter(Boolean);
+    return base;
+  }
+
   /* Tormenta20 (v8.0): raça, classes e nível identificam; PV, PM, Defesa
      e condições vêm do resumo calculado no SERVIDOR com o motor (e seguem
      "Esconder status dos jogadores"). */
@@ -491,6 +518,7 @@
   registrar("goblins", resumirGoblins);
   registrar("brutal", resumirBrutal);
   registrar("tormenta20", resumirTormenta20);
+  registrar("hda", resumirHda);
   registrar("ordem2", resumirOrdem2);
   registrar("universal", resumirUniversal);
 

@@ -415,7 +415,7 @@
     var I = global.RAMAOrdemInventario;
     var emp = ((I ? I.dadosDoItem(item) : item.ordem || {}).arma || {}).empunhadura;
     var rest = X.restricaoDeArma(o, emp);
-    return rest ? [["Tamanho", rest.texto]] : [];
+    return rest ? [["Tamanho", rest.texto, { tom: rest.ok ? "condicao" : "restricao", aplicacao: "manual", curto: rest.ok ? "" : "Não pode ser empunhada" }]] : [];
   }
 
   /* As ações assistidas, na aba Geral, quando alguma desvantagem pede. */

@@ -1,0 +1,17 @@
+/* R.A.M.A. — Modern20 · modo Edição da ficha Universal
+   (a estrutura está em css/edicao-universal.css). */
+
+:root[data-interface="modern20"] {
+  & .eu-atributo { border-color: transparent; border-radius: var(--m20-raio-cartao); background: var(--fundo-superficie-2); }
+  & .eu-pericia__abrir { border-radius: var(--m20-raio-controle); transition: background var(--tempo-seco) var(--curva); }
+  & .eu-pericia-grupo, & .eu-campo { border-bottom-color: var(--cor-traco-fraca); }
+  & .eu-grupo__titulo { font-family: inherit; font-size: calc(13px * var(--escala)); letter-spacing: 0; text-transform: none; color: var(--cor-texto); }
+  & .eu-marcas { font-family: inherit; }
+  & .eu-heranca { border-left-color: var(--cor-traco-fraca); }
+  & .eu-heranca--propria { border-left-color: var(--m20-realce-forte); }
+
+  /* No celular, três botões ao lado do título cobriam o nome da seção. */
+  @media (max-width: 640px) {
+    & .ficha[data-sistema="universal"][data-modo="edicao"] .r-painel:not(details) > .r-painel__acoes:has(> :nth-child(3)) { grid-column: 1 / -1; grid-row: 2; justify-self: start; margin-bottom: 0; }
+  }
+}

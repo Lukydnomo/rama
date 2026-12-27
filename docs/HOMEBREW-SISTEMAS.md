@@ -1847,6 +1847,15 @@ Experimental, como a edição.
   (Contemporâneo, Contos da Vigília) e a **habilidade de ocupação**, do
   catálogo.
 
+- **Vocação** (Playtest Gamma): nome, uma linha de resumo, texto e uma
+  habilidade do catálogo ou própria;
+- a Ocupação pode **entrar na criação rápida**: dados dos atributos, PV,
+  PD, natureza, perícias e aptidões. Sem esses números, só aparece na
+  Ficha livre.
+
+A criação guiada citada abaixo foi trocada pela Criação rápida, que lista
+o Perfil, a Vocação e a Ocupação Homebrew com a etiqueta "Homebrew".
+
 ### No motor
 
 As definições entram nos **mesmos mapas e listas** que o motor e as
@@ -1863,7 +1872,7 @@ telas leem (`PERFIS`, `ORDEM_PERFIS`, `HABILIDADE_DE_PERFIL`,
 
 ### Cópia, versão e servidor
 
-- chaves `hbo2p-…` (Perfil) e `hbo2o-…` (id da Ocupação), versionadas;
+- chaves `hbo2p-…` (Perfil), `hbo2v-…` (Vocação) e `hbo2o-…` (id da Ocupação), versionadas;
 - o servidor roda o mesmo motor (`catalogo.js` e `regras.js` em
   `Ordem2.gs`, por `testes/gerar-ordem2-gs.js`);
 - `RAMAOrdem2Homebrew` tem `versoesNovas` e `atualizarVersao`.
@@ -3262,3 +3271,70 @@ poder**, independente dos poderes e trilhas da etapa 1.
   uma classe antiga, cada linha vira uma habilidade sem efeito no 1º marco
   (salvar grava a versão nova; a definição antiga continua válida).
 - Testes: `testes/executar-habilidades-classe.js`.
+
+## A biblioteca (entrega em desenvolvimento)
+
+A organização é da conta e fica fora do conteúdo: o registro, a exportação, a cópia
+numa ficha, o pacote e Públicas não sabem de pasta nem de favorito. Criar, duplicar ou importar
+um arquivo dentro de uma pasta guarda nela, no próprio pedido de criar (se a pasta não valer mais, a criação entra
+em Sem pasta e o aviso diz; só um servidor antigo ainda usa um segundo pedido). A cópia feita em Públicas ou em
+Favoritos, o pacote e o arquivo importado pelo Perfil começam em Sem pasta. Um tipo ou sistema novo no adaptador já entra nos filtros; o
+símbolo dele na prévia sai de `categoria()` em `js/paginas/homebrew.js`.
+
+**A lista usa a versão leve** (`js/homebrew-leve.js`), com o formato do registro e sem o conteúdo inteiro. Um campo novo que apareça no resumo, na busca ou num filtro precisa
+sobreviver a `RAMAHomebrewLeve.de` (`testes/executar-biblioteca-arvore.js` compara as duas em todos os tipos). Abrir, editar, copiar e exportar leem
+o registro inteiro antes (`conteudo` em `js/homebrew-acervo.js`).
+
+**Contrato dos editores:** `aoSalvar(id)` recebe o `dados.id` que o servidor devolveu
+àquela gravação. A página só move esse id; nunca compara duas listas para descobrir o
+que é novo, porque outra aba pode ter criado algo no meio. Sem id, nada é movido e o
+aviso leva a "Sem pasta". A pasta de destino é a de quando o + Criar foi aberto e vai
+com o editor. O lugar da criação só é afirmado depois de confirmado pelo servidor ou
+lido de novo; sem isso, o aviso diz que não sabe e oferece "Conferir de novo", que só lê.
+
+**Uma gravação é uma intenção.** Cada editor abre com
+`var gravacao = RAMAApi.gravacaoDe(aoSalvar)` e a passa em toda chamada de
+`RAMAApi.salvarHomebrew(registro, gravacao)`. Ela guarda a operação, o número da tentativa e a
+pasta: é o que faz a repetição cair no mesmo registro e o que impede uma tentativa atrasada
+de desfazer a mais nova. Fora dos editores (duplicar, copiar, enviar da ficha), cada
+clique cria a sua (`{}`), e o botão do aviso devolve o `retomar` que veio na resposta
+(`salvarHomebrew(registro, r.retomar)`): ele vale para aquele momento da gravação, e depois
+que ela anda não manda mais nada (`superada`). Nunca passe a gravação ao botão. Conteúdo igual
+não quer dizer mesma intenção: nada compara conteúdos. Um editor não pode sortear ids a cada
+clique em Salvar; sorteie ao abrir, senão uma repetição idêntica conta como correção.
+Uma retomada (`repetida`) não move a criação nem troca a imagem que ela já tenha.
+
+| Módulo | O que faz |
+|---|---|
+| `js/homebrew-arvore.js` | a conta da árvore, sem tela: a mesma no site e em `HomebrewBiblioteca.gs` |
+| `js/homebrew-acervo.js` | os registros e as cargas; o que está indisponível |
+| `js/homebrew-organizador.js` | a fila dos gestos, as consultas e a seleção |
+| `js/homebrew-itens.js` | o que cada item é, o que se pode fazer com ele, a linha e o quadro |
+| `js/homebrew-biblioteca.js` | onde a pessoa está, o desenho, os menus e o Voltar |
+| `js/homebrew-arvore-tela.js`, `-gestos.js`, `-dialogos.js` | a árvore na lateral; menu, arraste e setas; as janelas |
+| `js/paginas/homebrew.js` | a página: os editores, a consulta, importar e exportar |
+
+`js/pastas-tela.js` e `js/personagens-organizacao.js` são só de Personagens.
+
+## Hora de Aventura: Homebrew nativo (entrega em desenvolvimento)
+
+Adaptador `hda` em `js/homebrew-adaptadores.js`; a conversão para a ficha e para a mesa em
+`js/hda/homebrew-hda.js` (`RAMAHdAHomebrew`), e a normalização no motor
+(`RAMAHdA.normalizar*Homebrew`, a mesma no servidor).
+
+- **Proeza** (grupo habilidade): atributo, normal ou poderosa, mágica, especificação e um
+  efeito declarado (dados, automáticos, 3+, outro atributo, estado ignorado, saúde ou
+  proteção), automático, condicional ou assistido. Entra na criação, na ficha (Edição) e
+  nas compras com XP.
+- **Objeto, arma, armadura, objeto narrativo** (grupo item): entram pelo "+ Do Homebrew"
+  do Equipamento.
+- **Personagem ou criatura**: criatura nativa `sistema: "hda"` (classificação, tamanho,
+  atributos, proezas pelo nome do Catálogo, ajuste de saúde, defeito). O mestre põe na
+  Mesa de Ooo; fica fora dos combates de Ordem e da Universal.
+- **Defeito, estado e ação** (estruturais): o defeito na criação; o estado no "+ Estado" da
+  ficha e da mesa; a ação no teste da ficha e da mesa.
+- A ficha e a mesa guardam a cópia com chave versionada; nenhum texto vira código.
+  Detalhes e limites: [HDA.md](HDA.md#homebrew); onde cada tipo entra:
+  [HOMEBREW-COBERTURA.md](HOMEBREW-COBERTURA.md#hora-de-aventura).
+- Testes: grupo J de `testes/executar-hda.js`, `testes/hda-backend.js` (via
+  `executar-backend.js`) e `testes/executar-homebrew-matriz.js`.

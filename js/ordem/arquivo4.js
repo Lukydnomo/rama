@@ -69,7 +69,7 @@
     return est ? est.adquiridos.filter(function (a) { return a.chave === chave && a.valido !== false; }) : [];
   }
   function temPoder(ordem, chave) { return aquisicoes(ordem, chave).length > 0; }
-  function comAfinidade(ordem, chave) { return aquisicoes(ordem, chave).some(function (a) { return a.afinidade; }); }
+  function comAfinidade(ordem, chave) { return aquisicoes(ordem, chave).some(function (a) { return a.afinidade || a.comAfinidade; }); }
 
   /* =================================================================
      O TEMPO DO JOGO

@@ -81,6 +81,14 @@
      /__atraso?ms=…             rede lenta simulada: cada /exec espera
                                 tantos ms antes de responder (0 desliga;
                                 v9.19.0, para conferir o Skeleton Loading)
+     /__falha?modo=…            as gravações da organização (Personagens e
+                                Homebrew) e dos pacotes, e ainda excluir uma
+                                campanha e trocar os participantes (só
+                                encerrar): encerrar (a próxima
+                                execução morre na gravação `vez`), recusar (a
+                                planilha não aceita as `abas`; sem dizer,
+                                as de Personagens), sem-ler (o estado da
+                                conta não pode ser lido) ou nenhuma (volta)
      /__feedback?modo=…         o Discord SIMULADO do feedback: ok, 429,
                                 500, 404, rede ou sem-webhook (padrão:
                                 sem-webhook, como uma implantação nova);
@@ -92,7 +100,7 @@
    para medir tempo do Google.
    ===================================================================== */
 
-import { instalarAmbiente, chamar } from "./apps-script-simulado.js";
+import { instalarAmbiente, chamar, CelulaFormula } from "./apps-script-simulado.js";
 import { fichasParaMedir } from "./medicao-fichas.js";
 
 /* O console do backend é trocado pelo simulador (fica em `registros`):
@@ -148,7 +156,7 @@ const avisar = (...a) => terminal.log(...a);
 /* O núcleo é obrigatório; os arquivos de sistema e os opcionais, não —
    um backend de versão anterior (para comparar) não os tem. */
 const NUCLEO = ["Dados.gs", "Codigo.gs", "Campanhas.gs"];
-for (const arq of NUCLEO.concat(["Sistemas.gs", "Ordem.gs", "Universal.gs", "Oblivio.gs", "Vampiro.gs", "Goblins.gs", "Brutal.gs", "Tormenta20Dados.gs", "Tormenta20.gs", "Ordem2.gs", "Ordem2Pacotes.local.gs", "Cris.gs", "Feedback.gs", "HomebrewPacotes.gs", "Admin.gs"])) {
+for (const arq of NUCLEO.concat(["Sistemas.gs", "Ordem.gs", "Universal.gs", "Oblivio.gs", "Vampiro.gs", "Goblins.gs", "Brutal.gs", "HoraDeAventura.gs", "Tormenta20Dados.gs", "Tormenta20.gs", "Ordem2.gs", "Feedback.gs", "HomebrewPacotes.gs", "HomebrewBiblioteca.gs", "Admin.gs"])) {
   try {
     (0, eval)(await Deno.readTextFile(new URL(arq, urlDaPasta(PASTA_BACKEND))));
   } catch (e) {
@@ -160,37 +168,9 @@ for (const arq of NUCLEO.concat(["Sistemas.gs", "Ordem.gs", "Universal.gs", "Obl
    abaixo só tem o formato de um webhook; não existe. */
 const WEBHOOK_SIMULADO = "https://discord.com/api/webhooks/000000000000000000/simulado-local-nao-existe-0000";
 const discord = { modo: "sem-webhook", recebidas: [] };
-/* O CRIS, SIMULADO (v7.2): as fichas públicas guardadas em
-   testes/fixtures/cris respondem pelo id do link, no formato do
-   Firestore. Nada sai para a rede; ids desconhecidos dão 404. */
-const BASE_CRIS = "https://firestore.googleapis.com/v1/projects/cris-ordem-paranormal/databases/(default)/documents/characters/";
-const docsDoCris = {};
-function fsValor(v) {
-  if (v === null || v === undefined) return { nullValue: null };
-  if (Array.isArray(v)) return { arrayValue: { values: v.map(fsValor) } };
-  if (typeof v === "boolean") return { booleanValue: v };
-  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
-  if (typeof v === "string") return { stringValue: v };
-  return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fsValor(x)])) } };
-}
-try {
-  for await (const arq of Deno.readDir(new URL("./fixtures/cris/", import.meta.url))) {
-    if (!arq.name.endsWith(".json")) continue;
-    const dado = JSON.parse(await Deno.readTextFile(new URL("./fixtures/cris/" + arq.name, import.meta.url)));
-    if (dado.adaptador && dado.fonte && dado.ficha) docsDoCris[dado.fonte.documentId] = dado.ficha;
-    else if (arq.name === "jeff-cris-publico.json") docsDoCris.OwH4ajq32U6pYGVlJBHa = dado;
-  }
-} catch (_) { /* sem fixtures: o CRIS simulado só responde 404 */ }
 
 globalThis.UrlFetchApp = {
   fetch(endereco, opcoes) {
-    if (String(endereco).indexOf(BASE_CRIS) === 0) {
-      const id = String(endereco).slice(BASE_CRIS.length);
-      const ficha = docsDoCris[id];
-      const corpo = ficha ? JSON.stringify({ name: "projects/cris-ordem-paranormal/databases/(default)/documents/characters/" + id, fields: fsValor(ficha).mapValue.fields, updateTime: "2026-11-11T00:00:00Z" }) : "{}";
-      const bytes = new TextEncoder().encode(corpo);
-      return { getResponseCode: () => (ficha ? 200 : 404), getContentText: () => corpo, getContent: () => bytes, getHeaders: () => ({}) };
-    }
     if (discord.modo === "rede") throw new Error("Address unavailable: " + endereco);
     const status = { ok: 200, "429": 429, "500": 500, "404": 404 }[discord.modo] || 200;
     if (status === 200) discord.recebidas.push({ corpo: JSON.parse(opcoes.payload) });
@@ -245,8 +225,7 @@ function semear() {
     entrarComo(nome);
   }
 
-  /* Homebrew sintético para o assistente do CRIS (v7.2): dois rituais da
-     dona e um público da editora. */
+  /* Homebrew sintético: dois rituais da dona e um público da editora. */
   como("dona")({ acao: "salvar_homebrew", dados: { tipo: "ritual", nome: "Prece do Vigia", circulo: "1º círculo", elemento: "Conhecimento", execucao: "Padrão", alcance: "Curto", alvo: "1 ser", duracao: "Cena", resistencia: "Vontade anula", descricao: "Ritual sintético da Homebrew (teste)." } });
   como("dona")({ acao: "salvar_homebrew", dados: { tipo: "ritual", nome: "Sussurro Sintético", circulo: "1º círculo", elemento: "Conhecimento", execucao: "Padrão", alcance: "Pessoal", alvo: "Você", duracao: "Cena", descricao: "Ritual sintético da Homebrew (teste)." } });
   como("editora")({ acao: "salvar_homebrew", dados: { tipo: "ritual", nome: "Canto Público de Teste", visibilidade: "publico", circulo: "2º círculo", elemento: "Energia", descricao: "Ritual sintético público (teste)." } });
@@ -301,18 +280,21 @@ function recomecar() {
    O ARQUIVO DE DADOS
    ===================================================================== */
 
-/* Datas viram { "$data": iso } (o JSON as achataria em texto); célula
-   vazia (buraco ou undefined) vira null e volta como vazia. */
+/* Datas viram { "$data": iso } (o JSON as achataria em texto), e a célula
+   com fórmula, { "$formula": texto, "valor": o que se vê }; célula vazia
+   (buraco ou undefined) vira null e volta como vazia. */
 function paraTexto(estado) {
   return JSON.stringify(estado, function (k, v) {
     const original = this[k];
     if (original instanceof Date) return { $data: original.toISOString() };
+    if (original instanceof CelulaFormula) return { $formula: original.texto, valor: original.valor };
     return v === undefined ? null : v;
   });
 }
 function celulaDeVolta(v) {
   if (v === null) return undefined;
   if (v && typeof v === "object" && typeof v.$data === "string") return new Date(v.$data);
+  if (v && typeof v === "object" && typeof v.$formula === "string") return new CelulaFormula(v.$formula, v.valor);
   return v;
 }
 
@@ -616,7 +598,8 @@ const json = (v, status) => new Response(JSON.stringify(v), { status: status || 
 const html = (texto, status) => new Response(texto, { status: status || 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 const escapar = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-let atrasoMs = 0;
+let atrasoMs = 0, matarNaVez = 0;
+const MORRE_EM = ["organizar_personagens", "organizar_homebrew", "excluir_pacote", "salvar_pacote", "importar_pacote", "excluir_campanha", "salvar_participantes"];
 
 /* A escolha de conta: a porta de entrada do ambiente de testes. */
 function paginaDeTestes() {
@@ -681,7 +664,12 @@ Deno.serve({
     const corpo = JSON.parse(await req.text());
     if (atrasoMs > 0) await new Promise((ok) => setTimeout(ok, atrasoMs));
     const antes = assinatura();
-    const r = chamar(globalThis, corpo);
+    const morre = matarNaVez && MORRE_EM.includes(corpo.acao);
+    if (morre) { ambiente.matarEm({ escritas: true, vez: matarNaVez }); matarNaVez = 0; }
+    let r;
+    try { r = chamar(globalThis, corpo); }
+    finally { if (morre) { ambiente.novaExecucao(); ambiente.removerGanchos(); } }
+    if (morre) return new Response("A execução foi encerrada.", { status: 500 });
     somar(corpo.acao === "lote" ? "lote:" + (corpo.pedidos || []).map((p) => p.acao).join("+") : corpo.acao);
     if (assinatura() !== antes) agendarGravacao();
     if (ambiente.registros.length > 500) ambiente.registros.splice(0, ambiente.registros.length - 200);
@@ -715,6 +703,15 @@ Deno.serve({
   if (url.pathname === "/__atraso") {
     atrasoMs = Math.max(0, Math.min(60000, Number(url.searchParams.get("ms")) || 0));
     return json({ ok: true, ms: atrasoMs });
+  }
+  if (url.pathname === "/__falha") {
+    const modo = url.searchParams.get("modo") || "nenhuma";
+    ambiente.removerGanchos();
+    matarNaVez = modo === "encerrar" ? Math.max(1, Number(url.searchParams.get("vez")) || 2) : 0;
+    const abas = (url.searchParams.get("abas") || "PASTAS,PERSONAGENS_ORGANIZACAO").split(",");
+    if (modo === "recusar") for (let i = 0; i < 200; i++) for (const aba of abas) ambiente.falharUmaVez({ escritas: true, aba });
+    if (modo === "sem-ler") for (let i = 0; i < 500; i++) ambiente.falharUmaVez({ metodo: "getValues", aba: "ORGANIZACAO_CONTAS" });
+    return json({ ok: true, modo });
   }
   if (url.pathname === "/__backend/zerar") {
     Object.assign(somaBackend, { requisicoes: 0, porAcao: {}, chamadas: 0, leituras: 0, escritas: 0, celulas: 0 });

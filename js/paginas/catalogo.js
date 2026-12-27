@@ -768,42 +768,71 @@
     /* Ordem II (v9.1): as ameaças nativas dos playtests (Afogado, Aughisk,
        Crias da Floresta, Ellén Trechend e o inventário do Alpha, sem ficha
        onde o texto não dá). A mesa de Ordem II põe ocorrências no combate. */
+    hda: {
+      disponivel: function () { return !!(global.RAMAHdACatalogo && global.RAMAHdACatalogo.PERSONAGENS); },
+      nomeDoLivro: "Hora de Aventura RPG (RetroPunk, 2017)",
+      ajuda: "Os personagens (p. 134–185) e as criaturas (p. 186–193) do livro. Na campanha, o mestre põe na Mesa de Ooo pelo mesmo modelo.",
+      fontes: function () { return [{ valor: "personagens", rotulo: "Personagens" }, { valor: "criaturas", rotulo: "Criaturas" }]; },
+      filtro: { rotulo: "Classificação", todos: "Todas", opcoes: function () { return [["principal", "Principal"], ["secundaria", "Secundário"], ["figurante", "Figurante"]].map(function (n) { return { valor: n[0], rotulo: n[1] }; }); } },
+      entradas: function () {
+        var K0 = global.RAMAHdACatalogo, FN0 = global.RAMAFichasNativas;
+        var CL = { principal: "Principal", secundaria: "Secundário", figurante: "Figurante" };
+        function uma(m, fonte) {
+          var bloco = { tipo: m.tipo, tamanho: m.tamanho, atributos: m.atributos || {}, proezas: m.proezas || [], ajusteSaude: m.ajusteSaude || 0, defeito: m.defeito ? String(m.defeito.nome || m.defeito.chave || m.defeito) : "" };
+          return {
+            id: "hdc:" + m.chave, nome: m.nome, fonte: fonte, filtro: m.tipo, referencia: "p. " + m.pagina,
+            chave: U.chaveDeBusca(m.nome + " " + (m.proezas || []).map(function (p) { var x = (K0.PROEZA_POR_CHAVE || {})[p.proeza]; return x ? x.nome : p.proeza; }).join(" ")),
+            marcas: [CL[m.tipo] || m.tipo],
+            linha: FN0 && FN0.linhaHda ? FN0.linhaHda(bloco) : "",
+            detalhes: function () {
+              var botao = el("button.r-botao.r-botao--mini", { type: "button", texto: "Copiar para o Homebrew" });
+              botao.addEventListener("click", function () { copiarHda(m, botao); });
+              return el("div.pilha--curta", { class: "pilha" }, [FN0.hda(bloco), global.RAMAApi && global.RAMAApi.salvarHomebrew ? botao : null]);
+            },
+          };
+        }
+        return K0.PERSONAGENS.map(function (m) { return uma(m, "personagens"); }).concat(K0.CRIATURAS.map(function (m) { return uma(m, "criaturas"); }));
+      },
+    },
     ordem2: {
       disponivel: function () { return !!(global.RAMAOrdem2Ameacas && global.RAMAOrdem2Ameacas.LISTA.length); },
       nomeDoLivro: "Ordem Paranormal RPG II — Playtests",
-      ajuda: "Fichas nativas de Ordem II: atributos e perícias em dados, PV, ações com RA + n. O que o texto não imprime fica como lacuna. Soluções de enigma ficam com o Mestre (pacote da missão).",
-      fontes: function () { return [{ valor: "alpha", rotulo: "Playtest Alpha" }, { valor: "beta", rotulo: "Playtest Beta" }]; },
-      filtro: { rotulo: "Natureza", todos: "Todas", opcoes: function () { var N = global.RAMAOrdem2Ameacas.NATUREZAS; return Object.keys(N).map(function (k) { return { valor: k, rotulo: N[k] }; }); } },
+      ajuda: "Fichas nativas de Ordem II: atributos e perícias em dados, PV, ações com RA + n. O que o texto não imprime fica como lacuna.",
+      fontes: function () { return [{ valor: "beta", rotulo: "Playtest Beta" }, { valor: "gamma", rotulo: "Playtest Gamma" }]; },
       entradas: function () {
         var A0 = global.RAMAOrdem2Ameacas;
         return A0.LISTA.map(function (a) {
           var x = a.ordem2;
           return {
-            id: "o2am:" + a.id, nome: a.nome, fonte: x.fonte.doc, filtro: x.natureza,
-            referencia: (x.fonte.doc === "alpha" ? "Alpha" : "Beta") + (x.fonte.pagina ? " p. " + x.fonte.pagina : ""),
+            id: "o2am:" + a.id, nome: a.nome, fonte: x.fonte.doc,
+            referencia: ({ alpha: "Alpha", gamma: "Gamma" }[x.fonte.doc] || "Beta") + (x.fonte.pagina ? " p. " + x.fonte.pagina : ""),
             chave: U.chaveDeBusca(a.nome + " " + (x.elementos || []).join(" ") + " " + (x.estrategia || "")),
-            marcas: [A0.NATUREZAS[x.natureza]].concat(x.elementos || []).concat(x.semFicha ? ["sem ficha"] : []),
+            marcas: [A0.NATUREZAS[x.natureza]].concat(x.elementos || []),
             linha: global.RAMAFichasNativas.linhaOrdem2(x),
             detalhes: function () {
               var botao = el("button.r-botao.r-botao--mini", { type: "button", texto: "Copiar para o Homebrew" });
               botao.addEventListener("click", function () { copiarAmeacaO2(a, botao); });
-              return el("div.pilha--curta", { class: "pilha" }, [global.RAMAFichasNativas.ordem2(x), global.RAMAApi && global.RAMAApi.salvarHomebrew && !x.semFicha ? botao : null]);
+              return el("div.pilha--curta", { class: "pilha" }, [global.RAMAFichasNativas.ordem2(x), global.RAMAApi && global.RAMAApi.salvarHomebrew ? botao : null]);
             },
           };
         });
       },
     },
   };
-  function copiarAmeacaO2(a, botao) {
-    if (!global.RAMAApi || !global.RAMAApi.salvarHomebrew) return;
+  /* Um clique em Copiar é uma cópia; "Tentar de novo" retoma a mesma. */
+  function gravarCopia(registro, botao, gravacao) {
     botao.disabled = true;
-    var registro = { tipo: "criatura", sistema: "ordem2", nome: a.nome + " (cópia)", visibilidade: "privado", categoria: "", origem: { tipo: "homebrew" }, ordem2: JSON.parse(JSON.stringify(a.ordem2)) };
-    if (global.RAMACriaturas && global.RAMACriaturas.normalizar) registro = global.RAMACriaturas.normalizar(registro);
-    global.RAMAApi.salvarHomebrew(registro).then(function (r) {
+    return global.RAMAApi.salvarHomebrew(registro, gravacao || {}).then(function (r) {
       botao.disabled = false;
       if (r && r.ok) UI.avisoOk("Cópia salva no seu Homebrew (privada).");
-      else UI.avisoErro("Não foi possível copiar: " + ((r && r.erro) || "erro"));
-    }, function () { botao.disabled = false; UI.avisoErro("Sem conexão. Tente de novo."); });
+      else UI.avisoDeFalha(r, "cópia para o Homebrew", { nome: registro.nome, tentarDeNovo: function () { gravarCopia(registro, botao, r.retomar); } });
+    }, function () { botao.disabled = false; UI.avisoErro("Não foi possível copiar."); });
+  }
+  function copiarAmeacaO2(a, botao) {
+    if (!global.RAMAApi || !global.RAMAApi.salvarHomebrew) return;
+    var registro = { tipo: "criatura", sistema: "ordem2", nome: a.nome + " (cópia)", visibilidade: "privado", categoria: "", origem: { tipo: "homebrew" }, ordem2: JSON.parse(JSON.stringify(a.ordem2)) };
+    if (global.RAMACriaturas && global.RAMACriaturas.normalizar) registro = global.RAMACriaturas.normalizar(registro);
+    gravarCopia(registro, botao);
   }
 
 
@@ -1159,16 +1188,11 @@
      privada, que se pode editar sem mexer no catálogo. */
   function copiarAmeacaT20(a, botao) {
     if (!global.RAMAApi || !global.RAMAApi.salvarHomebrew) return;
-    botao.disabled = true;
     var ficha = JSON.parse(JSON.stringify(a));
     delete ficha.fonte;
     var registro = { tipo: "criatura", sistema: "tormenta20", nome: a.nome + " (cópia)", visibilidade: "privado", categoria: a.grupoNome || "", origem: { tipo: "homebrew" }, tormenta20: ficha };
     if (global.RAMACriaturas && global.RAMACriaturas.normalizar) registro = global.RAMACriaturas.normalizar(registro);
-    global.RAMAApi.salvarHomebrew(registro).then(function (r) {
-      botao.disabled = false;
-      if (r && r.ok) UI.avisoOk("Cópia salva no seu Homebrew (privada).");
-      else UI.avisoErro("Não foi possível copiar: " + ((r && r.erro) || "erro"));
-    }, function () { botao.disabled = false; UI.avisoErro("Sem conexão. Tente de novo."); });
+    gravarCopia(registro, botao);
   }
 
   /* =================================================================
@@ -1183,11 +1207,11 @@
 
   var ORDEM2 = [
     { id: "pericias", nome: "Perícias", tem: function () { return !!O2(); },
-      ajuda: "Uma lista (v9.4, regras unificadas): atributo-base do Beta, Máquinas e Tecnologia do Alpha, Animais do Beta. Aliases de entrada: Bruxaria → Ocultismo, Inspecionar → Pesquisar, Ofício/Metalurgia → Ofício.",
+      ajuda: "As perícias do Playtest Gamma (p. 103) e as que só existem no Beta. Nomes antigos continuam valendo ao importar: Bruxaria → Ocultismo, Pesquisar → Inspecionar, Persuasão → Carisma.",
       entradas: function () {
-        var alias = { ocultismo: "Bruxaria", pesquisar: "Inspecionar", metalurgia: "Metalurgia" };
+        var alias = { ocultismo: "Bruxaria", pesquisar: "Pesquisar", persuasao: "Persuasão", metalurgia: "Metalurgia" };
         return O2().listaDePericias().map(function (x) {
-          var fontes = [O2().PERICIAS_ALPHA.indexOf(x.chave) >= 0 ? "Alpha p. 17" : "", O2().PERICIAS_BETA.indexOf(x.chave) >= 0 ? "Beta p. 9" : ""].filter(Boolean).join("; ");
+          var fontes = [["animais", "metalurgia"].indexOf(x.chave) < 0 ? "Gamma p. 103" : "", O2().PERICIAS_ALPHA.indexOf(x.chave) >= 0 ? "Alpha p. 17" : "", O2().PERICIAS_BETA.indexOf(x.chave) >= 0 ? "Beta p. 9" : ""].filter(Boolean).join("; ");
           var esp = x.chave === "aptidao" ? O2().TODAS_ESPECIALIZACOES.join(", ") : "";
           return entradaSimples("o2p", { chave: x.chave, nome: nomeO2(x.chave), texto: x.texto }, {
             linha: O2().ATRIBUTOS[x.atributo].nome, referencia: fontes,
@@ -1197,25 +1221,47 @@
         });
       },
       filtros: function () { return [{ chave: "atributo", rotulo: "Atributo", todos: "Todos" }]; } },
-    { id: "perfis", nome: "Perfis e ocupações", tem: function () { return !!O2(); },
-      ajuda: "Executor, Analista e Vigilante (Alpha p. 14; Beta p. 6), com a habilidade de perfil no efeito mais recente, e as ocupações das fichas prontas num catálogo só (sugeridas por ambientação).",
+    { id: "perfis", nome: "Perfis, vocações e ocupações", tem: function () { return !!O2(); },
+      ajuda: "Os três perfis, as dez vocações e as doze ocupações do Playtest Gamma (pp. 90–99), e as ocupações das fichas dos playtests anteriores.",
       entradas: function () {
         var perfis = O2().ORDEM_PERFIS.map(function (k) {
           var p = O2().PERFIS[k], h = O2().HABILIDADES[O2().HABILIDADE_DE_PERFIL[k]];
-          return entradaSimples("o2perfil", { chave: k, nome: p.nome, texto: p.texto }, { linha: "Perfil · " + h.nome, referencia: "Alpha p. 14; Beta p. 6", f: { tipo: "Perfil" }, pares: [["Habilidade de perfil", h.nome + " — " + h.texto]] });
+          return entradaSimples("o2perfil", { chave: k, nome: p.nome, texto: p.texto }, { linha: "Perfil · " + h.nome, referencia: "Gamma p. 90", f: { tipo: "Perfil" }, pares: [["Habilidade de perfil", h.nome + " — " + h.texto]] });
         });
-        var ocs = O2().OCUPACOES.map(function (o) {
+        var vocs = O2().VOCACOES.map(function (v) {
+          var h = O2().HABILIDADES[v.habilidade];
+          return entradaSimples("o2voc", { chave: v.id, nome: v.nome, texto: v.texto + " " + h.texto }, { linha: "Vocação · " + v.resumo, referencia: refO2(v.fonte, v.pagina), f: { tipo: "Vocação" }, pares: [["Dá", v.resumo]] });
+        });
+        var gammas = O2().ocupacoesGamma().map(function (o) {
+          var per = o.pericias.map(nomeO2).concat(o.aptidoes.map(function (a) { return "Aptidão (" + a + ")"; })).join(", ");
+          return entradaSimples("o2ocg", { chave: o.id, nome: o.nome, texto: o.texto }, {
+            linha: "Ocupação · PV " + o.pv + " / PD " + o.pd + " · natureza " + O2().NATUREZAS[o.natureza].nome.toLowerCase(), referencia: refO2(o.fonte, o.pagina), f: { tipo: "Ocupação" },
+            pares: [["Atributos", "Físico d" + o.atributos.fisico + ", Mente d" + o.atributos.mente + ", Emoção d" + o.atributos.emocao], ["Natureza", O2().NATUREZAS[o.natureza].nome + ": " + O2().NATUREZAS[o.natureza].texto], ["Perícias em d6", per]],
+          });
+        });
+        var ocs = O2().OCUPACOES.filter(function (o) { return !o.gamma; }).map(function (o) {
           var amb = o.ambientacoes.map(function (a) { return O2().AMBIENTACOES[a].curto; }).join(", ");
           return entradaSimples("o2oc", { chave: o.id, nome: o.nome, texto: o.nota || "" }, {
-            linha: "Ocupação · " + amb + (o.habilidade ? " · " + O2().HABILIDADES[o.habilidade].nome : " · habilidade não documentada"), f: { tipo: "Ocupação" },
+            linha: "Ocupação (playtests anteriores) · " + amb + (o.habilidade ? " · " + O2().HABILIDADES[o.habilidade].nome : " · habilidade não documentada"), f: { tipo: "Ocupação anterior" },
             pares: [["Sugerida em", amb], ["Habilidade documentada", o.habilidade ? O2().HABILIDADES[o.habilidade].nome : "—"], ["Vistas nas fichas", o.vistas.map(function (h) { return O2().HABILIDADES[O2().refDeHabilidade(h)].nome; }).join(", ")]],
           });
         });
-        return perfis.concat(ocs);
+        return perfis.concat(vocs, gammas, ocs);
+      },
+      filtros: function () { return [{ chave: "tipo", rotulo: "Tipo", todos: "Todos" }]; } },
+    { id: "arsenal", nome: "Arsenal", tem: function () { return !!O2(); },
+      ajuda: "Armas, munição, vestuário, medicamentos, itens gerais, paranormais e ferramentas do Arsenal da Van. Preço diz o espaço de compra; espaço diz a carga.",
+      entradas: function () {
+        return O2().ARSENAL.map(function (x) {
+          return entradaSimples("o2ars", { chave: x.id, nome: x.nome, texto: x.texto || "" }, {
+            linha: O2().GRUPOS_ARSENAL[x.grupo] + " · preço " + O2().PRECOS[x.preco].romano + " · " + String(x.espacos).replace(".", ",") + " esp.", referencia: "Arsenal da Van", f: { tipo: O2().GRUPOS_ARSENAL[x.grupo] },
+            pares: x.tipo === "arma" ? [["Arma", O2().resumoDoItem(Object.assign({}, x, { texto: "" }))]].concat((x.props || []).map(function (p) { return [O2().PROPRIEDADES[p].nome, O2().PROPRIEDADES[p].texto]; })) : [],
+          });
+        });
       },
       filtros: function () { return [{ chave: "tipo", rotulo: "Tipo", todos: "Todos" }]; } },
     { id: "habilidades", nome: "Habilidades", tem: function () { return !!O2(); },
-      ajuda: "Um catálogo (v9.4): as habilidades de perfil têm uma entrada só, com o efeito mais recente; a fonte diz de onde veio cada uma.",
+      ajuda: "Um catálogo: as habilidades de perfil têm uma entrada só, com o efeito mais recente; a fonte diz de onde veio cada uma.",
       entradas: function () {
         return Object.keys(O2().HABILIDADES).map(function (k) {
           var h = O2().HABILIDADES[k];
@@ -1225,25 +1271,30 @@
       },
       filtros: function () { return [{ chave: "fonte", rotulo: "Fonte", todos: "Todas" }]; } },
     { id: "prontas", nome: "Fichas prontas", tem: function () { return !!O2(); },
-      ajuda: "Os 14 personagens dos playtests (Alan, os cinco do Ato II e os oito do Beta). A criação mostra a prévia completa antes de copiar; PV e PD são os impressos.",
+      ajuda: "Os cinco personagens do Playtest Gamma e os dos playtests anteriores, que continuam como versões históricas. A criação mostra a prévia completa antes de copiar; PV e PD são os impressos.",
       entradas: function () {
         return O2().PRESETS.map(function (p) {
           return entradaSimples("o2pre", { chave: p.id, nome: p.nomeCompleto || p.nome, texto: p.resumo }, {
-            linha: O2().PERFIS[p.perfil].nome + " · " + p.ocupacao + " · nível " + p.nivel + " · PV " + p.pv + " / PD " + p.pd, referencia: refO2(p.fonte, p.pagina), f: { fonte: O2().PERFIS_REGRAS[p.perfilRegras].nome }, marcas: [O2().PERFIS_REGRAS[p.perfilRegras].curto],
+            linha: O2().PERFIS[p.perfil].nome + (p.vocacao ? " · " + O2().vocacao(p.vocacao.id).nome : "") + (p.ocupacao ? " · " + p.ocupacao : "") + " · nível " + p.nivel + " · PV " + p.pv + " / PD " + p.pd, referencia: refO2(p.fonte, p.pagina), f: { fonte: O2().PERFIS_REGRAS[p.perfilRegras].nome }, marcas: [O2().PERFIS_REGRAS[p.perfilRegras].curto].concat(O2().presetHistorico(p) ? ["versão anterior"] : []),
+            extra: p.imagem ? function () { return el("img.catalogo-retrato", { src: U.url("assets/ordem2/" + p.imagem + ".webp"), alt: "Arte de " + p.nome, loading: "lazy", width: 160, height: 160 }); } : null,
             pares: [["Atributos", "Físico d" + p.atributos.fisico + ", Mente d" + p.atributos.mente + ", Emoção d" + p.atributos.emocao], ["Habilidades (efeito atual)", p.habilidades.map(function (h) { return O2().HABILIDADES[O2().refDeHabilidade(h.id)].nome; }).join(", ")], ["Equipamento", p.itens.map(function (i) { return i.nome; }).join(", ")], ["Idade", p.idade || ""]],
           });
         });
       },
       filtros: function () { return [{ chave: "fonte", rotulo: "Fonte", todos: "Todas" }]; } },
     { id: "regras", nome: "Regras e tabelas", tem: function () { return !!O2(); },
-      ajuda: "Falha crítica, lesões, traumas, ações de combate, minijogos e graus de relação, com a página.",
+      ajuda: "Patamares, níveis, condições, falha crítica, lesões, traumas, ações de combate, desafios, riqueza e relações, com a página.",
       entradas: function () {
         var l = [];
+        O2().ORDEM_PATAMARES.forEach(function (k) { var p = O2().PATAMARES[k]; l.push(entradaSimples("o2pat", { chave: k, nome: "Patamar " + p.nome, texto: "Níveis " + p.de + "–" + p.ate + ". Atributos até d" + p.maxAtributo + ", perícias até d" + p.maxPericia + ", +" + p.bonus + " em lesão e trauma." }, { linha: "Progressão", referencia: "Gamma p. 110", f: { tipo: "Progressão" } })); });
+        O2().ORDEM_NATUREZAS.forEach(function (k) { var n = O2().NATUREZAS[k]; l.push(entradaSimples("o2nat", { chave: k, nome: "Natureza " + n.nome, texto: n.texto }, { linha: "Progressão", referencia: "Gamma p. 107", f: { tipo: "Progressão" } })); });
+        Object.keys(O2().CONDICOES).forEach(function (k) { var c = O2().CONDICOES[k]; l.push(entradaSimples("o2con", { chave: k, nome: c.nome, texto: c.texto }, { linha: "Condição" + (c.tipo ? " · " + c.tipo : ""), referencia: "Gamma p. 61", f: { tipo: "Condição" } })); });
+        Object.keys(O2().RIQUEZAS).forEach(function (k) { var r = O2().RIQUEZAS[k]; l.push(entradaSimples("o2riq", { chave: k, nome: r.nome, texto: "Espaços de compra: " + r.espacos.map(function (n, i) { return n ? O2().PRECOS[i + 1].romano + " " + (n >= O2().INFINITO ? "sem limite" : n) : ""; }).filter(Boolean).join(", ") + "." }, { linha: "Riqueza", referencia: "Gamma p. 82", f: { tipo: "Riqueza" } })); });
         if (O2().FERRAMENTAS) Object.keys(O2().FERRAMENTAS).forEach(function (k) { var fz = O2().FERRAMENTAS[k]; l.push(entradaSimples("o2fer", { chave: k, nome: fz.nome, texto: fz.texto + (fz.cargas ? " " + fz.cargas + " cargas." : "") }, { linha: "Ferramenta da Ordo Realitas", referencia: "Alpha pp. " + fz.pagina + ", " + fz.uso, f: { tipo: "Ferramenta" } })); });
         if (O2().SOBRECARGA) l.push(entradaSimples("o2sob", { chave: "sobrecarga", nome: "Sobrecarga mental", texto: O2().SOBRECARGA.texto }, { linha: "Investigação", referencia: "Alpha p. 77", f: { tipo: "Investigação" } }));
-        O2().FALHA_CRITICA.forEach(function (x) { l.push(entradaSimples("o2fc", { chave: String(x.d), nome: x.d + " · " + x.nome, texto: x.texto }, { linha: "Falha crítica (1d8)", referencia: "Alpha p. 19; Beta p. 11", f: { tipo: "Falha crítica" } })); });
-        O2().LESOES.forEach(function (x) { l.push(entradaSimples("o2les", { chave: x.id, nome: faixaO2(x), texto: x.texto }, { linha: "Lesão (1d20)" + (x.perm ? " · permanente" : ""), referencia: "Beta p. 22", f: { tipo: "Lesão" } })); });
-        O2().TRAUMAS.forEach(function (x) { l.push(entradaSimples("o2tra", { chave: x.id, nome: faixaO2(x), texto: x.texto }, { linha: "Trauma (1d20)" + (x.cura ? " · até ser curado" : ""), referencia: "Beta p. 23", f: { tipo: "Trauma" } })); });
+        O2().FALHA_CRITICA.forEach(function (x) { l.push(entradaSimples("o2fc", { chave: String(x.d), nome: x.d + " · " + x.nome, texto: x.texto }, { linha: "Falha crítica (1d8)", referencia: "Gamma p. 58", f: { tipo: "Falha crítica" } })); });
+        O2().LESOES.forEach(function (x) { l.push(entradaSimples("o2les", { chave: x.id, nome: faixaO2(x), texto: x.texto }, { linha: "Lesão (1d20)" + (x.perm ? " · permanente" : ""), referencia: "Gamma p. 59", f: { tipo: "Lesão" } })); });
+        O2().TRAUMAS.forEach(function (x) { l.push(entradaSimples("o2tra", { chave: x.id, nome: faixaO2(x), texto: x.texto }, { linha: "Trauma (1d20)" + (x.cura ? " · até ser curado" : ""), referencia: "Gamma p. 60", f: { tipo: "Trauma" } })); });
         Object.keys(O2().ACOES_COMBATE).forEach(function (k) { var a = O2().ACOES_COMBATE[k]; l.push(entradaSimples("o2ac", { chave: k, nome: a.nome, texto: a.texto }, { linha: "Ação de combate · " + O2().FASES[a.fase].nome + (a.fase4 ? " (4 fases: " + O2().FASES[a.fase4].nome + ")" : ""), referencia: "Beta pp. 18–20", f: { tipo: "Ação de combate" } })); });
         Object.keys(O2().MINIJOGOS).forEach(function (k) { var m = O2().MINIJOGOS[k]; l.push(entradaSimples("o2mj", { chave: k, nome: m.nome, texto: m.texto }, { linha: "Minijogo", referencia: refO2(m.fonte, m.pagina), f: { tipo: "Minijogo" } })); });
         [1, 2, 3].forEach(function (g) { var x = O2().GRAUS_RELACAO[g]; l.push(entradaSimples("o2rel", { chave: String(g), nome: "Grau " + g + " · " + x.nome, texto: "+d" + x.dado + " num teste ligado à pessoa ou na ajuda a ela" + (x.recuperar ? "; uma ação para motivá-la (" + x.recuperar + " PD)" : "") + (x.acaoExtra ? "; ação extra para ajudá-la em perigo" : "") + ". Uma invocação por relação por missão." }, { linha: "Relação", referencia: "Beta pp. 24–25", f: { tipo: "Relação" } })); });
@@ -1261,7 +1312,142 @@
       filtros: function () { return [{ chave: "tipo", rotulo: "Tipo", todos: "Todas" }]; } },
   ];
 
-  var CATEGORIAS = { ordem: ORDEM, oblivio: OBLIVIO, vampiro: VAMPIRO, goblins: GOBLINS, brutal: BRUTAL, tormenta20: TORMENTA20, ordem2: ORDEM2 };
+  /* =================================================================
+     HORA DE AVENTURA (schema 42) — os mesmos dados da ficha e da mesa
+     (js/hda/catalogo.js, acoes.js, proezas.js, bestiario.js)
+     ================================================================= */
+  function HK() { return global.RAMAHdACatalogo; }
+  function HM() { return global.RAMAHdAMotor; }
+  function refHda(p) { return p ? "p. " + p : ""; }
+  function tituloHda(p) { return p ? "Hora de Aventura RPG (RetroPunk, 2017), p. " + p : ""; }
+  function atrHda(k) { var a = (HK().ATRIBUTO_POR_CHAVE || {})[k]; return a ? a.nome : k; }
+  function acaoHdaNome(k) { var a = k === "conjurar" ? HK().CONJURAR : (HK().ACAO_POR_CHAVE || {})[k]; return a ? a.nome : k; }
+  function estadoHdaNome(k) { var e = (HK().ESTADO_POR_CHAVE || {})[k]; return e ? e.nome : k; }
+  var TIPO_ACAO_HDA = { fisica: "Física", mental: "Mental", social: "Social" };
+  function efeitoHda(e) { return global.RAMAHdAHomebrew ? global.RAMAHdAHomebrew.textoEfeito(e) : ""; }
+  function entradaHda(prefixo, x, o) { return entradaSimples(prefixo, x, Object.assign({ referencia: refHda(x.pagina), tituloRef: tituloHda(x.pagina) }, o || {})); }
+
+  var HDA = [
+    { id: "proezas", nome: "Proezas", tem: function () { return !!HK(); },
+      ajuda: "As 182 proezas do livro, por atributo. Poderosa ocupa 2 espaços; as mágicas pedem um mago. Na ficha, o efeito marcado entra na reserva de dados.",
+      entradas: function () {
+        return HK().PROEZAS.map(function (p) {
+          var tipo = p.poderosa ? "Poderosa" : "Normal";
+          var efs = (p.efeitos || []).map(efeitoHda).filter(function (t) { return t && !/^[a-z]+$/i.test(t); });
+          return entradaHda("hdp", p, {
+            linha: atrHda(p.atributo) + " · " + tipo + (p.magica ? " · mágica" : "") + (p.especificar ? " · especificar" : ""),
+            marcas: [atrHda(p.atributo), tipo].concat(p.magica ? ["Mágica"] : []),
+            f: { atributo: atrHda(p.atributo), tipo: tipo, magica: p.magica ? "Mágica" : "Não mágica" },
+            pares: [["Atributo", atrHda(p.atributo)], ["Tipo", tipo + " (" + (p.poderosa ? 2 : 1) + " espaço" + (p.poderosa ? "s" : "") + ")"], ["Mágica", p.magica ? "Sim" : ""], ["Especificar", p.especificar ? (p.especificacao || "sim") : ""], ["Na ficha", efs.join("; ")], ["Fonte", tituloHda(p.pagina)]],
+          });
+        });
+      },
+      filtros: function () { return [{ chave: "atributo", rotulo: "Atributo", todos: "Todos" }, { chave: "tipo", rotulo: "Tipo", todos: "Todas" }, { chave: "magica", rotulo: "Magia", todos: "Todas" }]; } },
+    { id: "acoes", nome: "Ações", tem: function () { return !!HK(); },
+      ajuda: "As ações do livro (e Conjurar), com atributo, reação, dificuldades e magníficos. O teste da ficha e da mesa usa as mesmas.",
+      entradas: function () {
+        return HK().ACOES.concat([HK().CONJURAR]).map(function (a) {
+          var tipo = TIPO_ACAO_HDA[a.tipo] || a.tipo;
+          return entradaHda("hda", { chave: a.chave, nome: a.nome, pagina: a.pagina, texto: a.sucesso }, {
+            linha: tipo + " · " + atrHda(a.atributo) + (a.reacao ? " · reação: " + atrHda(a.reacao) : "") + (a.cooperativa ? " · cooperativa" : ""),
+            marcas: [tipo], f: { tipo: tipo, atributo: atrHda(a.atributo) },
+            busca: (a.dificuldades || []).map(function (d) { return d.texto; }).join(" ") + " " + (a.magnificos || []).map(function (m) { return m.texto; }).join(" "),
+            pares: [["Tipo", tipo], ["Atributo", atrHda(a.atributo)], ["Reação", a.reacao ? atrHda(a.reacao) : "Sem reação (dificuldade)"], ["Cooperativa", a.cooperativa ? "Sim" : ""], ["Dura", a.cena ? "A cena" : ""],
+              ["Dificuldades", (a.dificuldades || []).map(function (d) { return d.valor + ": " + d.texto; }).join(" · ")],
+              ["Magníficos", (a.magnificos || []).map(function (m) { return m.custo + "★ " + m.texto + (m.repetivel ? " (repetível)" : ""); }).join(" · ")],
+              ["Falha", a.falha ? (a.falha.texto || "") : ""], ["Fonte", tituloHda(a.pagina)]],
+          });
+        });
+      },
+      filtros: function () { return [{ chave: "tipo", rotulo: "Tipo", todos: "Todas" }, { chave: "atributo", rotulo: "Atributo", todos: "Todos" }]; } },
+    { id: "estados", nome: "Estados", tem: function () { return !!HK(); },
+      ajuda: "Os 30 estados, com o que ignoram e o que cancelam. A ficha e a mesa aplicam a duração (turnos, cena ou indefinido) e o prejuízo marcado.",
+      entradas: function () {
+        return HK().ESTADOS.map(function (e) {
+          var tipo = e.foraDeCombate ? "Fora de combate" : (e.efeitos || []).some(function (x) { return x.valor > 0 || x.modo === "facilita"; }) ? "Benéfico" : "Prejudicial";
+          return entradaHda("hde", e, {
+            linha: tipo + (e.porTurno ? " · dano por turno" : ""), marcas: [tipo], f: { tipo: tipo },
+            pares: [["Ignora", (e.ignora || []).map(function (i) { return estadoHdaNome(i.chave); }).join(", ")], ["Cancela", (e.cancela || []).map(function (i) { return estadoHdaNome(i.chave); }).join(", ")],
+              ["Na ficha", (e.efeitos || []).map(efeitoHda).join("; ")], ["Fonte", tituloHda(e.pagina)]],
+          });
+        });
+      },
+      filtros: function () { return [{ chave: "tipo", rotulo: "Tipo", todos: "Todos" }]; } },
+    { id: "defeitos", nome: "Defeitos", tem: function () { return !!HK(); },
+      ajuda: "Todo herói tem um defeito: gatilho, consequência e como enfrentar. Enfrentar dá 1 ponto de Herói.",
+      entradas: function () {
+        return HK().DEFEITOS.map(function (d) {
+          return entradaHda("hdf", { chave: d.chave, nome: d.nome, pagina: d.pagina, texto: d.consequencia }, {
+            linha: d.gatilho || "", busca: d.enfrentamento,
+            pares: [["Define", d.parametro || ""], ["Gatilho", d.gatilho], ["Consequência", d.consequencia], ["Enfrentar", d.enfrentamento], ["Fonte", tituloHda(d.pagina)]],
+          });
+        });
+      } },
+    { id: "equipamento", nome: "Equipamento", tem: function () { return !!HK(); },
+      ajuda: "Armas, armaduras e ferramentas, com o bônus nas ações e nas reações. O equipamento inicial segue a regra da p. 29.",
+      entradas: function () {
+        var armas = HK().ARMAS.map(function (a) {
+          return entradaHda("hdw", { chave: a.chave, nome: a.nome, pagina: a.pagina, texto: "" }, {
+            linha: "Arma · " + humanizar(a.grupo || "") + (a.acao ? " · +" + a.acao + " na ação" : "") + (a.reacao ? " · +" + a.reacao + " na reação" : ""), f: { tipo: "Arma" },
+            pares: [["Grupo", humanizar(a.grupo || "")], ["Ação", a.acao ? "+" + a.acao + " (" + (a.acoes || ["atacar"]).map(acaoHdaNome).join(", ") + ")" : ""], ["Reação", a.reacao ? "+" + a.reacao + (a.reacaoContra ? " contra " + a.reacaoContra.map(acaoHdaNome).join(", ") : "") : ""], ["Mãos", a.maos], ["Alcance", a.alcance ? humanizar(a.alcance) : ""], ["Fonte", tituloHda(a.pagina)]],
+          });
+        });
+        var arm = HK().ARMADURAS.map(function (a) {
+          return entradaHda("hdr", { chave: a.chave, nome: a.nome, pagina: a.pagina, texto: a.resumo }, { linha: humanizar(a.tipo) + (a.protecao ? " · reduz " + a.protecao + " de dano" : ""), f: { tipo: a.tipo === "capacete" ? "Capacete" : "Armadura" },
+            pares: [["Proteção", a.protecao ? a.protecao + " nível(is) de dano" : ""], ["Penalidade", a.penalidade ? "−" + a.penalidade + " em ações físicas" : ""], ["Fonte", tituloHda(a.pagina)]] });
+        });
+        var fer = HK().FERRAMENTAS.map(function (a) {
+          return entradaHda("hdt", { chave: a.chave, nome: a.nome, pagina: a.pagina, texto: a.resumo }, { linha: "Ferramenta" + (a.bonus ? " · +" + a.bonus : ""), f: { tipo: "Ferramenta" }, pares: [["Fonte", tituloHda(a.pagina)]] });
+        });
+        var ini = HK().EQUIPAMENTO_INICIAL;
+        return armas.concat(arm, fer, [entradaHda("hdi", { chave: "inicial", nome: "Equipamento inicial", pagina: ini.pagina, texto: ini.padrao + " " + ini.alternativa }, { linha: "Regra da criação", f: { tipo: "Regra" } })]);
+      },
+      filtros: function () { return [{ chave: "tipo", rotulo: "Tipo", todos: "Todos" }]; } },
+    { id: "objetos", nome: "Objetos especiais", tem: function () { return !!HK(); },
+      ajuda: "Os objetos mágicos e tecnológicos do livro. Na ficha, entram com os efeitos e as proezas que concedem.",
+      entradas: function () {
+        return HK().OBJETOS.map(function (o) {
+          var pz = (o.proezas || []).map(function (p) { var x = (HK().PROEZA_POR_CHAVE || {})[p.proeza]; return (x ? x.nome : p.proeza) + (p.especificacao ? " (" + p.especificacao + ")" : ""); });
+          return entradaHda("hdo", o, { linha: (o.efeitos || []).map(efeitoHda).join("; ") || "Narrativo", marcas: pz,
+            pares: [["Na ficha", (o.efeitos || []).map(efeitoHda).join("; ")], ["Proezas", pz.join(", ")], ["Uso", o.uso ? humanizar(o.uso) : ""], ["Fonte", tituloHda(o.pagina)]] });
+        });
+      } },
+    { id: "magia", nome: "Magia", tem: function () { return !!HK(); },
+      ajuda: "Escolas, níveis e modificadores de encantamento, o foco e as poções. Conjurar é uma ação mental de Teimosia; o custo é pago em saúde.",
+      entradas: function () {
+        var esc = HK().ESCOLAS.map(function (e) {
+          return entradaHda("hdm", e, { linha: "Escola · oposta: " + ((HK().ESCOLAS.filter(function (x) { return x.chave === e.oposta; })[0] || {}).nome || "—"), f: { tipo: "Escola" },
+            pares: [["Estados", (e.estados || []).map(estadoHdaNome).join(", ")], ["Fonte", tituloHda(e.pagina)]] });
+        });
+        var niv = HK().NIVEIS_DE_ENCANTAMENTO.map(function (n) { return entradaHda("hdn", { chave: "n" + n.nivel, nome: "Encantamento de nível " + n.nivel, pagina: n.pagina, texto: n.resumo }, { linha: "Nível · custa " + n.nivel + " nível(is) de saúde", f: { tipo: "Nível" } }); });
+        var mods = HK().MODIFICADORES_DE_ENCANTAMENTO.map(function (m) { return entradaHda("hdx", { chave: m.chave, nome: m.nome, pagina: 0, texto: m.resumo }, { linha: "Modificador", f: { tipo: "Modificador" } }); });
+        return esc.concat(niv, mods, [
+          entradaHda("hdz", { chave: "foco", nome: "Foco", pagina: HK().FOCO.pagina, texto: HK().FOCO.resumo }, { linha: "Regra", f: { tipo: "Regra" } }),
+          entradaHda("hdz", { chave: "pocoes", nome: "Poções", pagina: HK().POCOES.pagina, texto: HK().POCOES.resumo }, { linha: "Regra", f: { tipo: "Regra" } }),
+        ]);
+      },
+      filtros: function () { return [{ chave: "tipo", rotulo: "Tipo", todos: "Todos" }]; } },
+    { id: "regras", nome: "Regras rápidas", tem: function () { return !!HK(); },
+      ajuda: "Tamanhos, como ganhar pontos de Herói e os critérios de experiência — consulta rápida do que a ficha e a mesa aplicam.",
+      entradas: function () {
+        var tam = HK().TAMANHOS.map(function (t) { return entradaHda("hds", t, { linha: "Tamanho", f: { tipo: "Tamanho" } }); });
+        var ph = HK().GANHOS_DE_PH.map(function (g) { return entradaHda("hdh", g, { linha: "Ganhar ponto de Herói", f: { tipo: "Pontos de Herói" } }); });
+        var xp = HK().XP.criterios.map(function (c) { return entradaHda("hdq", { chave: c.chave, nome: c.nome, pagina: c.pagina, texto: HK().XP.resumoCriterios }, { linha: "Experiência", f: { tipo: "Experiência" } }); });
+        return tam.concat(ph, xp);
+      },
+      filtros: function () { return [{ chave: "tipo", rotulo: "Tipo", todos: "Todos" }]; } },
+    { id: "criaturas", nome: "Personagens e criaturas", nativo: "hda" },
+  ];
+  /* Copiar um personagem ou criatura do livro para o Homebrew: o
+     modelo vira uma criatura nativa (sistema "hda"), privada. */
+  function copiarHda(m, botao) {
+    var registro = { tipo: "criatura", sistema: "hda", nome: m.nome + " (cópia)", visibilidade: "privado", categoria: "", origem: { tipo: "homebrew" },
+      hda: { tipo: m.tipo, tamanho: m.tamanho, atributos: JSON.parse(JSON.stringify(m.atributos || {})), proezas: JSON.parse(JSON.stringify(m.proezas || [])), ajusteSaude: m.ajusteSaude || 0, defeito: m.defeito ? String(m.defeito.nome || m.defeito.chave || m.defeito) : "" } };
+    if (global.RAMACriaturas && global.RAMACriaturas.normalizar) registro = global.RAMACriaturas.normalizar(registro);
+    gravarCopia(registro, botao);
+  }
+
+  var CATEGORIAS = { ordem: ORDEM, oblivio: OBLIVIO, vampiro: VAMPIRO, goblins: GOBLINS, brutal: BRUTAL, tormenta20: TORMENTA20, ordem2: ORDEM2, hda: HDA };
 
   /* Só as categorias com conteúdo. As carregadas sob demanda (rituais e
      itens de Ordem) contam como tendo conteúdo quando o módulo existe. */

@@ -282,7 +282,8 @@
     o.missao = { id: texto(ms.id, 80), concluidas: inteiro(ms.concluidas, 0, 999, 0), aplicadas: (Array.isArray(ms.aplicadas) ? ms.aplicadas : []).map(function (x) { return texto(x, 80); }).slice(-100) };
     o.descansos = inteiro(b.descansos, 0, 99999, 0);
     o.escolhasPendentes = (Array.isArray(b.escolhasPendentes) ? b.escolhasPendentes : []).filter(function (p) { return p && p.tipo; }).map(function (p) { return copiar(p); });
-    o.operacoes = (Array.isArray(b.operacoes) ? b.operacoes : []).map(function (x) { return texto(x, 120); }).slice(-LIMITE_OPERACOES);
+    /* `parte:…` diz quais fichas vinham depois na mesma ação (Dados.gs). */
+    o.operacoes = (Array.isArray(b.operacoes) ? b.operacoes : []).map(function (x) { return texto(x, String(x).indexOf("parte:") === 0 ? 4000 : 120); }).slice(-LIMITE_OPERACOES);
     o.ajustes = ajustesDe(b.ajustes);
     o.criacao = { concluida: !!(b.criacao && b.criacao.concluida) };
     var cx = b.contexto || {};

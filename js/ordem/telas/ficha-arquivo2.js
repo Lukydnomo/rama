@@ -53,7 +53,7 @@
     return est ? est.adquiridos.filter(function (a) { return a.chave === chave && a.valido !== false; }) : [];
   }
   function tem(o, chave) { return aquisicoes(o, chave).length > 0; }
-  function comAfinidade(o, chave) { return aquisicoes(o, chave).some(function (a) { return a.afinidade; }); }
+  function comAfinidade(o, chave) { return aquisicoes(o, chave).some(function (a) { return a.afinidade || a.comAfinidade; }); }
 
   /* Gasta PE (ou PD) pelo caminho das ações de recurso. */
   function gastar(ctx, quanto) {
@@ -577,10 +577,14 @@
     var expr = R().dadosDoTeste(o, "luta").expressao;
     var total = 0;
     var linhas = [];
+    /* Desarmado é 20/x2, mais o que os poderes somam em todo ataque. */
+    var cp = R().criticoDosPoderes(o, ctx.ficha.inventario);
+    var soma = function (l) { return l.reduce(function (s, x) { return s + x.valor; }, 0); };
+    var margem = 20 - soma(cp.margem), vezes = 2 + soma(cp.multiplicador);
     for (var i = 1; i <= 3; i++) {
       var teste = D().dependente({ expressao: expr, sigla: "", nome: "Marteladas", bonus: 0, modificadores: [] });
-      var crit = teste && teste.ok && D().ehCritico(teste.natural, 20);
-      var dano = D().dano({ nome: "Marteladas", dano: dado, critico: crit, multiplicador: 2 });
+      var crit = teste && teste.ok && D().ehCritico(teste.natural, margem);
+      var dano = D().dano({ nome: "Marteladas", dano: dado, critico: crit, multiplicador: vezes });
       var valor = (dano.ok ? dano.total : 0) + atr;
       total += valor;
       linhas.push("Golpe " + i + ": natural " + (teste && teste.ok ? teste.natural : "?") + (crit ? " (crítico)" : "") + " → " + valor);
@@ -868,30 +872,30 @@
     var o = ordemDe(ctx);
     var d = dadosItem(item);
     var l = [];
-    if (doCatalogo(item, "as2.recurso.bandagem")) l.push({ rotulo: "Usar bandagem…", aoClicar: function () { usarBandagem(ctx, item); } });
-    if (doCatalogo(item, "as2.recurso.dose-de-alcool")) l.push({ rotulo: "Usar como antisséptico", aoClicar: function () { usarAlcool(ctx, item); } });
-    if (doCatalogo(item, "as2.recurso.incenso")) l.push({ rotulo: "Queimar incenso (interlúdio)", aoClicar: function () { queimarIncenso(ctx, item); } });
-    if (doCatalogo(item, "as2.recurso.pedra-de-amolar")) l.push({ rotulo: "Amolar uma arma (interlúdio)…", aoClicar: function () { amolar(ctx); } });
+    if (doCatalogo(item, "as2.recurso.bandagem")) l.push({ jogo: "Usar", rotulo: "Usar bandagem…", aoClicar: function () { usarBandagem(ctx, item); } });
+    if (doCatalogo(item, "as2.recurso.dose-de-alcool")) l.push({ jogo: "Usar", rotulo: "Usar como antisséptico", aoClicar: function () { usarAlcool(ctx, item); } });
+    if (doCatalogo(item, "as2.recurso.incenso")) l.push({ jogo: "Queimar", rotulo: "Queimar incenso (interlúdio)", aoClicar: function () { queimarIncenso(ctx, item); } });
+    if (doCatalogo(item, "as2.recurso.pedra-de-amolar")) l.push({ jogo: "Amolar arma", rotulo: "Amolar uma arma (interlúdio)…", aoClicar: function () { amolar(ctx); } });
     if (doCatalogo(item, "as2.recurso.agua") || doCatalogo(item, "as2.recurso.comida")) {
-      l.push({ rotulo: "Consumir uma unidade", aoClicar: function () { gastarUnidade(ctx, item); salvar(ctx); UI.aviso(item.nome + ": uma unidade consumida."); } });
+      l.push({ jogo: "Consumir", rotulo: "Consumir uma unidade", aoClicar: function () { gastarUnidade(ctx, item); salvar(ctx); UI.aviso(item.nome + ": uma unidade consumida."); } });
     }
     if (doCatalogo(item, "as2.amaldicoado.a-antena")) {
-      l.push({ rotulo: d.empunhada ? "Soltar A Antena" : "Empunhar A Antena (+3 na DT dos rituais)", aoClicar: function () {
+      l.push({ jogo: d.empunhada ? "Soltar" : "Empunhar", rotulo: d.empunhada ? "Soltar A Antena" : "Empunhar A Antena (+3 na DT dos rituais)", aoClicar: function () {
         if (!item.ordem) item.ordem = {};
         if (d.empunhada) delete item.ordem.empunhada; else item.ordem.empunhada = true;
         salvar(ctx);
       } });
-      if (d.antena) l.push({ rotulo: "Libertar " + d.antena.nome + " (ação padrão)", aoClicar: function () { libertarAntena(ctx, item); } });
+      if (d.antena) l.push({ jogo: "Libertar ritual", rotulo: "Libertar " + d.antena.nome + " (ação padrão)", aoClicar: function () { libertarAntena(ctx, item); } });
     }
     if (d.rd || doCatalogo(item, "as2.amaldicoado.elmo-do-colosso")) {
-      l.push({ rotulo: d.vestida ? "Tirar " + item.nome : "Vestir " + item.nome + " (RD " + (d.rd || 5) + ")", aoClicar: function () {
+      l.push({ jogo: d.vestida ? "Tirar" : "Vestir", rotulo: d.vestida ? "Tirar " + item.nome : "Vestir " + item.nome + " (RD " + (d.rd || 5) + ")", aoClicar: function () {
         if (!item.ordem) item.ordem = {};
         if (d.vestida) delete item.ordem.vestida; else item.ordem.vestida = true;
         salvar(ctx);
       } });
     }
     if (doCatalogo(item, "as2.amaldicoado.faca-predadora")) {
-      l.push({ rotulo: "Acertou: recuperar 2d10 PV (2 " + sigla(o) + ")", aoClicar: function () { facaPredadora(ctx); } });
+      l.push({ jogo: "Recuperar PV", rotulo: "Acertou: recuperar 2d10 PV (2 " + sigla(o) + ")", aoClicar: function () { facaPredadora(ctx); } });
     }
     return l.concat(opcoesDeAcoplavel(ctx, item));
   }
@@ -902,15 +906,16 @@
     var l = [];
     if (d.amolada) {
       var cena = A2().cenaDe(o);
-      l.push(["Amolada", !d.amolada.cena ? "+1d4 na primeira cena em que for usada." : (d.amolada.cena === cena ? "+1d4 nesta cena." : "A amolação já foi gasta (outra cena).")]);
+      l.push(["Amolada", !d.amolada.cena ? "+1d4 na primeira cena em que for usada." : (d.amolada.cena === cena ? "+1d4 nesta cena." : "A amolação já foi gasta (outra cena)."),
+        { tom: d.amolada.cena && d.amolada.cena !== cena ? "condicao" : "ativo", curto: d.amolada.cena && d.amolada.cena !== cena ? "" : "Amolada: +1d4" }]);
     }
     if (d.antena) l.push(["Ritual contido", d.antena.nome + (d.antena.versao && d.antena.versao !== "Normal" ? " (" + d.antena.versao + ")" : "") + " — uma ação padrão o liberta, sem ações de conjuração nem PE."]);
-    if (d.empunhada) l.push(["Empunhada", "A DT dos seus rituais sobe +3."]);
-    if (d.vestida) l.push(["Vestida", "Resistência a dano " + (d.rd || 0) + "."]);
+    if (d.empunhada) l.push(["Empunhada", "A DT dos seus rituais sobe +3.", { tom: "ativo", curto: "Empunhada" }]);
+    if (d.vestida) l.push(["Vestida", "Resistência a dano " + (d.rd || 0) + ".", { tom: "ativo", aplicacao: d.rd ? "aplicada" : "", curto: "Em uso: RD " + (d.rd || 0) }]);
     if (d.acoplavel) {
       var par = itensDe(ctx).filter(function (x) { return x.id === d.acoplavel.par; })[0];
-      if (d.acoplavel.acoplada && !d.acoplavel.principal) l.push(["Acoplada", "Unida a " + (par ? par.nome : "outra arma") + ", que ataca pelo par."]);
-      else if (d.acoplavel.acoplada) l.push(["Acoplada", "Com " + (par ? par.nome : "a outra arma") + ": duas mãos, tática, categoria +I, +1 dado de dano e " + (d.acoplavel.aprimoramento === "multiplicador" ? "+1 no multiplicador" : "+1 na margem") + " (AS2 p. 71). Com Combater com Duas Armas, vale como arma de uma mão e leve."]);
+      if (d.acoplavel.acoplada && !d.acoplavel.principal) l.push(["Acoplada", "Unida a " + (par ? par.nome : "outra arma") + ", que ataca pelo par.", { tom: "restricao", curto: "Acoplada a outra arma" }]);
+      else if (d.acoplavel.acoplada) l.push(["Acoplada", "Com " + (par ? par.nome : "a outra arma") + ": duas mãos, tática, categoria +I, +1 dado de dano e " + (d.acoplavel.aprimoramento === "multiplicador" ? "+1 no multiplicador" : "+1 na margem") + " (AS2 p. 71). Com Combater com Duas Armas, vale como arma de uma mão e leve.", { tom: "ativo", curto: "Acoplada" }]);
       else l.push(["Acoplável", "Com " + (par ? par.nome : "outra arma") + " — separadas."]);
     }
     return l;

@@ -280,7 +280,7 @@ function acaoAdminEntrar(corpo, usuario) {
   if (!config || String(usuario.id) !== config.userId) return { ok: false, erro: 'sem_permissao' };
   var sessao = sessaoNaPlanilha(corpo.token, config.userId);
   if (!sessao.ok) return sessao;
-  try { aba(ABAS.ADMIN_OPERACOES); aba(ABAS.ADMIN_AUDITORIA); } catch (erro) {
+  if (![ABAS.ADMIN_OPERACOES, ABAS.ADMIN_AUDITORIA].every(abaExiste)) {
     return falhaAdmin('instalacao_incompleta', 'Faltam as abas do console. Rode setupRama() no editor do Apps Script.');
   }
 
@@ -332,6 +332,8 @@ function acaoAdminSair(corpo, usuario) {
    AUDITORIA — só recebe linhas novas
    ===================================================================== */
 
+/* Grava também sem a trava. Cada texto começa por uma palavra daqui
+   ("conta", "ficha", "código"…), e nunca pelo nome que alguém escolheu. */
 function auditarAdmin(ctx, acao, alvo, operacaoId, resultado, detalhes) {
   inserir(ABAS.ADMIN_AUDITORIA, {
     id: novoId(),
@@ -484,7 +486,8 @@ function consultasAdministrativas() {
       }
       var achadas = leves.filter(function (l) { return String(l.id).indexOf(a.operacao) === 0; });
       if (achadas.length !== 1) return falhaAdmin('alvo', achadas.length ? 'Mais de uma operação começa assim.' : 'Nenhuma operação com esse identificador.');
-      var reg = lerLinha(ABAS.ADMIN_OPERACOES, achadas[0]._linha);
+      var reg = acharPor(ABAS.ADMIN_OPERACOES, 'id', achadas[0].id);
+      if (!reg) return falhaAdmin('alvo', 'Nenhuma operação com esse identificador.');
       return { ok: true, linhas: [linhaDaOperacao(reg)].concat(estadoDaOperacao(reg).linhas) };
     },
 
@@ -505,15 +508,18 @@ function consultasAdministrativas() {
       var abertas = lerTudo(ABAS.SESSOES).filter(function (s) { return String(s.userId) === String(u.id) && ativoAdmin(s.ativo) && Number(s.expiraEm) > agora; });
       var ultima = abertas.reduce(function (m, s) { return Math.max(m, Number(s.ultimaAtividade) || 0); }, 0);
       var freio = conferirBloqueio(String(u.usuario));
-      var fichas = lerLeves(ABAS.PERSONAGENS).filter(function (p) { return String(p.ownerId) === String(u.id); }).length;
-      return { ok: true, alvo: rotuloDaConta(u), linhas: [
+      var tem = possesDaConta(u.id), saindo = exclusaoAberta(u.id);
+      return { ok: true, alvo: 'conta ' + rotuloDaConta(u), linhas: [
         linhaAdmin(rotuloDaConta(u), 'titulo'),
         linhaAdmin('identificador: ' + u.id),
-        linhaAdmin('situação: ' + (ativoAdmin(u.ativo) ? 'ativa' : 'BLOQUEADA pela administração'), ativoAdmin(u.ativo) ? '' : 'aviso'),
+        saindo ? linhaAdmin('situação: EXCLUSÃO POR TERMINAR', 'aviso', comandoDeRetomar(saindo))
+          : linhaAdmin('situação: ' + (ativoAdmin(u.ativo) ? 'ativa' : 'BLOQUEADA pela administração'), ativoAdmin(u.ativo) ? '' : 'aviso'),
         linhaAdmin('tentativas de login: ' + (freio.bloqueado ? 'em espera por senhas erradas (até ' + freio.minutos + ' min)' : 'livre · ' + (MAX_TENTATIVAS - freio.restam) + ' erro(s) recente(s)'), freio.bloqueado ? 'aviso' : '',
           freio.bloqueado ? '/conta liberar ' + u.usuario : ''),
         linhaAdmin('sessões abertas: ' + abertas.length + (ultima ? ' · última atividade ' + new Date(ultima).toISOString() : '')),
-        linhaAdmin('fichas: ' + fichas + ' · skins desbloqueadas: ' + desbloqueiosLidos(u.id).length, '', '/skin desbloqueios ' + u.usuario),
+        linhaAdmin('fichas: ' + tem.fichas.length + ' · campanhas criadas: ' + tem.campanhas.length + ' · participa de: ' + tem.participa),
+        linhaAdmin('Homebrew: ' + plural(tem.criacoes.length, 'criação', 'criações') + ' e ' + plural(tem.pacotes.length, 'pacote', 'pacotes')),
+        linhaAdmin('skins desbloqueadas: ' + desbloqueiosLidos(u.id).length, '', '/skin desbloqueios ' + u.usuario),
         linhaAdmin('criada em ' + u.criadoEm + ' · alterada em ' + u.atualizadoEm),
       ].concat(String(u.id) === ctx.userId ? [linhaAdmin('É a conta que administra este console.', 'fraco')] : []) };
     },
@@ -552,7 +558,7 @@ function consultasAdministrativas() {
         return linhaAdmin(x.criadoEm + ' · ' + (donos[String(x.userId)] || 'conta que não existe') + ' · ' +
           (Array.isArray(dadas) ? dadas.map(function (d) { return d.nome || d.id; }).join(', ') : ''));
       }), 'Ninguém resgatou este código ainda.');
-      saida.alvo = rotuloDoCodigoAdmin(r.codigo);
+      saida.alvo = 'código ' + rotuloDoCodigoAdmin(r.codigo);
       return saida;
     },
 
@@ -583,7 +589,7 @@ function consultasAdministrativas() {
       var r = resolverConta(a.conta);
       if (!r.ok) return r;
       var lista = lerTudo(ABAS.DESBLOQUEIOS).filter(function (d) { return String(d.userId) === String(r.conta.id); });
-      return { ok: true, alvo: rotuloDaConta(r.conta), linhas: [linhaAdmin('Skins desbloqueadas por ' + rotuloDaConta(r.conta) + ' · ' + lista.length, 'titulo')].concat(
+      return { ok: true, alvo: 'conta ' + rotuloDaConta(r.conta), linhas: [linhaAdmin('Skins desbloqueadas por ' + rotuloDaConta(r.conta) + ' · ' + lista.length, 'titulo')].concat(
         lista.map(function (d) { return linhaAdmin(nomesDasSkins([String(d.recompensaId)]) + ' · ' + d.concedidoEm + (d.origemCodigoId ? ' · código #' + idCurto(d.origemCodigoId) : '')); }),
         linhaAdmin('Públicas, para todas as contas: ' + nomesDasSkins(RAMATemasDados.publicos(acessosDasSkins())), 'fraco')) };
     },
@@ -597,13 +603,14 @@ function consultasAdministrativas() {
       var chaves = Object.keys(ABAS);
       var proxima = '';
       if (onde === 'servidor') { conferirServidor(achados); proxima = 'abas|0'; }
-      else if (onde === 'abas') { conferirAbas(chaves.slice(de, de + 10), achados); proxima = de + 10 < chaves.length ? 'abas|' + (de + 10) : 'contas|0'; }
+      else if (onde === 'abas') { conferirAbas(chaves.slice(de, de + 10), achados); proxima = de + 10 < chaves.length ? 'abas|' + (de + 10) : 'textos|0'; }
+      else if (onde === 'textos') { conferirTextos(chaves.slice(de, de + 10), achados); proxima = de + 10 < chaves.length ? 'textos|' + (de + 10) : 'contas|0'; }
       else if (onde === 'contas') { conferirContas(achados); proxima = 'fichas|0'; }
       else conferirArmazenamento(achados);
       soma += achados.problemas.length;
       var linhas = achados.problemas.map(function (x) { return linhaAdmin(x, 'erro'); }).concat(achados.avisos.map(function (x) { return linhaAdmin(x, 'aviso'); }));
       if (!proxima) linhas.push(soma ? linhaAdmin(plural(soma, 'pendência', 'pendências') + '. Abas e colunas que faltam: /manutencao estrutura.', 'aviso', '/manutencao estrutura') : linhaAdmin('Nenhuma pendência na instalação.', 'sucesso'));
-      return { ok: true, linhas: linhas, proximaParte: proxima ? proxima + '|' + soma : '', andamento: onde === 'abas' ? 'Conferindo as abas (' + Math.min(de + 10, chaves.length) + ' de ' + chaves.length + ')' : 'Conferindo a instalação' };
+      return { ok: true, linhas: linhas, proximaParte: proxima ? proxima + '|' + soma : '', andamento: onde === 'abas' || onde === 'textos' ? 'Conferindo ' + (onde === 'abas' ? 'as abas' : 'os textos das abas') + ' (' + Math.min(de + 10, chaves.length) + ' de ' + chaves.length + ')' : 'Conferindo a instalação' };
     },
     'diagnostico.login': function (ctx, a) {
       var r = resolverConta(a.conta);
@@ -611,7 +618,7 @@ function consultasAdministrativas() {
       var freio = conferirBloqueio(String(r.conta.usuario));
       var linhas = linhasDoServidorNoLogin().concat(linhasDaContaNoLogin(r.conta)).map(function (t) { return linhaAdmin(t, /NÃO/.test(t) ? 'erro' : ''); });
       linhas.push(linhaAdmin('espera por senhas erradas: ' + (freio.bloqueado ? 'SIM, até ' + freio.minutos + ' min' : 'não'), freio.bloqueado ? 'aviso' : '', freio.bloqueado ? '/conta liberar ' + r.conta.usuario : ''));
-      return { ok: true, alvo: rotuloDaConta(r.conta), linhas: linhas };
+      return { ok: true, alvo: 'conta ' + rotuloDaConta(r.conta), linhas: linhas };
     },
     'diagnostico.catalogo': function () {
       var p = RAMATemasDados.PROBLEMAS;
@@ -640,7 +647,7 @@ function consultasAdministrativas() {
       if (!registro) return falhaAdmin('alvo', 'A ficha saiu do lugar agora há pouco. Tente de novo.');
       var rotulo = rotuloDaFicha(registro, nomeDeUsuarioPorId());
       var linhas = linhasDoDiagnosticoDaFicha(registro).map(function (t) { return linhaAdmin(t, /NÃO CONFERE|FALHOU|DIFERENTE|não entende/.test(t) ? 'erro' : /CONFERE|: ok/.test(t) ? 'sucesso' : ''); });
-      return { ok: true, alvo: rotulo + ' · ' + registro.id, linhas: [linhaAdmin(rotulo, 'titulo', '/ficha restaurar ' + registro.id)].concat(linhas) };
+      return { ok: true, alvo: 'ficha ' + rotulo + ' · ' + registro.id, linhas: [linhaAdmin(rotulo, 'titulo', '/ficha restaurar ' + registro.id)].concat(linhas) };
     },
 
     'manutencao.blocos': function () {
@@ -648,15 +655,53 @@ function consultasAdministrativas() {
       return { ok: true, linhas: [linhaAdmin(plural(b.orfas.length, 'linha de bloco sem dono', 'linhas de blocos sem dono') + ' · ' + plural(b.vazias.length, 'linha em branco', 'linhas em branco') + '.',
         '', b.orfas.length || b.vazias.length ? '/manutencao limpar-blocos' : '')] };
     },
+    'manutencao.homebrew': function () {
+      if (!pacotesProntos()) return falhaAdmin('instalacao_incompleta', 'Faltam as abas dos pacotes. Rode /manutencao estrutura antes.', { linhas: [linhaAdmin('/manutencao estrutura', 'fraco', '/manutencao estrutura')] });
+      return comTrava(function () {
+        var s = sobrasDoHomebrew(), linhas = [];
+        if (s.paradas.length) linhas.push(linhaAdmin(plural(s.paradas.length, 'exclusão de pacote por terminar', 'exclusões de pacote por terminar')));
+        s.grupos.forEach(function (g) { if (g.linhas.length) linhas.push(linhaAdmin(plural(g.linhas.length, g.um + ' sem dono', g.varios + ' sem dono'))); });
+        linhas = s.total ? [linhaAdmin('O que exclusões interrompidas de Homebrew deixaram · ' + s.total, 'titulo', '/manutencao limpar-homebrew')].concat(linhas) : [linhaAdmin('Nada sobrou de exclusões de Homebrew.', 'sucesso')];
+        if (s.semProva) linhas.push(linhaAdmin(plural(s.semProva, 'linha fica: não dá para comprovar que sobrou.', 'linhas ficam: não dá para comprovar que sobraram.') + ' Não dizem de quem são, ou a aba que confirmaria está vazia ou tem linha sem identificador.', 'aviso'));
+        return { ok: true, linhas: linhas };
+      });
+    },
+    'manutencao.campanhas': function () {
+      var s = sobrasDasCampanhas(), nomes = Object.keys(s.abas), total = nomes.reduce(function (n, k) { return n + s.abas[k].length; }, 0);
+      var vagas = Object.keys(s.vagas).reduce(function (n, k) { return n + s.vagas[k].length; }, 0);
+      var linhas = total ? [linhaAdmin('O que campanhas que não existem mais deixaram · ' + plural(total, 'linha', 'linhas'), 'titulo', '/manutencao limpar-campanhas')] : [linhaAdmin('Nada sobrou de campanhas excluídas.', 'sucesso')];
+      nomes.forEach(function (k) { linhas.push(linhaAdmin(k + ': ' + textoDaSobra(k, s.abas[k]))); });
+      if (s.saindo.length) linhas.push(linhaAdmin(plural(s.saindo.length, 'exclusão de campanha por terminar', 'exclusões de campanha por terminar') + '. O que é delas não está na conta: ainda vai sair.', 'aviso', '/manutencao limpar-campanhas'));
+      Object.keys(s.semProva).forEach(function (k) {
+        linhas.push(linhaAdmin(k + ': ' + plural(s.semProva[k], 'linha fica', 'linhas ficam') + '. Não dá para comprovar que ' + (s.semProva[k] === 1 ? 'sobrou' : 'sobraram') + ': não diz de que campanha é, ou a aba que confirmaria está vazia ou tem linha sem identificador.', 'aviso'));
+      });
+      if (vagas) linhas.push(linhaAdmin(plural(vagas, 'linha vaga', 'linhas vagas') + ' de exclusões grandes: não guardam nada, só ocupam lugar.', 'fraco', '/manutencao limpar-campanhas'));
+      return { ok: true, linhas: linhas };
+    },
     'rotina.listar': function () {
       var abertas = rotinasAbertas();
       return { ok: true, linhas: abertas.length ? [linhaAdmin('Rotinas', 'titulo')].concat(abertas.map(function (r) {
         var d = estadoDaOperacao(r);
-        return linhaAdmin(RAMAAdminComandos.porId(r.comando).nome + ' · ' + (r.estado === 'interrompida' ? 'interrompida' : 'em andamento') + ' · ' + d.rotina.feitos + ' de ' + d.rotina.total + ' · ' + String(r.id).slice(0, 11),
-          r.estado === 'interrompida' ? 'aviso' : '', '/rotina retomar ' + String(r.id).slice(0, 11));
+        return linhaAdmin(nomeDaRotina(r) + ' · ' + (r.estado === 'interrompida' ? 'interrompida' : 'em andamento') + ' · ' + d.rotina.feitos + ' de ' + d.rotina.total + ' · ' + String(r.id).slice(0, 11),
+          r.estado === 'interrompida' ? 'aviso' : '', comandoDeRetomar(r));
       })) : [linhaAdmin('Nenhuma rotina pendente.')] };
     },
   };
+}
+
+/* Quantas linhas, de quem, e quanto texto elas guardam: medido em poucas, para
+   não trazer as imagens e os combates todos. */
+function textoDaSobra(aba, sobram) {
+  var d = ABAS[aba], donos = {}, amostra = sobram.slice(0, 3).map(function (x) { return x.registro; }), letras = 0;
+  if (d.campanha === 'solta') return plural(sobram.length, 'ficha ainda diz estar numa delas. A ficha fica; só', 'fichas ainda dizem estar numa delas. As fichas ficam; só') + ' o vínculo sai.';
+  sobram.forEach(function (x) { donos[x.falta + x.id] = x; });
+  var ids = Object.keys(donos), semPai = ids.filter(function (k) { return donos[k].falta !== 'CAMPANHAS'; }).length;
+  var lidas = lerColunas(d, amostra, d.colunas);
+  d.colunas.forEach(function (c) { amostra.forEach(function (l) { letras += String(lidas[c][l._linha] === undefined ? '' : lidas[c][l._linha]).length; }); });
+  letras = Math.round(letras * sobram.length / amostra.length);
+  return [plural(sobram.length, 'linha', 'linhas'), ids.length > semPai ? plural(ids.length - semPai, 'campanha', 'campanhas') : '',
+    semPai ? plural(semPai, 'registro que não existe', 'registros que não existem') + ' em ' + d.pai.aba : '',
+    (sobram.length > amostra.length ? 'cerca de ' : '') + (letras < 1000 ? letras : Math.round(letras / 1000) + ' mil') + ' caracteres'].filter(Boolean).join(' · ');
 }
 
 function listaDeContas(contas, o) {
@@ -697,7 +742,7 @@ function acaoAdminSugerir(corpo, ctx) {
       return { valor: idCurto(c.id), detalhe: c.rotulo + ' · ' + (ativoAdmin(c.ativo) ? 'ativo' : 'desativado') + (c.nota ? ' · ' + c.nota : '') };
     });
   } else if (tipo === 'operacao') {
-    itens = rotinasAbertas().map(function (r) { return { valor: String(r.id).slice(0, 11), detalhe: RAMAAdminComandos.porId(r.comando).nome + ' · ' + r.estado.replace('_', ' ') }; });
+    itens = rotinasAbertas().map(function (r) { return { valor: String(r.id).slice(0, 11), detalhe: nomeDaRotina(r) + ' · ' + r.estado.replace('_', ' ') }; });
   } else if (tipo === 'ficha') {
     if (alvo.length < 2) return { ok: true, dados: { itens: [], completo: false } };
     var donos = nomeDeUsuarioPorId();
@@ -755,29 +800,42 @@ function assinarAdmin(texto) {
 
 /* "vence.base.completa". A base prende a operação, o comando, os argumentos,
    os segredos e a elevação; a completa, também o estado do alvo. Nada fica
-   guardado: quem confere refaz a conta. */
+   guardado: quem confere refaz a conta.
+
+   O estado que se confere em partes ([{ que, de }]) leva ainda a marca curta de
+   cada uma: só serve para dizer QUAL mudou. Quem decide é a completa. */
 function assinaturaBase(pedido, ctx, vence) {
   return assinarAdmin([pedido.operacaoId, pedido.comando.id, textoDosArgs(pedido), JSON.stringify(pedido.segredos), ctx.chaveHash, vence].join('\n'));
 }
-function emitirConfirmacao(pedido, ctx, estado) {
+function emitirConfirmacao(pedido, ctx, p) {
   var vence = Date.now() + ADMIN_CONFIRMACAO_MS;
   var base = assinaturaBase(pedido, ctx, vence);
-  return vence + '.' + base + '.' + assinarAdmin(base + JSON.stringify(estado));
+  return [vence, base].concat(marcasDoEstado(base, p)).join('.');
 }
-/* Sem `estado`, confere só a base e aceita vencida: é a repetição de uma
-   operação que já tinha sido confirmada e começada. */
-function conferirConfirmacao(bruta, pedido, ctx, estado) {
+function marcasDoEstado(base, p) {
+  if (!p.partes) return [assinarAdmin(base + JSON.stringify(p.estado))];
+  var cada = p.partes.map(function (x) { return assinarAdmin(base + JSON.stringify([x.que, x.de])); });
+  return [assinarAdmin(base + cada.join('')), cada.map(function (m) { return m.slice(0, 8); }).join('-')];
+}
+/* Sem `agora` (o que preparar() diz neste instante), confere só a base e aceita
+   vencida: é a repetição de uma operação já confirmada e começada. */
+function conferirConfirmacao(bruta, pedido, ctx, agora) {
   var p = String(bruta || '').split('.');
-  if (p.length !== 3 || !iguaisEmTempoConstante(p[1], assinaturaBase(pedido, ctx, Number(p[0])))) {
+  if (p.length < 3 || p.length > 4 || !iguaisEmTempoConstante(p[1], assinaturaBase(pedido, ctx, Number(p[0])))) {
     return falhaAdmin('confirmacao', 'Esta confirmação é de outro comando. Revise e confirme de novo.');
   }
-  if (estado === undefined) return { ok: true };
+  if (!agora) return { ok: true };
   if (Date.now() > Number(p[0])) return falhaAdmin('confirmacao', 'A confirmação venceu. Revise e confirme de novo.');
-  if (!iguaisEmTempoConstante(p[2], assinarAdmin(p[1] + JSON.stringify(estado)))) {
-    return falhaAdmin('confirmacao', 'O alvo mudou depois da confirmação. Revise e confirme de novo.');
-  }
-  return { ok: true };
+  var marcas = marcasDoEstado(p[1], agora);
+  if (iguaisEmTempoConstante(p[2], marcas[0])) return { ok: true };
+  if (!agora.partes) return falhaAdmin('confirmacao', 'O alvo mudou depois da confirmação. Revise e confirme de novo.');
+  var antes = String(p[3] || '').split('-'), depois = marcas[1].split('-'), mudou = {};
+  agora.partes.forEach(function (x, i) { if (antes[i] !== depois[i]) mudou[x.que] = x; });
+  /* Uma campanha que entrou ou saiu já explica os nomes e a gente dela. */
+  var dizer = Object.keys(mudou).filter(function (k) { return !mudou[mudou[k].porque]; });
+  return falhaAdmin('confirmacao', 'Mudou depois da pergunta: ' + (juntarComE(dizer) || agora.oque || 'o que a conta tem') + '. Nada foi excluído' + (agora.oque ? '' : ', e a conta continua como estava') + '.', { revisar: true });
 }
+function juntarComE(l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || ''; }
 
 function acaoAdminPreparar(corpo, ctx) {
   var pedido = lerPedidoAdmin(corpo);
@@ -788,6 +846,8 @@ function acaoAdminPreparar(corpo, ctx) {
   if (ja) {
     if (ja.estado !== 'iniciada') return { ok: true, jaExiste: true, dados: estadoDaOperacao(ja) };
     if (String(ja.marca) !== marcaDoPedido(pedido)) return operacaoDeOutroPedido();
+  }
+  if (ja && chegouAValer(h, pedido, lerJson(ja.planoJson, {}))) {
     p = { alvo: lerJson(ja.planoJson, {}).alvo || '', impacto: ['Esta operação tinha começado e parou no meio. Confirmar termina o que faltava, sem repetir o que já foi feito.'], estado: ['retomada'] };
   } else {
     p = h.preparar(ctx, pedido);
@@ -795,13 +855,15 @@ function acaoAdminPreparar(corpo, ctx) {
     Object.assign(pedido.args, p.args || {});
   }
   return { ok: true, dados: {
-    confirmacao: emitirConfirmacao(pedido, ctx, p.estado),
+    confirmacao: emitirConfirmacao(pedido, ctx, p),
     valeMs: ADMIN_CONFIRMACAO_MS,
     args: pedido.args,
     titulo: pedido.comando.resumo,
     alvo: p.alvo,
     impacto: p.impacto || [],
     palavra: p.palavra || 'sim',
+    /* Sem botão: a palavra tem de ser digitada. */
+    digitar: p.digitar || undefined,
   } };
 }
 
@@ -821,6 +883,11 @@ function respostaRepetida(reg, pedido, corpo, ctx) {
   return { ok: reg.estado !== 'recusada', erro: reg.estado === 'recusada' ? 'recusada' : undefined, repetida: true, dados: estadoDaOperacao(reg),
     mensagem: reg.estado === 'recusada' ? lerJson(reg.resultadoJson, {}).mensagem || 'Operação recusada.' : undefined };
 }
+
+/* A operação anotada pode ter morrido antes do efeito. Onde isso importa, o
+   comando sabe dizer (`comecou`): a que não chegou a valer é conferida outra
+   vez, como se fosse a primeira. */
+function chegouAValer(h, pedido, plano) { return !h.comecou || h.comecou(pedido, plano); }
 
 function acaoAdminExecutar(corpo, ctx) {
   var pedido = lerPedidoAdmin(corpo);
@@ -849,13 +916,15 @@ function acaoAdminExecutar(corpo, ctx) {
       var r1 = respostaRepetida(reg, pedido, corpo, ctx);
       if (r1) return r1;
       plano = lerJson(reg.planoJson, {});
-    } else {
+    }
+    if (!reg || !chegouAValer(h, pedido, plano)) {
       var p = h.preparar(ctx, pedido);
       if (!p.ok) return p;
-      var vale = conferirConfirmacao(corpo.confirmacao, pedido, ctx, p.estado);
+      var vale = conferirConfirmacao(corpo.confirmacao, pedido, ctx, p);
       if (!vale.ok) return vale;
-      plano = Object.assign({ alvo: p.alvo, antes: p.antes, depois: p.depois }, p.plano || {});
-      inserir(ABAS.ADMIN_OPERACOES, {
+      plano = Object.assign({ alvo: p.alvo, antes: p.antes, depois: p.depois, em: agora }, p.plano || {});
+      if (reg) atualizarLinha(ABAS.ADMIN_OPERACOES, reg._linha, Object.assign(reg, { atualizadoEm: agora, planoJson: JSON.stringify(plano) }));
+      else inserir(ABAS.ADMIN_OPERACOES, {
         id: pedido.operacaoId, userId: ctx.userId, comando: pedido.comando.id, estado: 'iniciada', marca: marcaDoPedido(pedido),
         criadoEm: agora, atualizadoEm: agora, planoJson: JSON.stringify(plano), progressoJson: '', resultadoJson: '',
       });
@@ -889,7 +958,7 @@ function estadoDaOperacao(reg) {
     comando: String(reg.comando),
     estado: String(reg.estado),
     linhas: r.linhas && r.linhas.length ? r.linhas : r.mensagem ? [linhaAdmin(r.mensagem, 'erro')] : [],
-    rotina: p ? { passo: Number(p.passo) || 0, feitos: Math.min(Number(p.feitos) || 0, Number(p.total) || 0), total: Number(p.total) || 0, ocupada: Number(p.ate) > Date.now() } : null,
+    rotina: p ? { nome: nomeDaRotina(reg), passo: Number(p.passo) || 0, feitos: Math.min(Number(p.feitos) || 0, Number(p.total) || 0), total: Number(p.total) || 0, ocupada: Number(p.ate) > Date.now() } : null,
   };
 }
 var ADMIN_ESTADOS = { iniciada: 'começou e não terminou', em_andamento: 'em andamento', interrompida: 'interrompida', concluida: 'concluída', recusada: 'recusada' };
@@ -913,6 +982,8 @@ function acaoAdminOperacao(corpo, ctx) {
                continuar igual até a execução; `plano`, o que a execução vai
                usar e fica gravado antes do efeito. Não grava nada
      antes     opcional, fora da trava: o que demora
+               (ou `partes`, quando a resposta tem de dizer o que mudou)
+     comecou   opcional: esta operação, anotada antes, já fez efeito?
      aplicar   dentro da trava. Rodar de novo com o mesmo plano chega ao
                mesmo lugar, sem fazer duas vezes
    ===================================================================== */
@@ -933,6 +1004,35 @@ function naContaDoPedido(pedido, fn) {
 function gravarConta(u) {
   u.atualizadoEm = new Date().toISOString();
   atualizarLinha(ABAS.USUARIOS, u._linha, u);
+}
+/* A planilha antes da época: ver encerrarSessoesDe(). Vale na hora para quem
+   está com o site aberto, e não em alguns minutos. */
+function valerJa() {
+  SpreadsheetApp.flush();
+  avancarEpoca();
+  esquecerContas();
+}
+/* Troca um texto da conta e lê de volta: a planilha guarda "jan-2" como data e
+   "1e5" como outro número. Se não volta igual, fica o que havia. */
+function trocarNaConta(pedido, coluna, valor, dizer) {
+  return naContaDoPedido(pedido, function (u) {
+    var antes = u[coluna];
+    u[coluna] = valor;
+    gravarConta(u);
+    var lida = acharPor(ABAS.USUARIOS, 'id', pedido.args.conta);
+    if (!lida || String(lida[coluna]) !== valor) {
+      u[coluna] = antes;
+      gravarConta(u);
+      return falhaAdmin('alvo', 'A planilha não guarda “' + valor + '” como texto. Escolha outro.');
+    }
+    valerJa();
+    return { ok: true, mudou: 'conta', linhas: [dizer(lida)] };
+  });
+}
+function loginOcupado(login, contaId) {
+  var outra = acharPor(ABAS.USUARIOS, 'usuario', login);
+  if (!outra || String(outra.id) === String(contaId)) return null;
+  return falhaAdmin('alvo', 'Já existe outra conta com o login “' + login + '”.', { linhas: [linhaAdmin('/conta ver ' + login, 'fraco', '/conta ver ' + login)] });
 }
 function codigoDoPedido(pedido) {
   var r = resolverCodigo(pedido.args.codigo);
@@ -957,14 +1057,19 @@ function fecharSePropria(ctx, conta) {
   return { encerrouSessao: true };
 }
 
+/* Quantos ids cabem no plano de uma limpeza: 39 letras cada, numa célula. */
+var MAX_IDS_POR_LIMPEZA = 900;
+
+/* A mesma rotina, ainda por terminar: a recusa que manda continuá-la, ou null. */
+function jaAberta(id) {
+  var aberta = rotinasAbertas().filter(function (r) { return String(r.comando) === id; })[0];
+  return aberta ? continuarARotina(aberta, 'Esta rotina já está ' + (aberta.estado === 'interrompida' ? 'interrompida no meio' : 'em andamento') + '. Continue a mesma:') : null;
+}
 function alteracaoDeRotina(id) {
   return {
     preparar: function () {
-      var aberta = rotinasAbertas().filter(function (r) { return String(r.comando) === id; })[0];
-      if (aberta) {
-        return falhaAdmin('rotina', 'Esta rotina já está ' + (aberta.estado === 'interrompida' ? 'interrompida no meio' : 'em andamento') + '. Continue a mesma:',
-          { linhas: [linhaAdmin('/rotina retomar ' + String(aberta.id).slice(0, 11), 'fraco', '/rotina retomar ' + String(aberta.id).slice(0, 11))] });
-      }
+      var aberta = jaAberta(id);
+      if (aberta) return aberta;
       var c = rotinasAdministrativas()[id].contar();
       if (c.ok === false) return c;
       if (!c.total) return falhaAdmin('nada_a_fazer', 'Não há nada a fazer: está tudo em dia.');
@@ -1025,6 +1130,58 @@ function alteracoesAdministrativas() {
         return { ok: true, mudou: 'conta', linhas: [linhaAdmin('Conta ' + pedido.args.login + ' criada.', 'sucesso', '/conta ver ' + pedido.args.login)] };
       },
     },
+    'conta.nome': {
+      preparar: function (ctx, pedido) {
+        var r = contaDoPedido(pedido);
+        if (!r.ok) return r;
+        var nome = String(r.conta.nome || '');
+        if (nome === pedido.args.nome) return falhaAdmin('alvo', 'A conta ' + r.conta.usuario + ' já aparece como “' + nome + '”.');
+        return { ok: true, args: r.args, alvo: r.alvo, estado: [r.conta.id, nome], antes: nome, depois: pedido.args.nome,
+          impacto: ['As outras pessoas passam a ver “' + pedido.args.nome + '”' + (nome ? ' em vez de “' + nome + '”' : '') + '.', 'O login (' + r.conta.usuario + ') e a senha não mudam. A pessoa pode trocar o nome de novo no perfil dela.'] };
+      },
+      aplicar: function (ctx, pedido) {
+        return trocarNaConta(pedido, 'nome', pedido.args.nome, function (u) { return linhaAdmin('A conta ' + u.usuario + ' agora aparece como “' + u.nome + '”.', 'sucesso', '/conta ver ' + u.usuario); });
+      },
+    },
+    'conta.login': {
+      preparar: function (ctx, pedido) {
+        var r = contaDoPedido(pedido);
+        if (!r.ok) return r;
+        var ocupado = loginOcupado(pedido.args.login, r.conta.id);
+        if (ocupado) return ocupado;
+        if (String(r.conta.usuario) === pedido.args.login) return falhaAdmin('alvo', 'O login dessa conta já é “' + pedido.args.login + '”.');
+        return { ok: true, args: r.args, alvo: r.alvo, estado: [r.conta.id, r.conta.usuario], antes: String(r.conta.usuario), depois: pedido.args.login,
+          impacto: ['O login “' + r.conta.usuario + '” deixa de valer: a pessoa passa a entrar com “' + pedido.args.login + '”. Avise-a.', 'A senha, as sessões abertas e o nome de exibição' + (r.conta.nome ? ' (' + r.conta.nome + ')' : '') + ' continuam os mesmos.'] };
+      },
+      aplicar: function (ctx, pedido, plano) {
+        var ocupado = loginOcupado(pedido.args.login, pedido.args.conta);
+        if (ocupado) return ocupado;
+        var r = trocarNaConta(pedido, 'usuario', pedido.args.login, function (u) { return linhaAdmin('O login agora é ' + u.usuario + '. A senha não mudou.', 'sucesso', '/conta ver ' + u.usuario); });
+        if (r.ok) limparFalhas(String(plano.antes));
+        return r;
+      },
+    },
+    'conta.limpar-foto': {
+      preparar: function (ctx, pedido) {
+        var r = contaDoPedido(pedido);
+        if (!r.ok) return r;
+        var perfil = acharPor(ABAS.PERFIS, 'userId', r.conta.id);
+        if (!perfil || !perfil.avatar) return falhaAdmin('alvo', 'A conta ' + r.conta.usuario + ' não tem foto de perfil.');
+        return { ok: true, args: r.args, alvo: r.alvo, estado: [r.conta.id, String(perfil.atualizadoEm)], antes: 'com foto', depois: 'sem foto',
+          impacto: ['A foto some do perfil e das campanhas, para todo mundo. A pessoa pode pôr outra quando quiser.'] };
+      },
+      aplicar: function (ctx, pedido) {
+        return naContaDoPedido(pedido, function (u) {
+          var perfil = acharPor(ABAS.PERFIS, 'userId', u.id);
+          if (perfil && perfil.avatar) {
+            aplicarImagem(ABAS.PERFIS, perfil, 'avatar', '');
+            perfil.atualizadoEm = new Date().toISOString();
+            atualizarLinha(ABAS.PERFIS, perfil._linha, perfil);
+          }
+          return { ok: true, linhas: [linhaAdmin('Foto de perfil de ' + u.usuario + ' retirada.', 'sucesso')] };
+        });
+      },
+    },
     'conta.bloquear': {
       preparar: function (ctx, pedido) {
         var r = contaDoPedido(pedido);
@@ -1047,6 +1204,8 @@ function alteracoesAdministrativas() {
       preparar: function (ctx, pedido) {
         var r = contaDoPedido(pedido);
         if (!r.ok) return r;
+        var saindo = exclusaoAberta(r.conta.id);
+        if (saindo) return continuarARotina(saindo, 'A exclusão desta conta começou e não terminou: ela não volta mais. Para terminar:');
         if (ativoAdmin(r.conta.ativo)) return falhaAdmin('alvo', 'A conta ' + r.conta.usuario + ' não está bloqueada. Se a pessoa não entra por errar a senha, use /conta liberar.', { linhas: [linhaAdmin('/conta liberar ' + r.conta.usuario, 'fraco', '/conta liberar ' + r.conta.usuario)] });
         return { ok: true, args: r.args, alvo: r.alvo, estado: [r.conta.id, String(r.conta.ativo)], antes: 'bloqueada', depois: 'ativa',
           impacto: ['A pessoa volta a poder entrar com a senha que já tinha.', 'As sessões antigas continuam encerradas.'] };
@@ -1111,6 +1270,39 @@ function alteracoesAdministrativas() {
         return naContaDoPedido(pedido, function (u) {
           limparFalhas(String(u.usuario));
           return { ok: true, linhas: [linhaAdmin('Tentativas de login de ' + u.usuario + ' liberadas.', 'sucesso')].concat(ativoAdmin(u.ativo) ? [] : [linhaAdmin('A conta continua bloqueada pela administração.', 'aviso', '/conta desbloquear ' + u.usuario)]) };
+        });
+      },
+    },
+    /* Confirmar bloqueia a conta; o resto é a rotina (EXCLUIR UMA CONTA). */
+    'conta.excluir': {
+      preparar: function (ctx, pedido) {
+        var r = contaDoPedido(pedido);
+        if (!r.ok) return r;
+        if (String(r.conta.id) === ctx.userId) return falhaAdmin('alvo', 'A conta administrativa não pode ser excluída por aqui.');
+        var aberta = exclusaoAberta(r.conta.id);
+        if (aberta) return continuarARotina(aberta, 'A exclusão desta conta já começou. Continue a mesma:');
+        var tem = possesDaConta(r.conta.id);
+        return { ok: true, args: r.args, alvo: r.alvo, palavra: semAcentoAdmin(r.conta.usuario) || 'excluir', digitar: true,
+          partes: partesDaExclusao(r.conta, tem),
+          antes: textoDasPosses(tem) || 'sem fichas, campanhas ou Homebrew', depois: 'excluída',
+          plano: { saem: { 'fichas excluídas': tem.fichas.length, 'campanhas excluídas': tem.campanhas.length, 'criações de Homebrew excluídas': tem.criacoes.length, 'pacotes excluídos': tem.pacotes.length } },
+          impacto: impactoDaExclusao(r.conta, tem) };
+      },
+      /* O bloqueio leva a hora do plano: é por ela que se sabe que foi esta
+         operação que o fez. Daqui em diante, terminar não depende de a conta
+         continuar igual. */
+      comecou: function (pedido, plano) {
+        var u = acharPor(ABAS.USUARIOS, 'id', pedido.args.conta);
+        return !!u && !!plano.em && !ativoAdmin(u.ativo) && String(u.atualizadoEm) === plano.em;
+      },
+      aplicar: function (ctx, pedido, plano) {
+        return naContaDoPedido(pedido, function (u) {
+          u.ativo = 'false';
+          u.atualizadoEm = plano.em;
+          atualizarLinha(ABAS.USUARIOS, u._linha, u);
+          encerrarSessoesDe(u.id);
+          return { ok: true, mudou: 'conta', linhas: [linhaAdmin('Conta ' + u.usuario + ' bloqueada e desconectada. Excluindo o que é dela.')],
+            rotina: { conta: String(u.id), alvo: String(u.usuario), cursor: Date.now(), saem: plano.saem, total: Object.keys(plano.saem).reduce(function (n, k) { return n + plano.saem[k]; }, 1) } };
         });
       },
     },
@@ -1226,10 +1418,43 @@ function alteracoesAdministrativas() {
       },
     },
 
+    /* A pessoa confirma os ids que não existem, e só o que os cita sai. */
+    'manutencao.limpar-campanhas': {
+      preparar: function () {
+        var aberta = jaAberta('manutencao.limpar-campanhas');
+        if (aberta) return aberta;
+        var s = sobrasDasCampanhas(), faltam = {}, quantos = 0, total = 0, ficam = {}, conta = [], partes = [];
+        abasDaCampanha().forEach(function (d) {
+          var sobram = (s.abas[d.nome] || []).filter(function (x) {
+            var ja = faltam[x.falta] = faltam[x.falta] || [];
+            if (ja.indexOf(x.id) >= 0) return true;
+            if (quantos >= MAX_IDS_POR_LIMPEZA) { ficam[x.falta + x.id] = true; return false; }
+            quantos++;
+            return ja.push(x.id);
+          });
+          total += sobram.length;
+          partes.push({ que: d.nome, de: [sobram.length], porque: 'as campanhas e os registros que não existem mais' });
+          if (sobram.length) conta.push(d.nome + ' ' + sobram.length);
+        });
+        var vagas = Object.keys(s.vagas).reduce(function (n, k) { return n + s.vagas[k].length; }, 0);
+        if (!total && !s.saindo.length && !vagas) return falhaAdmin('nada_a_fazer', 'Não há nada a fazer: nada sobrou de campanhas excluídas.');
+        partes.push({ que: 'as campanhas e os registros que não existem mais', de: Object.keys(faltam).sort().map(function (k) { return [k, faltam[k].slice().sort()]; }) });
+        return { ok: true, alvo: 'sobras de campanhas excluídas', oque: 'o que sobrou', partes: partes, plano: { faltam: faltam, total: total + s.saindo.length + vagas },
+          impacto: [
+            total ? 'Sai de vez o que era de ' + plural(quantos, 'campanha ou registro que não existe mais', 'campanhas ou registros que não existem mais') + ': ' + conta.join(' · ') + '.' : '',
+            s.abas[ABAS.PERSONAGENS.nome] ? 'As fichas continuam inteiras: só deixam de dizer que estão numa campanha que não existe.' : '',
+            s.saindo.length ? 'Termina ' + plural(s.saindo.length, 'exclusão que tinha parado', 'exclusões que tinham parado') + ', pedida' + (s.saindo.length === 1 ? '' : 's') + ' por quem criou a campanha.' : '',
+            vagas ? 'Tira ' + plural(vagas, 'linha vaga', 'linhas vagas') + ', que não ' + (vagas === 1 ? 'guarda' : 'guardam') + ' nada.' : '',
+            Object.keys(ficam).length ? 'É muita coisa para uma vez: o que era de mais ' + Object.keys(ficam).length + ' fica para a próxima. Rode de novo quando terminar.' : '',
+            RAMAAdminComandos.porId('manutencao.limpar-campanhas').impacto, 'Não dá para desfazer. Interromper não desfaz os lotes já concluídos.'] };
+      },
+      aplicar: function (ctx, pedido, plano) { return { ok: true, rotina: { total: plano.total, faltam: plano.faltam } }; },
+    },
+
     'desempenho.ligar': alteracaoDoDesempenho(true),
     'desempenho.desligar': alteracaoDoDesempenho(false),
   };
-  Object.keys(rotinasAdministrativas()).forEach(function (id) { mapa[id] = alteracaoDeRotina(id); });
+  Object.keys(rotinasAdministrativas()).forEach(function (id) { mapa[id] = mapa[id] || alteracaoDeRotina(id); });
   return mapa;
 }
 
@@ -1270,12 +1495,23 @@ function alteracaoDoDesempenho(ligar) {
      contar  quanto há para fazer: { total, um, varios }
      lote    um pedaço: { feitos, cursor, fim, notas }. Refazer o mesmo
              pedaço (a execução morreu antes de gravar o passo) chega ao
-             mesmo resultado: cada lote olha o que AINDA falta
+             mesmo resultado: cada lote olha o que AINDA falta. Opcionais:
+             `espere` (ms até o próximo), `titulo` (a linha do fim) e
+             `mudou` (a lista de sugestões que deixou de valer)
    ===================================================================== */
 
 function rotinasAbertas() {
   return lerLeves(ABAS.ADMIN_OPERACOES).filter(function (r) { return r.estado === 'em_andamento' || r.estado === 'interrompida'; })
-    .map(function (r) { return lerLinha(ABAS.ADMIN_OPERACOES, r._linha); }).filter(Boolean);
+    .map(function (r) { return acharPor(ABAS.ADMIN_OPERACOES, 'id', r.id); }).filter(Boolean);
+}
+/* O nome e, na rotina que é sobre alguma coisa, sobre o quê. */
+function nomeDaRotina(reg) {
+  var c = RAMAAdminComandos.porId(reg.comando), alvo = lerJson(reg.progressoJson, {}).alvo;
+  return (c ? c.nome : String(reg.comando)) + (alvo ? ' · ' + alvo : '');
+}
+function comandoDeRetomar(reg) { return '/rotina retomar ' + String(reg.id).slice(0, 11); }
+function continuarARotina(reg, mensagem) {
+  return falhaAdmin('rotina', mensagem, { linhas: [linhaAdmin(comandoDeRetomar(reg), 'fraco', comandoDeRetomar(reg))] });
 }
 
 /* As linhas de um lote de limpeza: as de baixo primeiro, para as de cima não
@@ -1349,11 +1585,210 @@ function rotinasAdministrativas() {
       contar: function () { return { total: blocosARecolher().length, um: 'linha a recolher', varios: 'linhas a recolher' }; },
       lote: function () { return loteDeLimpeza(ABAS.PERSONAGENS_BLOCOS, blocosARecolher, 'linhas de blocos recolhidas'); },
     },
+    'manutencao.limpar-homebrew': {
+      contar: function () { return { total: pacotesProntos() ? sobrasDoHomebrew().total : 0, um: 'sobra a recolher', varios: 'sobras a recolher' }; },
+      lote: function () {
+        return comTrava(function () { return Object.assign({ ok: true, cursor: '' }, recolherSobrasDoHomebrew(400)); });
+      },
+    },
+    'manutencao.limpar-campanhas': { lote: function (p) { return Object.assign({ cursor: '' }, recolherSobrasDasCampanhas(p.faltam)); } },
     'manutencao.limpar-sessoes': {
       contar: function () { return { total: linhasDeSessoesVelhas().length, um: 'sessão vencida', varios: 'sessões vencidas' }; },
       lote: function () { return loteDeLimpeza(ABAS.SESSOES, linhasDeSessoesVelhas, 'sessões vencidas recolhidas'); },
     },
+    'conta.excluir': { lote: passoDaExclusao },
   };
+}
+
+/* =====================================================================
+   EXCLUIR UMA CONTA
+   ---------------------------------------------------------------------
+   Confirmar bloqueia a conta e encerra as sessões. O resto sai em passos, e
+   cada um olha o que AINDA existe: parar em qualquer ponto e retomar termina
+   o que falta, sem anotar à parte o que já saiu.
+
+   As campanhas saem pelo mesmo caminho de quem exclui uma na tela (EXCLUIR
+   UMA CAMPANHA, em Campanhas.gs). A que a pessoa já estava excluindo termina
+   aqui, e a que ficar pela metade aqui termina por qualquer um dos dois.
+
+   Das fichas, primeiro sai o que as mostra a outras pessoas (compartilhamentos,
+   o vínculo com a mesa) e por último a linha delas: enquanto a linha existe, é
+   por ela que se acha o que falta. A linha da conta é a última de todas.
+
+   SAEM    as fichas, as criações e os pacotes; as campanhas que a conta
+           criou, para todo mundo; e toda linha que diz ser desta conta:
+           perfil, sessões, pastas, favoritos, resgates, tutoriais, o lugar
+           dela em campanhas e fichas de outras pessoas
+   FICAM   o que é de outras pessoas: as cópias que fizeram, as fichas delas
+           (sem a campanha que acabou), os favoritos (que passam a
+           "indisponível") e o que a conta deixou em campanhas alheias, como
+           as rolagens, que ficam sem nome. E a auditoria deste console
+
+   As abas saem do esquema, pela coluna: uma nova com `ownerId`, `userId`,
+   `campanhaId` ou `personagemId` entra sozinha.
+   ===================================================================== */
+
+/* Um pedido da própria conta, que tinha passado pela sessão antes do bloqueio,
+   ainda pode gravar. Ele espera a trava por ESPERA_TRAVA_MS, no máximo. A linha
+   da conta só sai depois desse tempo sem nada para tirar, com uma última
+   procura.
+
+   Somado na hora, e não ao carregar: ESPERA_TRAVA_MS é do Dados.gs, e o Apps
+   Script não garante a ordem dos arquivos. */
+function descansoDaExclusao() { return ESPERA_TRAVA_MS + 15000; }
+
+function possesDaConta(contaId) {
+  var dela = conjuntoDeIds([contaId]), gente = {}, participa = {};
+  function idsDe(definicao) { return linhasCom(definicao, 'ownerId', dela).map(function (l) { return String(l.id); }); }
+  (abaNaPlanilha(ABAS.CAMPANHA_MEMBROS) ? lerLeves(ABAS.CAMPANHA_MEMBROS) : []).forEach(function (m) {
+    if (String(m.userId) === String(contaId)) participa[String(m.campanhaId)] = true;
+    else (gente[String(m.campanhaId)] = gente[String(m.campanhaId)] || []).push(String(m.userId));
+  });
+  return {
+    /* A que já está em exclusão não é mais uma coisa que ela tem. */
+    campanhas: linhasCom(ABAS.CAMPANHAS, 'ownerId', dela).filter(function (c) { return !emExclusao(c); }).map(function (c) { return { id: String(c.id), nome: String(c.nome), gente: gente[String(c.id)] || [] }; }),
+    participa: Object.keys(participa).length,
+    fichas: idsDe(ABAS.PERSONAGENS),
+    criacoes: idsDe(ABAS.HOMEBREW),
+    pacotes: idsDe(ABAS.PACOTES_HOMEBREW),
+  };
+}
+/* O que a pessoa autoriza ao digitar o login: quem é a conta, e QUAIS são as
+   coisas que saem ou deixam de existir para outra gente. Todas, também as que a
+   lista resume. Só ids e os nomes mostrados; nada do conteúdo. O que não entra
+   aqui não pede outra confirmação: rolar, arrumar pastas, editar uma ficha ou
+   uma criação, renomear uma campanha em que só a conta está. */
+function partesDaExclusao(conta, tem) {
+  var mesas = tem.campanhas.filter(function (c) { return c.gente.length; });
+  function emOrdem(l) { return l.slice().sort(); }
+  function porCampanha(oque) { return emOrdem(mesas.map(function (c) { return JSON.stringify([c.id, oque(c)]); })); }
+  return [
+    { que: 'o login ou o nome da conta', de: [String(conta.id), String(conta.usuario), String(conta.nome)] },
+    { que: 'as campanhas dela', de: emOrdem(tem.campanhas.map(function (c) { return c.id; })) },
+    { que: 'o nome de uma campanha com outras pessoas', de: porCampanha(function (c) { return c.nome; }), porque: 'quem participa das campanhas dela' },
+    { que: 'quem participa das campanhas dela', de: porCampanha(function (c) { return emOrdem(c.gente); }), porque: 'as campanhas dela' },
+    { que: 'as fichas', de: emOrdem(tem.fichas) },
+    { que: 'as criações de Homebrew', de: emOrdem(tem.criacoes) },
+    { que: 'os pacotes', de: emOrdem(tem.pacotes) },
+  ];
+}
+function textoDasPosses(tem) {
+  return [[tem.fichas.length, 'ficha', 'fichas'], [tem.campanhas.length, 'campanha', 'campanhas'], [tem.criacoes.length, 'criação de Homebrew', 'criações de Homebrew'], [tem.pacotes.length, 'pacote', 'pacotes']]
+    .filter(function (x) { return x[0]; }).map(function (x) { return plural(x[0], x[1], x[2]); }).join(', ');
+}
+function impactoDaExclusao(conta, tem) {
+  var mesas = tem.campanhas.filter(function (c) { return c.gente.length; }), texto = textoDasPosses(tem);
+  var nomes = mesas.slice(0, 5).map(function (c) { return '“' + c.nome + '” (' + plural(c.gente.length, 'participante', 'participantes') + ')'; }).join(', ') + (mesas.length > 5 ? ' e mais ' + (mesas.length - 5) : '');
+  return [
+    'Não dá para desfazer por aqui. Para só impedir a pessoa de entrar, cancele e use /conta bloquear ' + conta.usuario + '.',
+    texto ? 'Sai com a conta: ' + texto + '.' : 'A conta não tem fichas, campanhas nem Homebrew.',
+    mesas.length ? (mesas.length === 1 ? 'Esta campanha acaba para todo mundo: ' : 'Estas campanhas acabam para todo mundo: ') + nomes + '. As fichas das outras pessoas ficam, sem campanha.' : '',
+    'Ficam as cópias que outras pessoas fizeram, as rolagens da conta em campanhas alheias, sem o nome, e a auditoria.',
+  ];
+}
+
+/* A rotina que está excluindo esta conta, ou null. */
+function exclusaoAberta(contaId) {
+  return rotinasAbertas().filter(function (r) { return String(r.comando) === 'conta.excluir' && String(lerJson(r.progressoJson, {}).conta) === String(contaId); })[0] || null;
+}
+
+function abaNaPlanilha(definicao) { return !!cabecalhoConhecido(definicao) || abaExiste(definicao); }
+function conjuntoDeIds(ids) {
+  var s = {};
+  ids.forEach(function (id) { if (String(id)) s[String(id)] = true; });
+  return s;
+}
+function linhasCom(definicao, coluna, ids) {
+  return abaNaPlanilha(definicao) ? lerLeves(definicao).filter(function (r) { return ids[String(r[coluna])] === true; }) : [];
+}
+function abasComAColuna(coluna) {
+  return Object.keys(ABAS).map(function (k) { return ABAS[k]; }).filter(function (d) { return d.colunas.indexOf(coluna) >= 0; });
+}
+/* As linhas ficam vagas, sem deslocar as das outras contas. PERSONAGENS é a
+   exceção: a manutenção conta as linhas dela, e uma ficha excluída na tela
+   também sai assim. */
+function tirarAsLinhas(definicao, registros) {
+  var linhas = registros.map(function (r) { return r._linha; });
+  return definicao === ABAS.PERSONAGENS ? apagarLinhas(definicao, linhas) : esvaziarLinhas(definicao, linhas);
+}
+
+/* Um passo, com uma trava só dele: os outros pedidos passam no intervalo. O
+   cursor é a hora em que saiu a última coisa. */
+function passoDaExclusao(p) {
+  var conta = String(p.conta), dela = conjuntoDeIds([conta]);
+  function feito(n) { return { ok: true, feitos: n, cursor: n ? Date.now() : p.cursor, fim: false }; }
+
+  var mesas = linhasCom(ABAS.CAMPANHAS, 'ownerId', dela).slice(0, 10).map(function (c) { return String(c.id); });
+  if (mesas.length) {
+    var r = comTrava(function () {
+      return aceitarExclusoes(linhasCom(ABAS.CAMPANHAS, 'id', conjuntoDeIds(mesas)).filter(function (c) { return !emExclusao(c); })
+        .map(function (c) { return lerLinha(ABAS.CAMPANHAS, c._linha); }), conta);
+    });
+    if (r.motivo) r.mensagem = r.motivo;
+    if (r.ok) r = limparCampanhas(mesas, Date.now() + LIMPEZA_MS);
+    return r.ok ? { ok: true, feitos: r.fim ? mesas.length : 0, cursor: Date.now(), fim: false } : r;
+  }
+
+  return comTrava(function () {
+    var grupo = linhasCom(ABAS.PERSONAGENS, 'ownerId', dela).slice(0, 20);
+    if (grupo.length) { tirarFichas(grupo); return feito(grupo.length); }
+
+    grupo = linhasCom(ABAS.PACOTES_HOMEBREW, 'ownerId', dela);
+    if (grupo.length) {
+      var vivos = grupo.filter(pacoteVivo).slice(0, 4);
+      vivos.forEach(function (x) { x.estado = 'excluindo'; atualizarCampos(ABAS.PACOTES_HOMEBREW, x, ['estado']); });
+      SpreadsheetApp.flush();
+      terminarExclusoes({ id: conta });
+      return feito(grupo.length - linhasCom(ABAS.PACOTES_HOMEBREW, 'ownerId', dela).length);
+    }
+
+    grupo = linhasCom(ABAS.HOMEBREW, 'ownerId', dela).slice(0, 300);
+    if (grupo.length) { apagarCriacoes({ id: conta }, grupo.map(function (h) { return h.id; })); return feito(grupo.length); }
+
+    tirarOResto(dela);
+    var falta = Number(p.cursor) + descansoDaExclusao() - Date.now();
+    if (falta > 0) return Object.assign(feito(0), { espere: falta });
+
+    chavesAntigas({ id: conta }).forEach(apagarPropriedade);
+    var u = acharPor(ABAS.USUARIOS, 'id', conta);
+    if (u) {
+      limparFalhas(String(u.usuario));
+      apagarLinhas(ABAS.USUARIOS, [u._linha]);
+    }
+    valerJa();
+    return { ok: true, feitos: 1, cursor: p.cursor, fim: true, notas: p.saem, mudou: 'conta', titulo: 'Conta ' + p.alvo + ' excluída.' };
+  });
+}
+
+function tirarFichas(fichas) {
+  var ids = conjuntoDeIds(fichas.map(function (f) { return f.id; })), mesas = [];
+  fichas.forEach(function (f) {
+    if (!f.campanhaId) return;
+    mesas.push(String(f.campanhaId));
+    f.campanhaId = '';
+    atualizarCampos(ABAS.PERSONAGENS, f, ['campanhaId']);
+  });
+  tirarAsLinhas(ABAS.PERSONAGENS_ACESSOS, linhasCom(ABAS.PERSONAGENS_ACESSOS, 'personagemId', ids));
+  SpreadsheetApp.flush();
+  Object.keys(ids).forEach(function (id) { lembrarContagemDeAcessos(id, 0); cacheApagar(chaveDaMarcaDeIndice(id)); });
+  avisarMesas(mesas, ['personagens', 'combates']);
+
+  /* Uma rolagem ou nota que cita a ficha é da campanha, e fica com ela. */
+  abasComAColuna('personagemId').forEach(function (d) { if (d.colunas.indexOf('campanhaId') < 0) tirarAsLinhas(d, linhasCom(d, 'personagemId', ids)); });
+  SpreadsheetApp.flush();
+  tirarAsLinhas(ABAS.PERSONAGENS, linhasCom(ABAS.PERSONAGENS, 'id', ids));
+}
+
+/* Toda linha que diz ser desta conta. ADMIN_OPERACOES fica: é o registro do
+   console. */
+function tirarOResto(dela) {
+  var mesas = linhasCom(ABAS.CAMPANHA_MEMBROS, 'userId', dela).map(function (m) { return String(m.campanhaId); }), quantas = 0;
+  ['ownerId', 'userId'].forEach(function (coluna) {
+    abasComAColuna(coluna).forEach(function (d) { if (d !== ABAS.ADMIN_OPERACOES) quantas += tirarAsLinhas(d, linhasCom(d, coluna, dela)); });
+  });
+  if (!quantas) return;
+  valerJa();
+  avisarMesas(mesas);
 }
 
 function fichasForaDoIndice(desde) {
@@ -1407,8 +1842,9 @@ function acaoAdminLote(corpo, ctx) {
         reg.estado = 'concluida';
         p.feitos = p.total = Math.max(Number(p.total) || 0, p.feitos);
         var notas = Object.keys(p.notas).map(function (k) { return linhaAdmin(/^(criada|colunas)/.test(k) ? k : k + ': ' + p.notas[k]); });
-        reg.resultadoJson = JSON.stringify({ linhas: [linhaAdmin('Rotina concluída: ' + RAMAAdminComandos.porId(reg.comando).nome + '.', 'sucesso')].concat(notas.length ? notas.slice(0, 60) : [linhaAdmin('Nada precisou mudar.')]) });
-        auditarAdmin(ctx, reg.comando, lerJson(reg.planoJson, {}).alvo, id, 'concluída', { depois: Object.keys(p.notas).map(function (k) { return k + ': ' + p.notas[k]; }).join(' · ').slice(0, 1500) || 'nada precisou mudar' });
+        if (!notas.length && !r.titulo) notas = [linhaAdmin('Nada precisou mudar.')];
+        reg.resultadoJson = JSON.stringify({ linhas: [linhaAdmin(r.titulo || 'Rotina concluída: ' + RAMAAdminComandos.porId(reg.comando).nome + '.', 'sucesso')].concat(notas.slice(0, 60)) });
+        auditarAdmin(ctx, reg.comando, lerJson(reg.planoJson, {}).alvo, id, 'concluída', { depois: Object.keys(p.notas).map(function (k) { return k + ': ' + p.notas[k]; }).join(' · ').slice(0, 1500) || r.titulo || 'nada precisou mudar' });
       }
     } else if (r.erro !== 'ocupado') {
       reg.estado = 'interrompida';
@@ -1418,7 +1854,7 @@ function acaoAdminLote(corpo, ctx) {
     reg.atualizadoEm = new Date().toISOString();
     atualizarLinha(ABAS.ADMIN_OPERACOES, reg._linha, reg);
     if (!r.ok) return falhaAdmin(r.erro === 'ocupado' ? 'ocupado' : 'rotina_falhou', r.erro === 'ocupado' ? '' : 'Um lote falhou e a rotina parou ali. O que já foi feito continua feito.', { dados: estadoDaOperacao(reg) });
-    return { ok: true, dados: estadoDaOperacao(reg) };
+    return { ok: true, dados: estadoDaOperacao(reg), espere: r.espere || undefined, mudou: r.mudou || undefined };
   });
 }
 
@@ -1517,7 +1953,7 @@ function acaoAdminRotina(corpo, ctx) {
     { id: "conta.procurar", nome: "conta procurar", categoria: "Contas", tipo: "consulta", resumo: "Procura contas pelo login ou pelo nome.",
       args: [arg("texto", "texto", "texto", { livre: true })], exemplos: ["/conta procurar ana"] },
     { id: "conta.ver", nome: "conta ver", categoria: "Contas", tipo: "consulta", sensivel: true,
-      resumo: "Mostra situação, sessões, tentativas de login, fichas e skins de uma conta.",
+      resumo: "Mostra situação, sessões, tentativas de login, fichas, campanhas, Homebrew e skins de uma conta.",
       args: [CONTA()], exemplos: ["/conta ver ana"] },
     { id: "conta.criar", nome: "conta criar", categoria: "Contas", tipo: "altera", resumo: "Cria uma conta.",
       impacto: "A senha inicial é pedida depois, numa entrada protegida.",
@@ -1525,6 +1961,16 @@ function acaoAdminRotina(corpo, ctx) {
         arg("nome", "texto", "nome de exibição", { livre: true, maximo: 80, guardado: true })],
       segredos: [{ id: "senha", tipo: "senha", rotulo: "Senha inicial", minimo: 8, repetir: true }],
       exemplos: ["/conta criar ana.souza \"Ana Souza\""] },
+    { id: "conta.nome", nome: "conta nome", apelidos: ["conta renomear"], categoria: "Contas", tipo: "altera",
+      resumo: "Troca o nome de exibição da conta.", impacto: "É o nome que as outras pessoas veem. O login e a senha não mudam.",
+      args: [CONTA(), arg("nome", "texto", "novo nome", { livre: true, maximo: 80, guardado: true })],
+      exemplos: ["/conta nome ana \"Ana Souza\""] },
+    { id: "conta.login", nome: "conta login", categoria: "Contas", tipo: "altera", resumo: "Troca o login da conta.",
+      impacto: "A pessoa passa a entrar com o login novo. A senha e as sessões abertas continuam.",
+      args: [CONTA(), arg("login", "login", "novo login", { ajuda: "3 a 40 caracteres: a–z, 0–9, ponto, hífen e sublinhado" })],
+      exemplos: ["/conta login ana ana.souza"] },
+    { id: "conta.limpar-foto", nome: "conta limpar-foto", categoria: "Contas", tipo: "altera", resumo: "Tira a foto de perfil da conta.",
+      impacto: "A pessoa pode pôr outra quando quiser.", args: [CONTA()], exemplos: ["/conta limpar-foto ana"] },
     { id: "conta.bloquear", nome: "conta bloquear", apelidos: ["conta desativar"], categoria: "Contas", tipo: "altera",
       resumo: "Impede a conta de entrar até ser desbloqueada.",
       impacto: "Encerra as sessões abertas. Fichas, campanhas e skins continuam guardadas.",
@@ -1543,6 +1989,10 @@ function acaoAdminRotina(corpo, ctx) {
       resumo: "Tira a espera causada por senhas erradas seguidas.",
       impacto: "Não desbloqueia uma conta bloqueada pela administração.",
       args: [CONTA()], exemplos: ["/conta liberar ana"] },
+    { id: "conta.excluir", nome: "conta excluir", apelidos: ["conta deletar", "conta apagar"], categoria: "Contas", tipo: "altera", rotina: true,
+      resumo: "Exclui a conta de vez, com as fichas, as campanhas e o Homebrew dela.",
+      impacto: "Não dá para desfazer por aqui. Para só impedir a pessoa de entrar, use /conta bloquear.",
+      args: [CONTA()], exemplos: ["/conta excluir ana"] },
 
     /* ---------- Códigos ---------- */
     { id: "codigo.listar", nome: "codigo listar", categoria: "Códigos", tipo: "consulta", resumo: "Lista os códigos de resgate.",
@@ -1623,6 +2073,16 @@ function acaoAdminRotina(corpo, ctx) {
     { id: "manutencao.limpar-blocos", nome: "manutencao limpar-blocos", categoria: "Manutenção", tipo: "altera", rotina: true,
       resumo: "Recolhe os blocos sem dono e as linhas em branco.",
       impacto: "Gerações ativas, anteriores, recentes e de formato desconhecido ficam.", exemplos: ["/manutencao limpar-blocos"] },
+    { id: "manutencao.homebrew", nome: "manutencao homebrew", categoria: "Manutenção", tipo: "consulta",
+      resumo: "Conta o que exclusões interrompidas de pacotes e criações deixaram para trás.", exemplos: ["/manutencao homebrew"] },
+    { id: "manutencao.limpar-homebrew", nome: "manutencao limpar-homebrew", categoria: "Manutenção", tipo: "altera", rotina: true,
+      resumo: "Recolhe as linhas de pacotes e as imagens de criações que não existem mais.",
+      impacto: "Nenhuma criação, cópia importada ou pacote existente muda. O que não dá para comprovar que sobrou fica.", exemplos: ["/manutencao limpar-homebrew"] },
+    { id: "manutencao.campanhas", nome: "manutencao campanhas", categoria: "Manutenção", tipo: "consulta",
+      resumo: "Conta o que campanhas que não existem mais deixaram para trás.", exemplos: ["/manutencao campanhas"] },
+    { id: "manutencao.limpar-campanhas", nome: "manutencao limpar-campanhas", categoria: "Manutenção", tipo: "altera", rotina: true,
+      resumo: "Recolhe o que campanhas que não existem mais deixaram, termina as exclusões paradas e tira as linhas vagas.",
+      impacto: "Nenhuma campanha existente muda. O que não dá para comprovar que sobrou fica.", exemplos: ["/manutencao limpar-campanhas"] },
     { id: "manutencao.limpar-sessoes", nome: "manutencao limpar-sessoes", categoria: "Manutenção", tipo: "altera", rotina: true,
       resumo: "Recolhe as sessões vencidas há mais de 30 dias.", impacto: "Ninguém que esteja conectado é desconectado.", exemplos: ["/manutencao limpar-sessoes"] },
     { id: "rotina.listar", nome: "rotina listar", categoria: "Manutenção", tipo: "consulta", resumo: "Mostra as rotinas em andamento ou interrompidas.", exemplos: ["/rotina listar"] },

@@ -52,6 +52,8 @@
   function editor(opcoes) {
     var o = opcoes || {};
     var reg = o.registro || null;
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(o.aoSalvar, reg);
     var d = reg && reg.modelo && reg.modelo.def ? JSON.parse(JSON.stringify(reg.modelo.def)) : vazia();
     var r = { nome: reg ? reg.nome : "", descricao: reg ? reg.descricao || "" : "", visibilidade: reg ? reg.visibilidade || "privado" : "privado", passo: 1, sujo: false, convertidas: 0 };
     /* As "habilidades iniciais" só de texto (antes da etapa Habilidades)
@@ -439,13 +441,13 @@
       var def = definicao(); delete def.chave; delete def.homebrewId;
       var g = A().guardar("ordem", "estrutural", "classe", { id: reg ? reg.id : undefined, nome: r.nome, descricao: r.descricao, valores: {}, classe: def, visibilidade: r.visibilidade, modeloAnterior: reg ? reg.modelo : null });
       if (!g.ok) { UI.avisoErro(g.erro); return; }
-      var resp = await global.RAMAApi.salvarHomebrew(g.registro);
+      var resp = await global.RAMAApi.salvarHomebrew(g.registro, gravacao);
       if (!resp.ok) { UI.avisoDeFalha(resp, "gravação da classe"); return; }
       if (imagem) await imagem.salvarEm((resp.dados && resp.dados.id) || (reg && reg.id));
       if (H() && H().carregarBiblioteca) H().carregarBiblioteca(true);
       r.sujo = false;
       fechar();
-      UI.avisoOk(reg ? "Classe atualizada. As fichas que já a usam continuam com a versão delas." : "Classe criada. Ela aparece na criação de agentes de Ordem, em Classes Homebrew.");
+      UI.avisoOk(reg && !resp.outra ? "Classe atualizada. As fichas que já a usam continuam com a versão delas." : "Classe criada. Ela aparece na criação de agentes de Ordem, em Classes Homebrew.");
       if (o.aoSalvar) o.aoSalvar(resp.dados && resp.dados.id);
     }
 

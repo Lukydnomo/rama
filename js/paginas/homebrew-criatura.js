@@ -23,7 +23,7 @@
   var V = global.RAMAValidacao;
   var el = U.el;
 
-  /* editar(criatura|null, aoSalvar, { sistema, salvar, imagem, titulo,
+  /* editar(criatura|null, aoSalvar(id do servidor), { sistema, salvar, imagem, titulo,
      destinoImagem }) — a ficha de Ordem tem editor próprio (v2.28); a
      criatura sem sistema continua no editor de sempre. */
   function editar(original, aoSalvar, opcoes) {
@@ -38,11 +38,13 @@
       return;
     }
     var criando = !original;
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(aoSalvar, original);
     var c = criando ? C.criar({}) : C.normalizar(original);
     if (!criando && original.id) c.id = original.id;
 
     var imagem = o.imagem || "";
-    var imagemMudou = false;
+    var imagemMudou = false, imagemVista = ""; // a versão da que o editor mostra
 
     var nome = UI.campo({ rotulo: "Nome", valor: c.nome, limite: 120 });
     var categoria = UI.campo({ rotulo: "Categoria", valor: c.categoria || "", limite: 60 });
@@ -71,7 +73,10 @@
     if (imagem) U.trocar(previa, [el("img", { src: imagem, alt: "" })]);
     if (!o.salvar && !criando && original.id) {
       global.RAMAApi.lerImagemCriatura(original.id).then(function (r) {
-        if (r.ok && r.dados.imagem) {
+        if (!r.ok) return;
+        imagemVista = r.dados.versao;
+        /* Se a pessoa já escolheu outra enquanto esta vinha, vale a dela. */
+        if (r.dados.imagem && !imagemMudou) {
           imagem = r.dados.imagem;
           U.trocar(previa, [el("img", { src: imagem, alt: "" })]);
         }
@@ -166,7 +171,7 @@
               return;
             }
 
-            var r = await global.RAMAApi.salvarHomebrew(pronta);
+            var r = await global.RAMAApi.salvarHomebrew(pronta, gravacao);
             if (!r.ok) { UI.avisoDeFalha(r, "gravação da criatura"); return; }
 
             var id = (r.dados && r.dados.id) || c.id;
@@ -174,12 +179,13 @@
             /* v9.14: só sobe o que mudou, com a miniatura das listas. Falhar
                mantém a imagem anterior no servidor. */
             if (id && imagemMudou) {
-              var ri = global.RAMAHomebrewImagem ? await global.RAMAHomebrewImagem.enviar(id, imagem) : await global.RAMAApi.salvarImagemCriatura(id, imagem);
-              if (!ri.ok) UI.avisoAtencao("A criatura foi salva, mas a imagem não " + (imagem ? "subiu" : "foi removida") + ": a anterior continua.");
+              var outra = criando || id !== original.id; // a que estava aberta foi excluída: esta nasce sem imagem
+              var ri = await global.RAMAHomebrewImagem.enviar(id, imagem, outra, outra ? undefined : imagemVista);
+              if (!ri.ok) global.RAMAHomebrewImagem.naoSubiu(ri, "A criatura", !imagem);
             }
 
             fechar();
-            if (aoSalvar) aoSalvar();
+            if (aoSalvar) aoSalvar(r.dados && r.dados.id);
           },
         },
       ],
@@ -508,6 +514,8 @@
 
   function editarOrdem(original, aoSalvar, o) {
     var criando = !original;
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(aoSalvar, original);
     var c = criando ? C.criarOrdem({}) : C.normalizar(original);
     if (!criando && original.id) c.id = original.id;
     /* No Homebrew o modelo não tem estado de jogo; num aliado (o.salvar), a
@@ -515,7 +523,7 @@
     if (!o.salvar) delete c.instancia;
     var od = c.ordem;
     var imagem = o.imagem || "";
-    var imagemMudou = false;
+    var imagemMudou = false, imagemVista = ""; // a versão da que o editor mostra
     var visibilidade = c.visibilidade;
 
     var vida = U.porId(c.status, C.ID_VIDA);
@@ -539,7 +547,10 @@
     if (imagem) U.trocar(previa, [el("img", { src: imagem, alt: "" })]);
     if (!o.salvar && !criando && original.id) {
       global.RAMAApi.lerImagemCriatura(original.id).then(function (r) {
-        if (r.ok && r.dados.imagem) { imagem = r.dados.imagem; U.trocar(previa, [el("img", { src: imagem, alt: "" })]); }
+        if (!r.ok) return;
+        imagemVista = r.dados.versao;
+        /* Se a pessoa já escolheu outra enquanto esta vinha, vale a dela. */
+        if (r.dados.imagem && !imagemMudou) { imagem = r.dados.imagem; U.trocar(previa, [el("img", { src: imagem, alt: "" })]); }
       });
     }
 
@@ -758,17 +769,18 @@
               return;
             }
 
-            var r = await global.RAMAApi.salvarHomebrew(pronta);
+            var r = await global.RAMAApi.salvarHomebrew(pronta, gravacao);
             if (!r.ok) { UI.avisoDeFalha(r, "gravação da criatura"); return; }
             var id = (r.dados && r.dados.id) || c.id;
             /* v9.14: só sobe o que mudou, com a miniatura das listas. Falhar
                mantém a imagem anterior no servidor. */
             if (id && imagemMudou) {
-              var ri = global.RAMAHomebrewImagem ? await global.RAMAHomebrewImagem.enviar(id, imagem) : await global.RAMAApi.salvarImagemCriatura(id, imagem);
-              if (!ri.ok) UI.avisoAtencao("A criatura foi salva, mas a imagem não " + (imagem ? "subiu" : "foi removida") + ": a anterior continua.");
+              var outra = criando || id !== original.id; // a que estava aberta foi excluída: esta nasce sem imagem
+              var ri = await global.RAMAHomebrewImagem.enviar(id, imagem, outra, outra ? undefined : imagemVista);
+              if (!ri.ok) global.RAMAHomebrewImagem.naoSubiu(ri, "A criatura", !imagem);
             }
             fechar();
-            if (aoSalvar) aoSalvar();
+            if (aoSalvar) aoSalvar(r.dados && r.dados.id);
           },
         },
       ],

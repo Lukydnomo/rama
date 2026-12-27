@@ -25,6 +25,9 @@
      Brutal.gs     BRUTAL (Corte Rápido): a Mesa da Diretora — o
                    Thriller da campanha, com as rolagens feitas aqui
                    (cópia do motor; v7.0).
+     HoraDeAventura.gs  Hora de Aventura: a Mesa de Ooo, com o motor
+                   copiado; o estado dos heróis mora na ficha e as
+                   operações que mudam várias fichas passam pelo diário.
      Ordem2.gs     Ordem Paranormal RPG II (Experimental): a mesa de
                    Ordem II, com o motor copiado e as fichas alteradas por
                    operação com opId (v9.0). À parte de Ordem.gs.
@@ -68,6 +71,8 @@ var SISTEMAS_DO_RAMA = [
     ferramentas: ['diretora'], mecanicas: [] },
   { id: 'tormenta20', nome: 'Tormenta20', arquivo: 'Tormenta20.gs',
     ferramentas: ['mesaT20'], mecanicas: [] },
+  { id: 'hda', nome: 'Hora de Aventura', arquivo: 'HoraDeAventura.gs',
+    ferramentas: ['mesaHda'], mecanicas: [] },
   { id: 'universal', nome: 'Universal', arquivo: 'Universal.gs',
     ferramentas: ['combate'], mecanicas: [] },
 ];
@@ -146,6 +151,7 @@ var MODULOS_DE_SISTEMA = {
   goblins: function () { return typeof sistemaGoblins === 'function' ? sistemaGoblins() : null; },
   brutal: function () { return typeof sistemaBrutal === 'function' ? sistemaBrutal() : null; },
   tormenta20: function () { return typeof sistemaTormenta20 === 'function' ? sistemaTormenta20() : null; },
+  hda: function () { return typeof sistemaHda === 'function' ? sistemaHda() : null; },
   ordem2: function () { return typeof sistemaOrdem2 === 'function' ? sistemaOrdem2() : null; },
   universal: function () { return typeof sistemaUniversal === 'function' ? sistemaUniversal() : null; },
 };
@@ -172,13 +178,7 @@ function sistemaDeCampanhaAntiga(campanhaId) {
 
 /* A chave da v3.0 (CAMPANHA_OBLIVIO.ativo), lida sem o Oblivio.gs. */
 function mesaDeOblivioLigadaNaV3(campanhaId) {
-  if (!ABAS.CAMPANHA_OBLIVIO) return false;
-  try {
-    var leve = lerLeves(ABAS.CAMPANHA_OBLIVIO).filter(function (r) { return String(r.campanhaId) === String(campanhaId); })[0];
-    return !!leve && (leve.ativo === true || String(leve.ativo) === 'true');
-  } catch (erro) {
-    return false;
-  }
+  return !!ABAS.CAMPANHA_OBLIVIO && mesaLigada(ABAS.CAMPANHA_OBLIVIO, campanhaId);
 }
 
 /* --------------------------------------------------------------------- */

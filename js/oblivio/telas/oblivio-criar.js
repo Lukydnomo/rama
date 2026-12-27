@@ -51,7 +51,7 @@
     var etapa = 0, desenhada = 0;
     /* Os grupos do catálogo abertos continuam abertos ao levar um item. */
     var gruposAbertos = {};
-    var criando = false;
+    var envio = UI().criacaoDeFicha({ janela: function () { return m; }, contexto: "criação da Persona" });
 
     var corpo = el("div.oblivio-criar");
     var trilha = el("ol.oblivio-criar__trilha", { "aria-label": "Etapas da criação" });
@@ -337,23 +337,23 @@
       if (botaoSeguir) botaoSeguir.textContent = etapa === ETAPAS.length - 1 ? "Criar Persona" : "Seguir";
     }
 
-    async function criar(fechar) {
-      if (criando) return;
+    function criar() {
+      if (envio.ocupado()) return;
       var lista = erros();
       if (!info.nome.trim() || lista.length) { etapa = ETAPAS.length - 1; desenhar(); return; }
-      criando = true;
-      R().concluirCriacao(o);
-      var ficha = global.RAMAFicha.criarFicha({ nome: info.nome.trim(), tipoFicha: "oblivio", campanhaId: info.campanhaId || null, oblivio: o });
-      if (info.notas.trim()) ficha.anotacoes.soltas.push({ id: U.uuid(), titulo: "Informações da Persona", texto: info.notas.trim() });
-      var r = await global.RAMAApi.criarPersonagem(ficha, global.RAMAApi.novaOperacao());
-      criando = false;
-      if (!r.ok) { UI().avisoDeFalha(r, "criação da Persona"); return; }
-      if (info.foto && r.dados && r.dados.id) {
-        var f = await global.RAMAApi.salvarFoto(r.dados.id, info.foto);
-        if (!f.ok) UI().avisoAtencao("A Persona foi criada, mas o retrato não subiu. Tente de novo na ficha.");
-      }
-      fechar();
-      location.href = U.url("ficha/?id=" + encodeURIComponent(r.dados.id));
+      return envio.enviar({
+        botao: "Criar Persona",
+        rascunho: function () { return [o, info.nome, info.campanhaId, info.notas]; },
+        /* Conclui uma cópia: o rascunho continua editável se o envio falhar. */
+        montar: function () {
+          var pronta = JSON.parse(JSON.stringify(o));
+          R().concluirCriacao(pronta);
+          var ficha = global.RAMAFicha.criarFicha({ nome: info.nome.trim(), tipoFicha: "oblivio", campanhaId: info.campanhaId || null, oblivio: pronta });
+          if (info.notas.trim()) ficha.anotacoes.soltas.push({ id: U.uuid(), titulo: "Informações da Persona", texto: info.notas.trim() });
+          return ficha;
+        },
+        foto: function () { return info.foto; },
+      });
     }
 
     var botaoVoltar = null, botaoSeguir = null;
@@ -362,12 +362,12 @@
       largo: true,
       classe: "oblivio-criar-janela",
       conteudo: [el("div.oblivio-criar__topo", {}, [global.RAMACapaSistema ? global.RAMACapaSistema.elemento("oblivio", { tamanho: "p" }) : null, trilha, navCompacta]), corpo],
-      podeFechar: function () { return !criando; },
+      podeFechar: function () { return !envio.ocupado(); },
       botoes: [
         { rotulo: "Voltar", classe: "r-botao--fantasma", aoClicar: function () { if (etapa > 0) { etapa--; desenhar(); } } },
-        { rotulo: "Seguir", classe: "r-botao--principal", aoClicar: function (fechar) {
+        { rotulo: "Seguir", classe: "r-botao--principal", aoClicar: function () {
           if (etapa < ETAPAS.length - 1) { etapa++; desenhar(); return; }
-          return criar(fechar);
+          return criar();
         } },
       ],
     });

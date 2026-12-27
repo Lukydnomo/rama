@@ -10,7 +10,7 @@
                     antiga fica neste navegador) e, à parte, tamanho e
                     densidade, que valem só neste navegador
      Temas de dados a coleção da conta e o resgate de código
-     Importações    ficha do R.A.M.A., item para o Homebrew, ficha do CRIS
+     Importações    ficha do R.A.M.A. e item para o Homebrew
 
    A navegação é uma lista de abas (role=tablist): lateral no desktop,
    segmentada acima do conteúdo no celular, com setas, Home e End. A
@@ -648,19 +648,15 @@
     ]);
   }
 
-  /* Um exemplo de notificação para a prévia (nada é rolado). */
-  var EXEMPLO = { tipo: "pericia", expressao: "3d20+5", rolagens: [20, 13, 12], natural: 20, total: 25,
-    parcelas: [{ rotulo: "Dado (AGI)", valor: 20 }, { rotulo: "Treinado", valor: 5 }] };
-
+  /* Os exemplos são os do próprio cartão (RAMARolagens.previas): o mesmo
+     componente da sessão, sem rolar nem registrar nada. */
   function previaDaRecompensa(id) {
     var t = TD() ? TD().tema(id) : null;
     var ap = t ? { v: 1, tema: TD().atual(id) } : null;
-    var cartao = global.RAMARolagens && global.RAMARolagens.cartao
-      ? global.RAMARolagens.cartao(EXEMPLO, { nome: "Acrobacia" }, ap) : null;
+    var cartoes = global.RAMARolagens ? global.RAMARolagens.previas(ap) : [];
     return el("div.recompensa-previa", { "aria-hidden": "true", inert: "" }, [
       AR() ? AR().icone(ap, "previa") : null,
-      cartao,
-    ]);
+    ].concat(cartoes));
   }
 
   function resgatar() {
@@ -753,14 +749,13 @@
   /* =================================================================
      IMPORTAÇÕES
      -----------------------------------------------------------------
-     Os fluxos existentes, intactos (a revisão do CRIS inclusive). Abrem
-     em janela: fechar devolve a esta seção, sem redesenhar a página.
+     Os dois arquivos do próprio R.A.M.A.: ficha e item. Abrem em
+     janela: fechar devolve a esta seção, sem redesenhar a página.
      ================================================================= */
 
   function secaoImportar() {
     /* Cada cartão começa pelo que a pessoa tem na mão (um arquivo de
-       ficha, um arquivo de item, um link do CRIS) e o botão diz o passo
-       seguinte do fluxo. */
+       ficha ou um arquivo de item) e o botão diz o passo seguinte. */
     function cartao(titulo, linha, tipo, icone, rotulo, acao) {
       return el("li.perfil-import", {}, [
         el("span.perfil-import__icone", { "aria-hidden": "true" }, [UI.simbolo(icone)]),
@@ -774,11 +769,10 @@
     }
     return el("div.perfil-pilha", {}, [
       bloco("Importações", [
-        el("p.t-mini", { texto: "Escolha pelo que você tem: um arquivo .json exportado do R.A.M.A. (ficha ou item) ou o link público de uma ficha do CRIS. Nada é gravado antes de você conferir a prévia, e o que entra é sempre novo: nenhuma ficha existente é sobrescrita." }),
+        el("p.t-mini", { texto: "Traga para esta conta um arquivo .json exportado do R.A.M.A.: uma ficha ou um item. Nada é gravado antes de você conferir a prévia, e o que entra é sempre novo: nenhuma ficha ou item existente é sobrescrito." }),
         el("ul.perfil-imports", {}, [
           cartao("Ficha do R.A.M.A.", "Uma ficha exportada por este ou outro R.A.M.A. vira um personagem novo seu.", "Tenho um arquivo .json de ficha", "perfil", "Escolher arquivo", importarFicha),
           cartao("Item para o Homebrew", "Um item exportado do Homebrew entra na sua biblioteca, pronto para usar nas fichas.", "Tenho um arquivo .json de item", "pasta", "Escolher arquivo", importarItem),
-          cartao("Ficha do CRIS", "A ficha é lida pelo link, e você revisa seção por seção antes de criar.", "Tenho o link público de uma ficha do CRIS", "baixar", "Colar link", importarDoCris),
         ]),
       ]),
     ]);
@@ -787,15 +781,19 @@
   function importarFicha() {
     global.RAMAImportar.abrir({
       tipo: "personagem",
-      aoConfirmar: async function (ficha) {
-        var r = await global.RAMAApi.criarPersonagem(ficha);
-        if (!r.ok) { UI.avisoDeFalha(r, "importação de ficha"); return false; }
+      aoConfirmar: async function (ficha, gravacao) {
+        var r = await global.RAMAApi.criarPersonagem(ficha, gravacao);
+        if (!r.ok) {
+          UI.avisoDeFalha(r, "importação de ficha", { naJanela: true,
+            criando: "Toque em “Importar” de novo nesta janela: vai a mesma importação, sem criar outra ficha. Se fechar a janela, confira em Personagens antes de importar outra vez." });
+          return false;
+        }
         /* Um tema de dados que esta conta não pode usar fica de fora, e a ficha usa o dado padrão. */
         if ((r.avisos || []).indexOf("tema_dados_indisponivel") >= 0) {
           UI.avisoAtencao("O tema de dados desta ficha não está disponível nesta conta: ela usa o dado padrão. As cores do tema da ficha continuam.", { duracao: 9000 });
         }
 
-        UI.avisoOk(ficha.nome + " foi importado.", {
+        UI.avisoOk(r.repetida ? "A ficha já tinha sido criada, e nenhuma outra entrou." : ficha.nome + " foi importado.", {
           acao: {
             rotulo: "Abrir ficha",
             aoClicar: function () { location.href = U.url("ficha/?id=" + encodeURIComponent(r.dados.id)); },
@@ -806,25 +804,15 @@
     });
   }
 
-  /* Ficha pública do CRIS por link (v2.34). A janela consulta, converte,
-     mostra a revisão e só cria no clique de "Criar ficha". */
-  function importarDoCris() {
-    if (!global.RAMAImportarCrisTela || !global.RAMAImportarCris) {
-      UI.avisoAtencao("O importador do CRIS não carregou. Recarregue a página.");
-      return;
-    }
-    global.RAMAImportarCrisTela.abrir({});
-  }
-
   function importarItem() {
     global.RAMAImportar.abrir({
       tipo: "homebrew-item",
-      aoConfirmar: async function (item) {
-        var r = await global.RAMAApi.salvarHomebrew(item);
+      aoConfirmar: async function (item, gravacao) {
+        var r = await global.RAMAApi.salvarHomebrew(item, gravacao);
         if (!r.ok) { UI.avisoDeFalha(r, "importação de item"); return false; }
 
-        UI.avisoOk(item.nome + " entrou na biblioteca.", {
-          acao: { rotulo: "Ver Homebrew", aoClicar: function () { location.href = U.url("homebrew/"); } },
+        UI.avisoOk(item.nome + " entrou na biblioteca, em “Sem pasta”.", {
+          acao: { rotulo: "Ver no Homebrew", aoClicar: function () { location.href = U.url("homebrew/" + (r.dados && r.dados.id ? "?mostrar=" + encodeURIComponent(r.dados.id) : "")); } },
         });
         return true;
       },

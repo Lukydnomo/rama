@@ -85,7 +85,7 @@
 
     t.grupo("Tema da ficha · schema 16 (v2.36)");
     var TEMA16 = { nome: "Roxo", base: "escuro", valores: { fundo: { tipo: "radial", forma: "circulo", x: 20, y: 30, pontos: [{ cor: "#08080a", pos: 0 }, { cor: "#3a1030", alfa: 0.8, pos: 100 }] } } };
-    t.igual("o schema subiu para 41 (progressão personalizada da universal)", S.VERSAO_SCHEMA, 41);
+    t.igual("o schema subiu para 42 (Hora de Aventura)", S.VERSAO_SCHEMA, 42);
     t.iguais("ficha nova usa o tema da conta", S.criarFicha({ nome: "Nova" }).aparencia, { v: 1, modo: "conta" });
     t.iguais("ficha antiga (sem o campo) também", S.normalizarFicha({ schemaVersion: 15, nome: "Legado" }).aparencia, { v: 1, modo: "conta" });
     ["ordem", "universal"].forEach(function (tipo) {
@@ -1548,17 +1548,17 @@
 
       /* v2.20: + contagem de munição (OPRPG p. 174) e controle de
          componentes ritualísticos (da mesa). */
-      t.igual("35 regras opcionais: duas do livro básico (Idade Variada e o elemento de Amaldiçoar Arma), treze do SAH, duas do AS1, quatro do AS2, oito do AS3, duas do AS5, uma do AS6, uma do AS7, uma dos Extras e uma do AS11", OP.REGRAS.length, 35);
+      t.igual("36 regras opcionais: três do livro básico (Idade Variada, o elemento de Amaldiçoar Arma e a segunda escolha da afinidade), treze do SAH, duas do AS1, quatro do AS2, oito do AS3, duas do AS5, uma do AS6, uma do AS7, uma dos Extras e uma do AS11", OP.REGRAS.length, 36);
       t.iguais("  as duas do AS1 começam desligadas", ["reterRitual", "transcenderComItens"].map(function (k) { return OP.ligada(R.fichaVazia(), k); }), [false, false]);
 
       /* v2.48.3: as categorias da aba Regras, de um registro só. */
       var naTela = ["patente"].concat(OP.REGRAS.map(function (r) { return r.chave; }));
       var grupos = OP.categorizar(naTela);
       var todasNaTela = grupos.reduce(function (l, g) { return l.concat(g.regras); }, []);
-      t.igual("categorias: as 35 regras e o cartão de patente, cada um uma vez só", todasNaTela.length + "/" + naTela.length + "/" + new Set(todasNaTela).size, "36/36/36");
+      t.igual("categorias: as 36 regras e o cartão de patente, cada um uma vez só", todasNaTela.length + "/" + naTela.length + "/" + new Set(todasNaTela).size, "37/37/37");
       t.ok("  nenhuma regra atual cai em “Outras regras”", grupos.every(function (g) { return g.chave !== "outras"; }));
       t.iguais("  oito categorias, na ordem do registro", grupos.map(function (g) { return g.nome + " " + g.regras.length; }),
-        ["Personagem e progressão 5", "Rituais e paranormal 9", "Combate e sobrevivência 5", "Poderes e trilhas 6", "Aliados e vínculos 4",
+        ["Personagem e progressão 5", "Rituais e paranormal 9", "Combate e sobrevivência 5", "Poderes e trilhas 7", "Aliados e vínculos 4",
           "Exploração e transporte 3", "Equipamento e carga 1", "Hexatombe e desafios 3"]);
       t.iguais("  a patente abre Personagem e progressão; as do AS5 em Poderes e em Aliados",
         [grupos[0].regras[0], OP.categoriaDe("poderesDeTransmissao").chave, OP.categoriaDe("beneficiosDeAliados").chave], ["patente", "poderes", "aliados"]);
@@ -2544,8 +2544,12 @@
       escolher(afi, "d12.poderClasse", "transcender", { poder: { valor: "sangueDeFerro", opcoes: {} } });
       t.ok("transcender em NEX 60% desenvolve a afinidade", EP.estado(afi).afinidade.ativa);
       var furtAntes = RR.bonusDePericia(afi, "furtividade").total;
+      afi.opcionais = Object.assign({}, afi.opcionais, { afinidadeSegundaEscolha: true });
+      t.igual("com a regra da segunda escolha, uma escolha só não dá a afinidade", furtAntes - RR.bonusDePericia(afi, "furtividade").total, 5);
       escolher(afi, "d15.poderClasse", "transcender", { poder: { valor: "espreitarDaBesta", opcoes: {} } });
-      t.igual("com afinidade, Espreitar da Besta de novo sobe Furtividade para +10", RR.bonusDePericia(afi, "furtividade").total - furtAntes, 5);
+      t.igual("  e Espreitar da Besta de novo sobe Furtividade para +10", RR.bonusDePericia(afi, "furtividade").total - furtAntes, 0);
+      delete afi.opcionais.afinidadeSegundaEscolha;
+      t.igual("  desligada, a segunda escolha registrada não soma outra vez", RR.bonusDePericia(afi, "furtividade").total - furtAntes, 0);
       var afi2 = agente({ nex: 99, afinidade: { elemento: "sangue", nomeOutro: "", adiada: false } });
       escolher(afi2, "d3.poderClasse", "transcender", { poder: { valor: "encararAMorte", opcoes: {} } });
       escolher(afi2, "d12.poderClasse", "transcender", { poder: { valor: "armaDeSangue", opcoes: {} } });
@@ -5304,7 +5308,7 @@
     remoto.pericias[0].bonus = 5;
     var m = S.mesclar(base, local, remoto, S.ESQUEMA_FICHA);
     t.ok("sincronizar: a fórmula daqui e o bônus de lá", m.estado.pericias[0].formula === "@STR d8" && m.estado.pericias[0].bonus === 5 && !m.conflitos.length);
-    t.igual("o schema da ficha é o atual (41)", n.schemaVersion, 41);
+    t.igual("o schema da ficha é o atual (42)", n.schemaVersion, 42);
 
     t.grupo("v7.1 · fórmulas nos atributos da ficha universal");
     var fa = F.criarFicha({ nome: "Atributos com fórmula", tipoFicha: "universal" });
@@ -5380,7 +5384,7 @@
     var m = S.mesclar(base, local, remoto, S.ESQUEMA_FICHA);
     t.ok("sincronizar: o modo daqui e o bônus de lá, sem conflito",
       m.estado.organizacao.pericias.modo === "maior" && m.estado.pericias[1].bonus === 4 && !m.conflitos.length);
-    t.igual("o schema da ficha é o atual (41)", n.schemaVersion, 41);
+    t.igual("o schema da ficha é o atual (42)", n.schemaVersion, 42);
   }
 
   /* =================================================================
@@ -5573,7 +5577,7 @@
     t.ok("exportar e importar leva pendentes (com o dado já rolado) e resolvidas", volta.ok &&
       volta.dados.ordem.barganhaInsana.pendentes[0].d4 === 2 && volta.dados.ordem.barganhaInsana.resolvidas.length === 1);
     t.ok("  mesmo sem o ritual na lista de conhecidos", volta.dados.rituais.itens.length === 0);
-    t.igual("o schema da ficha é o atual (41)", F.normalizarFicha(ficha).schemaVersion, 41);
+    t.igual("o schema da ficha é o atual (42)", F.normalizarFicha(ficha).schemaVersion, 42);
   }
 
   /* =================================================================
@@ -5614,7 +5618,7 @@
     t.iguais("  um tema de dados que este navegador não conhece também fica (a tela usa a reserva)", MT.normalizarAparencia({ dados: { id: "tema-do-futuro" } }).dados, { id: "tema-do-futuro" });
     var ficha = F.normalizarFicha(F.criarFicha({ nome: "Lia", tipoFicha: "universal", aparencia: { v: 1, modo: "conta", dados: { id: "sigilo-violeta" } } }));
     t.iguais("a ficha normalizada mantém a escolha", ficha.aparencia.dados, { id: "sigilo-violeta" });
-    t.igual("o schema da ficha é o atual (41)", ficha.schemaVersion, 41);
+    t.igual("o schema da ficha é o atual (42)", ficha.schemaVersion, 42);
     var pacote = V.exportar("personagem", ficha);
     t.ok("exportar leva a escolha sem `id` (atravessa como `tema`)", pacote.dados.aparencia.dados.tema === "sigilo-violeta" && JSON.stringify(pacote).indexOf('"id"') < 0);
     var volta = V.importado(JSON.parse(JSON.stringify(pacote)));
@@ -8696,5 +8700,32 @@
     }
   }
 
-  global.RAMACasos = function (t) { casos(t); casosDeOrdem2(t); };
+  /* =================================================================
+     HORA DE AVENTURA — a mescla de duas abas pelo esquema da ficha:
+     o histórico é texto da pessoa; o registro mecânico é lista.
+     ================================================================= */
+  function casosDeHdA(t) {
+    var R = global.RAMAHdA, S = global.RAMASync;
+    if (!R || !S || !S.mesclar) return;
+    t.grupo("Hora de Aventura · mescla entre abas (histórico é texto, registro é lista)");
+    function fichaHda() {
+      var b = R.fichaVazia(); b.criacao.concluida = true; b.historico = "Nasceu na Terra de Ooo.";
+      return { nome: "Fionna", tipoFicha: "hda", hda: R.normalizar(b) };
+    }
+    var base = fichaHda();
+    var a = JSON.parse(JSON.stringify(base)), b = JSON.parse(JSON.stringify(base));
+    a.hda.historico = "Nasceu na Terra de Ooo. Cresceu na Casa da Árvore.";
+    a.hda.registro.push({ id: "h-1", texto: "Comprou +1 em Músculos" });
+    b.hda.registro.push({ id: "h-2", texto: "Recebeu 5 XP" });
+    var m = S.mesclar(base, a, b, S.ESQUEMA_FICHA);
+    t.igual("o histórico editado numa aba fica inteiro", m.estado.hda.historico, a.hda.historico);
+    t.igual("o registro das duas abas soma, uma vez cada", m.estado.hda.registro.map(function (x) { return x.id; }).sort().join(), "h-1,h-2");
+    t.igual("  sem perguntar nada", m.conflitos.length, 0);
+    var c = JSON.parse(JSON.stringify(base)), d = JSON.parse(JSON.stringify(base));
+    c.hda.historico = "Versão escrita na aba C"; d.hda.historico = "Versão escrita na aba D";
+    var m2 = S.mesclar(base, c, d, S.ESQUEMA_FICHA);
+    t.ok("o histórico mudado nas duas abas vira pergunta (nenhum texto some calado)", m2.conflitos.length >= 1);
+  }
+
+  global.RAMACasos = function (t) { casos(t); casosDeOrdem2(t); casosDeHdA(t); };
 })(typeof window !== "undefined" ? window : globalThis);

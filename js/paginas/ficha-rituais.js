@@ -1413,6 +1413,7 @@
   function editar(ctx, ritual) {
     var criando = !ritual;
     var atual = ritual || F.criarRitual({});
+    var base = U.copiar(atual);
     var campos = camposDoRitual(atual, {
       rotulos: ctx.ficha.rituais.rotulos,
       comOrdem: F.ehDeOrdem(ctx.ficha) && !!global.RAMAOrdemRituais,
@@ -1428,6 +1429,7 @@
           rotulo: criando ? "Criar" : "Salvar",
           classe: "r-botao--principal",
           aoClicar: function (fechar) {
+            if (ctx.podeEditar && !ctx.podeEditar()) { UI.avisoAtencao("Você não pode mais editar esta ficha. Nada foi gravado.", { duracao: 12000 }); return; }
             var dados = campos.coletar();
             if (!dados) return;
             var listaDeVersoes = dados.versoes;
@@ -1439,15 +1441,17 @@
               novo.adicionadoEm = U.agoraISO();
               ctx.ficha.rituais.itens.push(novo);
             } else {
-              Object.assign(ritual, F.criarRitual(dados), {
-                id: ritual.id,
+              var vivo = U.porId(ctx.ficha.rituais.itens, base.id);
+              if (!vivo) { UI.avisoAtencao("O registro foi removido em outro lugar enquanto você editava. Nada foi gravado.", { duracao: 12000 }); return; }
+              Object.assign(vivo, U.juntarEdicao(base, Object.assign(F.criarRitual(dados), {
+                id: base.id,
                 /* Os ids vêm das linhas do editor, e não de criarRitual:
                    renomear uma versão não pode trocar a identidade dela
                    nem soltá-la do dano que já tinha. */
                 versoes: F.normalizarVersoesRitual(listaDeVersoes),
-              });
+              }), vivo));
               /* Esvaziado no editor, o complemento sai. */
-              if (!U.aparar(dados.complemento)) delete ritual.complemento;
+              if (!U.aparar(dados.complemento) && U.aparar(base.complemento)) delete vivo.complemento;
             }
 
             ctx.alterou();
@@ -1463,7 +1467,10 @@
 
   /* Guardar o ritual na biblioteca Homebrew da conta — o mesmo caminho
      que itens e habilidades usam. A ficha continua com a cópia dela. */
-  async function enviarParaHomebrew(ctx, ritual) {
+  async function enviarParaHomebrew(ctx, ritual, gravacao) {
+    /* `gravacao`: só pelo botão do aviso (`retomar`, da resposta). */
+    var g = gravacao || global.RAMAApi.gravacaoDaFicha(ctx.personagemId + "|ritual|" + ritual.id);
+    ritual = U.porId(ctx.ficha.rituais.itens, ritual.id) || ritual;
     var registro = F.normalizarRitual(ritual) || {};
     registro = JSON.parse(JSON.stringify(registro));
     delete registro.id;
@@ -1471,11 +1478,11 @@
     registro.tipo = "ritual";
 
     var r = await UI.ocupar(null, function () {
-      return global.RAMAApi.salvarHomebrew(registro);
+      return global.RAMAApi.salvarHomebrew(registro, g);
     }, { rotulo: "Enviando…" });
 
-    if (r && r.ok) UI.avisoOk(ritual.nome + " foi guardado na biblioteca Homebrew.");
-    else UI.avisoErro(global.RAMAApi.frase(r).texto);
+    if (r && r.ok) UI.avisoDeGuardado(r, ritual.nome, ritual.nome + " foi guardado na biblioteca Homebrew.");
+    else UI.avisoDeFalha(r, "envio para a biblioteca", { daFicha: true, nome: ritual.nome, tentarDeNovo: function () { enviarParaHomebrew(ctx, ritual, r.retomar); } });
   }
 
   function duplicar(ctx, ritual) {

@@ -1,0 +1,82 @@
+/* =====================================================================
+   R.A.M.A. — Modern20 · Sobre
+   ---------------------------------------------------------------------
+   O mesmo conteúdo e a mesma ordem do Legacy. Muda a forma: perfis em
+   cartões, retratos em destaque, identificadores discretos.
+   ===================================================================== */
+
+:where(:root[data-interface="modern20"]) {
+
+  & .sobre-capa { padding: var(--e6) 0 var(--e7); border-bottom-color: var(--m20-borda); }
+  & .sobre-capa__simbolo { color: var(--sobre-destaque); background-color: var(--m20-destaque-suave); background-image: none; border-color: transparent; border-radius: 28%; }
+  & .sobre-capa__titulo { font-size: clamp(calc(28px * var(--escala)), 4vw, calc(42px * var(--escala))); font-weight: 750; letter-spacing: -0.025em; text-transform: none; }
+  & .sobre-capa__extenso { font-weight: 600; }
+  & .sobre-capa__resumo { max-width: 66ch; font-size: calc(17px * var(--escala)); }
+
+  & .sobre-secao__numero { font-family: var(--fonte-mono); font-size: var(--texto-base); font-weight: 500; }
+  & .sobre-secao__titulo { font-size: calc(26px * var(--escala)); font-weight: 700; letter-spacing: -0.015em; }
+  & .sobre-secao__intro { max-width: 76ch; font-size: calc(15px * var(--escala)); line-height: 1.6; }
+
+  /* ---------- o relato ---------- */
+
+  & .sobre-carta { max-width: calc(880px * var(--escala)); border-color: var(--m20-borda); border-radius: var(--m20-raio-janela); box-shadow: var(--m20-sombra-2); }
+  & .sobre-carta::before { border-left: 1px solid var(--cor-paranormal); opacity: .4; }
+  & .sobre-carta__texto { max-width: 68ch; font-size: calc(16px * var(--escala)); }
+  & .sobre-carta__texto p:first-child { font-size: calc(19px * var(--escala)); font-weight: 550; letter-spacing: -0.005em; }
+  & .sobre-carta__assinatura { font-weight: 650; }
+  & .sobre-marcos__numero { font-family: var(--fonte-mono); font-weight: 600; letter-spacing: -0.03em; }
+  & .sobre-marcos__codinome { font-weight: 600; letter-spacing: .04em; }
+
+  /* ---------- a equipe ---------- */
+
+  & .sobre-equipe { gap: var(--e5); }
+  & .sobre-agente { padding: var(--e4); border-color: var(--m20-borda); border-radius: var(--m20-raio-janela); box-shadow: var(--m20-sombra-1); }
+  & .sobre-agente--nucleo { padding: var(--e5); gap: var(--e3) var(--e5); }
+  & .sobre-agente__registro,
+  & .sobre-agente--nucleo .sobre-agente__registro { margin: 0; padding: 0; background: none; border: 0; font-family: var(--fonte-mono); font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--cor-texto-2); }
+  & .sobre-agente__barras { display: none; }
+  & .sobre-agente__nome { font-size: calc(19px * var(--escala)); font-weight: 700; letter-spacing: -0.01em; }
+  & .sobre-agente--nucleo .sobre-agente__nome { font-size: calc(27px * var(--escala)); letter-spacing: -0.02em; }
+  & .sobre-agente__funcoes { gap: 6px; }
+  & .sobre-agente__funcoes li { padding: 2px 9px; font-weight: 600; background: var(--m20-destaque-suave); border-color: transparent; border-radius: 999px; }
+  & .sobre-agente__descricao { line-height: 1.6; }
+  & .sobre-agente__recado { border-top: 0; padding: var(--e4); background: var(--m20-realce); border-radius: var(--m20-raio-cartao); }
+  & .sobre-agente__recado figcaption { font-weight: 600; }
+  & .sobre-retrato { border-color: transparent; border-radius: var(--m20-raio-cartao); background-color: var(--m20-destaque-suave); --trama: color-mix(in srgb, var(--cor-paranormal) 26%, transparent); }
+  & .sobre-retrato__iniciais { font-weight: 750; letter-spacing: -0.03em; background: none; }
+  /* Sem a placa das iniciais, a trama abre espaço para elas. */
+  & .sobre-retrato:not(.sobre-retrato--imagem)::before { content: ""; position: absolute; inset: 0; background: radial-gradient(closest-side, var(--cor-superficie) 45%, transparent 100%); opacity: .85; }
+  & .sobre-retrato > * { position: relative; }
+  & .sobre-retrato > img { position: absolute; }
+
+  /* ---------- ferramentas de IA ---------- */
+
+  & .sobre-ferramentas { border: 1px solid var(--m20-borda); border-radius: var(--m20-raio-cartao); }
+  & .sobre-ferramenta { padding: var(--e5); }
+  & .sobre-ferramenta + .sobre-ferramenta { border-left: 1px solid var(--m20-borda); }
+  & .sobre-ferramenta__nome { font-size: calc(18px * var(--escala)); font-weight: 650; }
+  & .sobre-ferramenta__dados { border-color: var(--m20-borda); }
+  & .sobre-ferramenta__dados > div { padding: 6px 0; }
+  & .sobre-ferramenta__dados > div + div { border-top-color: var(--m20-borda); }
+  & .sobre-ferramenta__dados dd { font-weight: 600; }
+  & .sobre-nota__titulo { font-size: calc(18px * var(--escala)); font-weight: 650; }
+  & .sobre-nota--arte { padding: var(--e5); border: 0; border-radius: var(--m20-raio-cartao); background: var(--m20-destaque-suave); }
+
+  /* ---------- sistemas ---------- */
+
+  & .sobre-grupo__titulo { font-size: calc(17px * var(--escala)); font-weight: 650; }
+  & :is(.sobre-obra, .sobre-materiais) { border-top-color: var(--m20-borda); }
+  & .sobre-obra__nome { font-size: calc(15px * var(--escala)); font-weight: 650; }
+
+  & .sobre-fim { padding: var(--e7) var(--e4); border-block-color: var(--m20-borda); }
+  & .sobre-independente { max-width: 90ch; }
+  & .sobre-fim__texto { max-width: 56ch; }
+  & .sobre-fim__destaque { max-width: 28ch; font-size: calc(26px * var(--escala)); font-weight: 700; letter-spacing: -0.015em; }
+
+  @media (max-width: 760px) {
+    & .sobre-capa { padding: var(--e4) 0 var(--e6); }
+    & .sobre-agente--nucleo { padding: var(--e4); }
+    & .sobre-ferramenta { padding: var(--e4); }
+    & .sobre-ferramenta + .sobre-ferramenta { border-left: 0; border-top: 1px solid var(--m20-borda); }
+  }
+}

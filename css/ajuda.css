@@ -168,11 +168,11 @@ body.com-tutorial .inv-cel.tut-alvo { outline-offset: -3px; }
 /* ---- o painel e o resto da tela ---- */
 
 /* O dado aparece no canto oposto ao painel, para os dois ficarem à vista. */
-body.com-tutorial .rolagens { right: auto; left: var(--e4); }
-body.com-tutorial .rolagens > :not(:last-child) { display: none; }
+body.com-tutorial .rolagens { right: auto; left: var(--e4); align-items: flex-start; }
+body.com-tutorial .rolagens > :not(:last-child):not(.rolagem--aberta) { display: none; }
 body.tut-cartao-esquerda .tut { right: auto; left: var(--e4); }
 body.tut-cartao-esquerda .assistente { right: auto; left: calc(var(--e4) + var(--tut-largura) + var(--e2)); }
-body.com-tutorial.tut-cartao-esquerda .rolagens { left: auto; right: var(--e4); }
+body.com-tutorial.tut-cartao-esquerda .rolagens { left: auto; right: var(--e4); align-items: flex-end; }
 
 /* Telas largas: a página abre uma coluna para o assistente e o painel, e
    eles não cobrem nenhum controle. Recolher devolve a coluna. */
@@ -185,6 +185,8 @@ body.com-tutorial.tut-cartao-esquerda .rolagens { left: auto; right: var(--e4); 
 /* Com uma janela da ficha aberta, ela termina acima do painel. */
 body.tut-com-janela .r-fundo { padding-bottom: calc(var(--tut-base, 0px) + var(--tut-altura, 0px) + var(--e5)); }
 body.tut-com-janela .r-fundo > .r-modal { max-height: calc(var(--tut-tela, 100vh) - var(--tut-altura, 0px) - var(--e7)); }
+/* A janela que os avisos cobririam (js/ui.js) continua acima do painel. */
+:root[data-avisos-janela="pe"] body.tut-com-janela .r-fundo { padding-bottom: max(calc(var(--tut-base, 0px) + var(--tut-altura, 0px) + var(--e5)), calc(var(--e4) + var(--avisos-altura, 0px))); }
 
 /* Celular: uma folha no pé da parte livre da tela. */
 @media (max-width: 760px) {
@@ -209,9 +211,10 @@ body.tut-com-janela .r-fundo > .r-modal { max-height: calc(var(--tut-tela, 100vh
   /* Espaço para rolar até o fim da página; recolhido, só o da faixa. */
   body.com-tutorial { padding-bottom: 54vh; }
   body.com-tutorial.tut-recolhido { padding-bottom: calc(var(--tut-altura, 0px) + var(--e3)); }
-  body.com-tutorial .rolagens { left: var(--e2); right: var(--e2); width: auto; bottom: calc(var(--tut-base, 0px) + var(--tut-altura, 0px) + var(--e2)); }
-  body.com-tutorial .r-avisos { bottom: calc(var(--tut-base, 0px) + var(--tut-altura, 0px) + var(--e2)); }
+  body.com-tutorial .rolagens { left: var(--e2); right: var(--e2); width: auto; bottom: calc(var(--tut-base, 0px) + var(--tut-altura, 0px) + var(--e2)); max-height: max(170px, calc(var(--tut-tela, 100vh) - var(--tut-altura, 0px) - 3 * var(--e2))); }
+  body.com-tutorial .r-avisos { bottom: calc(var(--tut-base, 0px) + var(--tut-altura, 0px) + var(--e2)); max-height: max(120px, calc(var(--tut-tela, 100vh) - var(--tut-altura, 0px) - 2 * var(--e2))); }
   body.tut-com-janela .r-fundo { padding-bottom: calc(var(--tut-base, 0px) + var(--tut-altura, 0px)); }
+  :root[data-avisos-janela="pe"] body.tut-com-janela .r-fundo { padding-bottom: calc(var(--tut-base, 0px) + var(--tut-altura, 0px) + var(--e2) + var(--avisos-altura, 0px)); }
   body.tut-com-janela .r-fundo > .r-modal { max-height: calc(var(--tut-tela, 100vh) - var(--tut-altura, 0px) - var(--e4)); }
   .tut-lista > div { grid-template-columns: 6.5em 1fr; }
 }

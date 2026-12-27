@@ -85,6 +85,29 @@
               conferir antes de gravar)
      leves    quantas colunas do começo são baratas de ler. Ausente
               quer dizer "todas".
+     numeros  as colunas em que o sistema grava número
+     logicos  as que guardam verdadeiro ou falso
+     somenteTexto   as de conteúdo do sistema, que o setupRama formata como
+                    texto simples ("@"). É defesa a mais: quem protege o
+                    texto é a gravação, em qualquer formato
+     foraDaTrava    a aba que recebe linhas também de quem não está com a
+                    trava: só appendRow, que o Google serializa sozinho
+     campanha       o que acontece com as linhas quando a campanha delas é
+                    excluída (Campanhas.gs, "EXCLUIR UMA CAMPANHA"):
+                      raiz   a linha da própria campanha, a última a sair
+                      sai    só existe por causa dela, e sai junto
+                      solta  não é dela: só perde o `campanhaId`
+                      fica   cita a campanha, e é conservada
+                    Toda aba que guarde dado de campanha, ou só a cite, diz
+                    um destes; a que não disser é recusada por
+                    testes/executar-campanha-exclusao.js
+     pai            { aba, coluna }: cada linha pertence a um registro de
+                    outra aba, e é essa coluna que o cita
+
+   Toda coluna que não está em `numeros` nem em `logicos` é TEXTO, e o que
+   for gravado nela volta como foi escrito: ver "O QUE É TEXTO CONTINUA
+   TEXTO", junto das portas de escrita. Uma coluna nova com número precisa
+   dizer isso aqui.
    ===================================================================== */
 
 var ABAS = {
@@ -92,11 +115,15 @@ var ABAS = {
     nome: 'USUARIOS',
     colunas: ['id', 'usuario', 'nome', 'hashSenha', 'salt', 'iteracoes', 'ativo', 'criadoEm', 'atualizadoEm'],
     chave: 'id',
+    numeros: ['iteracoes'],
+    logicos: ['ativo'],
   },
   SESSOES: {
     nome: 'SESSOES',
     colunas: ['tokenHash', 'userId', 'criadoEm', 'ultimaAtividade', 'expiraEm', 'ativo', 'agente'],
     chave: 'tokenHash',
+    numeros: ['criadoEm', 'ultimaAtividade', 'expiraEm'],
+    logicos: ['ativo'],
   },
   PERFIS: {
     /* O avatar é base64 e vem logo na segunda coluna. Varrer PERFIS
@@ -126,6 +153,7 @@ var ABAS = {
     nome: 'CODIGOS_RESGATE',
     colunas: ['id', 'codigoHash', 'rotulo', 'recompensasJson', 'ativo', 'criadoEm', 'atualizadoEm', 'nota'],
     chave: 'id',
+    logicos: ['ativo'],
   },
   RESGATES: {
     /* Cada resgate feito (v2.40): um código, uma vez por conta. O
@@ -151,10 +179,12 @@ var ABAS = {
        personagem" em Codigo.gs. Vazio quer dizer "não tenho" — e aí o
        painel remonta aquela ficha, como fazia antes. */
     nome: 'PERSONAGENS',
+    campanha: 'solta',
     colunas: ['id', 'ownerId', 'nome', 'campanhaId', 'classe', 'origem', 'criadoEm', 'atualizadoEm', 'rev', 'fichaJson', 'armazenamento', 'resumo'],
     chave: 'id',
     leves: 9,
     pesadas: ['fichaJson'],
+    numeros: ['rev'],
   },
   PERSONAGENS_FOTOS: {
     /* A foto mora fora da ficha de propósito: é o campo mais pesado e o
@@ -193,22 +223,43 @@ var ABAS = {
        As seis primeiras colunas são leves — achar os blocos de uma
        ficha varre só elas. `conteudo` é texto puro: o setupRama marca a
        coluna com o formato "@", e cada bloco ainda vai entre marcadores
-       (BLOCO_ABRE / BLOCO_FECHA) para nunca virar fórmula nem número. */
+       (BLOCO_ABRE / BLOCO_FECHA) para nunca virar fórmula nem número.
+
+       A ficha cita a campanha no próprio texto, e a cópia fica como está:
+       quem decide o vínculo é a coluna de PERSONAGENS. */
     nome: 'PERSONAGENS_BLOCOS',
+    campanha: 'fica',
     colunas: ['personagemId', 'geracao', 'indice', 'total', 'tamanho', 'criadoEm', 'conteudo'],
     registro: 'personagemId',
     leves: 6,
     somenteTexto: ['conteudo'],
     pesadas: ['conteudo'],
+    numeros: ['indice', 'total', 'tamanho'],
   },
   PASTAS: {
     /* As pastas pessoais da página Personagens (v2.26). O id é do
        servidor e não muda: renomear troca só `nome`, e os vínculos
        apontam para o id. `operacao` é o id da criação — a mesma criação
-       chegando de novo devolve a pasta que já existe, em vez de outra. */
+       chegando de novo devolve a pasta que já existe, em vez de outra.
+       As pastas da biblioteca de Homebrew moram aqui também: o id delas
+       começa por `hb-`, e uma área não enxerga a outra.
+
+       `posicao` é o lugar da pasta na tela inicial de Personagens (modo
+       Ícones), na mesma sequência dos personagens soltos. Vazia: ainda
+       sem lugar escolhido (js/ordem-manual.js). Coluna opcional: numa
+       planilha sem ela, tudo funciona menos a ordem manual.
+
+       `movimento` e `movidoPor` dizem quando e por quais operações ela foi
+       movida por vontade de alguém (Codigo.gs, "A operação de
+       organização").
+
+       `paiId` é só do Homebrew: a pasta em que esta está. Vazia, a raiz da
+       biblioteca, que é onde ficam todas as pastas de antes da coluna.
+       Personagens não tem subpastas. */
     nome: 'PASTAS',
-    colunas: ['id', 'ownerId', 'nome', 'operacao', 'criadoEm', 'atualizadoEm'],
+    colunas: ['id', 'ownerId', 'nome', 'operacao', 'criadoEm', 'atualizadoEm', 'posicao', 'movimento', 'movidoPor', 'paiId'],
     chave: 'id',
+    numeros: ['posicao', 'movimento'],
   },
   PERSONAGENS_ORGANIZACAO: {
     /* O índice da organização pessoal (v2.26): uma linha por personagem,
@@ -220,10 +271,37 @@ var ABAS = {
 
        `sistema` é o tipoFicha guardado na ficha, como estava: vazio quer
        dizer ficha antiga, sem o campo (o modelo universal, pela
-       compatibilidade de sempre); um valor desconhecido fica como veio. */
+       compatibilidade de sempre); um valor desconhecido fica como veio.
+       `sistema` = 'homebrew' marca o vínculo de uma criação da
+       biblioteca: `personagemId` traz então o id dela. Só tem linha quem
+       já esteve numa pasta ou ganhou um lugar.
+
+       `posicao` é o lugar do personagem (ou da criação) DENTRO de onde ele
+       está: na raiz, se `pastaId` é vazio, ou na pasta. Opcional, como a
+       de PASTAS. `movimento` e `movidoPor`, também. */
     nome: 'PERSONAGENS_ORGANIZACAO',
-    colunas: ['personagemId', 'ownerId', 'sistema', 'pastaId', 'atualizadoEm'],
+    colunas: ['personagemId', 'ownerId', 'sistema', 'pastaId', 'atualizadoEm', 'posicao', 'movimento', 'movidoPor'],
     chave: 'personagemId',
+    numeros: ['posicao', 'movimento'],
+  },
+  ORGANIZACAO_CONTAS: {
+    /* O estado da organização de uma conta (Codigo.gs, "A operação de
+       organização"): a sequência dos movimentos e, enquanto não termina, a
+       operação que mexe em mais de uma linha. Uma linha por conta que
+       precisou, e nunca um histórico. `area` = 'evidencia' é o texto de um
+       registro que não conferiu, guardado para investigar: nada o regrava.
+       `area` = 'excluidas' são as impressões digitais das criações de
+       Homebrew que a conta excluiu, 12 caracteres cada (Codigo.gs, "O que
+       foi excluído não volta"): só cresce com exclusões, e uma linha guarda
+       mais de 20 mil. */
+    nome: 'ORGANIZACAO_CONTAS',
+    colunas: ['id', 'ownerId', 'area', 'sequencia', 'base', 'atualizadoEm', 'aviso', 'resumo', 'antigas', 'origem',
+      'operacao', 'operacao2', 'operacao3', 'operacao4', 'operacao5', 'operacao6'],
+    chave: 'id',
+    leves: 7,
+    pesadas: ['operacao', 'operacao2', 'operacao3', 'operacao4', 'operacao5', 'operacao6'],
+    somenteTexto: ['aviso', 'resumo', 'antigas', 'origem', 'operacao', 'operacao2', 'operacao3', 'operacao4', 'operacao5', 'operacao6'],
+    numeros: ['sequencia', 'base'],
   },
   PERSONAGENS_ACESSOS: {
     /* O compartilhamento direto de fichas (v2.44): uma linha por ficha e
@@ -241,12 +319,44 @@ var ABAS = {
     /* `visibilidade` entrou na v2. Registro antigo fica com a célula
        vazia, e vazio é lido como 'privado' — nenhuma biblioteca que já
        existia vira pública sozinha. Numa planilha atualizada ela está
-       fisicamente no fim; o cabeçalho resolve. */
+       fisicamente no fim; o cabeçalho resolve.
+
+       `resumo` é a versão leve do conteúdo (js/homebrew-leve.js), com o
+       carimbo da linha de que saiu: o que a lista da biblioteca lê em vez
+       de `dadosJson`. Nunca decide nada: vazia ou de outra versão, a lista
+       lê o conteúdo. Começa por "|", para não ser confundida com o JSON
+       (ver "Duas gramáticas na mesma aba").
+
+       `gravacao` diz qual pedido deixou o conteúdo como está: a impressão
+       da operação e o número do rascunho, uns 14 caracteres. É a da ÚLTIMA
+       gravação, e só dela; vazia, foi um pedido sem operação ou uma mudança
+       que não é do conteúdo (ver QUEM GRAVOU POR ÚLTIMO, em Codigo.gs).
+
+       Uma criação excluída deixa a linha vaga, e outra a ocupa depois
+       (esvaziarLinhas, ocuparLinhas): nenhuma muda de lugar enquanto alguém
+       lê sem a trava. */
     nome: 'HOMEBREW',
-    colunas: ['id', 'ownerId', 'tipo', 'nome', 'visibilidade', 'criadoEm', 'atualizadoEm', 'rev', 'dadosJson'],
+    colunas: ['id', 'ownerId', 'tipo', 'nome', 'visibilidade', 'criadoEm', 'atualizadoEm', 'rev', 'dadosJson', 'resumo', 'gravacao'],
     chave: 'id',
     leves: 8,
     json: 'dadosJson',
+    numeros: ['rev'],
+    /* A célula do resumo começa dizendo de que criação e de que revisão ela
+       é, e quem a lê confere (carimboDoResumo). */
+    carimbo: ['resumo'],
+  },
+  HOMEBREW_FAVORITOS: {
+    /* As criações públicas de OUTRAS contas que esta guardou: uma
+       referência, e nunca uma cópia. Nada do conteúdo mora aqui, nem o
+       nome: quem deixou de poder ver a criação vê que ela está
+       indisponível, e só. O id sai da conta e da criação, então o mesmo
+       favorito não entra duas vezes. `pastaId`, `posicao`, `movimento` e
+       `movidoPor` são os do índice (PERSONAGENS_ORGANIZACAO): o favorito é
+       organizado junto com as criações próprias. */
+    nome: 'HOMEBREW_FAVORITOS',
+    colunas: ['id', 'ownerId', 'homebrewId', 'pastaId', 'criadoEm', 'atualizadoEm', 'posicao', 'movimento', 'movidoPor'],
+    chave: 'id',
+    numeros: ['posicao', 'movimento'],
   },
   CRIATURAS_IMAGENS: {
     /* Mesma razão da foto de personagem: imagem fora do JSON que é
@@ -254,7 +364,14 @@ var ABAS = {
        do Homebrew (retrato, ilustração ou símbolo), pela id do registro —
        o nome da aba e da coluna ficam por compatibilidade. `miniatura` é a
        versão pequena que as listas pedem em lote; um retrato antigo sem
-       ela serve a imagem inteira. */
+       ela serve a imagem inteira.
+
+       Uma imagem RETIRADA de propósito deixa a linha, sem a imagem e com a
+       hora: `criaturaId` passa a ser o id seguido de "#retirada", que não é
+       o de criação nenhuma, e por isso ninguém a toma por uma imagem. É o
+       que distingue "tiraram" de "nunca houve" (ver IMAGEM DE CRIATURA, em
+       Codigo.gs). No máximo uma por criação: pôr outra imagem ocupa a mesma
+       linha, e excluir a criação a libera. */
     nome: 'CRIATURAS_IMAGENS',
     colunas: ['criaturaId', 'ownerId', 'imagem', 'atualizadoEm', 'imagemCont', 'miniatura'].concat(continuacoesExtras('imagem')),
     chave: 'criaturaId',
@@ -276,6 +393,7 @@ var ABAS = {
     chave: 'id',
     leves: 15,
     pesadas: ['descricao', 'opsJson'],
+    numeros: ['rev', 'qtd'],
   },
   PACOTES_HOMEBREW_ENTRADAS: {
     /* Uma linha por entrada: a CÓPIA dos dados da criação no momento em
@@ -288,6 +406,8 @@ var ABAS = {
     chave: 'id',
     leves: 9,
     pesadas: ['dadosJson'],
+    hora: 'copiadoEm',
+    numeros: ['ordem'],
   },
   PACOTES_HOMEBREW_IMAGENS: {
     /* A imagem de uma criatura que entrou num pacote — cópia da
@@ -308,6 +428,7 @@ var ABAS = {
     colunas: ['pacoteId', 'ownerId', 'atualizadoEm', 'largura', 'altura', 'imagem', 'imagemCont'].concat(continuacoesExtras('imagem')),
     chave: 'pacoteId',
     leves: 5,
+    numeros: ['largura', 'altura'],
     pesadas: ['imagem', 'imagemCont'].concat(continuacoesExtras('imagem')),
     somenteTexto: ['imagemCont'].concat(continuacoesExtras('imagem')),
   },
@@ -323,10 +444,12 @@ var ABAS = {
   },
   CAMPANHAS: {
     nome: 'CAMPANHAS',
+    campanha: 'raiz',
     colunas: ['id', 'ownerId', 'nome', 'visibilidade', 'criadoEm', 'atualizadoEm', 'rev', 'dadosJson'],
     chave: 'id',
     leves: 7,
     json: 'dadosJson',
+    numeros: ['rev'],
   },
 
   /* ---------------------------------------------------------------
@@ -344,6 +467,7 @@ var ABAS = {
        nome ou usuário: renomear uma conta não pode dar nem tirar
        acesso de ninguém. */
     nome: 'CAMPANHA_MEMBROS',
+    campanha: 'sai',
     colunas: ['id', 'campanhaId', 'userId', 'papel', 'criadoEm'],
     chave: 'id',
   },
@@ -353,6 +477,7 @@ var ABAS = {
        da rolagem, que é o volume, fica na nona e só é lido para as
        linhas da página pedida. */
     nome: 'CAMPANHA_ROLAGENS',
+    campanha: 'sai',
     colunas: ['id', 'campanhaId', 'autorUserId', 'personagemId', 'tipo', 'nome',
               'visibilidade', 'criadoEm', 'dadosJson'],
     chave: 'id',
@@ -360,12 +485,16 @@ var ABAS = {
   },
   CAMPANHA_DOCUMENTOS: {
     nome: 'CAMPANHA_DOCUMENTOS',
+    campanha: 'sai',
     colunas: ['id', 'campanhaId', 'nome', 'descricao', 'visiveisJson',
               'criadoEm', 'atualizadoEm', 'rev'],
     chave: 'id',
+    numeros: ['rev'],
   },
   CAMPANHA_DOCUMENTOS_IMAGENS: {
     nome: 'CAMPANHA_DOCUMENTOS_IMAGENS',
+    campanha: 'sai',
+    pai: { aba: 'CAMPANHA_DOCUMENTOS', coluna: 'documentoId' },
     colunas: ['documentoId', 'campanhaId', 'imagem', 'atualizadoEm', 'imagemCont'].concat(continuacoesExtras('imagem')),
     chave: 'documentoId',
     leves: 2,
@@ -376,6 +505,7 @@ var ABAS = {
     /* Privadas do mestre. Nenhuma resposta destinada a jogador toca
        nesta aba. */
     nome: 'CAMPANHA_NOTAS',
+    campanha: 'sai',
     colunas: ['id', 'campanhaId', 'personagemId', 'pasta', 'titulo',
               'criadoEm', 'atualizadoEm', 'conteudo'],
     chave: 'id',
@@ -390,11 +520,13 @@ var ABAS = {
        alguns KB, e um combate com vários chefes passa do limite de uma
        célula. Fica depois de dadosJson pelo mesmo motivo da ficha. */
     nome: 'CAMPANHA_COMBATES',
+    campanha: 'sai',
     colunas: ['id', 'campanhaId', 'nome', 'estado', 'visiveisJson',
               'criadoEm', 'atualizadoEm', 'rev', 'dadosJson', 'armazenamento'],
     chave: 'id',
     leves: 8,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
   },
   CAMPANHA_COMBATES_BLOCOS: {
     /* O combate em pedaços (v2.28), com as mesmas regras e as mesmas
@@ -402,11 +534,14 @@ var ABAS = {
        ação lê esta aba direto: tudo passa pela permissão do combate, em
        Campanhas.gs. */
     nome: 'CAMPANHA_COMBATES_BLOCOS',
+    campanha: 'sai',
+    pai: { aba: 'CAMPANHA_COMBATES', coluna: 'combateId' },
     colunas: ['combateId', 'geracao', 'indice', 'total', 'tamanho', 'criadoEm', 'conteudo'],
     registro: 'combateId',
     leves: 6,
     somenteTexto: ['conteudo'],
     pesadas: ['conteudo'],
+    numeros: ['indice', 'total', 'tamanho'],
   },
   CAMPANHA_HEXATOMBE: {
     /* O modo Hexatombe da campanha (v2.30, Arquivos Secretos 2): uma
@@ -416,10 +551,13 @@ var ABAS = {
        guarda os últimos lotes aplicados, para a repetição não contar
        duas vezes. */
     nome: 'CAMPANHA_HEXATOMBE',
+    campanha: 'sai',
     colunas: ['campanhaId', 'ativo', 'dia', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 5,
     pesadas: ['dadosJson'],
+    numeros: ['dia', 'rev'],
+    logicos: ['ativo'],
   },
   CAMPANHA_HACKING: {
     /* A regra opcional de Hacking da campanha (v2.38, Arquivos Secretos
@@ -429,10 +567,13 @@ var ABAS = {
        vista filtrada (Campanhas.gs, "HACKING"). `ops` guarda os últimos
        lotes aplicados, para a repetição não contar duas vezes. */
     nome: 'CAMPANHA_HACKING',
+    campanha: 'sai',
     colunas: ['campanhaId', 'ativo', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 4,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
+    logicos: ['ativo'],
   },
   CAMPANHA_PERIGOS: {
     /* Os perigos complexos da campanha (v2.48, Arquivos Secretos 5,
@@ -442,24 +583,28 @@ var ABAS = {
        dele está (Campanhas.gs, "PERIGOS COMPLEXOS"). `ops` guarda os
        últimos lotes aplicados, para a repetição não contar duas vezes. */
     nome: 'CAMPANHA_PERIGOS',
+    campanha: 'sai',
     colunas: ['campanhaId', 'ativo', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 4,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
+    logicos: ['ativo'],
   },
   CAMPANHA_VIAGENS: {
     /* As viagens nas estradas da campanha (Arquivos Secretos 11,
-       p. 36–91): mecânica opcional de Ordem, uma linha por campanha, com
-       as viagens e os controles de Carcaças Vermelhas. O mestre prepara e
-       conduz; os jogadores fazem as próprias operações (dados de caçada,
-       Sonnenblume, passageiro, pessoa querida) por viagem_operar, e leem
+       p. 36–57): mecânica opcional de Ordem, uma linha por campanha. O
+       mestre prepara e conduz por viagem_operar; os jogadores leem
        a vista filtrada (Ordem.gs, "VIAGENS NAS ESTRADAS"). `ops` guarda os
        últimos opIds aplicados: a repetição devolve o resultado gravado. */
     nome: 'CAMPANHA_VIAGENS',
+    campanha: 'sai',
     colunas: ['campanhaId', 'ativo', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 4,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
+    logicos: ['ativo'],
   },
   CAMPANHA_OBLIVIO: {
     /* A mesa de Oblívio (v3.0): missão, cenas, Ordem de Ação, fileiras,
@@ -469,10 +614,13 @@ var ABAS = {
        últimos ids aplicados. `ativo`: a mesa ligada em Configurações
        (a aba Oblívio aparece para todos), lido sem abrir o estado. */
     nome: 'CAMPANHA_OBLIVIO',
+    campanha: 'sai',
     colunas: ['campanhaId', 'ativo', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 4,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
+    logicos: ['ativo'],
   },
   CAMPANHA_VAMPIRO: {
     /* A crônica de Vampiro: A Máscara (v4.1): sessões, noites, cenas,
@@ -482,10 +630,12 @@ var ABAS = {
        os jogadores recebem a vista (Vampiro.gs). Trocar o sistema da
        campanha não apaga a linha: ela volta quando Vampiro voltar. */
     nome: 'CAMPANHA_VAMPIRO',
+    campanha: 'sai',
     colunas: ['campanhaId', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 3,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
   },
   CAMPANHA_GOBLINS: {
     /* O Covil de Malditos Goblins (v6.0): regras opcionais e adaptações
@@ -496,10 +646,12 @@ var ABAS = {
        jogadores contra inimigos passam por goblins_operar (Goblins.gs).
        Trocar o sistema não apaga a linha. */
     nome: 'CAMPANHA_GOBLINS',
+    campanha: 'sai',
     colunas: ['campanhaId', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 3,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
   },
   CAMPANHA_BRUTAL: {
     /* A Mesa da Diretora de BRUTAL (v7.0): o THRILLER da campanha —
@@ -512,10 +664,12 @@ var ABAS = {
        passa por brutal_operar (Brutal.gs), com opId. Trocar o sistema
        não apaga a linha. */
     nome: 'CAMPANHA_BRUTAL',
+    campanha: 'sai',
     colunas: ['campanhaId', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 3,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
   },
   CAMPANHA_TORMENTA20: {
     /* A mesa do Mestre de Tormenta20 (v8.0): regras da campanha, dia e
@@ -528,10 +682,30 @@ var ABAS = {
        tormenta20_operar (Tormenta20.gs), com opId nas duas pontas.
        Trocar o sistema não apaga a linha. */
     nome: 'CAMPANHA_TORMENTA20',
+    campanha: 'sai',
     colunas: ['campanhaId', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 3,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
+  },
+  CAMPANHA_HDA: {
+    /* A Mesa de Ooo de Hora de Aventura: tempo (aventura, sessão, cena,
+       combate, rodada e a vez), iniciativa, áreas, participantes (as
+       fichas vinculadas e os locais do mestre, com bloco próprio),
+       resoluções em andamento com os dados já rolados, registro e as
+       notas privadas do mestre — uma linha por campanha. Saúde, PH e
+       estados dos heróis moram na FICHA; o que a mesa muda nelas passa
+       por hda_operar (HoraDeAventura.gs), com opId nas duas pontas e o
+       diário em pendentesJson (a operação que muda várias fichas fica
+       ali até todas receberem). Trocar o sistema não apaga a linha. */
+    nome: 'CAMPANHA_HDA',
+    campanha: 'sai',
+    colunas: ['campanhaId', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson', 'pendentesJson'],
+    chave: 'campanhaId',
+    leves: 3,
+    pesadas: ['dadosJson', 'pendentesJson'],
+    numeros: ['rev'],
   },
   CAMPANHA_ORDEM2: {
     /* A mesa de Ordem Paranormal RPG II (Experimental, v9.0): perfil de
@@ -545,10 +719,12 @@ var ABAS = {
        ordem2_operar (Ordem2.gs), com opId nas duas pontas. Trocar o
        sistema não apaga a linha. */
     nome: 'CAMPANHA_ORDEM2',
+    campanha: 'sai',
     colunas: ['campanhaId', 'atualizadoEm', 'rev', 'opsJson', 'dadosJson'],
     chave: 'campanhaId',
     leves: 3,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
   },
   ADMIN_OPERACOES: {
     /* Cada operação do console administrativo (Admin.gs), pelo id que o
@@ -556,6 +732,7 @@ var ABAS = {
        em vez de aplicar de novo, e que uma rotina em lotes é retomada. Nunca
        guarda senha nem código. */
     nome: 'ADMIN_OPERACOES',
+    campanha: 'fica',
     colunas: ['id', 'userId', 'comando', 'estado', 'marca', 'criadoEm', 'atualizadoEm', 'planoJson', 'progressoJson', 'resultadoJson'],
     chave: 'id',
     leves: 7,
@@ -564,10 +741,12 @@ var ABAS = {
     /* O registro do que foi feito pelo console. Só recebe linhas novas:
        nenhuma ação o altera ou apaga. */
     nome: 'ADMIN_AUDITORIA',
+    campanha: 'fica',
     colunas: ['id', 'quando', 'autorId', 'autor', 'acao', 'alvo', 'operacaoId', 'resultado', 'detalhesJson'],
     chave: 'id',
     leves: 8,
-    somenteTexto: ['autor', 'alvo', 'resultado', 'detalhesJson'],
+    somenteTexto: ['autor', 'acao', 'alvo', 'operacaoId', 'resultado', 'detalhesJson'],
+    foraDaTrava: true,
   },
   TUTORIAIS_PROGRESSO: {
     /* O progresso dos tutoriais voluntários em capítulos: uma
@@ -585,6 +764,7 @@ var ABAS = {
     leves: 13,
     pesadas: ['dadosJson'],
     somenteTexto: ['feitasJson', 'opsJson', 'dadosJson'],
+    numeros: ['roteiro', 'rev'],
   },
   PLANOS_EVOLUCAO: {
     /* Ramificação (v9.5): os planos de evolução de uma ficha de Ordem
@@ -599,6 +779,7 @@ var ABAS = {
     chave: 'personagemId',
     leves: 4,
     pesadas: ['dadosJson'],
+    numeros: ['rev'],
   },
   CAMPANHA_CAPAS: {
     /* A capa (banner) da campanha. Fora do dadosJson pelo mesmo motivo
@@ -608,9 +789,11 @@ var ABAS = {
        saber se existe capa, de que tamanho e de quando, sem ler a
        imagem. */
     nome: 'CAMPANHA_CAPAS',
+    campanha: 'sai',
     colunas: ['campanhaId', 'atualizadoEm', 'largura', 'altura', 'imagem', 'imagemCont'].concat(continuacoesExtras('imagem')),
     chave: 'campanhaId',
     leves: 4,
+    numeros: ['largura', 'altura'],
     pesadas: ['imagem', 'imagemCont'].concat(continuacoesExtras('imagem')),
     somenteTexto: ['imagemCont'].concat(continuacoesExtras('imagem')),
   },
@@ -699,8 +882,10 @@ function cabeImagem(definicao, coluna, texto) {
   return partes <= MAX_PARTES_IMAGEM && partes - 1 <= continuacoesDisponiveis(definicao, coluna);
 }
 
+/* Sem a aba, sem a coluna. Uma falha de leitura sobe: tomada por "não tem",
+   uma imagem sairia cortada. */
 function temColuna(definicao, nome) {
-  try { return !!cabecalho(definicao).mapa[nome]; } catch (erro) { return false; }
+  return !!cabecalhoConhecido(definicao) || abaExiste(definicao) ? !!cabecalho(definicao).mapa[nome] : false;
 }
 
 /* A imagem inteira de um registro lido com as colunas pesadas. */
@@ -735,28 +920,54 @@ function aplicarImagem(definicao, registro, coluna, texto) {
   return gravar;
 }
 
-/* A imagem de várias linhas, lendo as duas colunas. */
-/* A primeira continuação é lida para todas as linhas (como sempre); da
-   segunda em diante, só para as linhas cuja célula anterior veio CHEIA —
-   uma imagem pequena não custa leitura nenhuma a mais. */
-function imagensDasLinhas(definicao, linhas, coluna) {
-  var inicio = lerCelulas(definicao, linhas, coluna);
+/* As imagens de várias linhas: { linha: { imagem, versao } }, e a versão é a
+   da mesma leitura. Uma imagem só continua noutra célula quando enche a
+   primeira; então a primeira de todas vem numa viagem, e as que encheram são
+   lidas de novo, INTEIRAS e de uma vez: o começo de uma versão nunca é colado
+   no fim de outra. */
+function imagensComVersao(definicao, linhas, coluna) {
   var saida = {};
-  linhas.forEach(function (l) { saida[l._linha] = String(inicio[l._linha] || ''); });
-  var pendentes = linhas;
-  for (var i = 1; i < MAX_PARTES_IMAGEM && pendentes.length; i++) {
-    var nome = colunaContinuacao(coluna, i);
-    if (!temColuna(definicao, nome)) break;
-    var cont = lerCelulas(definicao, pendentes, nome);
-    var cheias = [];
-    pendentes.forEach(function (l) {
-      var c = String(cont[l._linha] || '');
-      if (c.charAt(0) !== MARCA_CONTINUACAO) return;
-      saida[l._linha] += c.slice(1);
-      if (c.length - 1 >= MAX_CELULA) cheias.push(l);
+  if (!linhas.length) return saida;
+
+  function guardar(estas, lidas, continuacoes) {
+    estas.forEach(function (l) {
+      var r = { atualizadoEm: lidas.atualizadoEm[l._linha] };
+      r[definicao.chave] = l[definicao.chave];
+      [coluna].concat(continuacoes).forEach(function (c) { r[c] = lidas[c][l._linha]; });
+      conferirMomento(definicao, r);
+      saida[l._linha] = { imagem: imagemDe(r, coluna), versao: String(r.atualizadoEm || '') };
     });
-    pendentes = cheias;
   }
+
+  guardar(linhas, lerColunas(definicao, linhas, [coluna, 'atualizadoEm']), []);
+  var cheias = linhas.filter(function (l) { return saida[l._linha].imagem.length >= MAX_CELULA; }), nomes = [];
+  if (cheias.length) for (var i = 1; i <= continuacoesDisponiveis(definicao, coluna); i++) nomes.push(colunaContinuacao(coluna, i));
+  if (nomes.length) guardar(cheias, lerColunas(definicao, cheias, [coluna, 'atualizadoEm'].concat(nomes), 'tudo'), nomes);
+  return saida;
+}
+
+/* A mesma coisa com as miniaturas; quem não tem uma vai com a imagem
+   inteira. A versão vem na faixa da miniatura: a de antes nunca passa pela de
+   agora, nem o contrário. */
+function miniaturasComVersao(definicao, linhas) {
+  var saida = {}, comMini = linhas.length && temColuna(definicao, 'miniatura');
+  var lidas = comMini ? lerColunas(definicao, linhas, ['atualizadoEm', 'miniatura'], 'pedidas') : null;
+  var semMini = linhas.filter(function (l) { return !lidas || !lidas.miniatura[l._linha]; });
+  if (lidas) {
+    linhas.forEach(function (l) {
+      var r = { atualizadoEm: lidas.atualizadoEm[l._linha] };
+      r[definicao.chave] = l[definicao.chave];
+      conferirMomento(definicao, r);
+      saida[l._linha] = { imagem: String(lidas.miniatura[l._linha] || ''), versao: String(r.atualizadoEm || '') };
+    });
+  }
+  return Object.assign(saida, imagensComVersao(definicao, semMini, 'imagem'));
+}
+
+/* Só as imagens: { linha: imagem }. */
+function imagensDasLinhas(definicao, linhas, coluna) {
+  var lidas = imagensComVersao(definicao, linhas, coluna), saida = {};
+  Object.keys(lidas).forEach(function (l) { saida[l] = lidas[l].imagem; });
   return saida;
 }
 var LIMITE_TOTAL_FICHA = 1000000;
@@ -807,11 +1018,23 @@ function exec() {
          trava e a cada gravação na aba. */
       linhas: {},
       /* Colunas inteiras trazidas pela pré-carga em lote (v2.46), por aba
-         e coluna: { linha: valor }. Esquecidas como as varreduras. */
+         e coluna: { valores: { linha: valor }, chaves: { linha: id } }.
+         Esquecidas como as varreduras. */
       colunas: {},
       /* Sobe a cada trava obtida. Um registro lido na geração 2 não pode
          ser gravado com um número de linha colhido na geração 1. */
       geracao: 0,
+      /* O tipo de cada coluna física de cada aba tocada (tiposPorPosicao). */
+      tipos: {},
+      /* Esta execução está com a trava? Já gravou alguma coisa? E há
+         gravação que a planilha ainda não recebeu (flush)? */
+      presa: false,
+      gravou: false,
+      porEnviar: false,
+      /* Quando esta leitura começou, e as versões que apareceram depois
+         disso (conferirMomento). */
+      comecou: Date.now(),
+      vistas: {},
     };
   }
   return _EXEC;
@@ -835,11 +1058,29 @@ function reiniciarExecucao() {
   _EXEC = null;
 }
 
+/* Esquece tudo o que foi LIDO, para ler de novo. Fica o que não muda no meio
+   de uma requisição (os objetos da planilha, os cabeçalhos) e o que é desta
+   execução, e não da leitura. */
+function recomecarExecucao() {
+  var antes = exec();
+  reiniciarExecucao();
+  var agora = exec();
+  ['planilha', 'idDaPlanilha', 'folhas', 'cabecalhos', 'cacheDeCabecalhos', 'assinatura', 'tipos',
+    'servico', 'servicoFalhou', 'medidor', 'presa', 'gravou', 'porEnviar', 'vistas', 'marcasVistas'].forEach(function (k) {
+    if (antes[k] !== undefined) agora[k] = antes[k];
+  });
+  agora.geracao = antes.geracao + 1;
+  anotar('releituras');
+}
+
 /* Chamado pelo setupRama: qualquer mudança de coluna sai de circulação
    na hora, em vez de esperar as seis horas do cache. */
 function esquecerCabecalhos() {
   avancarEpoca();
+  var antes = exec();
   reiniciarExecucao();
+  /* A trava e o que já foi gravado são da execução, e não da memória dela. */
+  ['presa', 'gravou', 'porEnviar'].forEach(function (k) { exec()[k] = antes[k]; });
 }
 
 /* =====================================================================
@@ -922,8 +1163,8 @@ function anotar(campo, quanto) {
    ---------------------------------------------------------------------
    Toda leitura e toda gravação de faixa passam por estas duas funções.
    Não é enfeite de contagem: com elas existe UM lugar para medir, UM
-   lugar para registrar e UM lugar onde um limite futuro caberia. Chamar
-   getRange().getValues() direto neste arquivo é considerado engano.
+   lugar para registrar e UM lugar onde o texto é protegido. Chamar
+   getRange().getValues() ou setValues() direto é considerado engano.
    ===================================================================== */
 
 function lerFaixa(folha, linha, coluna, nLinhas, nColunas) {
@@ -931,10 +1172,284 @@ function lerFaixa(folha, linha, coluna, nLinhas, nColunas) {
   return folha.getRange(linha, coluna, nLinhas, nColunas).getValues();
 }
 
-function gravarFaixa(folha, linha, coluna, valores) {
+/* Uma faixa que estava dentro da aba quando se decidiu lê-la. Se outra
+   execução apagou linhas e a aba encolheu, não é falha do serviço: é a
+   planilha que mudou. Qualquer outro erro sobe como veio. */
+function lerFaixaDaAba(definicao, linha, coluna, nLinhas, nColunas) {
+  var folha = aba(definicao);
+  try {
+    return lerFaixa(folha, linha, coluna, nLinhas, nColunas);
+  } catch (erro) {
+    if (grade(folha) < linha + nLinhas - 1) throw planilhaMudou(definicao);
+    throw erro;
+  }
+}
+
+/* `vagas`: as linhas não têm nada de ninguém, e não há o que conferir nelas. */
+function gravarFaixa(definicao, folha, linha, coluna, valores, vagas) {
   var nc = (valores.length && valores[0]) ? valores[0].length : 0;
+  var pronto = protegerTextos(definicao, linha, coluna, vagas ? valores : comFormulasDeVolta(definicao, folha, linha, coluna, valores));
+  marcarGravacao();
+  for (var i = 0; i < pronto.faixas.length; i += FAIXAS_POR_VEZ) {
+    anotar('formatos');
+    folha.getRangeList(pronto.faixas.slice(i, i + FAIXAS_POR_VEZ)).setNumberFormat(FORMATO_LITERAL);
+  }
   anotarEscrita(valores.length * nc);
-  folha.getRange(linha, coluna, valores.length, nc).setValues(valores);
+  folha.getRange(linha, coluna, valores.length, nc).setValues(pronto.valores);
+}
+
+/* Toda porta de escrita avisa: o que esta execução gravou pode estar ainda
+   no buffer do Apps Script, e daqui em diante ela não pode mais recomeçar
+   do zero. */
+function marcarGravacao() {
+  var e = exec();
+  e.gravou = true;
+  e.porEnviar = true;
+}
+
+/* =====================================================================
+   O QUE É TEXTO CONTINUA TEXTO
+   ---------------------------------------------------------------------
+   setValues e appendRow entregam o valor como se alguém o tivesse digitado
+   na célula. "=Luz do Farol" vira fórmula, "0042" vira 42, "01/02" vira
+   data — e a coluna seguinte da mesma linha, que ninguém mudou, passa pelo
+   mesmo caminho a cada gravação. Quem escreveu foi uma pessoa, num campo
+   de nome: a planilha não pode entender outra coisa.
+
+   O CONTRATO
+     Coluna de texto devolve o texto que recebeu, qualquer que seja, por
+     quantas gravações passar. Quem não é texto diz isso no esquema
+     (`numeros`, `logicos`), e segue como sempre foi. As datas do sistema
+     são texto ISO nas colunas de nome terminado em "Em", e a planilha não
+     as reconhece como data.
+
+   COMO
+     O apóstrofo na frente é a forma da própria planilha dizer "isto é
+     texto". Ele não faz parte do valor: a célula guarda o texto sem ele, e
+     é o texto que getValues e o serviço avançado devolvem. Posto aqui, na
+     última linha antes da planilha, ninguém mais precisa saber que existe
+     — não há o que tirar ao ler, não há o que se acumule ao regravar, e um
+     backend anterior a isto lê as mesmas células. O texto que JÁ começa com
+     apóstrofo vai com dois, e volta com o dele.
+
+     Numa célula formatada como texto simples ("@") a regra é outra: o
+     apóstrofo pode ficar à vista, e nem ela impede que "+2 de Defesa" vire
+     fórmula. Por isso as células que recebem o apóstrofo recebem junto um
+     formato que não é de texto; o texto não muda de aparência por isso.
+
+   O FORMATO QUE A CÉLULA JÁ TEM NÃO CONTA
+     A decisão sai só do texto que vai ser gravado, nunca do que se supõe
+     sobre a célula: ela pode ter recebido outro formato de uma gravação
+     anterior, do setupRama, da própria planilha ou de alguém. Vale também
+     para as colunas de `somenteTexto`, que o setupRama põe em "@": lá o
+     formato é defesa a mais, e não o que protege. A exceção é a linha nova
+     do appendRow (`semFormato`), que não tem história: a aba que o usa
+     nunca é regravada, e o "@" da coluna está inteiro.
+
+   O QUE VAI SEM ELE
+     Só o que a planilha comprovadamente deixa como está, em qualquer
+     formato: JSON, bloco de ficha, continuação de imagem, imagem em data
+     URL, UUID e resumo SHA-256. Adivinhar quais OUTROS textos são
+     inofensivos dependeria do idioma da planilha ("Maio 2026", "1,5",
+     "Dez 1"): tudo o mais vai protegido.
+
+   Nada disto proíbe, corta ou troca caractere algum.
+   ===================================================================== */
+
+/* Um padrão numérico documentado, e que não é o de texto simples. */
+var FORMATO_LITERAL = '0.###############';
+var TEXTO_INERTE = /^(?:[{\[~|]|RB\||data:|sha256:[0-9a-f]{64}$|(?:[a-z]{1,12}-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$)/i;
+var DATA_INERTE = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
+
+/* O tipo de cada coluna FÍSICA: 'livre' (número, lógico), 'simples'
+   (conteúdo do sistema, `somenteTexto`), 'data' ou 'texto'. A coluna que a
+   aba não declara fica sem tipo, e não é tocada. */
+function tiposPorPosicao(definicao) {
+  var e = exec(), cab = cabecalho(definicao), guardado = e.tipos[definicao.nome];
+  if (guardado && guardado.cab === cab) return guardado.tipos;
+
+  var livres = (definicao.numeros || []).concat(definicao.logicos || []), simples = definicao.somenteTexto || [], tipos = [];
+  definicao.colunas.forEach(function (c, i) {
+    if (!cab.posicoes[i]) return;
+    tipos[cab.posicoes[i]] = livres.indexOf(c) >= 0 ? 'livre' : simples.indexOf(c) >= 0 ? 'simples' :
+      colunaDeData(c) || c === 'quando' ? 'data' : 'texto';
+  });
+  e.tipos[definicao.nome] = { cab: cab, tipos: tipos };
+  return tipos;
+}
+
+function pedeApostrofo(v, tipo, semFormato) {
+  if (typeof v !== 'string' || !v || !tipo || tipo === 'livre') return false;
+  if (tipo === 'simples' && semFormato) return /^[=+@'-]/.test(v);
+  if (tipo === 'data' && DATA_INERTE.test(v)) return false;
+  return !TEXTO_INERTE.test(v);
+}
+
+/* As linhas como a planilha deve recebê-las, sem mexer nas de quem chamou,
+   e em `faixas` (notação A1) só as células que levam o apóstrofo: o formato
+   das vizinhas não é assunto desta gravação. */
+function protegerTextos(definicao, linha, coluna, valores, semFormato) {
+  var tipos = tiposPorPosicao(definicao), abertas = {}, faixas = [];
+  var saida = valores.map(function (crua, i) {
+    var copia = null, desde = -1;
+    for (var j = 0; j <= crua.length; j++) {
+      if (j < crua.length && pedeApostrofo(crua[j], tipos[coluna + j], semFormato)) {
+        if (!copia) copia = crua.slice();
+        copia[j] = "'" + crua[j];
+        if (desde < 0) desde = j;
+      } else if (desde >= 0) {
+        var chave = desde + ':' + j, f = abertas[chave];
+        if (f && f.fim === linha + i - 1) f.fim++;
+        else faixas.push(abertas[chave] = { inicio: linha + i, fim: linha + i, de: coluna + desde, ate: coluna + j - 1 });
+        desde = -1;
+      }
+    }
+    return copia || crua;
+  });
+  return { valores: saida, faixas: faixas.map(function (f) { return letraDaColuna(f.de) + f.inicio + ':' + letraDaColuna(f.ate) + f.fim; }) };
+}
+
+/* O QUE JÁ ESTAVA CONVERTIDO
+   Antes desta proteção, um nome podia ter virado número, data, verdadeiro
+   ou falso, ou fórmula. Regravar a linha por causa de OUTRA coluna devolve
+   à célula o que se leu dela, e isso é o certo para os três primeiros: o
+   original se perdeu, e adivinhá-lo seria inventar. Com a fórmula, não: ela
+   ainda guarda o que se sabe do texto, e escrever por cima o que ela mostra
+   ("#ERROR!") apagaria a última cópia dele. Então a planilha é perguntada,
+   uma vez por gravação, e a fórmula vira TEXTO, inteira.
+
+   QUANDO SE PERGUNTA
+     Sempre que a gravação traz, numa coluna de texto, um valor que só uma
+     conversão explica: um número, uma data, "#ERROR!". Mas a fórmula que
+     resulta num texto comum (="Luz", ou uma que cita outra célula) não se
+     distingue de um texto pelo valor. Enquanto a planilha não passar por
+     recuperarTextosDeFormulas(), toda REGRAVAÇÃO de uma coluna em que
+     alguém escreve pergunta também: uma chamada a mais cada, e nenhuma
+     expressão se perde. Terminada a recuperação, não há mais fórmula, e o
+     que se grava daqui em diante não cria outra: ela anota de que planilha
+     se trata em PROPRIEDADE_TEXTOS_CONFERIDOS, e a chamada a mais acaba.
+     Uma instalação nova já nasce anotada. Linhas novas ou vagas nunca
+     perguntam.
+
+   O QUE VOLTA, E O QUE NÃO SE SABE
+     "+2 de Defesa" digitado vira "=+2 de Defesa", e "=+2 de Defesa"
+     digitado, também: pela célula, não há como saber qual foi. E a planilha
+     pode ter reescrito a que cita célula ou função. Volta o que ela guarda,
+     sem tirar nada, e textoDuvidoso() diz que aquilo é para revisar. Só uma
+     coisa desfaz a dúvida: o mesmo campo, íntegro, dentro do conteúdo do
+     mesmo registro, dizendo um dos textos que dariam nesta fórmula. */
+var ERRO_DE_FORMULA = /^#[^\s]{1,11}$/;
+var PROPRIEDADE_TEXTOS_CONFERIDOS = 'RAMA_TEXTOS_CONFERIDOS';
+/* As colunas em que alguém escrevia antes da proteção. Não precisa crescer:
+   uma coluna criada depois não tem fórmula antiga. */
+var ESCRITA_POR_ALGUEM = /^(?:nome|classe|origem|titulo|pasta|descricao|conteudo|rotulo|nota|agente)$/;
+
+function textosConferidos() {
+  var e = exec();
+  if (e.textosConferidos === undefined) {
+    var qual = propriedade(PROPRIEDADE_TEXTOS_CONFERIDOS, '');
+    e.textosConferidos = !!qual && qual === idDaPlanilha();
+  }
+  return e.textosConferidos;
+}
+function anotarTextosConferidos() {
+  if (textosConferidos()) return;
+  definirPropriedade(PROPRIEDADE_TEXTOS_CONFERIDOS, idDaPlanilha());
+  exec().textosConferidos = true;
+}
+
+function pareceConvertido(v, tipo) {
+  if (tipo !== 'texto' && tipo !== 'simples') return false;
+  return typeof v === 'string' ? ERRO_DE_FORMULA.test(v) : v !== undefined && v !== null;
+}
+
+/* O texto que uma fórmula vira: ela inteira. `sabido` é o que o conteúdo do
+   mesmo registro diz do campo, e só vale se for um dos textos que, digitados,
+   dariam nesta fórmula. */
+function textoDaFormula(formula, sabido) {
+  var f = String(formula);
+  return typeof sabido === 'string' && /^[+@-]/.test(sabido) && '=' + sabido === f ? sabido : f;
+}
+
+/* Este texto, vindo de uma fórmula, pode não ser o que a pessoa digitou? */
+function textoDuvidoso(texto) {
+  return typeof texto === 'string' && /^=/.test(texto) &&
+    (/^=\s*[+@-]/.test(texto) || /(?:^|[^a-zà-ÿ0-9_])\$?[a-z]{1,3}\$?\d+(?![a-zà-ÿ0-9_])|[a-zà-ÿ_][\wà-ÿ.]*\s*\(|#REF!/i.test(texto));
+}
+
+/* O campo de uma coluna dentro do conteúdo em JSON do registro. */
+function campoDoConteudo(conteudo, coluna) {
+  return conteudo && typeof conteudo === 'object' && typeof conteudo[coluna] === 'string' ? conteudo[coluna] : undefined;
+}
+
+function comFormulasDeVolta(definicao, folha, linha, coluna, valores) {
+  var tipos = tiposPorPosicao(definicao), cab = cabecalho(definicao), escritas = {}, nomes = {};
+  definicao.colunas.forEach(function (c, i) {
+    var p = cab.posicoes[i];
+    nomes[p] = c;
+    if (p && tipos[p] === 'texto' && ESCRITA_POR_ALGUEM.test(c)) escritas[p] = true;
+  });
+  if (textosConferidos()) escritas = {};
+  function suspeita(v, j) { return pareceConvertido(v, tipos[coluna + j]) || !!escritas[coluna + j]; }
+  if (!valores.some(function (crua) { return crua.some(suspeita); })) return valores;
+
+  var faixa = folha.getRange(linha, coluna, valores.length, valores[0].length);
+  anotarLeitura(valores.length * valores[0].length);
+  var formulas = faixa.getFormulas();
+  if (!formulas.some(function (l) { return l.some(Boolean); })) return valores;
+
+  anotarLeitura(valores.length * valores[0].length);
+  var vistos = faixa.getValues();
+  var posicaoDoJson = cab.mapa.dadosJson || 0;
+  return valores.map(function (crua, i) {
+    return crua.map(function (v, j) {
+      var f = formulas[i][j];
+      if (!f || !suspeita(v, j)) return v;
+      /* Um texto diferente do que a fórmula mostra é um texto novo. Já um
+         número ou uma data, numa coluna de texto, só pode ter saído dela,
+         mesmo que ela agora mostre outro (a que diz a hora). */
+      if (typeof v === 'string' && String(vistos[i][j]) !== v) return v;
+      var json = textoDuvidoso(f) && posicaoDoJson >= coluna ? crua[posicaoDoJson - coluna] : '';
+      return textoDaFormula(f, json ? campoDoConteudo(lerJson(json, null), nomes[coluna + j]) : undefined);
+    });
+  });
+}
+
+/* As colunas em que alguém escreve, em faixas: as de texto entre as leves, e
+   cada texto corrido que mora entre as pesadas (a nota do mestre, a descrição
+   do pacote). O que o sistema serializa começa com um marcador que a planilha
+   não converte. */
+function faixasDeTexto(definicao) {
+  var tipos = tiposPorPosicao(definicao), cab = cabecalho(definicao), n = quantasLeves(definicao), leves = [], faixas = [];
+  definicao.colunas.forEach(function (c, i) {
+    var x = { coluna: c, posicao: cab.posicoes[i] }, tipo = tipos[x.posicao];
+    if (tipo !== 'texto' && tipo !== 'simples') return;
+    if (i < n) leves.push(x);
+    else if (tipo === 'texto' && !/Json$|^(imagem|avatar|miniatura|armazenamento|resumo|gravacao)$/.test(c)) faixas.push([x]);
+  });
+  return leves.length ? [leves].concat(faixas) : faixas;
+}
+
+/* Cada texto que a planilha converteu nesta aba: { coluna, posicao, linha,
+   tipo: 'formulas'|'numeros'|'datas'|'logicos', formula }. E, com o tipo
+   'duvidas', cada texto que já é texto e pode ter vindo de uma fórmula que
+   não diz tudo (textoDuvidoso). Só lê. */
+function textosConvertidos(definicao) {
+  var folha = aba(definicao), n = ultimaLinha(folha) - 1, achados = [];
+  if (n < 1) return achados;
+  faixasDeTexto(definicao).forEach(function (colunas) {
+    var posicoes = colunas.map(function (x) { return x.posicao; }), de = Math.min.apply(null, posicoes), nc = Math.max.apply(null, posicoes) - de + 1;
+    var valores = lerFaixa(folha, 2, de, n, nc);
+    anotarLeitura(n * nc);
+    folha.getRange(2, de, n, nc).getFormulas().forEach(function (formulas, i) {
+      colunas.forEach(function (x) {
+        var f = formulas[x.posicao - de], v = valores[i][x.posicao - de];
+        var tipo = f ? 'formulas' : typeof v === 'number' ? 'numeros' : typeof v === 'boolean' ? 'logicos' : ehData(v) ? 'datas' : textoDuvidoso(v) ? 'duvidas' : '';
+        if (tipo) achados.push({ coluna: x.coluna, posicao: x.posicao, linha: i + 2, tipo: tipo, formula: f || (tipo === 'duvidas' ? v : '') });
+      });
+    });
+  });
+  return achados;
 }
 
 function ultimaLinha(folha) {
@@ -1070,6 +1585,9 @@ function lerFaixasEmLote(pedidos) {
   if (!S || e.servicoFalhou) return null;
 
   var faixas = pedidos.map(function (p) { return faixaA1(p.nome, p.linha, p.coluna, p.nl, p.nc); });
+  /* O lote lê a planilha por outro caminho e não enxerga o que esta execução
+     gravou e ainda está no buffer. */
+  if (e.porEnviar) { SpreadsheetApp.flush(); e.porEnviar = false; }
   var resposta;
   try {
     anotarChamada();
@@ -1165,7 +1683,9 @@ function colunasDeDataNoRecorte(definicao, cab, menor, maior) {
    lista: [{ definicao, tudo?, extras?: ['coluna', …] }]
      tudo     a varredura completa (lerTudo) em vez da leve
      extras   colunas fora das leves lidas inteiras na mesma viagem e
-              servidas depois por lerCelulas (a data da foto, por exemplo)
+              servidas depois por lerCelulas (a data da foto, por exemplo).
+              Os ids vêm outra vez, depois delas: é por eles que se sabe de
+              quem é cada valor
 
    Só entram abas cujo cabeçalho já está conhecido (na memória ou no
    cache): uma aba nova ou ausente segue pelo caminho de sempre. NÃO grava
@@ -1224,29 +1744,38 @@ function preCarregar(lista) {
       }
     }
 
-    (item.extras || []).forEach(function (coluna) {
-      var chaveColuna = definicao.nome + '#' + coluna;
-      if (e.colunas[chaveColuna]) return;
-      var p = cab.mapa[coluna];
-      if (!p) return;
-      pedidos.push({ nome: definicao.nome, linha: 2, coluna: p, nc: 1, colunasDeData: colunaDeData(coluna) ? [0] : [] });
-      destinos.push({ tipo: 'coluna', chave: chaveColuna });
+    var avulsas = (item.extras || []).filter(function (coluna) { return cab.mapa[coluna] && !e.colunas[definicao.nome + '#' + coluna]; });
+    avulsas.forEach(function (coluna) {
+      pedidos.push({ nome: definicao.nome, linha: 2, coluna: cab.mapa[coluna], nc: 1, colunasDeData: colunaDeData(coluna) ? [0] : [] });
+      destinos.push({ tipo: 'coluna', chave: definicao.nome + '#' + coluna });
     });
+    if (avulsas.length) {
+      pedidos.push({ nome: definicao.nome, linha: 2, coluna: cab.posicoes[definicao.colunas.indexOf(definicao.chave)], nc: 1 });
+      destinos.push({ tipo: 'chaves', de: avulsas.map(function (coluna) { return definicao.nome + '#' + coluna; }) });
+    }
   });
 
   if (!pedidos.length) return 0;
   var respostas = lerFaixasEmLote(pedidos);
   if (!respostas) return 0;
 
-  var guardadas = 0;
+  var guardadas = 0, avulsas = {};
+  function porLinha(valores) {
+    var saida = {};
+    valores.forEach(function (l, k) { saida[k + 2] = l[0]; });
+    return saida;
+  }
   destinos.forEach(function (d, i) {
     var valores = respostas[i];
     if (!valores) return; /* esta faixa não conferiu: fica para o caminho de sempre */
-    if (d.tipo === 'coluna') {
-      var porLinha = {};
-      valores.forEach(function (l, k) { porLinha[k + 2] = l[0]; });
-      e.colunas[d.chave] = porLinha;
-      guardadas++;
+    if (d.tipo === 'coluna') { avulsas[d.chave] = porLinha(valores); return; }
+    if (d.tipo === 'chaves') {
+      var ids = porLinha(valores);
+      d.de.forEach(function (chave) {
+        if (!avulsas[chave]) return;
+        e.colunas[chave] = { valores: avulsas[chave], chaves: ids };
+        guardadas++;
+      });
       return;
     }
     var colunas = d.definicao.colunas.slice(0, d.quantas);
@@ -1274,7 +1803,7 @@ function lerFaixaUnica(definicao, linha, coluna, nl, nc) {
     var r = lerFaixasEmLote([{ nome: definicao.nome, linha: linha, coluna: coluna, nl: nl, nc: nc, colunasDeData: datas }]);
     if (r && r[0]) return r[0];
   }
-  return lerFaixa(aba(definicao), linha, coluna, nl, nc);
+  return lerFaixaDaAba(definicao, linha, coluna, nl, nc);
 }
 
 /* O cabeçalho, se já se sabe — sem ler a planilha para descobrir. */
@@ -1312,13 +1841,24 @@ function propriedade(chave, padrao) {
 
 /* Escrever uma propriedade invalida a cópia desta execução. */
 function definirPropriedade(chave, valor) {
+  exec().gravou = true;
   PropertiesService.getScriptProperties().setProperty(chave, String(valor));
   exec().propriedades = null;
 }
 
 function apagarPropriedade(chave) {
+  exec().gravou = true;
   PropertiesService.getScriptProperties().deleteProperty(chave);
   exec().propriedades = null;
+}
+
+/* Uma propriedade só, como está AGORA, sem reler todas as outras. Uma
+   falha do serviço sobe: vazio quer dizer que ela não existe. */
+function propriedadeAgora(chave) {
+  var v = PropertiesService.getScriptProperties().getProperty(chave), e = exec();
+  v = v === null || v === undefined ? '' : String(v);
+  if (e.propriedades) e.propriedades[chave] = v;
+  return v;
 }
 
 /* Esquece a cópia desta execução: a próxima leitura é a de agora. Para
@@ -1354,16 +1894,35 @@ function planilha() {
    decidir o que o serviço cobra por dentro. O ganho seguro é o outro:
    tocar em MENOS abas por requisição. */
 function aba(definicao) {
-  var e = exec();
-  var guardada = e.folhas[definicao.nome];
-  if (guardada) return guardada;
+  if (!abaExiste(definicao)) throw new Error('A aba ' + definicao.nome + ' não existe. Rode setupRama().');
+  return exec().folhas[definicao.nome];
+}
 
+/* A aba existe? Diferente de um try em aba(): se a planilha não responder,
+   o erro sobe, em vez de parecer que ela não existe. */
+function abaExiste(definicao) {
+  var e = exec();
+  if (e.folhas[definicao.nome]) return true;
   anotarChamada();
   var folha = planilha().getSheetByName(definicao.nome);
-  if (!folha) throw new Error('A aba ' + definicao.nome + ' não existe. Rode setupRama().');
+  if (folha) e.folhas[definicao.nome] = folha;
+  /* Apagada à mão: o cabeçalho guardado ainda a daria por existente. */
+  else if (cabecalhosDoCache()) cacheApagar(chaveDosCabecalhos());
+  return !!folha;
+}
 
-  e.folhas[definicao.nome] = folha;
-  return folha;
+/* fn(), ou `sem` quando a aba ainda não foi criada (o setupRama desta versão
+   não rodou). Só isso: um erro de leitura sobe. Tomado por "a aba não existe",
+   ele faria quem pergunta concluir que não há nada gravado, e a gravação
+   seguinte começaria do zero por cima do que há. */
+function seAbaExistir(definicao, sem, fn) {
+  if (!cabecalhoConhecido(definicao) && !abaExiste(definicao)) return sem;
+  try {
+    return fn();
+  } catch (erro) {
+    if ((erro && erro.recusa) || abaExiste(definicao)) throw erro;
+    return sem;
+  }
 }
 
 /* O mapa nome→número da coluna, lido do cabeçalho de verdade.
@@ -1569,27 +2128,25 @@ function montarCabecalho(definicao, linhaLida) {
   return guardado;
 }
 
+/* Onde a coluna está, pelo nome ou, perdido o nome, pela posição declarada:
+   a mesma conta das leituras. 0: ilegível. */
+function posicaoDaColuna(definicao, nome) {
+  return cabecalho(definicao).posicoes[definicao.colunas.indexOf(nome)] || 0;
+}
+
 /* As colunas que voltam VAZIAS porque nem o nome nem a posição
    resolveram. Vazio quer dizer que a aba está legível.
 
    Não confundir com `recuperadas`: essas o cabeçalho perdeu, mas a
    posição declarada salvou, e o dado continua chegando inteiro. */
 function colunasIlegiveis(definicao) {
-  try {
-    return cabecalho(definicao).ilegiveis || [];
-  } catch (erro) {
-    return definicao.colunas.slice();
-  }
+  return seAbaExistir(definicao, definicao.colunas.slice(), function () { return cabecalho(definicao).ilegiveis || []; });
 }
 
 /* As colunas que o cabeçalho perdeu e a posição declarada salvou.
    Vale consertar com setupRama(), mas nada está quebrado. */
 function colunasRecuperadas(definicao) {
-  try {
-    return cabecalho(definicao).recuperadas || [];
-  } catch (erro) {
-    return [];
-  }
+  return seAbaExistir(definicao, [], function () { return cabecalho(definicao).recuperadas || []; });
 }
 
 /* Quantas colunas do começo da declaração são baratas. */
@@ -1602,6 +2159,83 @@ function quantasLeves(definicao) {
 /* =====================================================================
    LEITURA
    ===================================================================== */
+
+/* =====================================================================
+   O CONTEÚDO É DO REGISTRO QUE FOI PEDIDO
+   ---------------------------------------------------------------------
+   Achar a linha e ler o que há nela são dois momentos. Entre um e outro,
+   outra execução pode excluir um registro mais acima: as linhas sobem, e o
+   número guardado passa a ser o do registro de outra pessoa. O número da
+   linha diz onde procurar, e nunca quem está lá.
+
+   A REGRA
+     Quem lê conteúdo por número de linha lê também de quem a linha é, na
+     mesma faixa ou DEPOIS do conteúdo, e compara com o registro que tinha:
+     o id e as colunas que decidem o acesso. Uma linha só sobe. Então, se o
+     registro estava nela antes e está nela depois, estava nela no meio.
+     Conferir ANTES de ler o conteúdo não provaria nada.
+
+   QUANDO NÃO CONFERE
+     Nada sai. planilhaMudou() interrompe a ação inteira, e
+     refazendoSeMudou() a faz de novo com a permissão e as linhas de agora:
+     o registro que só mudou de lugar é achado onde está, o que foi excluído
+     não é achado, e o que deixou de ser desta pessoa é recusado.
+     Depois de três vezes, a resposta é `ocupado`, que o site já sabe tentar
+     de novo.
+
+   O QUE NÃO PASSA POR AQUI
+     A varredura (lerLeves, lerTudo) é uma faixa só, e por isso inteira. Os
+     blocos da ficha e do combate se conferem pelo conteúdo: dono, geração,
+     posição e SHA-256. Dentro da trava ninguém mais escreve.
+   ===================================================================== */
+
+var TENTATIVAS_DE_LEITURA = 3;
+
+function planilhaMudou(definicao) {
+  var erro = new Error('A aba ' + definicao.nome + ' mudou enquanto era lida.');
+  erro.recusa = 'ocupado';
+  erro.releitura = true;
+  return erro;
+}
+
+/* fn(), de novo quando a planilha mudou no meio da leitura. Só enquanto nada
+   foi gravado: repetir uma gravação não é ler de novo. Se ela já aconteceu, a
+   falha sobe como outra qualquer, sem o `ocupado` que diria que nada houve. */
+function refazendoSeMudou(fn) {
+  var gravouAntes = exec().gravou;
+  try {
+    for (var vez = 1; ; vez++) {
+      exec().gravou = false;
+      try {
+        return fn();
+      } catch (erro) {
+        if (!erro || !erro.releitura) throw erro;
+        if (exec().gravou) throw new Error(erro.message);
+        if (vez >= TENTATIVAS_DE_LEITURA) throw erro;
+        recomecarExecucao();
+      }
+    }
+  } finally {
+    if (gravouAntes) exec().gravou = true;
+  }
+}
+
+/* O ACESSO É DECIDIDO ANTES, E O CONTEÚDO PODE TER MUDADO DEPOIS
+   Uma imagem mora numa aba, e quem pode vê-la é decidido em outra. Entre as
+   duas, o mestre pode tirar o acesso E trocar a imagem: a decisão valia para
+   a imagem antiga, e a nova nunca foi mostrada a esta pessoa. Um conteúdo
+   gravado depois que esta leitura começou faz a ação recomeçar, com a
+   permissão de agora. Na segunda vez que a mesma versão aparece, a permissão
+   já foi lida depois dela, e ela sai. */
+function conferirMomento(definicao, registro) {
+  var e = exec();
+  if (!registro || e.presa || e.gravou) return registro;
+  if (!(instanteDe(String(registro.atualizadoEm || '')) > e.comecou)) return registro;
+  var versao = definicao.nome + '#' + registro[definicao.chave] + '#' + registro.atualizadoEm;
+  if (e.vistas[versao]) return registro;
+  e.vistas[versao] = true;
+  throw planilhaMudou(definicao);
+}
 
 /* =====================================================================
    DUAS GRAMÁTICAS NA MESMA ABA
@@ -1715,7 +2349,7 @@ function varrer(definicao, quantasColunas, rotulo) {
   });
   if (!menor) { e.varreduras[chaveDoCache] = []; return []; }
 
-  var valores = lerFaixa(folha, 2, menor, ultima - 1, maior - menor + 1);
+  var valores = lerFaixaDaAba(definicao, 2, menor, ultima - 1, maior - menor + 1);
   var leve = quantasColunas < definicao.colunas.length;
 
   var saida = valores.map(function (crua, i) {
@@ -1748,7 +2382,8 @@ function lerLeves(definicao) {
   return varrer(definicao, n, 'leves');
 }
 
-/* Uma linha, completa.
+/* Uma linha, completa, pelo número. Fora da trava ela pode já ser a de outro
+   registro: quem quer um registro chama acharPor, que confere.
 
    Lida uma vez por execução (v2.46): a segunda pergunta pela mesma linha
    — `ler_personagem` e `ler_foto` no mesmo lote, por exemplo — recebe
@@ -1785,7 +2420,11 @@ function lerLinha(definicao, numeroDaLinha) {
    mundo e a segunda arrasta as de uma linha só.
 
    Quando a coluna procurada não está entre as leves, não há atalho: cai
-   na varredura completa. */
+   na varredura completa.
+
+   A linha que volta é conferida: tem de ser a do registro que a varredura
+   achou. Se entre uma viagem e outra ele mudou de lugar, é procurado de
+   novo; se foi excluído, a segunda varredura não o acha, e é null. */
 function acharPor(definicao, coluna, valor) {
   var alvo = String(valor);
   if (!alvo) return null;
@@ -1803,14 +2442,126 @@ function acharPor(definicao, coluna, valor) {
     return null;
   }
 
-  var leves = lerLeves(definicao);
-  for (var j = 0; j < leves.length; j++) {
-    if (String(leves[j][coluna]) === alvo) return lerLinha(definicao, leves[j]._linha);
+  for (var vez = 1; ; vez++) {
+    var leves = lerLeves(definicao), leve = null;
+    for (var j = 0; j < leves.length && !leve; j++) {
+      if (String(leves[j][coluna]) === alvo) leve = leves[j];
+    }
+    if (!leve) return null;
+
+    var registro = null;
+    try {
+      registro = lerLinha(definicao, leve._linha);
+    } catch (erro) {
+      if (!erro.releitura) throw erro;
+    }
+    if (registro && String(registro[coluna]) === alvo &&
+        (!definicao.chave || String(registro[definicao.chave]) === String(leve[definicao.chave]))) return registro;
+    if (vez >= TENTATIVAS_DE_LEITURA) throw planilhaMudou(definicao);
+    anotar('releituras');
+    invalidar(definicao);
   }
-  return null;
 }
 
-/* Lê UMA coluna pesada para um punhado de linhas conhecidas.
+/* A linha de uma aba de imagens, inteira, com a imagem que se pode mostrar
+   agora: ver conferirMomento. */
+function acharImagem(definicao, coluna, valor) {
+  return conferirMomento(definicao, acharPor(definicao, coluna, valor));
+}
+
+/* AS MESAS DOS SISTEMAS: uma linha por campanha, numa aba de cada um
+   Sem a aba (setupRama desta versão ainda não rodou), não há mesa. Uma falha
+   de leitura sobe: tomada por "não há mesa", a gravação seguinte poria uma
+   vazia no lugar do jogo que já existe. */
+function mesaDaCampanha(definicao, campanhaId) {
+  return seAbaExistir(definicao, null, function () { return acharPor(definicao, 'campanhaId', String(campanhaId)); });
+}
+/* A mesma linha, só com as colunas leves. */
+function mesaLeveDaCampanha(definicao, campanhaId) {
+  return seAbaExistir(definicao, null, function () { return linhaLeve(definicao, 'campanhaId', String(campanhaId)); });
+}
+/* A chave que liga a mecânica nesta campanha. */
+function mesaLigada(definicao, campanhaId) {
+  var leve = mesaLeveDaCampanha(definicao, campanhaId);
+  return !!leve && (leve.ativo === true || String(leve.ativo) === 'true');
+}
+function faltaAba(definicao) {
+  return abaExiste(definicao) ? null : { ok: false, erro: 'instalacao_incompleta', detalhe: definicao.nome };
+}
+
+/* UMA AÇÃO DA MESA EM VÁRIAS PARTES
+   Ela pode alcançar várias fichas, e a mesa também: são gravações
+   separadas, e a execução pode acabar entre duas. Cada parte guarda o id da
+   ação. A que não é a última guarda também quais vinham depois, e a operação
+   que cada uma tinha por último: `parte:<id>|<quem>:<última>,…`, com o fim de
+   cada id. O pedido repetido sabe assim quem já recebeu e o que faltou.
+
+   Só faltou a parte que se vê sem a ação e ainda com a operação de antes. A que
+   saiu da campanha, ou cuja lista já deu a volta, não prova nada: a ação passa
+   por terminada, e ninguém recebe duas vezes. A marca vai na mesma gravação do
+   id. Cada lista guarda as das últimas ações: a que perdeu a dela também passa
+   por terminada. */
+var PARTE_DA_ACAO = 'parte:', MARCAS_POR_LISTA = 12;
+/* Nenhuma lista de operações é cortada antes disto. */
+var LISTA_SEM_CORTE = 80;
+function fimDoId(x) { return String(x).replace(/[:,|]/g, '').slice(-8); }
+/* `depois`: { quem: as operações que guarda }, das que ainda serão gravadas. */
+function marcarParte(operacoes, opId, depois) {
+  if (operacoes.indexOf(opId) < 0) operacoes.push(opId);
+  var vem = Object.keys(depois).map(function (k) {
+    var antes = depois[k].filter(function (x) { return x !== opId && String(x).indexOf(PARTE_DA_ACAO) !== 0; });
+    return fimDoId(k) + ':' + (antes.length ? fimDoId(antes[antes.length - 1]) : '');
+  });
+  if (vem.length) operacoes.push(PARTE_DA_ACAO + opId + '|' + vem.join(','));
+  operacoes.filter(function (x) { return String(x).indexOf(PARTE_DA_ACAO) === 0; }).slice(0, -MARCAS_POR_LISTA)
+    .forEach(function (x) { operacoes.splice(operacoes.indexOf(x), 1); });
+}
+/* `fichas`: { id: { ficha, antes } }, com `antes` do bloco do sistema. */
+function fichasQueMudaram(fichas, bloco) {
+  return Object.keys(fichas).filter(function (id) { return JSON.stringify(fichas[id].ficha[bloco]) !== fichas[id].antes; });
+}
+function operacoesDasFichas(fichas, ids, bloco) {
+  var saida = {};
+  ids.forEach(function (id) { saida[id] = fichas[id].ficha[bloco].operacoes; });
+  return saida;
+}
+/* `partes`: { quem: as operações que guarda }. `vale(quem)`: esta parte ainda
+   recebe — todas, na primeira vez; depois, só as que faltaram. */
+function andamentoDaAcao(opId, partes) {
+  var marca = PARTE_DA_ACAO + opId + '|', antes = {}, receberam = [], feita = false;
+  Object.keys(partes).forEach(function (k) {
+    if (partes[k].indexOf(opId) < 0) return;
+    receberam.push(k);
+    var minha = partes[k].filter(function (x) { return String(x).indexOf(marca) === 0; })[0];
+    if (!minha) { feita = true; return; }
+    minha.slice(marca.length).split(',').forEach(function (x) { var p = x.split(':'); antes[p[0]] = p[1] || ''; });
+  });
+  var faltam = Object.keys(partes).filter(function (k) {
+    var ultima = antes[fimDoId(k)];
+    if (ultima === undefined || receberam.indexOf(k) >= 0) return false;
+    return ultima ? partes[k].some(function (x) { return fimDoId(x) === ultima; }) : partes[k].length < LISTA_SEM_CORTE;
+  });
+  return {
+    feita: feita || (receberam.length > 0 && !faltam.length), receberam: receberam,
+    vale: function (k) { return !receberam.length || faltam.indexOf(k) >= 0; },
+  };
+}
+/* A ficha está na campanha e não se consegue ler: não é uma que saiu, e a ação
+   que a alcança não pode passar sem ela. */
+function acaoSemAFicha(registro, lido) {
+  if (lido.erro !== 'ficha_ilegivel') return lido;
+  return { ok: false, erro: lido.erro, motivo: 'A ficha de ' + String(registro.nome || 'um personagem').slice(0, 120) + ' não se montou por inteiro, e nada foi aplicado. Quem administra o R.A.M.A. pode recuperá-la.' };
+}
+/* Quando o que falta depende de dados que já foram rolados. */
+function acaoPelaMetade(nomes) {
+  return {
+    ok: false, erro: 'parou_no_meio',
+    motivo: 'Esta ação parou no meio: ' + nomes.join(', ').replace(/, ([^,]*)$/, ' e $1') + (nomes.length > 1 ? ' já receberam' : ' já recebeu') +
+      ' a parte dela, e o resto não entrou. Acerte à mão o que faltou.',
+  };
+}
+
+/* Lê colunas pesadas para um punhado de linhas conhecidas.
 
    Duas estratégias possíveis, e a escolha entre elas é a decisão mais
    delicada deste arquivo:
@@ -1870,109 +2621,213 @@ var PESO_DA_CHAMADA = 20;
 var PESO_DA_CHAMADA_PESADA = 3;
 var LIMITE_INDIVIDUAL = 25;
 
-/* `alvos` aceita números de linha ou os próprios registros devolvidos
-   por lerLeves(). Os registros são a forma preferida, porque só eles
-   dizem em que gramática a linha está — ver "Duas gramáticas na mesma
-   aba", acima. Numa aba alinhada os dois dão no mesmo. */
+/* `alvos` são os registros devolvidos por lerLeves(): só eles dizem de quem
+   é a linha e em que gramática ela está. Números de linha, só dentro da
+   trava, onde ninguém mais escreve. Devolve { linha: valor }. */
 function lerCelulas(definicao, alvos, coluna) {
+  return lerColunas(definicao, alvos, [coluna])[coluna];
+}
+
+/* O que decide quem pode ver uma linha, nas abas que têm estas colunas. */
+var COLUNAS_DE_ACESSO = ['ownerId', 'userId', 'autorUserId', 'campanhaId', 'personagemId', 'pacoteId',
+  'papel', 'visibilidade', 'visiveisJson', 'estado', 'codigoHash'];
+
+/* VÁRIAS COLUNAS DE UM PUNHADO DE LINHAS: { coluna: { linha: valor } }
+
+   Junto vem a identidade de cada linha: o id e as colunas de acesso (ver O
+   CONTEÚDO É DO REGISTRO QUE FOI PEDIDO). Se entre ela e o que se pede não há
+   uma coluna pesada que ninguém pediu, vai tudo numa faixa só: a linha é
+   inteira de um momento, e o registro recebe as colunas leves dele, para o
+   nome de uma versão não sair com o conteúdo de outra. Havendo, cada trecho é
+   uma faixa, e a do id é a última; com o serviço avançado, todas na mesma
+   viagem.
+
+   `junto`, para o que não pode sair de duas versões: 'pedidas' põe numa faixa
+   só as colunas pedidas; 'tudo', também a identidade. */
+/* Uma linha de cada aba, relida agora: [{ definicao, registro, inteira }].
+
+   É para decidir DENTRO da trava sobre o que já se achou fora dela, sem varrer
+   as abas de novo. Volta só com as colunas leves, a não ser que se peça a linha
+   inteira (precisa ser, na aba que tem coluna JSON: é ela que diz a ordem). A
+   linha que já não é a daquele registro volta null: quem pergunta procura de
+   novo. Com o serviço avançado, é uma viagem só. */
+function relerLinhas(pedidos) {
+  var pronto = pedidos.map(function (p) {
+    var cab = cabecalho(p.definicao), n = p.inteira ? p.definicao.colunas.length : quantasLeves(p.definicao);
+    var ultima = Math.max.apply(null, cab.posicoes.slice(0, n));
+    return { definicao: p.definicao, registro: p.registro, cab: cab, n: n, leve: n < p.definicao.colunas.length, nome: p.definicao.nome,
+      linha: p.registro._linha, coluna: 1, nl: 1, nc: ultima, colunasDeData: colunasDeDataNoRecorte(p.definicao, cab, 1, ultima) };
+  });
+  var lote = pronto.length > 1 ? lerFaixasEmLote(pronto) : null;
+  return pronto.map(function (p, i) {
+    var crua = lote && lote[i] ? lote[i][0] : null;
+    if (!crua) {
+      try { crua = lerFaixaUnica(p.definicao, p.linha, 1, 1, p.nc)[0]; } catch (erro) { if (!erro.releitura) throw erro; return null; }
+    }
+    var daLinha = posicoesParaLinha(p.definicao, p.cab, crua, 1);
+    var r = montarRegistro(p.definicao, p.definicao.colunas.slice(0, p.n), daLinha, 1, crua, p.linha, p.leve);
+    if (daLinha !== p.cab.posicoes) r._ordemDeclarada = true;
+    return String(r[p.definicao.chave]) === String(p.registro[p.definicao.chave]) ? r : null;
+  });
+}
+
+function lerColunas(definicao, alvos, colunas, junto) {
   var saida = {};
-  if (!alvos || !alvos.length) return saida;
+  colunas.forEach(function (c) { saida[c] = {}; });
 
-  /* A coluna inteira já veio na pré-carga em lote (v2.46): responde da
-     memória. Só vale para linhas na gramática de agora (uma linha de
-     ordem declarada lê outra posição, e segue pelo caminho de sempre). */
-  var pronta = exec().colunas[definicao.nome + '#' + coluna];
-  if (pronta) {
-    var restantes = [];
-    alvos.forEach(function (alvo) {
-      var numero = typeof alvo === 'number' ? alvo : alvo._linha;
-      if (!numero) return;
-      if (typeof alvo === 'object' && alvo._ordemDeclarada) { restantes.push(alvo); return; }
-      saida[numero] = pronta[numero] === undefined ? '' : pronta[numero];
-    });
-    anotar('celulasDaPreCarga', alvos.length - restantes.length);
-    if (!restantes.length) return saida;
-    alvos = restantes;
-  }
-
-  var cab = cabecalho(definicao);
-  var indice = definicao.colunas.indexOf(coluna);
-  var padrao = cab.mapa[coluna] || 0;
-
-  /* Pesada é a coluna DECLARADA como tal: imagem, conteúdo de bloco,
-     ficha antiga. Não basta "não estar entre as leves" — a data de uma
-     foto também não está, e ela é barata. */
-  var pesada = (definicao.pesadas || []).indexOf(coluna) >= 0;
-
-  /* Linhas de gramáticas diferentes ficam em colunas diferentes, então
-     cada grupo é lido por conta própria. Na esmagadora maioria das abas
-     existe um grupo só. */
-  var grupos = {};
-
-  alvos.forEach(function (alvo) {
-    var numero = typeof alvo === 'number' ? alvo : alvo._linha;
-    if (!numero) return;
-
-    var posicao = padrao;
-    if (typeof alvo === 'object' && alvo._ordemDeclarada && indice >= 0) posicao = indice + 1;
-    if (!posicao) return;
-
-    if (!grupos[posicao]) grupos[posicao] = [];
-    grupos[posicao].push(numero);
+  var restantes = daPreCarga(definicao, alvos || [], colunas, saida), grupos = [[], []];
+  /* Linhas de gramáticas diferentes têm as colunas em lugares diferentes.
+     Na esmagadora maioria das abas existe um grupo só. */
+  restantes.forEach(function (alvo) {
+    if (typeof alvo === 'number' ? alvo : alvo._linha) grupos[alvo._ordemDeclarada ? 1 : 0].push(alvo);
   });
-
-  Object.keys(grupos).forEach(function (posicao) {
-    lerBloco(definicao, grupos[posicao], Number(posicao), saida, pesada);
+  grupos.forEach(function (grupo, i) {
+    if (grupo.length) lerGrupoDeLinhas(definicao, grupo, colunas, i === 1, junto, saida);
   });
-
   return saida;
 }
 
-function lerBloco(definicao, linhas, posicao, saida, pesada) {
-  var folha = aba(definicao);
-  var ordenadas = linhas.slice().sort(function (a, b) { return a - b; });
-  var menor = ordenadas[0];
-  var maior = ordenadas[ordenadas.length - 1];
-  var vao = maior - menor + 1;
+/* Este alvo precisa provar de quem é? Lido dentro da trava, não. */
+function precisaConferir(definicao, alvo) {
+  var e = exec();
+  if (typeof alvo === 'number') {
+    if (e.presa) return false;
+    throw new Error('Leitura recusada em ' + definicao.nome + ': fora da trava, um número de linha não diz de quem ela é.');
+  }
+  return !!definicao.chave && alvo[definicao.chave] !== undefined && !(e.presa && alvo._geracao === e.geracao);
+}
 
-  var desperdicio = vao - ordenadas.length;
-  var viagensPoupadas = ordenadas.length - 1;
-  var peso = pesada ? PESO_DA_CHAMADA_PESADA : PESO_DA_CHAMADA;
+/* As colunas que a pré-carga em lote já trouxe inteiras (v2.46), com os ids
+   lidos depois delas. Só vale para linhas na gramática de agora. Devolve os
+   alvos que ainda é preciso ler. */
+function daPreCarga(definicao, alvos, colunas, saida) {
+  var prontas = colunas.map(function (c) { return exec().colunas[definicao.nome + '#' + c]; });
+  if (!prontas.every(Boolean)) return alvos;
 
-  var porFaixa = ordenadas.length > LIMITE_INDIVIDUAL ||
-                 desperdicio <= peso * viagensPoupadas;
+  var restantes = alvos.filter(function (alvo) {
+    if (alvo._ordemDeclarada) return true;
+    var linha = typeof alvo === 'number' ? alvo : alvo._linha, confere = precisaConferir(definicao, alvo);
+    if (!linha) return false;
+    prontas.forEach(function (p, i) {
+      if (confere && String(p.chaves[linha]) !== String(alvo[definicao.chave])) throw planilhaMudou(definicao);
+      saida[colunas[i]][linha] = p.valores[linha] === undefined ? '' : p.valores[linha];
+    });
+    return false;
+  });
+  anotar('celulasDaPreCarga', (alvos.length - restantes.length) * colunas.length);
+  return restantes;
+}
 
-  if (porFaixa) {
-    var bloco = lerFaixa(folha, menor, posicao, vao, 1);
-    ordenadas.forEach(function (l) { saida[l] = bloco[l - menor][0]; });
-    return;
+function ehData(v) { return Object.prototype.toString.call(v) === '[object Date]'; }
+
+function lerGrupoDeLinhas(definicao, alvos, colunas, declarada, junto, saida) {
+  var cab = cabecalho(definicao);
+  function posicaoLeve(nome) { var i = definicao.colunas.indexOf(nome); return declarada ? i + 1 : cab.posicoes[i]; }
+  function posicao(nome) { return declarada ? definicao.colunas.indexOf(nome) + 1 : cab.mapa[nome] || 0; }
+  function emOrdem(a, b) { return a - b; }
+  function semRepetir(v, i, lista) { return !i || v !== lista[i - 1]; }
+
+  var quero = colunas.filter(posicao);
+  if (!quero.length) return;
+
+  /* Pesada é a coluna DECLARADA como tal: imagem, conteúdo de bloco, ficha
+     antiga. Não basta "não estar entre as leves": a data de uma foto também
+     não está, e ela é barata. */
+  var pesadas = definicao.pesadas || [];
+  var leves = definicao.colunas.slice(0, quantasLeves(definicao)).filter(posicaoLeve);
+  var conferidos = alvos.filter(function (alvo) { return precisaConferir(definicao, alvo); });
+  /* A célula que já diz de quem é (`carimbo`) é conferida por quem a lê. */
+  var dizDeQuemE = quero.every(function (c) { return (definicao.carimbo || []).indexOf(c) >= 0; });
+  var identidade = !conferidos.length || dizDeQuemE ? [] : leves.filter(function (c) {
+    return conferidos[0][c] !== undefined && (c === definicao.chave || COLUNAS_DE_ACESSO.indexOf(c) >= 0);
+  });
+
+  /* Os trechos: colunas vizinhas numa faixa só. */
+  var posicoes = quero.map(posicao).concat(identidade.map(posicaoLeve)).sort(emOrdem).filter(semRepetir);
+  var noCaminho = pesadas.concat(definicao.json || []).map(posicao).filter(function (p) { return p && posicoes.indexOf(p) < 0; });
+  var pedidas = quero.map(posicao), trechos = [];
+  posicoes.forEach(function (p) {
+    var t = trechos[trechos.length - 1];
+    var juntas = !!t && (junto === 'tudo' || (junto === 'pedidas' && pedidas.indexOf(t.fim) >= 0 && pedidas.indexOf(p) >= 0));
+    if (!t || (!juntas && noCaminho.some(function (x) { return x > t.fim && x < p; }))) trechos.push({ inicio: p, fim: p, linhas: {} });
+    else t.fim = p;
+  });
+  var doId = identidade.length ? posicaoLeve(definicao.chave) : 0;
+  trechos.forEach(function (t) {
+    t.temId = doId >= t.inicio && doId <= t.fim ? 1 : 0;
+    t.pesado = pesadas.some(function (c) { return posicao(c) >= t.inicio && posicao(c) <= t.fim; });
+  });
+  trechos.sort(function (a, b) { return a.temId - b.temId || a.inicio - b.inicio; });
+
+  /* As linhas: da primeira à última, ou uma a uma. */
+  var linhas = alvos.map(function (alvo) { return typeof alvo === 'number' ? alvo : alvo._linha; }).sort(emOrdem).filter(semRepetir);
+  var vao = linhas[linhas.length - 1] - linhas[0] + 1, pedidos = [];
+  trechos.forEach(function (t) {
+    var peso = t.pesado ? PESO_DA_CHAMADA_PESADA : PESO_DA_CHAMADA;
+    if ((t.temId && !t.pesado && trechos.length > 1) || linhas.length > LIMITE_INDIVIDUAL ||
+        vao - linhas.length <= peso * (linhas.length - 1)) pedidos.push({ trecho: t, linha: linhas[0], nl: vao });
+    else linhas.forEach(function (l) { pedidos.push({ trecho: t, linha: l, nl: 1 }); });
+  });
+
+  lerPedidos(definicao, pedidos, posicaoLeve).forEach(function (matriz, i) {
+    matriz.forEach(function (crua, k) { pedidos[i].trecho.linhas[pedidos[i].linha + k] = crua; });
+  });
+  function celula(linha, p) {
+    var t = trechos.filter(function (x) { return p >= x.inicio && p <= x.fim; })[0];
+    return t.linhas[linha][p - t.inicio];
   }
 
-  /* Linhas espalhadas (v2.46): com o serviço avançado, todas numa viagem
-     só, sem arrastar as do meio. Sem ele, uma leitura por linha. */
-  var emLote = lerFaixasEmLote(ordenadas.map(function (l) {
-    return { nome: definicao.nome, linha: l, coluna: posicao, nl: 1, nc: 1 };
-  }));
-  if (emLote && emLote.every(function (m) { return !!m; })) {
-    ordenadas.forEach(function (l, i) { saida[l] = emLote[i][0][0]; });
-    return;
+  conferidos.forEach(function (registro) {
+    identidade.forEach(function (c) {
+      var agora = celula(registro._linha, posicaoLeve(c)), antes = registro[c];
+      if (c !== definicao.chave && (ehData(agora) || ehData(antes))) return;
+      if (String(agora) !== String(antes)) throw planilhaMudou(definicao);
+    });
+  });
+  if (identidade.length && trechos.length === 1) {
+    leves.forEach(function (c) {
+      var p = posicaoLeve(c);
+      if (p < trechos[0].inicio || p > trechos[0].fim) return;
+      conferidos.forEach(function (registro) {
+        var agora = celula(registro._linha, p);
+        if (registro[c] !== undefined && !ehData(agora) && !ehData(registro[c])) registro[c] = agora;
+      });
+    });
   }
 
-  ordenadas.forEach(function (l) {
-    saida[l] = lerFaixa(folha, l, posicao, 1, 1)[0][0];
+  quero.forEach(function (c) {
+    var p = posicao(c);
+    linhas.forEach(function (l) { saida[c][l] = celula(l, p); });
   });
 }
 
-/* Linhas COMPLETAS, por número, para um punhado de linhas conhecidas.
+/* As faixas, NESTA ordem: numa viagem com o serviço avançado, ou uma a uma. */
+function lerPedidos(definicao, pedidos, posicaoLeve) {
+  function largura(p) { return p.trecho.fim - p.trecho.inicio + 1; }
+  if (pedidos.length === 1) return [lerFaixaUnica(definicao, pedidos[0].linha, pedidos[0].trecho.inicio, pedidos[0].nl, largura(pedidos[0]))];
 
-   Números próximos viram uma faixa só — a mesma conta de lerBloco:
-   pular até PESO_DA_CHAMADA linhas no meio custa menos que uma viagem a
-   mais. Os blocos de uma geração nascem lado a lado, então ler uma
-   ficha em blocos costuma ser UMA chamada.
+  var datas = definicao.colunas.filter(colunaDeData).map(posicaoLeve);
+  var emLote = lerFaixasEmLote(pedidos.map(function (p) {
+    return {
+      nome: definicao.nome, linha: p.linha, coluna: p.trecho.inicio, nl: p.nl, nc: largura(p),
+      colunasDeData: datas.filter(function (d) { return d >= p.trecho.inicio && d <= p.trecho.fim; }).map(function (d) { return d - p.trecho.inicio; }),
+    };
+  }));
+  if (emLote && emLote.every(Boolean)) return emLote;
+  return pedidos.map(function (p) { return lerFaixaDaAba(definicao, p.linha, p.trecho.inicio, p.nl, largura(p)); });
+}
+
+/* Linhas COMPLETAS, por número. Quem chama confere, em cada uma, de quem ela
+   é: os blocos de uma ficha (montarGeracao) e as rolagens de uma campanha.
+
+   Números próximos viram uma faixa só: pular até PESO_DA_CHAMADA linhas no
+   meio custa menos que uma viagem a mais. Os blocos de uma geração nascem
+   lado a lado, então ler uma ficha em blocos costuma ser UMA chamada.
 
    Uma faixa que já não existe (a aba encolheu depois da varredura) não
    derruba a leitura: as linhas dela voltam ausentes, e quem pediu
-   percebe que a varredura envelheceu. */
+   percebe que a varredura envelheceu. Uma falha do serviço, sim: ela não
+   quer dizer que as linhas não existem. */
 function lerLinhas(definicao, numeros) {
   var visto = {};
   var unicos = [];
@@ -2006,7 +2861,6 @@ function lerLinhas(definicao, numeros) {
       colunasDeData: colunasDeDataNoRecorte(definicao, cab, 1, cab.largura) };
   })) : null;
 
-  var folha = null;
   var i = 0;
   var f = 0;
   while (i < unicos.length) {
@@ -2018,9 +2872,9 @@ function lerLinhas(definicao, numeros) {
     var valores = emLote && emLote[f] ? emLote[f] : null;
     if (!valores) {
       try {
-        valores = folha ? lerFaixa(folha, inicio, 1, fim - inicio + 1, cab.largura)
-                        : lerFaixaUnica(definicao, inicio, 1, fim - inicio + 1, cab.largura);
+        valores = lerFaixaUnica(definicao, inicio, 1, fim - inicio + 1, cab.largura);
       } catch (erro) {
+        if (!erro.releitura) throw erro;
         valores = [];
       }
     }
@@ -2059,7 +2913,7 @@ function lerColuna(definicao, coluna) {
 
   var mapa = {};
   if (posicao && ultima >= 2) {
-    var valores = lerFaixa(folha, 2, posicao, ultima - 1, 1);
+    var valores = lerFaixaDaAba(definicao, 2, posicao, ultima - 1, 1);
     for (var i = 0; i < valores.length; i++) {
       var v = String(valores[i][0]);
       if (v !== '' && mapa[v] === undefined) mapa[v] = i + 2;
@@ -2093,8 +2947,7 @@ function linhasPorValor(definicao, colunas) {
   var chaveDoCache = definicao.nome + '#por:' + nomes.join(',');
   if (e.varreduras[chaveDoCache]) return e.varreduras[chaveDoCache];
 
-  var mapaDeColunas = cabecalho(definicao).mapa;
-  var posicoes = nomes.map(function (c) { return mapaDeColunas[c] || 0; });
+  var posicoes = nomes.map(function (c) { return posicaoDaColuna(definicao, c); });
 
   var mapa = {};
   var folha = aba(definicao);
@@ -2109,7 +2962,7 @@ function linhasPorValor(definicao, colunas) {
   });
 
   if (menor && ultima >= 2) {
-    var valores = lerFaixa(folha, 2, menor, ultima - 1, maior - menor + 1);
+    var valores = lerFaixaDaAba(definicao, 2, menor, ultima - 1, maior - menor + 1);
     for (var i = 0; i < valores.length; i++) {
       var partes = [];
       var vazio = true;
@@ -2182,9 +3035,74 @@ function limparLinhas(definicao, inicio, quantas) {
     vazias.push(linha);
   }
 
-  gravarFaixa(aba(definicao), inicio, 1, vazias);
+  gravarFaixa(definicao, aba(definicao), inicio, 1, vazias, true);
   invalidar(definicao);
   return quantas;
+}
+
+/* Várias linhas vagas numa viagem só, estejam onde estiverem. É a exclusão
+   das abas do Homebrew: cinquenta criações espalhadas seriam cinquenta
+   deleteRow, e cada um deslocaria o que outra pessoa está lendo. A linha
+   vaga não aparece para ninguém, e ocuparLinhas() a usa de novo. Só DENTRO
+   da trava.
+
+   A aba que se lê em dois tempos (primeiro as colunas leves, depois o
+   conteúdo pelo número da linha) fica com a hora em `atualizadoEm`: quem
+   leu as leves antes da exclusão ainda pode vir buscar o conteúdo daquela
+   linha, e não pode encontrar nela a criação de outra pessoa. Por isso ela
+   só é ocupada depois de DESCANSO_DA_LINHA_MS, mais do que dura uma
+   execução do Apps Script. */
+var DESCANSO_DA_LINHA_MS = 35 * 60 * 1000;
+var FAIXAS_POR_VEZ = 250;
+
+/* Em que coluna fica essa hora: `atualizadoEm`, ou a que a aba declarar. */
+function colunaDaHora(definicao) { return definicao.hora || 'atualizadoEm'; }
+
+function emDoisTempos(definicao) { return quantasLeves(definicao) < definicao.colunas.length; }
+
+/* Números de linha em faixas seguidas, de cima para baixo, sem repetir. */
+function emFaixas(linhas) {
+  var visto = {}, faixas = [];
+  (linhas || []).map(Number).filter(function (n) {
+    if (!(n >= 2) || visto[n]) return false;
+    return (visto[n] = true);
+  }).sort(function (a, b) { return a - b; }).forEach(function (n) {
+    var f = faixas[faixas.length - 1];
+    if (f && f.fim === n - 1) f.fim = n; else faixas.push({ inicio: n, fim: n });
+  });
+  return faixas;
+}
+
+/* Limpa as colunas `de` a `ate` (letras) de várias faixas, poucas viagens. */
+function limparFaixas(definicao, faixas, de, ate, hora) {
+  var folha = aba(definicao), agora = new Date().toISOString();
+  function lista(parte, a, b) { return folha.getRangeList(parte.map(function (f) { return a + f.inicio + ':' + b + f.fim; })); }
+  marcarGravacao();
+  for (var i = 0; i < faixas.length; i += FAIXAS_POR_VEZ) {
+    var parte = faixas.slice(i, i + FAIXAS_POR_VEZ);
+    anotarChamada();
+    lista(parte, de, ate).clearContent();
+    if (!hora) continue;
+    anotarChamada();
+    lista(parte, hora, hora).setValue(agora);
+  }
+  invalidar(definicao);
+}
+
+function esvaziarLinhas(definicao, linhas) {
+  var faixas = emFaixas(linhas);
+  if (!faixas.length) return 0;
+  var cab = cabecalho(definicao), posicao = cab.mapa[colunaDaHora(definicao)];
+  limparFaixas(definicao, faixas, 'A', letraDaColuna(cab.largura), emDoisTempos(definicao) && posicao ? letraDaColuna(posicao) : '');
+  return faixas.reduce(function (n, f) { return n + f.fim - f.inicio + 1; }, 0);
+}
+
+/* Uma coluna só, de várias linhas: soltar trinta fichas de uma campanha é uma
+   viagem, sem ler nem regravar ficha nenhuma. Só DENTRO da trava. */
+function esvaziarColuna(definicao, linhas, coluna) {
+  var faixas = emFaixas(linhas), posicao = posicaoDaColuna(definicao, coluna);
+  if (!faixas.length || !posicao) return;
+  limparFaixas(definicao, faixas, letraDaColuna(posicao), letraDaColuna(posicao), '');
 }
 
 /* =====================================================================
@@ -2225,10 +3143,18 @@ function linhaCrua(definicao, registro) {
   return crua;
 }
 
+/* Uma linha nova. Com a trava, ela vai para a primeira linha livre, que é
+   sabida: só assim o formato das células dela pode ser dito antes do texto.
+   Sem a trava, é o appendRow, que o Google serializa sozinho — o caminho da
+   auditoria (`foraDaTrava`), cujas colunas nunca começam com o que a pessoa
+   digitou. */
 function inserir(definicao, registro) {
+  if (exec().presa && !definicao.foraDaTrava) { inserirLinhas(definicao, [registro]); return; }
+
   var crua = linhaCrua(definicao, registro);
+  marcarGravacao();
   anotarEscrita(crua.length);
-  aba(definicao).appendRow(crua);
+  aba(definicao).appendRow(protegerTextos(definicao, 1, 1, [crua], true).valores[0]);
   invalidar(definicao);
 }
 
@@ -2260,26 +3186,87 @@ function inserirLinhas(definicao, registros) {
   var linhas = registros.map(function (r) { return linhaCrua(definicao, r); });
 
   try {
-    gravarFaixa(folha, inicio, 1, linhas);
+    gravarFaixa(definicao, folha, inicio, 1, linhas, true);
   } catch (erro) {
     var tamanhoDaGrade = grade(folha);
     if (necessario <= tamanhoDaGrade) throw erro;
     anotarChamada();
     folha.insertRowsAfter(tamanhoDaGrade, necessario - tamanhoDaGrade + FOLGA_DA_GRADE);
-    gravarFaixa(folha, inicio, 1, linhas);
+    gravarFaixa(definicao, folha, inicio, 1, linhas, true);
   }
 
   invalidar(definicao);
+  /* A última linha da aba é a que acabou de entrar: a próxima não pergunta. */
+  exec().ultimas[definicao.nome] = necessario;
   return inicio;
+}
+
+/* Põe registros nas linhas que uma exclusão deixou vagas e, acabando elas,
+   no fim: a aba não cresce para sempre com o que já foi excluído. Só DENTRO
+   da trava, que é onde a varredura leve é a de agora. */
+var FAIXAS_VAGAS_POR_VEZ = 10;
+
+/* Sem nada além da hora em que foi esvaziada. */
+function linhaEmBranco(definicao, r) {
+  var hora = colunaDaHora(definicao);
+  return Object.keys(r).every(function (k) { return k.charAt(0) === '_' || k === hora || r[k] === '' || r[k] === null; });
+}
+/* Os registros de uma aba pelo id, e se ela serve de prova: só numa aba com
+   registros, e nenhuma linha escrita sem id (sinal de que mexeram nela à mão),
+   um id que não está ali não existe. */
+function registrosDaAba(definicao) {
+  var linhas = cabecalho(definicao).mapa.id ? lerLeves(definicao) : [], r = { prova: linhas.length > 0, por: {} };
+  linhas.forEach(function (l) {
+    if (l.id) r.por[String(l.id)] = l;
+    else if (!linhaEmBranco(definicao, l)) r.prova = false;
+  });
+  return r;
+}
+function linhasVagas(definicao, quantas) {
+  var hora = colunaDaHora(definicao);
+  var vagas = lerLeves(definicao).filter(function (r) { return linhaEmBranco(definicao, r); });
+  if (!vagas.length || !emDoisTempos(definicao)) return vagas.filter(function (r) { return !r[hora]; });
+  /* Sem a hora, não foi esvaziarLinhas() quem a deixou assim. */
+  function descansou(quando) { return Date.now() - Date.parse(String(quando || '')) > DESCANSO_DA_LINHA_MS; }
+  if (vagas[0][hora] !== undefined) return vagas.filter(function (r) { return descansou(r[hora]); });
+
+  /* A hora fica fora das colunas leves. Quase sempre as primeiras vagas já
+     servem. Se alguma acabou de vagar, ela não pode esconder as outras: as
+     mais de cima são também as mais reusadas, e a aba cresceria uma linha por
+     exclusão. Aí a coluna é lida até a última vaga, numa chamada só. */
+  function livresEntre(linhas, numeros) {
+    var horas = lerCelulas(definicao, numeros, hora);
+    return linhas.filter(function (r) { return descansou(horas[r._linha]); });
+  }
+  var primeiras = vagas.slice(0, quantas), resto = vagas.slice(quantas);
+  var livres = livresEntre(primeiras, primeiras);
+  if (livres.length < primeiras.length && resto.length) {
+    var numeros = [];
+    for (var n = resto[0]._linha; n <= resto[resto.length - 1]._linha; n++) numeros.push(n);
+    livres = livres.concat(livresEntre(resto, numeros));
+  }
+  return livres;
+}
+
+function ocuparLinhas(definicao, registros) {
+  if (!registros || !registros.length) return;
+  var livres = linhasVagas(definicao, registros.length).map(function (r) { return r._linha; }), i = 0, feitos = 0;
+  for (var faixas = 0; i < livres.length && feitos < registros.length && faixas < FAIXAS_VAGAS_POR_VEZ; faixas++) {
+    var inicio = livres[i], quantas = 0;
+    while (livres[i] === inicio + quantas && feitos + quantas < registros.length) { quantas++; i++; }
+    gravarRegistros(definicao, inicio, registros.slice(feitos, feitos + quantas), true);
+    feitos += quantas;
+  }
+  if (feitos < registros.length) inserirLinhas(definicao, registros.slice(feitos));
 }
 
 /* Grava registros numa faixa que já se sabe qual é — e que quem chamou
    já conferiu. Só DENTRO da trava, e só sobre linhas em branco ou sobre
    as da geração que está sendo descartada. */
-function gravarRegistros(definicao, inicio, registros) {
+function gravarRegistros(definicao, inicio, registros, vagas) {
   if (!registros || !registros.length) return 0;
-  gravarFaixa(aba(definicao), inicio, 1,
-    registros.map(function (r) { return linhaCrua(definicao, r); }));
+  gravarFaixa(definicao, aba(definicao), inicio, 1,
+    registros.map(function (r) { return linhaCrua(definicao, r); }), vagas);
   invalidar(definicao);
   return inicio;
 }
@@ -2306,7 +3293,7 @@ function atualizarLinha(definicao, numeroDaLinha, registro) {
       ' não corresponde mais ao registro ' + registro[definicao.chave] + '.');
   }
 
-  gravarFaixa(aba(definicao), linha, 1, [linhaCrua(definicao, registro)]);
+  gravarFaixa(definicao, aba(definicao), linha, 1, [linhaCrua(definicao, registro)]);
   invalidar(definicao);
 }
 
@@ -2353,7 +3340,7 @@ function atualizarCampos(definicao, registro, campos) {
   var corrida = [pares[0]];
 
   function despejar() {
-    gravarFaixa(folha, linha, corrida[0].coluna, [corrida.map(function (par) { return par.valor; })]);
+    gravarFaixa(definicao, folha, linha, corrida[0].coluna, [corrida.map(function (par) { return par.valor; })]);
   }
 
   for (var i = 1; i < pares.length; i++) {
@@ -2369,6 +3356,41 @@ function atualizarCampos(definicao, registro, campos) {
   invalidar(definicao);
 }
 
+/* Grava algumas colunas de VÁRIAS linhas de uma aba leve, numa viagem por
+   corrida de colunas vizinhas. As linhas de outros registros que ficam no
+   meio da faixa recebem de volta, cru, o que já tinham, lido agora: só
+   DENTRO da trava. Uma linha só, ou linhas seguidas, nem precisam da
+   leitura. */
+function gravarCampos(definicao, registros, colunas) {
+  if (!registros.length) return;
+  if (registros.length === 1) { atualizarCampos(definicao, registros[0], colunas); return; }
+  var mapa = cabecalho(definicao).mapa, folha = aba(definicao), porLinha = {};
+  registros.forEach(function (r) {
+    var linha = conferirLinha(definicao, r._linha, r);
+    if (!linha) throw new Error('Gravação recusada: a linha de ' + definicao.nome + ' não corresponde mais ao registro ' + r[definicao.chave] + '.');
+    porLinha[linha] = r;
+  });
+  var linhas = Object.keys(porLinha).map(Number);
+  var primeira = Math.min.apply(null, linhas), quantas = Math.max.apply(null, linhas) - primeira + 1;
+  var corridas = [];
+  colunas.map(function (c) { return { nome: c, coluna: mapa[c] || 0 }; })
+    .filter(function (c) { return c.coluna > 0; })
+    .sort(function (a, b) { return a.coluna - b.coluna; })
+    .forEach(function (c) {
+      var ultima = corridas[corridas.length - 1];
+      if (ultima && ultima[ultima.length - 1].coluna + 1 === c.coluna) ultima.push(c); else corridas.push([c]);
+    });
+  corridas.forEach(function (corrida) {
+    var faixa = quantas === linhas.length ? [] : lerFaixa(folha, primeira, corrida[0].coluna, quantas, corrida.length);
+    for (var i = 0; i < quantas; i++) {
+      var r = porLinha[primeira + i];
+      if (r) faixa[i] = corrida.map(function (c) { var v = r[c.nome]; return v === undefined || v === null ? '' : v; });
+    }
+    gravarFaixa(definicao, folha, primeira, corrida[0].coluna, faixa);
+  });
+  invalidar(definicao);
+}
+
 function conferirLinha(definicao, numeroDaLinha, registro) {
   var e = exec();
   if (registro && registro._geracao === e.geracao) return numeroDaLinha;
@@ -2379,8 +3401,11 @@ function conferirLinha(definicao, numeroDaLinha, registro) {
   var posicao = cabecalho(definicao).mapa[chave] || 0;
   if (!posicao) return numeroDaLinha;
 
-  var atual = lerFaixa(aba(definicao), numeroDaLinha, posicao, 1, 1)[0][0];
-  if (String(atual) === String(registro[chave])) return numeroDaLinha;
+  try {
+    if (String(lerFaixaDaAba(definicao, numeroDaLinha, posicao, 1, 1)[0][0]) === String(registro[chave])) return numeroDaLinha;
+  } catch (erro) {
+    if (!erro.releitura) throw erro;
+  }
 
   /* A linha se mexeu. Procura de novo — e desta vez sem cache, porque o
      cache é justamente o que pode estar errado. */
@@ -2391,6 +3416,7 @@ function conferirLinha(definicao, numeroDaLinha, registro) {
 
 function apagarLinha(definicao, numeroDaLinha) {
   anotarChamada();
+  marcarGravacao();
   aba(definicao).deleteRow(numeroDaLinha);
   invalidar(definicao);
 }
@@ -2414,6 +3440,7 @@ function apagarLinhas(definicao, linhas) {
 
   /* O Google não deixa apagar TODAS as linhas não congeladas de uma
      aba. Uma linha em branco no fim garante que sempre sobre uma. */
+  marcarGravacao();
   var tamanhoDaGrade = grade(folha);
   if (tamanhoDaGrade - ordenadas.length < 2) {
     anotarChamada();
@@ -2487,22 +3514,26 @@ function apagarLinhas(definicao, linhas) {
 
 var ESPERA_TRAVA_MS = 25000;
 
-function comTrava(fn) {
+/* `espera` (ms) só para quem prefere seguir sem a trava a esperar por ela. */
+function comTrava(fn, espera) {
   var trava = LockService.getScriptLock();
 
   var pedida = Date.now();
-  var obtida = trava.tryLock(ESPERA_TRAVA_MS);
+  var obtida = trava.tryLock(espera || ESPERA_TRAVA_MS);
   anotar('msTrava', Date.now() - pedida);
   if (!obtida) return { ok: false, erro: 'ocupado' };
 
   esquecerVarreduras();
+  exec().presa = true;
 
   var entrou = Date.now();
   try {
     var resultado = fn();
     SpreadsheetApp.flush();
+    exec().porEnviar = false;
     return resultado;
   } finally {
+    exec().presa = false;
     anotar('msPresa', Date.now() - entrou);
     trava.releaseLock();
   }
@@ -2566,6 +3597,10 @@ function cacheLer(chave) {
 
 function cacheGravar(chave, valor, segundos) {
   try { cache().put(chave, valor, segundos); } catch (erro) { /* seguiu sem cache */ }
+}
+
+function cacheGravarVarios(valores, segundos) {
+  try { cache().putAll(valores, segundos); } catch (erro) { /* seguiu sem cache */ }
 }
 
 function cacheApagar(chave) {

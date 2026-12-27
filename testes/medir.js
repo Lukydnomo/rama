@@ -6,11 +6,16 @@
        deno run --allow-read testes/medir.js --comparar antes.json
        deno run --allow-read testes/medir.js --backend caminho/da/versao/antiga
        deno run --allow-read testes/medir.js --servico-avancado
+       deno run --allow-read testes/medir.js --grande
+       deno run --allow-read testes/medir.js --no-meio
 
    `--backend` aceita uma pasta relativa à raiz do projeto ou um caminho
    absoluto. `--servico-avancado` (v2.46) liga, no simulador, o serviço
    avançado do Sheets (batchGet): as leituras em lote. Sem a opção, é o
-   caminho padrão de uma implantação que não o habilitou.
+   caminho padrão de uma implantação que não o habilitou. `--grande` dá à
+   conta medida sessenta fichas, trezentas criações, trinta campanhas e uma
+   mesa com muitas notas e documentos. `--no-meio` mede também quanto a mais
+   custa uma leitura quando outra conta exclui algo no meio dela.
 
    Monta uma mesa de tamanho realista — 20 contas, fichas com foto,
    campanhas de tamanhos diferentes, histórico de rolagens — e conta o
@@ -56,7 +61,8 @@ function argumento(nome, padrao) {
 }
 
 const PASTA = argumento("--backend", "backend");
-const ARQUIVOS = ["Dados.gs", "Codigo.gs", "Campanhas.gs", "Sistemas.gs", "Ordem.gs", "Universal.gs"];
+const GRANDE = Deno.args.includes("--grande");
+const ARQUIVOS = ["Dados.gs", "Codigo.gs", "Campanhas.gs", "Sistemas.gs", "Ordem.gs", "Universal.gs", "HomebrewBiblioteca.gs", "HomebrewPacotes.gs"];
 
 const ambiente = instalarAmbiente(globalThis);
 
@@ -266,6 +272,32 @@ function medir(rotulo, conta, corpo, opcoes) {
   return r.dados;
 }
 
+/* A mesma leitura com OUTRA pessoa excluindo algo antes de cada ida à
+   planilha: quanto custa no pior ponto, e em quantos nada precisou ser
+   relido. As chamadas da outra pessoa ficam fora da conta. */
+const noMeio = [];
+function medirNoMeio(rotulo, conta, corpo, outra) {
+  const folhas = ambiente.planilha.folhas.map((f) => [f, f.linhas.map((l) => l.slice()), f.maxLinhas]);
+  const voltar = () => { ambiente.removerGanchos(); ambiente.novaExecucao(); ambiente.cache.clear(); folhas.forEach(([f, linhas, max]) => { f.linhas = linhas.map((l) => l.slice()); f.maxLinhas = max; }); };
+  const ler = () => { ambiente.contador.zerar(); const r = chamarMedindo(globalThis, Object.assign({ token: conta.token }, corpo)).dados; return { ok: r.ok, chamadas: ambiente.contador.chamadasSheets, bytes: ambiente.contador.bytesLidos }; };
+  voltar();
+  const paz = ler(), pontos = [];
+  for (let vez = 1; vez < 200; vez++) {
+    voltar(); let entrou = false;
+    ambiente.antesDe({ metodo: "getValues", vez }, () => {
+      entrou = true;
+      const minha = globalThis._EXEC, ate = ambiente.contador.instantaneo(); globalThis._EXEC = null;
+      const r = chamarMedindo(globalThis, Object.assign({ token: outra[0].token }, outra[1])).dados;
+      globalThis._EXEC = minha; Object.keys(ate).forEach((k) => { if (k !== "chamadasSheets") ambiente.contador[k] = ate[k]; });
+      if (!r.ok) throw new Error(outra[1].acao + " recusou: " + r.erro);
+    });
+    const r = ler(); if (!entrou) break; pontos.push(r);
+  }
+  voltar();
+  const pior = pontos.reduce((a, b) => (b.chamadas > a.chamadas ? b : a), pontos[0]);
+  noMeio.push({ rotulo, paz, pior, pontos: pontos.length, iguais: pontos.filter((p) => p.chamadas <= paz.chamadas).length, falhas: pontos.filter((p) => !p.ok).length });
+}
+
 escrever("\nMontando a mesa: " + CONTAS + " contas, " +
   (CONTAS * FICHAS_POR_CONTA + 1) + " fichas com foto, 3 campanhas, " +
   ROLAGENS + " rolagens…");
@@ -286,6 +318,29 @@ const fichaCompartilhada = jogador.personagens[1];
   if (l && l.ok) {
     mesa.como(jogador)({ acao: "salvar_compartilhamentos", personagemId: fichaCompartilhada, versao: l.dados.versao,
       acessos: [{ userId: editor.id, papel: "editor" }, { userId: leitor.id, papel: "leitor" }] });
+  }
+}
+
+/* Pede e exige: um cenário mal montado mediria uma recusa. */
+const certo = (conta, corpo) => {
+  const r = mesa.como(conta)(corpo);
+  if (!r || !r.ok) throw new Error(corpo.acao + " recusou ao montar: " + (r && r.erro));
+  return r;
+};
+let nOperacao = 0;
+const operacao = () => "op-medida-" + String(++nOperacao).padStart(6, "0");
+const idDePasta = (n) => "hb-" + String(n).padStart(8, "0") + "-0000-4000-8000-000000000000";
+
+if (GRANDE) {
+  for (let i = 0; i < 57; i++) {
+    const p = certo(jogador, { acao: "criar_personagem", dados: fichaDeTeste("Da conta grande #" + i) }).dados.id;
+    certo(jogador, { acao: "salvar_foto", personagemId: p, imagem: FOTO });
+    jogador.personagens.push(p);
+  }
+  for (let i = 0; i < 300; i++) certo(jogador, { acao: "salvar_homebrew", dados: { tipo: "item", nome: "Criação " + i, peso: 1, descricao: "y".repeat(300) } });
+  for (let i = 0; i < 27; i++) {
+    const c = certo(mestre, { acao: "criar_campanha", dados: { sistema: "ordem", nome: "Outra mesa " + i } }).dados.id;
+    certo(mestre, { acao: "salvar_participantes", campanhaId: c, membros: [{ userId: jogador.id, papel: "jogador" }] });
   }
 }
 
@@ -462,6 +517,84 @@ medir("recusa a ficha alheia", forasteiro, {
   acao: "ler_personagem", personagemId: jogador.personagens[0],
 });
 
+/* --------- textos, imagens, biblioteca e pastas (Rodada 9A) ---------
+   Montados só agora, para não mudar os números de cima. As linhas de duas
+   contas ficam alternadas nas abas, como numa instalação de verdade. */
+{
+  const n = GRANDE ? { notas: 60, documentos: 30, imagens: 20, comImagem: 40, pastas: 12 } : { notas: 6, documentos: 4, imagens: 4, comImagem: 6, pastas: 3 };
+  const GIF = "data:image/gif;base64," + "G".repeat(150000), MINI = "data:image/webp;base64," + "M".repeat(4000);
+  const [M0, M1] = mesa.campanhas, ficha = jogador.personagens[0], refs = [], notas = [], documentos = [];
+  if (COM_SERVICO) ambiente.servicoAvancado.desligar();
+
+  for (let i = 0; i < n.notas; i++) [M0, M1].forEach((c) => { const x = certo(mestre, { acao: "salvar_nota_mestre", campanhaId: c, dados: { titulo: "Nota " + i, pasta: "Sessões", conteudo: "Registro. ".repeat(200) } }).dados.id; if (c === M0) notas.push(x); });
+  for (let i = 0; i < n.documentos; i++) [M0, M1].forEach((c) => {
+    const x = certo(mestre, { acao: "salvar_documento", campanhaId: c, dados: { nome: "Documento " + i, descricao: "Um papel.", visiveis: [] } }).dados.id;
+    certo(mestre, { acao: "salvar_imagem_documento", campanhaId: c, documentoId: x, imagem: i === 1 ? GIF : FOTO });
+    if (c === M0) documentos.push(x);
+  });
+  for (let i = 0; i < n.imagens; i++) [jogador, editor].forEach((c) => { const ref = "ref-medida-" + String(i).padStart(3, "0"); certo(c, { acao: "salvar_imagem_personagem", personagemId: c.personagens[0], ref, tipo: "item", nome: "Item " + i, imagem: FOTO }); if (c === jogador) refs.push(ref); });
+  const criacoes = [];
+  for (let i = 0; i < n.comImagem; i++) [jogador, editor].forEach((c) => {
+    const x = certo(c, { acao: "salvar_homebrew", dados: { tipo: "item", nome: "Com imagem " + i, peso: 1, descricao: "z".repeat(300) } }).dados.id;
+    /* As últimas, uma em cada cinco, são GIFs: só eles passam de uma célula. */
+    certo(c, { acao: "salvar_imagem_criatura", criaturaId: x, imagem: i >= n.comImagem * 0.8 ? GIF : FOTO, miniatura: MINI }); if (c === jogador) criacoes.push(x);
+  });
+  const deFichas = [], daBiblioteca = [];
+  for (let i = 0; i < n.pastas; i++) {
+    deFichas.push(certo(jogador, { acao: "criar_pasta", nome: "Pasta " + i }).dados.id);
+    daBiblioteca.push(idDePasta(i)); certo(jogador, { acao: "organizar_homebrew", operacaoId: operacao(), pedido: { tipo: "criar_pasta", pasta: { id: idDePasta(i), nome: "Pasta " + i }, para: "" } });
+  }
+  jogador.personagens.forEach((p, i) => { if (i % 2) certo(jogador, { acao: "organizar_personagens", operacaoId: operacao(), pedido: { tipo: "mover", item: "c:" + p, de: null, para: deFichas[i % n.pastas] } }); });
+  if (COM_SERVICO) ambiente.servicoAvancado.ligar();
+
+  const fotos = jogador.personagens.slice(0, 40);
+  medir("listar_personagens (com pastas)", jogador, { acao: "listar_personagens" });
+  medir("ler_fotos (as da lista: " + fotos.length + ")", jogador, { acao: "ler_fotos", personagemIds: fotos });
+  medir("listar_imagens_personagem", jogador, { acao: "listar_imagens_personagem", personagemId: ficha });
+  medir("ler_imagens_personagem (" + refs.length + ")", jogador, { acao: "ler_imagens_personagem", personagemId: ficha, refs });
+  medir("ler_imagens_personagem (uma)", jogador, { acao: "ler_imagens_personagem", personagemId: ficha, refs: refs.slice(0, 1) });
+  medir("listar_notas_mestre (" + n.notas + ")", mestre, { acao: "listar_notas_mestre", campanhaId: M0 });
+  medir("ler_imagem_documento", mestre, { acao: "ler_imagem_documento", campanhaId: M0, documentoId: documentos[2] });
+  medir("ler_imagem_documento (GIF, várias células)", mestre, { acao: "ler_imagem_documento", campanhaId: M0, documentoId: documentos[1] });
+  medir("biblioteca_homebrew", jogador, { acao: "biblioteca_homebrew" });
+  medir("biblioteca_homebrew, cache vazio", jogador, { acao: "biblioteca_homebrew" }, { cacheVazio: true });
+  medir("biblioteca_homebrew (públicas)", jogador, { acao: "biblioteca_homebrew", area: "publicas" });
+  const comuns = criacoes.slice(0, Math.ceil(n.comImagem * 0.8));
+  medir("ler_miniaturas_homebrew (" + comuns.length + ")", jogador, { acao: "ler_miniaturas_homebrew", ids: comuns });
+  medir("ler_miniaturas_homebrew (" + criacoes.length + ", " + (criacoes.length - comuns.length) + " de GIFs)", jogador, { acao: "ler_miniaturas_homebrew", ids: criacoes });
+
+  medir("ler_homebrew", jogador, { acao: "ler_homebrew", homebrewId: criacoes[0] });
+
+  const nova = medir("salvar_homebrew (criar)", jogador, { acao: "salvar_homebrew", operacaoId: operacao(), tentativa: 1, dados: { tipo: "item", nome: "=Luz do Farol", peso: 1, descricao: "z".repeat(300) } });
+  medir("salvar_homebrew (editar)", jogador, { acao: "salvar_homebrew", operacaoId: operacao(), tentativa: 1, dados: { id: nova.dados.id, tipo: "item", nome: "0042", peso: 1, descricao: "z".repeat(300) } });
+  medir("criar_pasta (Personagens)", jogador, { acao: "criar_pasta", nome: "=Arquivo" });
+  medir("renomear_pasta (Personagens)", jogador, { acao: "renomear_pasta", pastaId: deFichas[0], nome: "0042" });
+  medir("mover um personagem para uma pasta", jogador, { acao: "organizar_personagens", operacaoId: operacao(), pedido: { tipo: "mover", item: "c:" + jogador.personagens[0], de: null, para: deFichas[1] } });
+  medir("biblioteca: mover " + criacoes.length + " criações", jogador, { acao: "organizar_homebrew", operacaoId: operacao(), pedido: { tipo: "mover", itens: criacoes.map((x) => "c:" + x), para: daBiblioteca[1] } });
+  medir("salvar_nota_mestre (editar)", mestre, { acao: "salvar_nota_mestre", campanhaId: M0, dados: { id: notas[1], titulo: "+2 de Defesa", pasta: "Sessões", conteudo: "- uma lista" } });
+  medir("salvar_documento (editar)", mestre, { acao: "salvar_documento", campanhaId: M0, dados: { id: documentos[2], nome: "001/2026", descricao: "Um papel.", visiveis: [] } });
+  medir("salvar_campanha", mestre, { acao: "salvar_campanha", campanhaId: M1, dados: { nome: "-1 de Penalidade", descricao: "x" } });
+  medir("salvar_perfil (nome)", jogador, { acao: "salvar_perfil", dados: { nome: "'Relíquias" } });
+
+  if (Deno.args.includes("--no-meio")) {
+    const daMesa = jogador.personagens[0], vizinha = mesa.contas[2], dele = vizinha.personagens[1];
+    const semAFicha = [vizinha, { acao: "excluir_personagem", personagemId: dele }], semAMesa = [mestre, { acao: "excluir_campanha", campanhaId: M0 }];
+    medirNoMeio("ler_foto", jogador, { acao: "ler_foto", personagemId: ficha }, semAFicha);
+    medirNoMeio("ler_fotos (" + fotos.length + ")", jogador, { acao: "ler_fotos", personagemIds: fotos }, semAFicha);
+    medirNoMeio("listar_personagens", jogador, { acao: "listar_personagens" }, semAFicha);
+    medirNoMeio("ler_personagem", jogador, { acao: "ler_personagem", personagemId: daMesa }, semAFicha);
+    medirNoMeio("ler_personagem (Editor, ficha compartilhada)", editor, { acao: "ler_personagem", personagemId: fichaCompartilhada }, semAFicha);
+    medirNoMeio("listar_personagens_campanha — 8 fichas", mestre, { acao: "listar_personagens_campanha", campanhaId: M0 }, semAFicha);
+    medirNoMeio("ler_imagens_personagem (" + refs.length + ")", editor, { acao: "ler_imagens_personagem", personagemId: editor.personagens[0], refs }, [jogador, { acao: "excluir_imagem_personagem", personagemId: ficha, ref: refs[0] }]);
+    medirNoMeio("listar_campanhas", mestre, { acao: "listar_campanhas" }, semAMesa);
+    medirNoMeio("ler_campanha", mestre, { acao: "ler_campanha", campanhaId: M1 }, semAMesa);
+    medirNoMeio("listar_notas_mestre", mestre, { acao: "listar_notas_mestre", campanhaId: M1 }, [mestre, { acao: "excluir_nota_mestre", campanhaId: M0, notaId: notas[0] }]);
+    medirNoMeio("ler_imagem_documento", mestre, { acao: "ler_imagem_documento", campanhaId: M0, documentoId: documentos[2] }, [mestre, { acao: "excluir_documento", campanhaId: M0, documentoId: documentos[0] }]);
+    medirNoMeio("biblioteca_homebrew", editor, { acao: "biblioteca_homebrew" }, [jogador, { acao: "excluir_homebrew", homebrewId: criacoes[0] }]);
+    medirNoMeio("ler_miniaturas_homebrew (" + comuns.length + ")", jogador, { acao: "ler_miniaturas_homebrew", ids: comuns.slice(1) }, [jogador, { acao: "excluir_homebrew", homebrewId: criacoes[0] }]);
+  }
+}
+
 /* =====================================================================
    RELATÓRIO
    ===================================================================== */
@@ -499,6 +632,14 @@ escrever("-".repeat(79));
 escrever(alinhar("TOTAL", 46) + direita(total, 9) + direita(kb(daPlanilha), 13));
 
 escrever("");
+if (noMeio.length) {
+  escrever(alinhar("com outra pessoa excluindo no meio", 46) + direita("em paz", 14) + direita("no pior ponto", 18) + direita("sem reler", 14));
+  escrever("-".repeat(92));
+  noMeio.forEach((r) => escrever(alinhar(r.rotulo, 46) + direita(r.paz.chamadas + " / " + kb(r.paz.bytes), 14) + direita(r.pior.chamadas + " / " + kb(r.pior.bytes), 18) +
+    direita(r.iguais + " de " + r.pontos, 14) + (r.falhas ? "   (" + r.falhas + " recusadas)" : "")));
+  escrever("");
+}
+
 escrever("chamadas   = viagens ao serviço do Sheets");
 escrever("da planilha = dados que atravessaram entre o Sheets e o script");
 escrever("resposta   = o que o navegador baixou");

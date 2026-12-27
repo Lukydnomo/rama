@@ -23,6 +23,8 @@
   function editor(opcoes) {
     var o = opcoes || {};
     var reg = o.registro || null;
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(o.aoSalvar, reg);
     var P = global.RAMAProgressao;
     var modelo = reg && reg.modelo && reg.modelo.def ? P.normalizarModelo(reg.modelo.def) : P.modeloVazio("Modelo de progressão");
     if (!reg && !modelo.eixos.length) modelo.eixos.push({ id: U.uuid(), nome: "Patamar", sigla: "PAT", inicial: 1, passo: 1, maximo: null, avanco: { manual: true, contadorId: "", limiarInicial: 0, limiarPasso: 0 }, etapas: [], repeticoes: [] });
@@ -43,11 +45,11 @@
         var r = { tipo: "progressao", nome: pronto.nome, descricao: pronto.descricao || "", sistema: "universal",
           modelo: { sistema: "universal", grupo: "estrutural", subtipo: "progressao", def: def } };
         if (reg && reg.id) r.id = reg.id; else r.visibilidade = "privado";
-        return global.RAMAApi.salvarHomebrew(r).then(async function (resp) {
+        return global.RAMAApi.salvarHomebrew(r, gravacao).then(async function (resp) {
           if (!resp.ok) { UI.avisoDeFalha(resp, "salvar o modelo de progressão"); return false; }
           if (imagem && imagem.salvarEm) await imagem.salvarEm((resp.dados && resp.dados.id) || (reg && reg.id));
-          UI.avisoOk(reg ? "Modelo atualizado. Cada ficha que o usa vê a versão nova em Procurar atualização." : "Modelo criado. Na ficha Universal, ligue Progressão em Configurar módulos e use Usar modelo da biblioteca.");
-          if (o.aoSalvar) o.aoSalvar();
+          UI.avisoOk(reg && !resp.outra ? "Modelo atualizado. Cada ficha que o usa vê a versão nova em Procurar atualização." : "Modelo criado. Na ficha Universal, ligue Progressão em Configurar módulos e use Usar modelo da biblioteca.");
+          if (o.aoSalvar) o.aoSalvar(resp.dados && resp.dados.id);
           return true;
         });
       },

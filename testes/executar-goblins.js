@@ -447,6 +447,26 @@ t.grupo("Progressão básica e Níveis Épicos");
   R.escolherOcupacaoEpica(n, "", false);
   t.igual("ninguém acreditou: explode de alegria", n.estado.situacao, "explodiuDeAlegria");
 }
+{
+  /* Sem uma ocupação válida, nada sai da mão nem muda na ficha. */
+  for (const [que, chave, espera] of [["sem ocupação", "", /ainda não tem ocupação/], ["ocupação inexistente", "alquimista-antigo", /não existe mais/], ["chave que o JavaScript conhece", "constructor", /não existe mais/]]) {
+    const g = goblin("gatuno"); g.ocupacao = chave; const s = R.normalizar(R.copiar(g)); let rolou = 0; const rolar = () => { rolou++; return 6; };
+    const antes = JSON.stringify(s), r = R.derrotouOponente(s, { oponente: "Guarda" }, rolar);
+    t.ok(que + ": recusa com orientação", r.ok === false && espera.test(r.motivo) && /[Ee]scolha/.test(r.motivo));
+    t.iguais("  sem consumir o dado nem mudar nada", [rolou, JSON.stringify(s) === antes], [0, true]);
+    const a = R.aplicarOperacao(s, "gb-prog-sem-ocupacao", (b) => R.derrotouOponente(b, {}, rolar));
+    t.iguais("  nem a operação fica como feita", [a.ok, rolou, JSON.stringify(s) === antes], [false, 0, true]);
+    t.iguais("  a escolha original continua guardada, ida e volta", [s.ocupacao, R.normalizar(JSON.parse(antes)).ocupacao], [chave, chave]);
+    t.ok("  a ficha se calcula, sem técnicas", R.tecnicasDe(s).length === 0 && !!R.calcular(s).atributos && !!R.resumoParaMesa(s) && /Escolha \(ou role\) a ocupação/.test(R.pendencias(s)[0]));
+    s.ocupacao = "gatuno"; s.criacao.equipamentoAplicado = true; const itens = s.itens.length;
+    t.ok("  concluir de novo, pela criação, não repete o equipamento", R.concluirCriacao(s, fila()).ok && s.itens.length === itens);
+    const v = R.derrotouOponente(s, {}, fila(6));
+    t.ok("  escolhida a ocupação, a mesma ficha progride", v.subiu && s.nivel === 2 && R.temTecnica(s, "ataqueFurtivo"));
+  }
+  const e = goblin("gatuno"); e.nivel = 4; e.epicas = [{ ocupacao: "alquimista-antigo", nivel: 2 }]; const n = R.normalizar(R.copiar(e)); let rolou = 0;
+  const r = R.derrotouOponente(n, {}, () => { rolou++; return 6; });
+  t.iguais("ocupação épica inexistente: recusa, e continua guardada", [r.ok, rolou, n.epicas], [false, 0, [{ ocupacao: "alquimista-antigo", nivel: 2 }]]);
+}
 
 t.grupo("Operações: uma vez por id, falha não deixa rastro");
 {

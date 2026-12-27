@@ -142,7 +142,25 @@
 .ficha-identidade { display: flex; flex-direction: column; gap: var(--e3); }
 .ficha-identidade__texto { min-width: 0; }
 /* O atalho para as abas só existe na tela estreita. */
-.ficha-ir-secoes { display: none; }
+.ficha-ir-secoes, .ficha-resumo-botao { display: none; }
+
+/* Recolher o resumo (ficha Universal): onde os painéis ficam EM CIMA das
+   abas. Na tela larga eles ficam ao lado e a preferência não muda nada.
+   Durante um tutorial tudo aparece: ele aponta para o que está ali. */
+@media (max-width: 900px) {
+  .ficha-atalhos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e1) var(--e2); margin-top: var(--e2); }
+  .ficha-atalhos > .r-botao { margin-top: 0; }
+  body:not(.com-tutorial) .ficha-resumo-botao { display: inline-flex; align-items: center; min-height: var(--alvo-toque); }
+  body:not(.com-tutorial) .ficha-geral--recolhida {
+    & > .pilha--larga, & .ficha-identidade__texto > .r-dados, & .ficha-ir-secoes { display: none; }
+    & .ficha-identidade { display: grid; grid-template-columns: calc(64px * var(--escala)) minmax(0, 1fr); gap: var(--e2) var(--e3); align-items: center; }
+    & .ficha-identidade > * { grid-row: 1; }
+    & .ficha-foto__trocar { display: none; }
+    & .ficha-identidade__texto { display: flex; flex-wrap: wrap; align-items: center; align-self: center; margin: 0; padding: 0; gap: var(--e1) var(--e2); }
+    & .ficha-identidade__texto > * { margin-top: 0; }
+    & .ficha-atalhos { margin-top: 0; }
+  }
+}
 
 .ficha-foto {
   position: relative;
@@ -246,8 +264,6 @@
   letter-spacing: var(--espaco-letra);
 }
 .atributo__caixa:active .atributo__dado { color: var(--cor-fundo); }
-
-.atributo__edicao { display: flex; flex-direction: column; gap: var(--e1); }
 
 /* v7.1: com fórmula, a caixa mostra o que ela rola ("1d20 + 3"), que
    pode ser maior que um dado; com erro, borda e texto de erro. */
@@ -388,31 +404,9 @@
 .pericia:active .pericia__bonus { color: var(--cor-fundo); }
 .pericia__bonus--zero { color: var(--cor-texto-3); font-weight: 400; }
 
-/* a perícia aberta em edição vira um bloco de formulário */
-.pericia-edicao {
-  display: flex;
-  flex-direction: column;
-  gap: var(--e2);
-  padding: var(--e3);
-  background: var(--fundo-superficie);
-  border: var(--borda) solid var(--cor-traco-fraca);
-}
-.pericia-edicao__linha {
-  display: grid;
-  gap: var(--e2);
-  grid-template-columns: 1fr 90px 90px auto;
-  align-items: end;
-}
-@media (max-width: 620px) {
-  .pericia-edicao__linha { grid-template-columns: 1fr 1fr; }
-}
 /* a perícia com fórmula que não fecha (v2.43): o botão avisa antes do clique */
 .pericia--erro { border-color: var(--cor-erro); }
 .pericia--erro .pericia__attr { color: var(--cor-erro); }
-
-/* a alça da ordem personalizada (v2.42), acima do formulário */
-.pericia-edicao__mover { display: flex; align-items: center; gap: var(--e2); min-width: 0; }
-.pericia-edicao__mover .t-mini { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* =====================================================================
    SUBPERÍCIAS E A ÁREA AVANÇADA DOS TESTES (universal)
@@ -431,9 +425,6 @@
 .pericia__sobre { min-width: var(--alvo-toque); height: auto; min-height: var(--alvo-toque); border: var(--borda) solid var(--cor-traco-fraca); }
 .pericia__sobre--auto { border-color: var(--cor-traco-forte); color: var(--cor-texto); }
 .pericia-descricao { white-space: pre-wrap; overflow-wrap: break-word; margin: 0; }
-
-.pericia-edicao__linha--sub { display: grid; gap: var(--e2); grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-.pericia-edicao__subs { display: flex; flex-direction: column; gap: var(--e2); padding-left: var(--e3); border-left: 3px solid var(--cor-traco-media); }
 
 .teste-inserir > summary, .teste-secao > summary { cursor: pointer; min-height: var(--alvo-toque); display: flex; align-items: center; flex-wrap: wrap; gap: var(--e2); }
 .teste-inserir > summary, .teste-secao > summary { list-style: none; }
@@ -491,6 +482,27 @@
   background: var(--fundo-superficie-2);
   border: var(--borda) solid var(--cor-traco-fraca);
 }
+/* Os botões do inventário ficam na linha do título enquanto couberem ali; os
+   que não couberem descem, e empurram os filtros em vez de cobri-los. */
+.inventario-painel { --inv-respiro: var(--e5); --inv-lado: var(--e4); }
+.inventario-painel > .r-painel__acoes {
+  position: static;
+  transform: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: fit-content;
+  max-width: calc(100% - var(--texto-mini) * 10 - var(--e2));
+  margin: calc(-14px - var(--inv-respiro)) calc(var(--e3) - var(--inv-lado)) calc(var(--inv-respiro) - 14px) auto;
+  /* só a primeira linha fica sobre o traço do painel */
+  background: linear-gradient(var(--cor-fundo), var(--cor-fundo)) no-repeat 0 0 / 100% 28px;
+}
+.inventario-painel > .r-painel__acoes > .r-botao { flex: 0 0 auto; white-space: nowrap; }
+:root[data-densidade="compacta"] .inventario-painel { --inv-respiro: var(--e4); --inv-lado: var(--e3); }
+@media (max-width: 560px) {
+  .inventario-painel { --inv-lado: var(--e3); }
+  .inventario-lista-recolhida > .inventario-painel { margin-top: var(--e3); }
+}
+
 .inventario__peso-valor {
   font-weight: 700;
   font-size: var(--texto-grande);
@@ -807,11 +819,6 @@ body.pagina-ficha .app-corpo {
   padding: var(--e2) var(--e3) var(--e3);
   border-top: var(--borda) solid var(--cor-traco-fraca);
 }
-
-/* Proteção: estado de uso à esquerda, o botão à direita, sem esticar. */
-.item-uso { align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.item-uso .r-botao { flex: 0 0 auto; }
-.item-uso__estado { min-width: 0; }
 
 /* A classe vai para a caixa externa quando existe faixa — é ela que
    carrega a borda. */
@@ -1689,10 +1696,6 @@ body.pagina-ficha .app-corpo {
   border-left-width: 4px;
 }
 .ordem-painel-condicoes--critico > .r-painel__titulo { color: var(--cor-aviso); }
-
-/* ---------- inventário: o que está em uso ---------- */
-
-.recolhivel--em-uso { box-shadow: inset 3px 0 0 var(--cor-paranormal); }
 
 /* ---------- perícias ---------- */
 
@@ -2588,6 +2591,21 @@ body.pagina-ficha--painel .ficha-topo__nome { font-size: var(--texto-medio); }
 .ordem-campo-edicao__linha { display: flex; flex-wrap: wrap; gap: var(--e1) var(--e2); align-items: center; }
 .ordem-campo-edicao__nome { flex: 1 1 10rem; min-width: 0; }
 .ordem-campo-edicao__config { display: flex; flex-wrap: wrap; gap: var(--e2); }
+/* Proficiências e resistências no modo Edição (Ordem). */
+.proficiencias-edicao { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--e1) var(--e4); margin: 0; padding: 0; list-style: none; }
+.proficiencias-edicao > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--e2); min-width: 0; }
+.proficiencias-edicao .r-marca { flex: 1 1 8rem; min-width: 0; overflow-wrap: break-word; }
+.proficiencias-edicao .r-marca > span { min-width: 0; }
+.resistencias-edicao { display: grid; gap: var(--e3); margin: 0; padding: 0; list-style: none; }
+.resistencia-edicao { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e2) var(--e3); padding-bottom: var(--e3); border-bottom: var(--borda) solid var(--cor-traco); }
+.resistencia-edicao__nome { flex: 1 0 100%; min-width: 0; overflow-wrap: break-word; }
+.resistencia-edicao__nota { flex: 1 0 100%; }
+.resistencia-edicao > .r-campo { flex: 1 1 5rem; min-width: 0; }
+.resistencia-edicao > .calculado { flex: 1 1 7rem; width: auto; min-height: var(--m20-controle, var(--alvo-toque)); padding-block: 0; align-content: center; }
+.linha-de-adicao { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e2) var(--e3); }
+.linha-de-adicao > .r-campo { flex: 1 1 9rem; min-width: 0; }
+.linha-de-adicao > .r-campo:has(> .r-selecao) { flex: 3 1 17rem; }
+
 .ordem-campo__opcao { display: flex; flex-direction: column; gap: 2px; flex: 1 1 9rem; min-width: 0; }
 .ordem-campo__opcao--larga { flex-basis: 100%; }
 

@@ -1,6 +1,6 @@
 # Pacotes de Homebrew — v9.6
 
-Na página **Homebrew**, além de **Minhas criações** e **Públicas**, há a aba
+Na página **Homebrew**, além de **Minha biblioteca**, **Favoritos** e **Públicas**, há a aba
 **Pacotes**: coleções que a conta monta com criações da própria biblioteca,
 para um sistema do registro (incluindo **Universal**), com nome, descrição e
 capa. Um pacote é para compartilhar com uma mesa e deixar cada pessoa
@@ -8,6 +8,9 @@ escolher o que copiar.
 
 Importar um pacote não registra suplemento oficial nem liga regra opcional
 em ficha nenhuma: só cria cópias na biblioteca de quem importa.
+
+Pacote não é pasta. As pastas da biblioteca são pessoais e não entram no pacote; favoritos (criações de outras contas) também não. Mover ou excluir uma pasta não
+muda um pacote: ele guarda a própria cópia de cada criação.
 
 ## Na tela
 
@@ -94,13 +97,18 @@ texto.
 - Dá para escolher **Importar tudo** ou só as marcadas. O que já está na
   biblioteca aparece como "Já na sua biblioteca".
 - **Resultado**: quantas foram copiadas, quantas já existiam, o que falhou
-  (com o motivo) e o atalho **Ver Minhas criações**.
+  (com o motivo) e o atalho **Ver na biblioteca**.
 - Um erro de conexão preserva a seleção, e o reenvio usa o mesmo opId.
 - **Cópia**: ids novos e campos nativos preservados (blocos de sistema,
   efeitos, versões). A imagem da criatura vai junto, copiada da entrada.
 - **Recibos** (`PACOTES_HOMEBREW_IMPORTACOES`): reconhecem reenvio e cópia
   já feita, sem tocar nas edições de quem importou. Se a pessoa apagar a
-  cópia, a entrada pode vir de novo.
+  cópia, a entrada pode vir de novo, com outra importação. O mesmo envio
+  chegando outra vez não a traz de volta: ela volta em `falhas`, e as outras
+  ficam como estão.
+- **Interrompida no meio**: o recibo é gravado antes da imagem e da cópia, e o
+  id da cópia é calculado do envio e da entrada. Reenviar completa o que
+  faltou, sem duplicar nem deixar imagem sem dono.
 - **Mesma revisão**: a importação leva o `rev` da prévia. Se o dono mudou o
   pacote, a resposta é `pacote_mudou` e nada é copiado; a tela recarrega e
   pede para revisar o conteúdo novo.
@@ -117,6 +125,10 @@ criação original**.
 Nome, descrição, capa e visibilidade mudam sem recriar o conteúdo. Excluir o
 pacote avisa que as cópias já importadas continuam com quem importou.
 
+**Excluído em outra tela** (entrega em desenvolvimento): excluir de novo diz “Este pacote já não está entre os seus.”; salvar um editor
+que ficou aberto, “Este pacote foi excluído em outra tela. As criações originais continuam na sua biblioteca.”, e nada é gravado.
+Se a criação do pacote ficou sem resposta e ele foi excluído depois, o editor diz isso, e salvar mais uma vez cria outro.
+
 ## Servidor (`backend/HomebrewPacotes.gs`)
 
 ### Rotas
@@ -131,7 +143,7 @@ Todas exigem sessão.
 | `ler_capas_pacotes {pacoteIds ≤ 24, codigo?}` | As capas que a conta alcança (a mesma conferência do pacote). |
 | `salvar_pacote {pacoteId?, rev, opId, dados, conteudo?, capa?}` | Cria ou atualiza; detalhes abaixo. |
 | `codigo_pacote {pacoteId, tipo: gerar\|revogar}` | Só o dono. |
-| `excluir_pacote {pacoteId}` | Só o dono. Leva entradas, imagens, capa e recibos; as cópias importadas ficam. |
+| `excluir_pacote {pacoteId}` | Só o dono. Leva entradas, imagens, capa e recibos; as cópias importadas ficam. Repetir é seguro. |
 | `importar_pacote {pacoteId, codigo?, rev, opId, entradas ≤ 40}` | Copia as entradas pedidas para a biblioteca de quem pede. |
 
 ### `salvar_pacote`
@@ -142,9 +154,21 @@ Todas exigem sessão.
 - O conteúdo inteiro é conferido antes de gravar qualquer coisa.
 - `estado: "montando"` durante a troca das entradas. Uma execução que cai
   no meio não deixa um pacote válido para mais ninguém: o dono vê
-  "Incompleto — salve de novo".
+  "Incompleto — salve de novo". Uma **criação** que parou assim é refeita por inteiro
+  pelo mesmo pedido, sem deixar imagem nem entrada sobrando.
 - `rev` errada responde `conflito`. O mesmo opId responde `repetida`
-  (`opsJson`, ou `opCriacao` na criação).
+  (`opsJson`, ou `opCriacao` na criação). Criar um pacote que já foi excluído,
+  com o mesmo opId, responde `nao_encontrado` (detalhe `pacote_excluido`): ele
+  não volta, nem público nem privado.
+
+### `excluir_pacote`
+
+Uma célula decide: `estado` passa a `excluindo`, e daí em diante o pacote não existe para ninguém, nem para o dono. O resto é
+limpeza: imagens de importações que pararam, entradas, imagens, capa, recibos e, por último, a linha do pacote. Se a execução parar, a
+próxima vez em que o dono listar, salvar, importar, excluir ou mexer no código de um pacote termina; se essa também parar, a seguinte. Uma
+leitura que falha para a limpeza onde está, sem tirar nada. Só sai o que cita aquele pacote. O espaço temporário é, no máximo, o do próprio pacote.
+
+As linhas são esvaziadas e nunca deslocadas: quem estava lendo outro pacote não recebe o conteúdo do vizinho.
 
 ### Limites
 

@@ -65,15 +65,8 @@ function roladorDeVampiro(faces) {
   return (n % f) + 1;
 }
 
-function vampiroTemCronica(campanhaId) {
-  try { return lerLeves(ABAS.CAMPANHA_VAMPIRO).some(function (r) { return String(r.campanhaId) === String(campanhaId); }); }
-  catch (erro) { return false; }
-}
-
-function registroDaCronica(campanhaId) {
-  try { return acharPor(ABAS.CAMPANHA_VAMPIRO, 'campanhaId', String(campanhaId)); }
-  catch (erro) { return null; }
-}
+function vampiroTemCronica(campanhaId) { return !!mesaLeveDaCampanha(ABAS.CAMPANHA_VAMPIRO, campanhaId); }
+function registroDaCronica(campanhaId) { return mesaDaCampanha(ABAS.CAMPANHA_VAMPIRO, campanhaId); }
 
 function estadoDaCronica(registro) {
   return RAMAVampiroCronica.normalizar(registro ? lerJson(registro.dadosJson, {}) : {});
@@ -135,8 +128,8 @@ function acaoSalvarVampiro(corpo, usuario) {
     if (!ctx.ok) return ctx;
     var foraDoSistema = exigirFerramenta(ctx, 'cronica');
     if (foraDoSistema) return foraDoSistema;
-    try { aba(ABAS.CAMPANHA_VAMPIRO); }
-    catch (erro) { return { ok: false, erro: 'instalacao_incompleta', detalhe: 'CAMPANHA_VAMPIRO' }; }
+    var falta = faltaAba(ABAS.CAMPANHA_VAMPIRO);
+    if (falta) return falta;
     var registro = registroDaCronica(ctx.campanha.id);
     var revAtual = registro ? Number(registro.rev) || 0 : 0;
     var feitas = registro ? (lerJson(registro.opsJson, []) || []) : [];
@@ -162,7 +155,7 @@ function fichasDeVampiro(campanhaId, ids) {
     var reg = acharPor(ABAS.PERSONAGENS, 'id', String(ids[i]));
     if (!reg || String(reg.campanhaId || '') !== String(campanhaId)) return { ok: false, erro: 'nao_encontrado' };
     var lido = lerFichaDoPersonagem(reg);
-    if (!lido.ok) return lido;
+    if (!lido.ok) return acaoSemAFicha(reg, lido);
     var ficha = comVinculoDaColuna(lido.ficha, reg);
     if (String(ficha.tipoFicha || '') !== 'vampiro') return { ok: false, erro: 'dados_invalidos', detalhe: 'nao_e_vampiro' };
     ficha.vampiro = RAMAVampiro.normalizar(ficha.vampiro);
@@ -176,11 +169,10 @@ function fichasDeVampiro(campanhaId, ids) {
    que repetir o pedido termina o que faltou sem aplicar de novo. */
 function gravarFichasDeVampiro(fichas, opId, campanhaId) {
   var quando = new Date().toISOString();
-  var gravadas = 0, ids = Object.keys(fichas);
+  var gravadas = 0, ids = fichasQueMudaram(fichas, 'vampiro');
   for (var i = 0; i < ids.length; i++) {
     var f = fichas[ids[i]];
-    if (JSON.stringify(f.ficha.vampiro) === f.antes) continue;
-    if (f.ficha.vampiro.operacoes.indexOf(opId) < 0) f.ficha.vampiro.operacoes.push(opId);
+    marcarParte(f.ficha.vampiro.operacoes, opId, operacoesDasFichas(fichas, ids.slice(i + 1), 'vampiro'));
     try { f.ficha.resumoVampiro = RAMAVampiro.resumoParaMesa(f.ficha.vampiro); } catch (erro) { /* o painel recalcula */ }
     f.ficha.atualizadoEm = quando;
     f.registro.atualizadoEm = quando;
@@ -231,22 +223,30 @@ function acaoVampiroOperar(corpo, usuario) {
 
     var carregadas = { ok: true, fichas: {} };
     if (tipo === 'momentos' || tipo === 'xp') {
-      ids.forEach(function (id) { var r = fichasDeVampiro(ctx.campanha.id, [id]); if (r.ok) carregadas.fichas[id] = r.fichas[id]; });
+      /* As de outros sistemas ficam de fora; a de Vampiro que não se consegue
+         ler, não: a ação espera por ela. */
+      for (var n = 0; n < ids.length; n++) {
+        var lida = fichasDeVampiro(ctx.campanha.id, [ids[n]]);
+        if (lida.ok) carregadas.fichas[ids[n]] = lida.fichas[ids[n]];
+        else if (lida.erro === 'ficha_ilegivel' && personagensDeVampiro(ctx.campanha.id).some(function (p) { return p.id === ids[n]; })) return lida;
+      }
     } else {
       carregadas = fichasDeVampiro(ctx.campanha.id, ids);
       if (!carregadas.ok) return carregadas;
     }
     var blocos = {};
     Object.keys(carregadas.fichas).forEach(function (id) { blocos[id] = carregadas.fichas[id].ficha.vampiro; });
-    /* Repetição: a operação já está em alguma ficha que ela toca. */
-    if (tipo !== 'momentos' && tipo !== 'xp' && Object.keys(blocos).some(function (id) { return blocos[id].operacoes.indexOf(opId) >= 0; })) {
-      return { ok: true, repetida: true, dados: { eventos: [] } };
-    }
+    /* Repetição: a que terminou não faz nada; a que parou no meio segue nas
+       fichas que faltam. */
+    var partes = {};
+    Object.keys(blocos).forEach(function (id) { partes[id] = blocos[id].operacoes; });
+    var andamento = andamentoDaAcao(opId, partes);
+    if (andamento.feita) return { ok: true, repetida: true, dados: { eventos: [] } };
 
     var eventos = [];
     function em(id, fn) {
       var o = blocos[id];
-      if (!o) return;
+      if (!o || !andamento.vale(id)) return;
       var r = RAMAVampiro.aplicarOperacao(o, opId, fn);
       if (r && r.eventos) eventos = eventos.concat(r.eventos.map(function (e) { return Object.assign({ personagem: id }, e); }));
       return r;

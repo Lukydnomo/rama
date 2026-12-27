@@ -6,7 +6,9 @@
    Pelo motor de Goblins (o mesmo do Apps Script): chave versionada,
    modificadores, equipamento só do catálogo, técnicas por nível com uso
    diário; o descritor com "+1 à escolha" (como o Supimpa) generalizado;
-   a cópia na ficha; biblioteca, arquivo, pacote e versão.
+   a cópia na ficha; biblioteca, arquivo, pacote e versão; e a técnica
+   concedida cuja definição não está na ficha nem no catálogo (com
+   --servico-avancado, com --site=<pasta> e --backend=<pasta>).
    ===================================================================== */
 
 globalThis.window = globalThis;
@@ -59,7 +61,7 @@ const fE = R.normalizar({ ocupacao: "mercenario", descritor: deEsc.chave, supimp
 t.iguais("descritor com escolha (como Supimpa): +1 no atributo escolhido", R.calcular(fE).atributos.vitalidade.valor, 3);
 t.ok("pendência genérica: sem o atributo escolhido, a ficha pede", R.pendencias(R.normalizar({ ocupacao: "mercenario", descritor: deEsc.chave, homebrew: { descritores: { [deEsc.chave]: deEsc } } })).some((p) => /Sortudo: escolha o atributo/.test(p)));
 t.ok("ocupação épica Homebrew também fica (cópia)", R.normalizar({ ocupacao: "mercenario", nivel: 3, epicas: [{ ocupacao: oc.chave, nivel: 1 }], homebrew: { ocupacoes: { [oc.chave]: oc } } }).epicas[0].ocupacao === oc.chave);
-t.ok("sem cópia e sem catálogo: some", R.normalizar({ ocupacao: "hbgo-zzzzzzzz-abcdef", descritor: "hbgd-zzzzzzzz-abcdef" }).ocupacao === "" && R.normalizar({ descritor: "hbgd-zzzzzzzz-abcdef" }).descritor === "");
+t.ok("sem cópia e sem catálogo: a ocupação não vale nada, mas a escolha fica guardada; o descritor também", (() => { const s = R.normalizar({ ocupacao: "hbgo-zzzzzzzz-abcdef" }); return s.ocupacao === "hbgo-zzzzzzzz-abcdef" && R.ocupacoesDe(s).length === 0 && R.nomeDaOcupacao(s) === ""; })() && (() => { const s = R.normalizar({ descritor: "hbgd-zzzzzzzz-abcdef" }); return s.descritor === "hbgd-zzzzzzzz-abcdef" && R.defDoDescritor(s.descritor) === null; })());
 t.ok("escolhida de uma lista da biblioteca: a normalização embute a cópia", (() => { const o2 = C.normalizarOcupacaoHomebrew(Object.assign(copia(ocB), { homebrewId: "d4d4d4d4" })); C.registrarOcupacaoHomebrew(o2); const f = R.normalizar({ ocupacao: o2.chave }); return f.homebrew && f.homebrew.ocupacoes[o2.chave]; })());
 t.ok("descritoresDisponiveis: os do livro e depois os Homebrew; os seis do livro intactos", C.descritoresDisponiveis().slice(0, 6).join() === C.DESCRITOR_D6.join() && C.DESCRITOR_D6.length === 6 && C.descritoresDisponiveis().indexOf(de.chave) >= 0);
 t.ok("resumo da Mesa", (R.resumoParaMesa(f1).ocupacaoNome || "") === "Vidreiro");
@@ -119,7 +121,7 @@ t.grupo("Magia e Técnica Homebrew no motor (v9.30)");
   const tc = C.normalizarTecnicaHomebrew(tcB);
   C.registrarTecnicaHomebrew(tc);
   const ot = R.normalizar(Object.assign(R.fichaVazia(), { ocupacao: "gatuno", descritor: "mediocre", tecnicasHb: [tc.chave, "hbgt-zzzzzzzz-abcdef"], homebrew: { tecnicas: { [tc.chave]: tc } } }));
-  t.ok("Técnica concedida: entra nas técnicas do goblin; sem cópia nem catálogo, sai", ot.tecnicasHb.length === 1 && R.tecnicasDe(ot).some((x) => x.chave === tc.chave && x.concedida));
+  t.ok("Técnica concedida: entra nas técnicas do goblin; sem cópia nem catálogo, a referência fica, sem valer", ot.tecnicasHb.length === 2 && R.tecnicasDe(ot).filter((x) => x.concedida).length === 1 && R.tecnicasDe(ot).some((x) => x.chave === tc.chave && x.concedida));
   const u1 = R.usarTecnica(ot, tc.chave, {}, null), u2 = R.usarTecnica(ot, tc.chave, {}, null);
   t.ok("  1 vez por dia: marca o uso e recusa a segunda", u1.ok && !u2.ok && R.usoDiario(ot, tc.chave));
   const oc2 = R.fichaVazia(); oc2.ocupacao = "gatuno"; oc2.descritor = "mediocre";
@@ -168,6 +170,90 @@ t.grupo("Opções das variantes: PokéPraga e Receita Homebrew (v9.33)");
   const gR = A.guardar("goblins", "estrutural", "receita", { nome: "Sopa de Vidro", descricao: "", valores: { hits: 1, i_cenoura: 1, i_brocolis: 2 } });
   t.ok("  e a Receita", gR.ok && H.deRegistro(Object.assign({}, gR.registro, { id: "a8a8a8a8-sintetico" })).def.chave === rc.chave);
   t.ok("prévias e pacote", /Raro \(captura 3 hits\)/.test(H.previaPraga(pp)[0]) && /1 Cenoura, 2 Brócolis/.test(H.previaReceita(rc)[0]) && G.RAMAPacotesHomebrew.TIPOS.some((x) => x.chave === "pokepraga"), JSON.stringify([H.previaPraga(pp), H.previaReceita(rc)]));
+}
+
+/* =====================================================================
+   A TÉCNICA CONCEDIDA CUJA DEFINIÇÃO NÃO ESTÁ AQUI
+   Salva pela página de verdade no servidor simulado (com
+   --servico-avancado, com o serviço avançado também).
+   ===================================================================== */
+{
+  const cen = await import("./biblioteca-cenario.js"), { bom, conta, novaMesa } = await import("./campanha-cenario.js"), { pagina, daTela } = await import("./biblioteca-cliente.js"), { clicar } = await import("./dom-minimo.js");
+  console.log = cen.escrever; /* o cenário cala o console do servidor */
+  const { A: ana, B: beto, linhasDe, restaurar, fotografar, PRONTO } = cen, respira = (ms) => new Promise((r) => setTimeout(r, ms || 20));
+  const caso = async (n, f) => { try { await f(); } catch (e) { t.ok(n, false, e.stack ? String(e.stack).slice(0, 400) : e); } };
+  const GOB = ["registros", "importar", "progressao", "capa-sistema"].concat(["catalogo", "dados", "regras", "mesa", "homebrew-goblins", "telas/goblins-comum", "telas/ficha-goblins"].map((x) => "goblins/" + x));
+  const abrir = async (F) => { const p = await pagina(F || beto, GOB, { telas: true }); p.C = p.G.RAMAGoblinsCatalogo; p.R = p.G.RAMAGoblins; p.H = p.G.RAMAGoblinsHomebrew; return p; };
+  restaurar(PRONTO);
+  let p = await abrir();
+  /* A que está na biblioteca de verdade (a chave vem do registro), e duas sem definição em lugar nenhum. */
+  const g0 = A.guardar("goblins", "habilidade", "tecnica", { nome: "Assobio de Vidro", descricao: "Quebra um copo à distância.", valores: { uso: "dia" } });
+  const idDe = cen.criar(beto, "Assobio de Vidro", g0.registro), reg = bom(beto({ acao: "listar_homebrew", escopo: "todos", tipos: ["habilidade"] })).dados.find((x) => x.id === idDe);
+  const vidro = p.H.deRegistro(reg).def, VIDRO = vidro.chave, SUMIDA = "hbgt-e5e5e5e5-abc123", OUTRA = "hbgt-f6f6f6f6-def456";
+  const viva = p.C.normalizarTecnicaHomebrew({ nome: "Grito de Lata", homebrewId: "d9d9d9d9-sintetico", texto: "Assusta gatos.", uso: "dia" }), VIVA = viva.chave;
+  const criar = (extra) => { const o = p.R.fichaVazia(); Object.assign(o, { ocupacao: "gatuno", descritor: "mediocre", equipamentoInicial: 0, caracteristicas: [{ id: "c", chave: "pintas" }] }); p.R.concluirCriacao(o, () => 1); return bom(beto({ acao: "criar_personagem", dados: Object.assign(p.F.criarFicha({ nome: "Zug", tipoFicha: "goblins" }), { goblins: Object.assign(o, copia(extra)) }) })).dados.id; };
+  const zug = criar({ tecnicasHb: [SUMIDA, VIVA, VIDRO, OUTRA], homebrew: { versao: 1, tecnicas: { [VIVA]: viva } }, marcas: { dia: { ["tecnica:" + VIDRO]: true }, batalha: {}, turno: {} } });
+  const controle = criar({ tecnicasHb: [VIVA], homebrew: { versao: 1, tecnicas: { [VIVA]: viva } } }), CENA = fotografar();
+  const gravado = (id) => bom(beto({ acao: "ler_personagem", personagemId: id || zug })).dados, bloco = (id) => gravado(id).goblins;
+  const lerNa = async (q, id) => { const r = await q.api.lerPersonagem(id || zug); return { rev: r.rev, ficha: q.F.normalizarFicha(r.dados) }; };
+  const gravar = async (q, l, id) => { const s = bom(await q.api.salvarPersonagem(id || zug, l.rev, l.ficha)); l.rev = s.rev; };
+  const TODAS = [SUMIDA, VIVA, VIDRO, OUTRA];
+
+  t.grupo("Técnica concedida sem definição · fica na ficha");
+  await caso("I", async () => {
+    for (let i = 0; i < 2; i++) { const q = await abrir(), l = await lerNa(q); l.ficha.nome = "Zug " + i; await gravar(q, l); }
+    t.iguais("I · mudar só o nome e salvar, duas vezes: todas continuam, na ordem", [gravado().nome, bloco().tecnicasHb], ["Zug 1", TODAS]);
+    t.iguais("  o uso do dia dela também, e nenhuma cópia é inventada", [bloco().marcas.dia["tecnica:" + VIDRO], Object.keys(bloco().homebrew.tecnicas)], [true, [VIVA]]);
+    const q = await abrir(), l = await lerNa(q, controle); l.ficha.nome = "Zig"; await gravar(q, l, controle); const de = await abrir(), o = (await lerNa(de, controle)).ficha.goblins;
+    t.ok("M · com a cópia na ficha, a biblioteca não faz falta: continua valendo", bloco(controle).tecnicasHb.join() === VIVA && de.R.usarTecnica(o, VIVA, {}, null).ok);
+  });
+  await caso("limite", async () => {
+    const q = await abrir(), n = (l) => q.R.normalizar(Object.assign(q.R.fichaVazia(), { tecnicasHb: l })).tecnicasHb, doze = Array.from({ length: 14 }, (_, i) => "hbgt-aaaaaaaa-" + (100 + i));
+    t.iguais("  o que não é referência de técnica continua saindo, a repetida também, e o limite é o de antes", [n([SUMIDA, SUMIDA, "gritoDeGuerra", "hbgt-", "<b>", null, OUTRA]), n(doze).length], [[SUMIDA, OUTRA], 12]);
+  });
+  await caso("J", async () => {
+    const q = await abrir(), o = (await lerNa(q)).ficha.goblins, sem = copia(o); sem.tecnicasHb = [VIVA]; const v = (x) => JSON.stringify([q.R.calcular(x).atributos, q.R.tecnicasDe(x).map((y) => y.chave), q.R.resumoParaMesa(x).usos]);
+    t.ok("J · nas contas e na mesa, é como se ela não estivesse", v(o) === v(sem) && q.R.tecnicasDe(o).filter((x) => x.concedida).map((x) => x.chave).join() === VIVA);
+    const u = [SUMIDA, OUTRA, VIDRO].map((k) => q.R.usarTecnica(o, k, {}, null)); t.ok("  usar uma delas é recusado e não marca nada; a que tem definição funciona", u.every((x) => !x.ok && /não tem essa técnica/.test(x.motivo)) && !q.R.usoDiario(o, SUMIDA) && q.R.usarTecnica(o, VIVA, {}, null).ok);
+  });
+  await caso("K", async () => {
+    const q = await abrir(), l = await lerNa(q), o = l.ficha.goblins; l.ficha.nome = "Antes da biblioteca"; await gravar(q, l); t.iguais("salvar antes de a biblioteca chegar não perde a referência", bloco().tecnicasHb, TODAS);
+    q.C.registrarTecnicaHomebrew(q.C.normalizarTecnicaHomebrew({ nome: "Assobio de Vidro", homebrewId: "b7b7b7b7-sintetico", texto: "Outra, com o mesmo nome.", uso: "dia" })); t.ok("  outra técnica com o mesmo nome não toma o lugar", !q.R.temTecnica(o, VIDRO) && q.R.tecnicasDe(o).filter((x) => x.concedida).length === 1);
+    await q.H.carregarBiblioteca(); t.ok("K · a definição volta com a biblioteca: vale de novo, sem conceder outra vez", q.R.temTecnica(o, VIDRO) && o.tecnicasHb.join() === TODAS.join());
+    const u = q.R.usarTecnica(o, VIDRO, {}, null); t.ok("  mas o uso gasto hoje continua gasto", !u.ok && /já foi usada hoje/.test(u.motivo));
+    q.R.novoDia ? q.R.novoDia(o, {}, () => 3) : (o.marcas.dia = {}); t.ok("  e no dia seguinte volta", q.R.usarTecnica(o, VIDRO, {}, null).ok);
+    q.R.aplicarOperacao(o, "op-gob-vidro", () => ({ ok: true, eventos: [] })); l.ficha.goblins = o; await gravar(q, l); t.ok("  a cópia dela passa a ir com a ficha", !!bloco().homebrew.tecnicas[VIDRO]);
+  });
+
+  t.grupo("Técnica concedida sem definição · na tela");
+  const montar = async (q, l, mais) => {
+    const corpo = q.G.document.body, ctx = Object.assign({ ficha: l.ficha, personagemId: zug, podeEditar: () => true, emEdicao: () => true, ehDono: () => true, nomeDaCampanha: () => "", campanhaId: () => "", alterou() { ctx.mudou = 1; }, atualizar: () => ctx.redesenhar(), redesenhar() { while (corpo.firstChild) corpo.removeChild(corpo.firstChild); corpo.appendChild(q.G.RAMASecaoGoblinsTecnicas.aba(ctx)); } }, mais); ctx.redesenhar(); await respira();
+    const painel = () => corpo.querySelectorAll(".r-painel").find((x) => /Técnicas concedidas pela mesa/.test(x.textContent)); ctx.itens = () => (painel() ? painel().querySelectorAll(".gob-tecnica") : []).map((n) => ({ n, diz: n.textContent, botoes: n.querySelectorAll("button") })); return ctx;
+  };
+  await caso("L", async () => {
+    restaurar(CENA); const q = await abrir(), l = await lerNa(q); q.rede.cortar.listar_homebrew = 99; const ctx = await montar(q, l), it = ctx.itens();
+    t.iguais("a seção mostra as quatro, na ordem; sem definição, só dá para tirar", it.map((x) => [/indisponível/.test(x.diz), x.botoes.map((b) => /^Tirar/.test(b.textContent) || (b.getAttribute("aria-label") || "").startsWith("Tirar") ? "tirar" : "usar").join()]), [[true, "tirar"], [false, "usar,tirar"], [true, "tirar"], [true, "tirar"]]);
+    clicar(it[0].botoes.pop()); await respira(); await gravar(q, l); const b = bloco();
+    t.iguais("L · tirar uma tira só ela", [b.tecnicasHb, Object.keys(b.homebrew.tecnicas), b.marcas.dia["tecnica:" + VIDRO]], [[VIVA, VIDRO, OUTRA], [VIVA], true]);
+    const r = await montar(q, await lerNa(q), { podeEditar: () => false, emEdicao: () => false }); t.iguais("  quem só lê vê as indisponíveis, sem botão nenhum", r.itens().map((x) => x.botoes.length), [0, 0, 0]);
+  });
+  await caso("biblioteca depois", async () => {
+    restaurar(CENA); const q = await abrir(), l = await lerNa(q); let solta; q.rede.depois.listar_homebrew = () => new Promise((r) => { solta = r; }); const ctx = await montar(q, l); await respira(40); const antes = ctx.itens()[2].diz; solta(); await respira(60); const depois = ctx.itens()[2];
+    t.iguais("a biblioteca chegando com a seção aberta: a dela aparece com nome, texto e o uso gasto; as outras esperam", [/indisponível/.test(antes), /^Assobio de Vidro/.test(depois.diz), /usada hoje/.test(depois.diz), ctx.itens().map((x) => /indisponível/.test(x.diz))], [true, true, true, [true, false, false, true]]);
+  });
+
+  t.grupo("Técnica concedida sem definição · arquivo e mesa");
+  await caso("N", async () => {
+    restaurar(CENA); const q = await abrir(), tela = await daTela("paginas/perfil", ["importarFicha"], { global: q.G, UI: q.G.RAMAUI, U: q.G.RAMAUtil, location: q.G.location }), arq = copia(q.G.RAMAValidacao.exportar("personagem", q.F.normalizarFicha(gravado()))), antes = new Set(linhasDe("PERSONAGENS").map((x) => x.id));
+    tela.importarFicha(); await respira(); const cx = q.G.document.body.querySelectorAll(".r-modal").pop().querySelector("textarea"); cx.value = JSON.stringify(arq); cx.dispatchEvent(new q.G.Event("input")); await respira(); await q.naJanela(/^Importar$/); await respira(40);
+    const nova = linhasDe("PERSONAGENS").find((x) => !antes.has(x.id)), b = bloco(nova.id), r = await abrir(); t.iguais("N · exportar e importar: as referências vêm, e só a que tem cópia vale", [b.tecnicasHb, r.R.tecnicasDe((await lerNa(r, nova.id)).ficha.goblins).filter((x) => x.concedida).map((x) => x.chave)], [TODAS, [VIVA]]);
+  });
+  await caso("O", async () => {
+    restaurar(CENA); const m = novaMesa(ana, "Covil", { sistema: "goblins" }); bom(ana({ acao: "salvar_participantes", campanhaId: m, membros: [conta(beto)] })); bom(beto({ acao: "vincular_personagem", campanhaId: m, personagemId: zug }));
+    globalThis.roladorDeGoblins = () => 6; bom(ana({ acao: "goblins_operar", campanhaId: m, opId: "op-gob-0000001", operacao: { tipo: "progressao", personagem: zug, oponente: "" } })); delete globalThis.roladorDeGoblins;
+    t.iguais("O · uma ação da mesa muda o nível e não tira nada", [bloco().nivel, bloco().tecnicasHb, bloco().marcas.dia["tecnica:" + VIDRO]], [2, TODAS, true]);
+  });
+  if (Deno.args.includes("--custo")) { restaurar(CENA); const q = await abrir(), l = await lerNa(q); l.ficha.nome = "Zug"; cen.ambiente.contador.zerar(); await gravar(q, l); const c = cen.ambiente.contador.instantaneo(); console.log("  salvar um goblin: " + (c.getValues + c.batchGet) + " leituras, " + (c.setValues + c.appendRow) + " gravações, " + c.chamadasSheets + " viagens"); }
 }
 
 console.log(`\n${FORTE}${passaram} ok${FIM}, ${falharam ? VERMELHO : ""}${falharam} falha(s)${FIM}.`);

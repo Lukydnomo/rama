@@ -289,13 +289,8 @@
 .o2-pista__marcas { color: var(--cor-texto-2); }
 .o2-tabela-rolagem { overflow-x: auto; max-width: 100%; }
 .o2-desafio { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e3); border: var(--borda) solid var(--cor-traco-media); min-width: 0; }
-.o2-desafio__problema { margin: 0; font-size: var(--texto-grande, 1.25rem); font-weight: 700; color: var(--cor-paranormal); }
-.o2-destaque { font-weight: 700; }
-.o2-destaque::before { content: "▶ "; }
-.o2-linha, .o2-anexo, .o2-tabela { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); min-width: 0; }
+.o2-linha, .o2-tabela { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); min-width: 0; }
 .o2-linha .r-campo { flex: 0 1 14rem; margin: 0; }
-.o2-nichos { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--e2); margin: 0; padding-left: var(--e5); }
-.o2-nichos li { overflow-wrap: break-word; }
 .o2-lab { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .o2-compendio { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--e3); }
 .o2-compendio__item { padding: var(--e2) var(--e3); border: var(--borda) solid var(--cor-traco-media); min-width: 0; }
@@ -584,3 +579,51 @@
 .o2-trilha-nivel--atual .o2-trilha-nivel__n, .o2-trilha-nivel--pendente .o2-trilha-nivel__n { color: var(--o2-acento); }
 .o2-trilha-nivel--futuro { color: var(--cor-texto-2); }
 .o2-mesa__evo-estado { margin: 0; }
+
+/* ------------------------------------------- Playtest Gamma
+   Cartões de escolha da criação rápida, compra inicial, pontos
+   temporários, carga e testes estendidos. */
+.o2-assist__opcoes--grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--e2); align-items: stretch; }
+.o2-assist__cartao { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; }
+.o2-assist__cartao p { margin: 0; }
+.o2-assist__sorteio { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); }
+.o2-assist__dados { display: flex; flex-wrap: wrap; gap: var(--e1) var(--e3); }
+.o2-assist__mini-dado { display: inline-flex; align-items: center; gap: var(--e1); }
+.o2-assist__mini-dado .o2-dado { --o2-tam: 1.5rem; }
+.o2-assist__sugestoes { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.o2-assist__relacao { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: var(--e2); }
+.o2-assist__relacao > .r-botao { margin-top: 1.4rem; }
+.o2-assist__comprados { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e1); }
+.o2-assist__comprados > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e1) var(--e2); border-bottom: 1px dotted var(--cor-traco-fraca); }
+.o2-assist__grupos { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.o2-assist__loja { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e1); max-height: 22rem; overflow-y: auto; }
+.o2-assist__produto { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--e1) var(--e2); padding: var(--e1) var(--e2); border: 1px solid var(--cor-traco-fraca); }
+.o2-aviso-mini { margin: 0; font-size: var(--texto-mini); color: var(--cor-aviso); }
+.o2-evo-previa { padding: var(--e2) var(--e3); border: var(--borda) dashed var(--o2-acento); }
+.o2-evo-aberta { display: flex; flex-direction: column; gap: var(--e1); padding: var(--e2) var(--e3); border: var(--borda) solid var(--o2-acento); }
+.o2-perfil-tag--vocacao { background: color-mix(in srgb, var(--o2-acento) 28%, var(--cor-superficie)); color: var(--cor-texto); }
+.o2-recurso__temp { font-size: var(--texto-mini); font-weight: 700; color: var(--o2-acento); }
+.o2-carga { display: flex; flex-wrap: wrap; gap: var(--e2) var(--e4); padding: var(--e2) var(--e3); border: var(--borda) solid var(--cor-traco-media); }
+.o2-carga__bloco { display: flex; flex-direction: column; gap: 2px; min-width: min(100%, 9rem); }
+.o2-item__estados { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.o2-item--acabou { opacity: 0.75; border-style: dashed; }
+.o2-item__edicao > summary { cursor: pointer; font-size: var(--texto-mini); }
+.o2-participante__zona { display: inline-flex; align-items: center; gap: var(--e1); }
+.o2-participante__zona .r-entrada { width: auto; min-width: 4rem; }
+.o2-progresso { display: block; width: 100%; height: 0.6rem; margin: var(--e1) 0; accent-color: var(--o2-acento, var(--cor-paranormal)); }
+.o2-relatorio__campo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e1); }
+.o2-relatorio__campo .r-campo { width: 100%; }
+@media (max-width: 760px) {
+  .o2-assist__relacao { grid-template-columns: minmax(0, 1fr) auto; }
+  .o2-assist__relacao > :first-child { grid-column: 1 / -1; }
+}
+/* O treino de um nível: duas colunas quando há largura. */
+.o2-evo-escolha .o2-assist__pericias, .r-modal .o2-assist__pericias--treino { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 0 var(--e4); }
+.o2-trilha-nivel .r-etiqueta { margin-left: var(--e2); }
+.o2-preset__retrato { width: 3.5rem; height: 3.5rem; object-fit: cover; }
+.o2-previa__retrato { width: 6rem; height: 6rem; object-fit: cover; }
+/* Efeitos e encontros guardados pelo Mestre, e as etapas na janela de edição. */
+.o2-preparado { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; padding: var(--e2) 0; border-top: var(--borda) solid var(--cor-traco-fraca); overflow-wrap: break-word; }
+/* Campos lado a lado com o topo alinhado, com ajuda em alguns e não em outros. */
+.o2-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: start; gap: var(--e3); }
+.o2-desafio__pergunta { margin: 0; white-space: pre-line; overflow-wrap: break-word; }

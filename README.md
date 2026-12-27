@@ -47,6 +47,7 @@ preferências de tela — nunca é tratado como banco.
     admin.css           o console administrativo, isolado das outras telas (vale nos dois estilos)
     perfil.css          o Perfil: cabeçalho compacto, navegação por seções, coleção de temas (v8.2)
     personagens.css     Personagens: as Pastas laterais do desktop (v8.3)
+    homebrew-biblioteca.css  a biblioteca de Homebrew: árvore, lista, grade, seleção e janelas
     (os suplementos — volumes, switches e a animação — estão em componentes.css, v6.1)
     (estas folhas SÃO o estilo Legacy: a aparência da v2.48.4, intocada)
     interface.css       o seletor de estilo do editor de temas (vale nos dois estilos)
@@ -82,7 +83,16 @@ preferências de tela — nunca é tratado como banco.
     organizar.js        o que muda de lugar ao reorganizar uma lista (filtro, pastas, grupos)
     sistemas.js         o registro central dos sistemas de RPG e das capacidades de cada um (v4.0)
     capa-sistema.js     a capa do sistema (volume de livro) ao lado do nome — qualquer sistema
-    personagens-organizacao.js  pasta aberta, busca, sistema e agrupamento da página Personagens
+    personagens-organizacao.js  Personagens: pasta aberta, busca, sistema e agrupamento
+    pastas-tela.js      Personagens: a tela das pastas
+    ordem-manual.js     a conta da ordem manual de Personagens (cópia em Codigo.gs)
+    gesto-icones.js     toque, toque longo, arraste e rolagem (Personagens e Homebrew)
+    personagens-icones.js  a tela inicial de Personagens no celular (modo Ícones)
+    homebrew-arvore.js  a conta da biblioteca de Homebrew: subpastas, ordem, mover, excluir (cópia no .gs)
+    homebrew-leve.js    a versão da criação que a lista usa (cópia no .gs)
+    homebrew-acervo.js  as criações e os favoritos carregados, e o que está indisponível
+    homebrew-organizador.js  a fila dos gestos, as consultas e a seleção
+    homebrew-biblioteca.js   a biblioteca na tela; com -itens, -arvore-tela, -gestos e -dialogos
     arrastar.js         o gesto de arrastar e soltar, o mesmo nas cinco abas
     criaturas.js        o modelo de criatura: universal e Ordem, sistema x origem, ocorrências
     criatura-painel.js  a ficha de criatura na tela (combate, aliados, biblioteca, Homebrew)
@@ -166,6 +176,8 @@ preferências de tela — nunca é tratado como banco.
     Codigo.gs           núcleo: sessão, permissões, personagens, compartilhamento, homebrew, perfil
     Campanhas.gs        núcleo: campanhas, sistema da campanha, rolagens, documentos, notas, combate
     Sistemas.gs         núcleo: o registro dos sistemas, a compatibilidade e as portas (v4.0)
+    HomebrewPacotes.gs  Homebrew: os Pacotes e os códigos de compartilhamento
+    HomebrewBiblioteca.gs  Homebrew: subpastas, favoritos e ações em conjunto (com cópias dos módulos do site)
     Ordem.gs            sistema Ordem Paranormal: recursos, condições, Hexatombe, Hacking, Perigos…
     Oblivio.gs          sistema Oblívio: a mesa da Testemunha e as operações entre fichas (cópia do motor)
     Vampiro.gs          sistema Vampiro: a crônica do Narrador e as operações entre fichas (cópia do motor)
@@ -174,9 +186,7 @@ preferências de tela — nunca é tratado como banco.
     Tormenta20.gs       sistema Tormenta20: a Mesa do Mestre e as operações entre fichas e ameaças (cópia do motor)
     Tormenta20Dados.gs  os catálogos de Tormenta20 (cópia de js/tormenta20/)
     Ordem2.gs           sistema Ordem Paranormal RPG II: a mesa, as operações com opId e as rolagens no servidor (cópia do motor)
-    Ordem2Pacotes.local.gs  (fora do git) o conteúdo do Mestre das missões de Ordem II: só no Apps Script
     Universal.gs        sistema Universal: atributos e status livres no painel da mesa
-    Cris.gs             leitura de ficha pública do CRIS (opcional)
     Feedback.gs         feedback entregue num canal do Discord (opcional)
     Admin.gs            console administrativo do site (opcional)
     appsscript.json     manifesto do projeto
@@ -284,24 +294,17 @@ modelo oficial imutável, as imagens de cada criatura e a exportação/importaç
 deno run --allow-read testes/executar-criaturas.js
 ```
 
-**Importação do CRIS** — 259 verificações, sem rede e sem gravar: link,
-texto seguro, expressões de dano, os retratos públicos do Jeff e da Gina
-guardados em `testes/fixtures/cris` (valores-alvo, itens, ataques, críticos,
-rituais, procedência, marco, evolução acima dele, exportar e importar sem perder
-vínculos), casos sintéticos (zeros, campos ausentes, NEX 99%, NEX &
-Experiência, Mundano e Sobrevivente, ataque sem item, dano composto, expressão
-fora do formato, conteúdo personalizado) e o assistente da v7.2: a Meko com tudo
-reconhecido ainda passa pela revisão por seção; uma associação automática
-corrigida devolve à revisão só o que mudou; a Vesper (ficha sintética) testa a
-arma renomeada sobre a Espada com o ataque vinculado, o ritual do Homebrew, o
-personalizado, Anotações e Não importar, os conflitos de tipo e círculo e o
-JSON exportado igual à prévia. O `testes/servidor-local.js` simula o CRIS com
-essas fichas (`/agente/TesteAssistenteV72` é a Vesper) e cria um Homebrew de
-teste para a conta `dona`, para conferir o assistente no navegador. A leitura no servidor está em
-`testes/cris-backend.js`, dentro de `executar-backend.js`:
+**Fichas importadas do CRIS** — o importador não existe mais; as fichas que ele
+criou, sim. Onze fichas fictícias já convertidas (`testes/fixtures/importadas`)
+são abertas, editadas, salvas, exportadas e reimportadas, e têm de dar os mesmos
+atributos, máximos, perícias, itens, rituais, poderes, ajustes, procedência e
+etapas de quando foram importadas. Também: evoluir acima do marco, refazer,
+trocar e desfazer etapas, e aquisições extras. A gravação no servidor e a ação
+`ler_ficha_cris`, que não existe mais, estão em `testes/importadas-backend.js`,
+dentro de `executar-backend.js`:
 
 ```bash
-deno run --allow-read testes/executar-cris.js
+deno run --allow-read testes/executar-fichas-importadas.js
 ```
 
 Cobrem expressões de dado válidas e inválidas, dado principal, perícia, dano,
@@ -466,7 +469,49 @@ tamanhos, respostas 200/204/429/4xx/5xx, rede, freio, repetição) está em
 
 ```bash
 deno run --allow-read testes/executar-feedback.js
+```
+
+**Console administrativo** — os comandos e a tela, sem navegador (o servidor está em
+`testes/admin-backend.js`, dentro de `executar-backend.js`); e a exclusão de uma conta, com
+três contas e algo de cada uma em toda aba: o que sai, o que fica, a execução encerrada em
+cada gravação e em cada leitura, pedidos que já estavam no caminho, quem lê enquanto ela
+sai e o que muda entre a pergunta e a confirmação. Uma aba nova sem destino declarado faz a suíte falhar. Aceita `--servico-avancado`:
+
+```bash
 deno run --allow-read testes/executar-admin.js
+deno run --allow-read testes/executar-conta-exclusao.js
+```
+
+**Textos e leituras simultâneas** — o que a planilha faria com cada texto, e de quem é a linha que
+se leu. A primeira grava nomes como “=Luz do Farol”, “0042” e “+2 de Defesa” em cada campo de texto,
+regrava, copia, importa, procura e encerra a operação no meio, com um simulador que converte o que não
+for protegido; troca textos de todo tipo na mesma célula; e confere os dados de antes, o diagnóstico, o
+conserto e o próprio `testarPlanilha()`. A segunda põe outra conta excluindo, trocando ou retirando
+acesso em cada ponto em que uma leitura vai à planilha. As duas aceitam `--servico-avancado`. O que só o
+Google responde está em `testarPlanilha()` ([`docs/DATABASE.md`](docs/DATABASE.md), “Conferir no Google
+de verdade”):
+
+```bash
+deno run --allow-read testes/executar-textos-planilha.js
+deno run --allow-read testes/executar-leituras-simultaneas.js
+```
+
+**Campanhas: excluir, gravar ao mesmo tempo e tentar de novo** — cinco conjuntos, com as telas e o
+servidor de verdade no simulador. Na ordem: uma campanha que passou por todos os sistemas é excluída,
+com a execução encerrada em cada gravação e a recuperação também, e as sobras das versões anteriores são
+contadas e recolhidas; cada gravação é atravessada por quem exclui, tira o acesso ou decide outra coisa, e
+as ações que mexem em várias fichas são encerradas entre elas; os avisos e as janelas da página, com o
+pedido que não chegou ou a resposta perdida; as mesas dos sistemas, do mesmo jeito; e as rolagens, os
+ajustes rápidos e o combate. Todas aceitam `--servico-avancado`, e `--backend=<pasta> --site=<pasta>` para
+rodar contra outra cópia do código:
+
+```bash
+deno run --allow-read testes/executar-campanha-exclusao.js
+deno run --allow-read testes/executar-campanha-simultaneas.js
+deno run --allow-read testes/executar-campanha-avisos.js
+deno run --allow-read testes/executar-campanha-mesas.js
+deno run --allow-read testes/executar-campanha-filas.js
+deno run --allow-read testes/executar-avisos-pilha.js
 ```
 
 **Oblívio** — 494 verificações do motor, sem navegador e sem rede: catálogo e
@@ -713,7 +758,7 @@ LZW de ida e volta, leitura (paletas, entrelaçamento, transparência, descartes
 tempos e repetição) e o recorte (animação, cores, transparente, quadros iguais
 juntados e só o que muda nos quadros seguintes).
 
-**Pastas e sistemas na página Personagens** — 35 verificações:
+**Pastas e sistemas em Personagens** — 96 verificações:
 
 ```bash
 deno run --allow-read testes/executar-pastas.js
@@ -728,6 +773,42 @@ na repetição), renomear sem quebrar vínculos, mover e retirar, excluir pasta 
 excluir personagem, duplicar na mesma pasta, salvar a ficha sem trazer a pasta
 antiga de volta, conta contra conta (inclusive mestre de mesa), fichas anteriores
 ao índice e a listagem sem abrir fichas — está em `testes/pastas-backend.js`.
+
+A ordem manual e a tela inicial do celular — a conta da ordem, o que é toque, toque
+longo, arraste ou rolagem, e a fila de gravação contra respostas perdidas e
+velhas — estão em `testes/executar-ordem-manual.js`; o servidor, em
+`testes/ordem-manual-backend.js` (dentro de `executar-backend.js`). A organização
+inteira ou por terminar — a execução encerrada em cada gravação, a recuperação por
+outro aparelho e duas telas mexendo ao mesmo tempo — está em
+`testes/executar-organizacao-integridade.js` (também com `--servico-avancado`).
+
+**A biblioteca de Homebrew** — onze conjuntos, 1.180 verificações:
+
+```bash
+deno run --allow-read testes/executar-biblioteca-arvore.js
+deno run --allow-read testes/executar-biblioteca-organizador.js
+deno run --allow-read testes/executar-biblioteca-acervo.js
+deno run --allow-read testes/executar-biblioteca-pagina.js
+deno run --allow-read testes/executar-biblioteca-servidor.js
+deno run --allow-read testes/executar-biblioteca-integridade.js
+deno run --allow-read testes/executar-biblioteca-decisoes.js
+deno run --allow-read testes/executar-biblioteca-janelas.js
+deno run --allow-read testes/executar-biblioteca-repeticoes.js
+deno run --allow-read testes/executar-biblioteca-avisos.js
+deno run --allow-read testes/executar-pacotes-integridade.js
+```
+
+Na ordem: a conta da árvore e a versão leve de cada tipo; a fila dos gestos, com duas
+telas e respostas perdidas; o ciclo de um favorito; onde uma criação nova entra; as
+ações do servidor chamadas direto (permissões, concorrência, instalação, custo); a
+execução encerrada em cada gravação; os pedidos antigos e as confirmações que ficaram
+para trás (o que foi excluído, conferido, renomeado, editado ou importado); o mesmo
+pelas janelas, com outra tela mexendo no meio e respostas fora de ordem; a visibilidade
+de uma criação nova, a imagem retirada e “Tentar de novo” na ficha, pelo caminho que o
+site de agora e o da v10.0 usam; os avisos de verdade, com os botões antigos acionados
+depois de a gravação ter andado; e os pacotes, com a execução encerrada em cada gravação
+de criar, alterar, importar e excluir, conferindo as linhas de cada aba. As sete últimas
+aceitam `--servico-avancado`.
 
 E a gravação da ficha em blocos do lado do navegador: a resposta que se perde faz
 o salvador repetir o MESMO pedido (mesma ficha, revisão e id de operação), a edição
@@ -845,6 +926,11 @@ normalmente, mas as ferramentas de mesa dele (o Hexatombe de Ordem, a mesa da
 Testemunha de Oblívio…) respondem que o servidor não conhece a ação, e o cartão
 do painel mostra só a identificação. `conferirInstalacao()` diz qual falta.
 
+**O Homebrew — dois arquivos:** **`HomebrewPacotes`** (`backend/HomebrewPacotes.gs`)
+e **`HomebrewBiblioteca`** (`backend/HomebrewBiblioteca.gs`). Sem o primeiro não há
+Pacotes; sem o segundo, a biblioteca abre com pastas de um nível, sem favoritos nem
+ações em conjunto.
+
 > O Apps Script lê todos os `.gs` no mesmo escopo e iça as declarações de
 > função entre arquivos, então a ordem em que eles aparecem não importa.
 > São vários por manutenção — separar arquivos não deixa nada mais rápido.
@@ -884,12 +970,21 @@ função (autorize o acesso quando o Google pedir):
 
 4. **`conferirInstalacao()`** — diz o que ainda falta, se faltar algo. Também
    confere, aba por aba, se o cabeçalho ainda tem todas as colunas que o
-   código procura.
+   código procura, e conta, por coluna, os textos que a planilha tinha
+   transformado em fórmula, número ou data. Só lê, e não mostra nenhum deles.
 
 5. **`diagnosticarLogin("usuario")`** — só quando um login certo for recusado.
    Diz se o pepper existe, se a conta foi encontrada e está ativa, se o
    cabeçalho de `USUARIOS` está são e se a derivação da senha roda. Não
    imprime hash, sal nem pepper, e não conta qual foi a senha testada.
+
+6. **`recuperarTextosDeFormulas()`** — numa instalação que já existia, **uma
+   vez, uns minutos depois de publicar a versão nova**, mesmo que
+   `conferirInstalacao()` não liste nenhuma fórmula. Transforma em texto o que a
+   planilha tinha como fórmula, sem tirar nada, e lista o que é para conferir
+   com quem escreveu. Se parar no meio, rode de novo. Até lá nada se perde, mas
+   cada regravação faz uma consulta a mais. Numa instalação nova não precisa
+   ([`docs/DATABASE.md`](docs/DATABASE.md), “Os dados de antes”).
 
 ### 4. Publicar o app da Web
 
@@ -970,6 +1065,12 @@ códigos de resgate, acesso às skins de dados, diagnóstico e manutenção, por
 (`/help` lista todos). Ele pede uma **senha administrativa** própria, diferente da senha
 da conta, e bloqueia sozinho depois de 15 minutos parado ou uma hora no total.
 
+Das contas: `/conta criar`, `/conta nome`, `/conta login`, `/conta limpar-foto`, `/conta senha`,
+`/conta bloquear` e `/conta excluir`. Excluir não tem volta: leva as fichas, as campanhas que a conta
+criou (para todo mundo) e o Homebrew dela, mostra antes o que sai e pede o login digitado (outra vez,
+se algo mudar nesse meio-tempo). Para só
+impedir alguém de entrar, `/conta bloquear`. O que fica está em `docs/DATABASE.md`.
+
 1. **Instalar o arquivo.** Crie um arquivo chamado **`Admin`** e cole `backend/Admin.gs`.
    `Codigo.gs` e `Dados.gs` precisam ser os desta versão.
 2. **Escolher a conta e a senha.** Configurações do projeto → **Propriedades do script** →
@@ -999,6 +1100,27 @@ próprio `<script src>`, então funciona debaixo de subpasta sem ajuste.
 segredo nenhum — ele os lê das Script Properties. Publicá-lo não expõe nada.
 
 ### Atualizar o backend
+
+**v11.0 — CONSTELAÇÃO (marco):** Hora de Aventura como sistema nativo;
+biblioteca de Homebrew com pastas; tela inicial de Personagens no celular;
+edição da ficha Universal por janelas; Ordem II no Playtest Gamma; inventário de
+Ordem refeito; página Sobre; ações interrompidas que terminam uma vez só. Saem o
+importador do CRIS e as aventuras prontas. **Backend muda, nesta ordem:**
+
+1. Rode `testarPlanilha()` num projeto de teste **separado**, com `Dados.gs` e
+   `Codigo.gs`. Sem “TUDO CERTO” no fim, não atualize.
+2. **Apague** `Cris.gs` e `Ordem2Pacotes`. **Crie** `HoraDeAventura.gs` e
+   `HomebrewBiblioteca.gs`.
+3. **Atualize** `Admin.gs`, `Brutal.gs`, `Campanhas.gs`, `Codigo.gs`, `Dados.gs`,
+   `Feedback.gs`, `Goblins.gs`, `HomebrewPacotes.gs`, `Oblivio.gs`, `Ordem.gs`,
+   `Ordem2.gs`, `Sistemas.gs`, `Tormenta20.gs` e `Vampiro.gs`.
+4. Rode **`setupRama()`**; se disser que falta algo, rode de novo.
+5. Crie uma nova versão da implantação, e só depois publique o site.
+6. Minutos depois, rode **`recuperarTextosDeFormulas()`** uma vez, nunca antes de
+   publicar.
+
+Ficha no schema 42, sem conversão destrutiva. Detalhes e arquivos do site em
+`docs/ENTREGA.md`.
 
 **v10.0 — TRILHA (marco):** progressão personalizada e regras de teste completas
 na ficha Universal; regras da mesa, exceções, revisão e registros do sistema em
@@ -1376,7 +1498,7 @@ implantação. Sem o `setupRama`, salvar um plano responde
 
 **v9.4.0 — UNÍSSONO:** Ordem II com regras unificadas. Troque **`Ordem2.gs`** e
 **`Codigo.gs`** e crie uma versão nova da implantação. **`setupRama()` não é
-necessário**, `Ordem2Pacotes` não muda e **não há passo manual antes de abrir
+necessário** e **não há passo manual antes de abrir
 uma campanha existente** (a migração acontece ao ler e é gravada na próxima
 escrita). Site: `js/ordem2/` (inclui `telas/`), `js/paginas/catalogo.js`,
 `js/campanha-painel.js`, `js/importar.js` e `js/versao.js`. Detalhes em
@@ -1384,24 +1506,24 @@ escrita). Site: `js/ordem2/` (inclui `telas/`), `js/paginas/catalogo.js`,
 
 **v9.3.0 — DEGRAU:** criação de Ordem II em etapas e a progressão do 1 ao 10.
 Troque **`Ordem2.gs`** e **`Codigo.gs`** e crie uma versão nova da implantação.
-**`setupRama()` não é necessário** e `Ordem2Pacotes` não mudou. Site:
+**`setupRama()` não é necessário**. Site:
 `js/ordem2/evolucao.js`, `js/ordem2/telas/` (inclui o novo `o2-evolucao.js`),
 `js/sistemas.js`, `css/ordem2.css`, `css/modern20/ordem2.css`, `js/versao.js`
 e as páginas `ficha/` e `campanha/`. Detalhes em `docs/ORDEM2.md`.
 
 **v9.2.0 — SIGILO:** a ficha de Ordem II no estilo do livro, evolução e o
 módulo paranormal (experimentais). Troque `Ordem2.gs` e crie uma versão nova da
-implantação. **`setupRama()` não é necessário** e `Ordem2Pacotes` não mudou.
+implantação. **`setupRama()` não é necessário.**
 Site: `js/ordem2/evolucao.js`, `js/ordem2/paranormal.js`, `js/ordem2/regras.js`,
 `js/ordem2/telas/` (inclui o novo `o2-paranormal.js`), `js/sistemas.js`,
 `css/ordem2.css`, `css/modern20/ordem2.css`, `js/versao.js` e as páginas
 `ficha/`, `campanha/`, `personagens/`, `catalogo/`. Detalhes em
 `docs/ORDEM2.md`.
 
-**v9.1.0 — LAMPARINA:** missões de Ordem II pela mesa. Troque `Ordem2.gs` e
-`Codigo.gs`, crie o arquivo **Ordem2Pacotes** com o conteúdo de
-`backend/Ordem2Pacotes.local.gs` (o conteúdo do Mestre das missões; só existe
-na sua pasta, fora do GitHub) e crie uma versão nova da implantação.
+**v9.1.0 — LAMPARINA:** procedimentos de cena de Ordem II pela mesa. Troque
+`Ordem2.gs` e `Codigo.gs` e crie uma versão nova da implantação. O arquivo
+**Ordem2Pacotes**, que esta versão pedia, **não existe mais**: se estiver no
+projeto do Apps Script, apague.
 **`setupRama()` não é necessário.** Site: `js/ordem2/`, `css/ordem2.css`,
 `css/modern20/ordem2.css`, `js/criaturas.js`, `js/fichas-nativas.js`,
 `js/paginas/homebrew*.js`, `js/paginas/catalogo.js`, `js/versao.js` e as páginas
@@ -2096,7 +2218,9 @@ Para trocar uma senha: `/conta senha` no console administrativo, ou
 `trocarSenha('usuario', 'nova-senha')` no editor (apague a senha do editor depois). As
 sessões daquele usuário são encerradas junto.
 
-Para acrescentar alguém: `criarUsuario('login', 'Nome', 'senha')`.
+Para acrescentar alguém: `criarUsuario('login', 'Nome', 'senha')`. Para excluir, só pelo
+`/conta excluir` do console: apagar a linha de `USUARIOS` à mão deixa as fichas, as campanhas e o
+Homebrew da pessoa sem dono.
 
 ---
 
@@ -2107,6 +2231,9 @@ acompanha este repositório**. Sem ela o sistema cai na monoespaçada do sistema
 operacional e continua inteiro — só muda a letra.
 
 Para instalar, veja `assets/fonts/LEIA-ME.md`.
+
+A ficha de Hora de Aventura usa a **Walter Turncoat** (Apache License 2.0), que já vem em
+`assets/fonts/`, com a licença ao lado.
 
 ---
 
@@ -2142,22 +2269,44 @@ alça / use "Mover para pasta…" no menu (teclado e celular). O cartão fica
 para "Sem pasta", com confirmação; excluir personagem continua sendo outra ação.
 A pasta aberta, o filtro e o agrupamento ficam no endereço da página.
 
-**Exibição: Abas ou Ícones (v2.35).** O controle "Exibição", ao lado de "Agrupar
-por sistema", troca a apresentação das pastas — e a escolha fica salva na conta
-(vale em outro aparelho), sem mexer no tema, na pasta aberta nem nos filtros.
-**Abas** é a faixa de sempre. **Ícones** mostra as pastas como as de aplicativos
-no celular: uma grade de pastas compactas com miniaturas de quem está dentro
-(retrato ou iniciais, até quatro, "+N" quando há mais), o nome e a contagem
-("2 de 5" quando há busca ou filtro de sistema). Tocar numa pasta a abre num
-painel por cima, com os personagens dela, o menu de cada um e as ações de
-renomear e excluir a pasta; fecha pelo botão, por Esc ou tocando fora, e o foco
-volta ao ícone. Quem não está em pasta continua na página, em lista, sob o
-título "Sem pasta". Para mover, arraste pela alça (⠿) até o ícone de uma pasta
-— de dentro do painel aberto também: ele sai da frente enquanto você arrasta —
-ou até "Sem pasta" para retirar; "Mover para pasta…" continua no menu. Com
-"Agrupar por sistema", os sistemas da pasta escolhida também viram ícones, que
-abrem só os personagens daquele sistema (grupos não recebem arraste nem mudam o
-sistema de ninguém).
+**Exibição no celular: Abas ou Ícones.** A escolha fica ao lado do título
+"Pastas" e é salva na conta, sem mexer no tema, na pasta aberta nem nos filtros
+(no computador a escolha é outra: Abas ou Pastas laterais). **Abas** é a faixa de
+sempre. **Ícones** é uma grade de pastas com os retratos (ou as iniciais) de até
+quatro pessoas de dentro e a contagem no canto ("2 de 5" quando há busca ou
+filtro de sistema). No Legacy as pastas são dossiês em pixel, com a contagem na
+aba; no Modern20, pastas de canto redondo. Tocar numa pasta a abre num painel por cima, com os
+personagens dela, o menu de cada um e as ações de renomear e excluir; fecha pelo
+botão, por Esc ou tocando fora. Quem não está em pasta continua na página, em
+lista, sob o título "Sem pasta". Para mover, arraste pela alça (⠿) até uma pasta
+— de dentro do painel também — ou até "Sem pasta" para retirar; "Mover para
+pasta…" continua no menu. Com muitas pastas, parte delas fica dobrada em "Mais N
+pastas"; um arraste mostra todas enquanto dura.
+
+**Por sistema.** No celular (nas Abas e nos Ícones) e nas Pastas laterais do
+computador, um atalho por sistema mostra todos os personagens dele, de qualquer
+pasta. É um filtro pronto, não uma pasta: não recebe arraste nem muda ninguém de
+lugar. No celular é uma fileira com as capas dos livros; tocar de novo na capa
+aberta volta à visão geral, e a fileira não aparece para quem tem um sistema só.
+"Agrupar por sistema" existe só nas Abas e só arruma a lista.
+
+**Voltar da ficha** devolve a página como estava: pasta ou sistema, busca e
+posição da lista.
+
+**A biblioteca de Homebrew.** Um gerenciador de arquivos, separado de Personagens e
+dos Pacotes: pastas dentro de pastas (até 8 níveis), lista ou grade, ordem própria,
+seleção de vários e busca por pasta, com subpastas ou em tudo. No computador há uma
+árvore ao lado e um caminho clicável; no celular, uma pasta por vez. Mover é
+arrastando, pelo menu, pela barra da seleção ou pelo teclado, e não muda conteúdo,
+imagem, visibilidade nem datas. Excluir uma pasta pergunta: só ela (o conteúdo sobe um
+nível, no lugar dela) ou ela e tudo o que há nela, com a lista do que sai antes de
+confirmar. Se outra tela mudar algo nesse meio-tempo, nada sai: a janela diz o que mudou
+e pergunta de novo. O que foi excluído não volta por um pedido atrasado.
+
+**Favoritos.** A estrela em Públicas guarda uma referência ao original de outra
+pessoa, que também pode ir para as suas pastas. Quem criou continua dono: se mudar, a
+mudança aparece; se tornar privada ou excluir, o favorito vira "Criação indisponível".
+Para mexer, copie para a sua biblioteca.
 
 **Criaturas.** "+ Criatura" (combate), "Da biblioteca" (aliados) e "Catálogo de
 criaturas" (Homebrew) abrem a mesma biblioteca: a aba **Ordem Paranormal** traz as
@@ -2425,7 +2574,7 @@ Três números diferentes, que não se misturam:
 
 | | Onde | O que é |
 |---|---|---|
-| versão do aplicativo | `js/versao.js` | o que a pessoa vê: v10.0 |
+| versão do aplicativo | `js/versao.js` | o que a pessoa vê: v11.0 |
 | `schemaVersion` | `js/ficha.js` | o formato da FICHA |
 | `versaoFormato` | `js/config.js` | o formato dos arquivos de importação |
 

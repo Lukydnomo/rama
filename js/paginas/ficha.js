@@ -101,6 +101,14 @@
     return secao && secao.rotulo ? secao.rotulo(ctx) : a.rotulo;
   }
 
+  /* A identidade própria que um sistema pode dar à ficha dele: o módulo
+     em `ficha.apresentacao` (js/sistemas.js) diz a classe da raiz.
+     Sem isso — os outros sistemas —, nada muda. */
+  function apresentacaoDoSistema() {
+    var s = sistemaDaFicha();
+    return (s.conhecido && s.ficha.apresentacao && global[s.ficha.apresentacao]) || null;
+  }
+
   var CHAVE_ABA = "rama.ficha.aba";
 
   var estado = {
@@ -212,6 +220,7 @@
 
     estado.ficha = F.normalizarFicha(rFicha.dados);
     estado.foto = (rFoto.ok && rFoto.dados && rFoto.dados.imagem) || "";
+    global.RAMAApi.fotoLida(estado.personagemId, rFoto);
     estado.campanhas = (rCampanhas.ok && rCampanhas.dados) || [];
     /* As regras de Ordem da campanha da ficha, para quem não é da mesa
        (ficha compartilhada): quem é recebe também em listar_campanhas. */
@@ -430,6 +439,8 @@
       get personagemId() { return estado.personagemId; },
 
       emEdicao: function () { return estado.modo === "edicao"; },
+      /* A aba aberta agora (a chave dela em js/sistemas.js). */
+      aba: function () { return estado.aba; },
       /* Quem abriu a ficha pode alterá-la? (v2.44) Vem das capacidades que
          o servidor devolveu — dono, mestre e Editor podem; o Leitor não, e
          nem quem perdeu o acesso com a ficha aberta. O servidor confere de
@@ -460,6 +471,10 @@
         if (global.RAMARetratos) global.RAMARetratos.conferir(ctx);
       },
 
+      /* Uma janela de edição mexeu no rascunho dela (js/paginas/
+         ficha-edicao.js): nada foi gravado; o tutorial acompanha. */
+      aoRascunho: function () { avisarDemo("rascunho", { aba: estado.aba }); },
+
       /* v2.46: as seções pedem o bloco, a tira e a seção; cabeçalho e
          avisos ficam (o que muda neles tem caminho próprio: nome e
          campanha por atualizarTitulo, modo e permissões pelo desenho
@@ -470,10 +485,7 @@
       atualizar: function (regioesPedidas, opcoes) { atualizar(regioesPedidas || ["bloco", "conteudo"], opcoes || { estadoDeJogo: true }); },
       atualizarTitulo: atualizarTitulo,
 
-      definirFoto: function (imagem) {
-        estado.foto = imagem;
-        desenhar();
-      },
+      salvarFoto: salvarFoto,
 
       irParaAba: function (chave) { trocarAba(chave); },
 
@@ -643,19 +655,20 @@
 
   /* Traz a versão do servidor, se ela for mais nova e se não houver nada
      desta ficha esperando para subir nem um campo sendo editado. Nunca
-     por cima de trabalho local. */
+     por cima de trabalho local: `ocupada` diz que ficou para depois. */
   async function recarregarSeLivre() {
-    if (!estado.ficha || estado.revogado) return { ok: false, motivo: "carregando" };
+    if (!estado.ficha || estado.revogado) return { ok: false, motivo: "carregando", ocupada: !estado.revogado };
     var s = estado.salvador;
     function ocupado() { return !!(s && (s.temPendencia() || s.emConflito())); }
-    if (ocupado()) return { ok: false, motivo: "pendente" };
-    if (editandoAlgo()) return { ok: false, motivo: "editando" };
+    if (ocupado()) return { ok: false, motivo: "pendente", ocupada: true };
+    if (editandoAlgo()) return { ok: false, motivo: "editando", ocupada: true };
 
-    var r = await global.RAMAApi.post({ acao: "ler_personagem", personagemId: estado.personagemId }, { segundoPlano: true });
+    /* Nova, e não a que já estava no ar (RAMAApi.juntas). */
+    var r = await global.RAMAApi.juntas(function () { return global.RAMAApi.post({ acao: "ler_personagem", personagemId: estado.personagemId }, { segundoPlano: true }); });
     if (!r.ok) return r;
     if (U.inteiro(r.rev, 0) <= revisaoAtual()) return { ok: true, mudou: false };
     if (U.inteiro(r.dados && r.dados.schemaVersion, 0) > F.VERSAO_SCHEMA) return { ok: false, motivo: "versao" };
-    if (ocupado() || editandoAlgo()) return { ok: false, motivo: "pendente" };
+    if (ocupado() || editandoAlgo()) return { ok: false, motivo: "pendente", ocupada: true };
 
     var rolagem = global.scrollY;
     estado.ficha = F.normalizarFicha(r.dados);
@@ -674,6 +687,8 @@
     personagemId: function () { return estado.personagemId; },
     temPendencia: function () { return !!(estado.salvador && (estado.salvador.temPendencia() || estado.salvador.emConflito())); },
     salvarAgora: function () { return estado.salvador ? estado.salvador.agora() : Promise.resolve(); },
+    /* Grava e espera o desfecho: { ok } ou { ok: false, … } se ficou por salvar. */
+    esperarGravacao: function () { return estado.salvador ? esperarGravacao() : Promise.resolve({ ok: true }); },
     recarregarSeLivre: recarregarSeLivre,
     /* v2.46: o desenho completo e a troca de regiões, para quem embute a
        ficha e para os testes de preservação (foco, texto em edição,
@@ -763,6 +778,8 @@
   /* v9.11.0: a rolagem livre no alto da aba principal dos sistemas.
      Ordem a põe sozinha, em cima de Condições e efeitos. */
   function comRolagemLivre(secao, conteudo) {
+    /* Quem declara `rolagemLivre: "propria"` a põe dentro da seção dele. */
+    if (sistemaDaFicha().ficha.rolagemLivre === "propria") return conteudo;
     if (secao.chave !== "geral" || secao.secao === "RAMASecaoOrdemGeral" || !global.RAMARolagens || !global.RAMARolagens.campoLivre) return conteudo;
     var campo = global.RAMARolagens.campoLivre({ valorDe: function (n) { return F.valorDeReferencia(estado.ficha, n); } });
     return el("div.pilha.rolagem-livre__aba", {}, [campo, conteudo]);
@@ -824,6 +841,28 @@
     });
   }
 
+  function definirFoto(imagem) {
+    estado.foto = imagem;
+    desenhar();
+  }
+
+  /* Põe ou tira ("") a foto. Se outra tela decidiu depois, a ficha passa a
+     mostrar a de lá e diz por quê. `resolvida`: não entrou, e não há o que
+     repetir; quem chamou não avisa de novo. `doRetrato`: é a das listas e da
+     mesa, que acompanha o retrato Normal (js/retratos.js). */
+  async function salvarFoto(imagem, doRetrato) {
+    var r = await global.RAMAApi.salvarFoto(estado.personagemId, imagem);
+    if (r.ok) { definirFoto(imagem); return r; }
+    if (r.superada) return Object.assign({ resolvida: true }, r);
+    if (r.erro !== "foto_mudou") return r;
+    if (r.dados) definirFoto(r.dados.imagem);
+    var deNovo = doRetrato ? "Se quiser a deste retrato, escolha-o de novo para Normal." : "Se ainda quiser a sua, escolha de novo.";
+    UI.avisoAtencao(r.dados
+      ? "A foto " + (doRetrato ? "das listas" : "desta ficha") + " já é outra: foi trocada ou retirada em outra tela, e ficou a de lá. " + deNovo
+      : "A foto desta ficha mudou em outra tela, e não deu para mostrar a de agora. Recarregue a página para ver qual é.", { duracao: 12000 });
+    return Object.assign({ resolvida: true }, r);
+  }
+
   function desenhar() {
     var m = medicao();
     var inicio = m ? m.agora() : 0;
@@ -837,7 +876,8 @@
     emCiclo(function () {
       var secao = secaoAtual();
       regioes = {};
-      estado.raiz = el("div.ficha", { dataset: { modo: estado.modo }, class: somenteLeitura() ? "ficha--leitura" : "" },
+      var ap = apresentacaoDoSistema();
+      estado.raiz = el("div.ficha", { dataset: { modo: estado.modo, sistema: sistemaDaFicha().id }, class: (somenteLeitura() ? "ficha--leitura " : "") + (ap && ap.classeTema ? ap.classeTema() : "") },
         ORDEM_DAS_REGIOES.map(function (n) { return (regioes[n] = regiao(n, secao)); }));
     });
 
@@ -949,7 +989,11 @@
     var resumo = d.querySelector("summary");
     if (!resumo) return null;
     var reg = d.closest("[data-regiao]");
-    var base = (reg ? reg.dataset.regiao : "") + "|" + (reg && reg.dataset.regiao === "conteudo" ? estado.aba : "") + "|" +
+    var regiao = (reg ? reg.dataset.regiao : "") + "|" + (reg && reg.dataset.regiao === "conteudo" ? estado.aba : "") + "|";
+    /* Quem tem identidade própria (um item do inventário) não depende do
+       texto: o dano ou a quantidade mudam e o item continua aberto. */
+    if (d.dataset.detalhe) return regiao + d.dataset.detalhe;
+    var base = regiao +
       String(resumo.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120);
     var irmaos = 0;
     var anterior = d.previousElementSibling;
@@ -1010,7 +1054,10 @@
   function cabecalho() {
     /* O elemento nasce de novo a cada desenho; o objeto que cuida dele
        continua sendo o mesmo, porque é ele que o salvador segura. */
-    var indicador = el("span.r-estado", { "aria-live": "polite", hidden: EXERCICIO || null });
+    var indicador = el("span.r-estado", { "aria-live": "polite", hidden: EXERCICIO || (somenteLeitura() && !estado.salvador) || null });
+    /* "Conflito" promete resolver com um clique: a decisão que ficou para
+       depois volta por aqui também (e por Salvar agora, no menu). */
+    indicador.addEventListener("click", function () { if (indicador.dataset.estado === "conflito" && estado.salvador) estado.salvador.retomar(); });
     estado.indicador.apontar(indicador);
 
     return el("header.ficha-topo", {}, [
@@ -1030,7 +1077,7 @@
         el("div.ficha-topo__ferramentas", {}, [
           indicador,
           modoSeletor(),
-          botaoDeTema(),
+          temaNoMenu() ? null : botaoDeTema(),
           estado.modo === "edicao" && sistemaDaFicha().ficha.modulosConfiguraveis
             ? el("button.r-botao.r-botao--mini", { type: "button", texto: "Configurar módulos", onclick: configurarModulos }) : null,
           PAINEL
@@ -1054,10 +1101,12 @@
             } },
           ]), { rotulo: "Opções da ficha", icone: "tresPontos" }) : UI.menu([
             { rotulo: "Exportar ficha", aoClicar: exportar },
-          ].concat(global.RAMASuplementos && global.RAMASuplementos.temSuplementos(sistemaDaFicha().id) ? [
+          ].concat(temaNoMenu() && global.RAMATemaEditor && ctx.podeEditar() ? [
+            { rotulo: "Tema desta ficha…", aoClicar: abrirTema },
+          ] : []).concat(global.RAMASuplementos && global.RAMASuplementos.temSuplementos(sistemaDaFicha().id) ? [
             { rotulo: "Suplementos…", aoClicar: abrirSuplementos },
           ] : []).concat(estado.salvador && !somenteLeitura() ? [
-            { rotulo: "Salvar agora", aoClicar: function () { estado.salvador.agora(); } },
+            { rotulo: "Salvar agora", aoClicar: function () { estado.salvador.retomar(); } },
           ] : []).concat(!PAINEL && estado.capacidades.gerenciar && !estado.revogado ? [
             { rotulo: "Compartilhar…", aoClicar: function () { abrirCompartilhamento(); } },
           ] : []).concat(!PAINEL && estado.capacidades.copiar && !estado.capacidades.dono && !estado.revogado ? [
@@ -1086,7 +1135,7 @@
 
   function configurarModulos() {
     if (!ctx.emEdicao() || !F.sistemaDe(ctx.ficha).ficha.modulosConfiguraveis) return;
-    var escolhas = F.normalizarModulos(ctx.ficha.modulos);
+    var escolhas = F.normalizarModulos(ctx.ficha.modulos), antes = U.copiar(escolhas);
     UI.modal({
       titulo: "Configurar módulos",
       conteudo: el("div.pilha", {}, [
@@ -1103,8 +1152,16 @@
       botoes: [
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
         { rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: function (fechar) {
-          ctx.ficha.modulos = escolhas;
-          ctx.alterou(); fechar(); desenhar();
+          if (!ctx.podeEditar()) { fechar(); return; }
+          /* Só o que mudou aqui: um módulo que outra pessoa ligou ou
+             desligou enquanto a janela estava aberta continua como ela deixou. */
+          var agora = F.normalizarModulos(ctx.ficha.modulos);
+          var mudadas = Object.keys(F.MODULOS).filter(function (k) { return escolhas[k] !== antes[k]; });
+          fechar();
+          if (!mudadas.length) return;
+          mudadas.forEach(function (k) { agora[k] = escolhas[k]; });
+          ctx.ficha.modulos = agora;
+          ctx.alterou(); desenhar();
         } },
       ],
     });
@@ -1183,6 +1240,11 @@
     }, [UI.simbolo("lapis")]);
   }
 
+  /* Na ficha com identidade própria, o lápis (que troca o TEMA) ao lado
+     de Normal/Edição parecia o botão de editar: ali ele é um item do
+     menu, com o nome por extenso. */
+  function temaNoMenu() { return !!apresentacaoDoSistema() && !DEMONSTRACAO; }
+
   function abrirTema() {
     global.RAMATemaEditor.abrir({
       contexto: "ficha",
@@ -1242,9 +1304,18 @@
     desenhar();
     avisarDemo("modo", { modo: novo });
     /* No tutorial quem comenta a troca é o painel, sem cobrir a ficha. */
-    if (!DEMONSTRACAO) UI.aviso(novo === "edicao"
+    if (DEMONSTRACAO) return;
+    var dito = novo === "edicao"
       ? "Modo edição ativo. A estrutura da ficha está destravada."
-      : "Modo normal. A estrutura está travada de novo.");
+      : "Modo normal. A estrutura está travada de novo.";
+    if (sistemaDaFicha().ficha.modoSoNaFaixa) dizerSemMostrar(dito); else UI.aviso(dito);
+  }
+  /* Para o leitor de tela, quando a tela já mostra o mesmo por escrito. */
+  function dizerSemMostrar(texto) {
+    var lugar = document.getElementById("ficha-dito");
+    if (!lugar) { lugar = el("p.so-leitor", { id: "ficha-dito", role: "status" }); document.body.appendChild(lugar); }
+    lugar.textContent = "";
+    setTimeout(function () { lugar.textContent = texto; }, 60);
   }
 
   /* Editar a ficha de outra pessoa tem de ser evidente o tempo todo.
@@ -1257,8 +1328,9 @@
   }
 
   function avisoDeEdicao() {
-    return el("div.ficha__aviso-edicao", { role: "status" }, [
-      el("span", { texto: "Modo edição ativo — a estrutura da ficha pode ser alterada" }),
+    var soFaixa = sistemaDaFicha().ficha.modoSoNaFaixa;
+    return el("div.ficha__aviso-edicao", { role: soFaixa ? null : "status" }, [
+      el("span", { texto: soFaixa ? "Modo edição: a estrutura pode mudar" : "Modo edição ativo — a estrutura da ficha pode ser alterada" }),
       el("button.r-botao.r-botao--mini", {
         type: "button", texto: "Sair da edição",
         onclick: function () { trocarModo("normal"); },
@@ -1290,10 +1362,15 @@
           role: "tab",
           "aria-selected": String(ativa),
           tabindex: ativa ? "0" : "-1",
-          texto: rotuloDaAba(a),
+          /* No celular a aba mostra o nome curto: quem ouve ouve os dois. */
+          "aria-label": a.curto && a.curto !== rotuloDaAba(a) ? rotuloDaAba(a) + " (" + a.curto + ")" : null,
+          texto: a.curto ? null : rotuloDaAba(a),
           onclick: function () { trocarAba(a.chave); },
           onkeydown: function (ev) { navegarAbas(ev); },
-        });
+        }, a.curto ? [
+          el("span.r-aba__longo", { texto: rotuloDaAba(a) }),
+          el("span.r-aba__curto", { "aria-hidden": "true", texto: a.curto }),
+        ] : null);
       })
     );
   }
@@ -1301,8 +1378,9 @@
   function trocarAba(chave) {
     estado.aba = chave;
     if (!DEMONSTRACAO) guardarAba(chave);
-    /* Trocar de seção não muda a ficha: só a tira e a seção (v2.46). */
-    atualizar(["abas", "conteudo"]);
+    /* Trocar de seção não muda a ficha: só a tira e a seção (v2.46) — e o
+       topo, para o sistema em que ele mostra o que ficou na outra aba. */
+    atualizar(sistemaDaFicha().ficha.topoSegueAba ? ["bloco", "abas", "conteudo"] : ["abas", "conteudo"]);
     avisarDemo("aba", { aba: chave });
 
     /* Se a pessoa já estava lendo abaixo da tira de abas, a aba nova
@@ -1312,8 +1390,12 @@
     var topoFixo = U.$(".ficha-topo");
     if (!tira) return;
 
-    var posicaoDaTira = tira.getBoundingClientRect().top + window.scrollY;
-    var alturaFixa = topoFixo ? topoFixo.offsetHeight : 0;
+    /* Tira que acompanha a leitura (identidade própria): ela está sempre
+       à vista, então quem manda é o começo da seção. */
+    var acompanha = getComputedStyle(tira).position === "sticky";
+    var comeco = acompanha ? U.$("#aba-conteudo") || tira : tira;
+    var posicaoDaTira = comeco.getBoundingClientRect().top + window.scrollY;
+    var alturaFixa = (topoFixo ? topoFixo.offsetHeight : 0) + (acompanha ? tira.offsetHeight + 8 : 0);
 
     if (window.scrollY > posicaoDaTira - alturaFixa) {
       window.scrollTo({ top: Math.max(0, posicaoDaTira - alturaFixa - 8), behavior: "auto" });
@@ -1614,30 +1696,28 @@
 
   /* ---------- copiar para a própria biblioteca ---------- */
 
-  /* Um id por intenção: tentar de novo depois de uma falha de rede manda
-     o MESMO, e o servidor devolve a cópia que já tinha feito — nunca
-     duas. Uma recusa de verdade descarta o id. */
+  /* Uma cópia por intenção: tentar de novo depois de uma falha de rede
+     retoma a MESMA, e o servidor devolve a que já tinha feito — nunca
+     duas. Concluída ou recusada, o botão começa outra; o aviso de antes
+     (`retomar`, da resposta) já não faz nada. */
   var copiaEmCurso = false;
-  var operacaoDaCopia = null;
-  async function copiarParaBiblioteca() {
+  var envioDaCopia = null;
+  async function copiarParaBiblioteca(aviso) {
     if (copiaEmCurso) return;
     copiaEmCurso = true;
-    if (!operacaoDaCopia) operacaoDaCopia = global.RAMAApi.novaOperacao();
+    if (!envioDaCopia || envioDaCopia.encerrada) envioDaCopia = {};
     var fim = UI.aviso("Copiando " + (estado.ficha.nome || "a ficha") + " para a sua biblioteca…", { duracao: 30000 });
     var r;
     try {
-      r = await global.RAMAApi.copiarPersonagem(estado.personagemId, operacaoDaCopia);
+      r = await global.RAMAApi.copiarPersonagem(estado.personagemId, aviso && aviso.de ? aviso : envioDaCopia);
     } finally {
       fim();
       copiaEmCurso = false;
     }
-    if (!r || !r.ok) {
-      var deRede = !r || r.erro === "sem_conexao" || r.erro === "prazo" || r.erro === "servidor_falhou";
-      if (!deRede) operacaoDaCopia = null;
-      UI.avisoDeFalha(r || {}, "cópia", { tentarDeNovo: copiarParaBiblioteca });
+    if (!r.ok) {
+      UI.avisoDeFalha(r, "cópia da ficha", { origemRetoma: true, tentarDeNovo: function () { copiarParaBiblioteca(r.retomar); } });
       return;
     }
-    operacaoDaCopia = null;
     (r.avisos || []).forEach(function (t) { UI.avisoAtencao(t); });
     UI.aviso("Cópia criada na sua biblioteca. Ela é independente: mudar uma não muda a outra.", {
       tipo: "ok", duracao: 12000,

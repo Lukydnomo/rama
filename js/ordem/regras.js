@@ -432,12 +432,13 @@
   /* =================================================================
      MARCO DE ESTADO IMPORTADO (v2.34)
      -----------------------------------------------------------------
-     Uma ficha importada de fora (o CRIS) chega com o estado ATUAL —
-     atributos, graus, poderes —, sem a história de quando cada coisa
-     veio. `ordem.importacao.marco` diz até onde a progressão é esse
-     retrato: as etapas até ali aparecem como histórico indisponível,
-     sem vaga para receber de novo; acima dele, a evolução é a normal.
-     Ver js/ordem/progressao.js (vagaHistorica) e js/importar-cris.js.
+     O importador do CRIS saiu do R.A.M.A.; as fichas que ele criou
+     continuam. Uma ficha dessas chegou com o estado ATUAL — atributos,
+     graus, poderes —, sem a história de quando cada coisa veio.
+     `ordem.importacao.marco` diz até onde a progressão é esse retrato:
+     as etapas até ali aparecem como histórico indisponível, sem vaga
+     para receber de novo; acima dele, a evolução é a normal. Ver js/ordem/progressao.js (vagaHistorica). É dado de fichas
+     existentes: não remover nem converter.
      ================================================================= */
 
   /* v9.16: "progressao" — virou a escolha de uma etapa reconstruída
@@ -839,6 +840,7 @@
       ficha.idade, ficha.idade ? JSON.stringify(ficha.idade) : "",
       ficha.grausRevisados, ficha.excecoes,
       ficha.heranca, Array.isArray(ficha.ajustes) ? ficha.ajustes.length : -1, MESA.versao,
+      ficha.proficienciasManuais,
     ];
   }
 
@@ -1634,6 +1636,16 @@
     return { base: base, ajustes: ajustes, total: total, mesa: mesaItem && mesaItem.mesa ? mesaItem.mesa : null };
   }
 
+  /* O que uma proteção do inventário vale agora: "emUso" (soma na Defesa),
+     "superada" (marcada em uso, mas outra do mesmo tipo vale mais) ou
+     "guardada". `outra` é a que supera. O cartão e a exportação leem daqui. */
+  function estadoDaProtecao(inventario, item, emUso) {
+    var uso = emUso || protecaoEmUso(inventario);
+    if (uso.item === item || uso.escudo === item) return { estado: "emUso", outra: null };
+    var outra = tipoDeProtecao(item) === "escudo" ? uso.escudo : uso.item;
+    return outra && item.ordem && item.ordem.emUso === true ? { estado: "superada", outra: outra } : { estado: "guardada", outra: null };
+  }
+
   function protecaoEmUso(inventario) {
     var protecoes = itensDe(inventario).filter(function (i) { return i.tipo === "armadura"; });
     var emUso = function (i) { return !!(i.ordem && i.ordem.emUso === true); };
@@ -1930,7 +1942,9 @@
                    estilingue também; arma ágil soma o maior entre
                    Força e Agilidade; disparo e fogo, nada (p. 54)
        margem      a da arma; Predadora dobra antes de qualquer aumento,
-                   e Perigosa e Mira Laser somam +2 (p. 60, 146)
+                   e Perigosa e Mira Laser somam +2 (p. 60, 146);
+                   Golpe de Sorte soma +1 e, com a afinidade, +1 no
+                   multiplicador (p. 115)
 
      O que depende de escolha na hora — rajada, dois canos, mirar, pagar
      PE, alcance dobrado — fica com quem joga.
@@ -2151,6 +2165,8 @@
     var margem = margemBase;
     var efIntencao = A2() ? A2().efeitosDaIntencao(ficha) : { margem: 0, danoDados: "", fontes: [] };
     var multiplicadorBase = Math.max(1, inteiro(item.multiplicador, 2));
+    /* Uma arma sem crítico continua sem. */
+    var dosPoderes = margemBase > 0 ? criticoDosPoderes(ficha, inventario) : { margem: [], multiplicador: [] };
     if (margemBase > 0) {
       var faces = 21 - Math.min(20, margemBase);
       if (aj.margemDobra.length) faces *= 2;
@@ -2160,10 +2176,11 @@
       /* Ensaio (Combatente Performático, AS3 p. 119): até o próximo
          interlúdio. */
       faces += A3() ? A3().margemDoEnsaio(ficha) : 0;
+      faces += somaDe(dosPoderes.margem);
       margem = Math.max(1, 21 - faces);
     }
     if (acop && acop.aprimoramento === "multiplicador") multiplicadorBase += 1;
-    multiplicadorBase = Math.max(1, multiplicadorBase + somaDe(aj.multiplicador));
+    multiplicadorBase = Math.max(1, multiplicadorBase + somaDe(aj.multiplicador) + somaDe(dosPoderes.multiplicador));
     /* As regras da mesa nos parâmetros do crítico: a margem (o menor
        resultado NATURAL que ameaça) e o multiplicador. O d20 rolado não
        muda; muda o número com que ele é comparado. */
@@ -2207,6 +2224,7 @@
       sintonizada: sintA ? sintA.atributo : "",
       margem: margem,
       margemBase: margemBase,
+      criticoDosPoderes: dosPoderes,
       multiplicador: multiplicadorBase,
       mesaMargem: mesaMargem && mesaMargem.mesa ? mesaMargem : null,
       mesaMultiplicador: mesaMultiplicador && mesaMultiplicador.mesa ? mesaMultiplicador : null,
@@ -2220,6 +2238,22 @@
       tipoDano: acido ? acido.tipoDano : (a.tipoDano || ""),
       acido: acido ? acido.nota : "",
     };
+  }
+
+  /* O que os poderes somam no crítico dos ataques do personagem (Golpe
+     de Sorte). O mesmo poder adquirido duas vezes conta uma; a afinidade
+     é outra linha dele, com outro efeito. */
+  function criticoDosPoderes(ficha, inventario) {
+    var saida = { margem: [], multiplicador: [] };
+    [["margemAmeaca", "margem"], ["multiplicadorCritico", "multiplicador"]].forEach(function (par) {
+      var vistos = {};
+      efeitosDoTipo(ficha, par[0], inventario).forEach(function (m) {
+        if (vistos["f:" + m.fonte]) return;
+        vistos["f:" + m.fonte] = true;
+        saida[par[1]].push({ fonte: m.fonte, valor: inteiro(m.efeito.valor, 0), detalhe: m.detalhe || "" });
+      });
+    });
+    return saida;
   }
 
   /* A proficiência que a arma exige, contra as da ficha. É AVISO: a
@@ -2244,7 +2278,7 @@
       return { exigida: exigida, proficiente: true, texto: "Proficiente: o Instrumento Elétrico de Combate é seu (Arquivos Secretos 3, p. 109)." };
     }
     var lista = proficiencias(ficha);
-    if (!lista.length) {
+    if (!lista.length && !(ficha.proficienciasManuais || []).length) {
       return { exigida: exigida, proficiente: null, texto: "Sem classe definida, a ficha não sabe as proficiências." };
     }
     var alvo = chaveDeTexto(exigida);
@@ -2910,7 +2944,7 @@
     };
   }
 
-  function proficiencias(ficha) {
+  function proficienciasDasRegras(ficha) {
     var classe = C.classe(ficha.classe);
     var lista = classe ? classe.proficiencias.map(function (p) { return { texto: p, fonte: classe.nome }; }) : [];
     efeitosDoTipo(ficha, "proficiencia").forEach(function (m) {
@@ -2919,6 +2953,154 @@
       }
     });
     return lista;
+  }
+
+  function proficiencias(ficha) {
+    var lista = proficienciasDasRegras(ficha);
+    var manuais = ficha.proficienciasManuais || [];
+    if (!manuais.length) return lista;
+    var retiradas = Object.create(null);
+    manuais.forEach(function (m) { if (m.retirada) retiradas[m.id] = true; });
+    lista = lista.filter(function (p) { return !retiradas[idDeProficiencia(p.texto)]; });
+    manuais.forEach(function (m) {
+      if (m.retirada || lista.some(function (p) { return idDeProficiencia(p.texto) === m.id; })) return;
+      lista.push({ texto: m.texto, fonte: "Ajuste da ficha", manual: true });
+    });
+    return lista;
+  }
+
+  /* O que a pessoa corrigiu à mão no modo Edição: uma proficiência a mais
+     ou uma das regras que não vale nesta ficha. Guarda só a diferença — a
+     lista das regras continua vindo da classe e dos poderes. */
+  var PROFICIENCIAS_DO_LIVRO = ["Armas simples", "Armas táticas", "Armas pesadas", "Proteções leves", "Proteções pesadas"];
+  var MAX_PROFICIENCIAS_MANUAIS = 40;
+
+  /* O id vem de texto livre: quem o usa como chave parte de um mapa sem
+     protótipo, ou uma proficiência chamada "Constructor" se perderia. */
+  function idDeProficiencia(texto) { return chaveDeTexto(String(texto || "").trim().replace(/\s+/g, " ")).slice(0, 80); }
+
+  function normalizarProficienciasManuais(bruto) {
+    var vistos = Object.create(null);
+    return (Array.isArray(bruto) ? bruto : []).map(function (x) {
+      var texto = x && typeof x === "object" ? String(x.texto || "").replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "";
+      var id = idDeProficiencia(texto);
+      if (!id || vistos[id]) return null;
+      vistos[id] = true;
+      return x.retirada === true ? { id: id, texto: texto, retirada: true } : { id: id, texto: texto };
+    }).filter(Boolean).slice(0, MAX_PROFICIENCIAS_MANUAIS);
+  }
+
+  function temProficiencia(ficha, texto) {
+    var id = idDeProficiencia(texto);
+    return !!id && proficiencias(ficha).some(function (p) { return idDeProficiencia(p.texto) === id; });
+  }
+
+  /* Liga ou desliga uma proficiência. Voltar ao que as regras dizem apaga
+     a correção, em vez de guardar uma que não muda nada. Pedir o que já
+     vale não mexe em correção nenhuma: só restaurarProficiencia tira uma
+     que hoje coincide com as regras. Devolve false, sem mudar nada, quando
+     seria preciso uma correção além do limite. */
+  function definirProficiencia(ficha, texto, tem) {
+    var id = idDeProficiencia(texto);
+    if (!id) return false;
+    if (temProficiencia(ficha, texto) === !!tem) return true;
+    var dasRegras = proficienciasDasRegras(ficha).some(function (p) { return idDeProficiencia(p.texto) === id; });
+    var lista = (ficha.proficienciasManuais || []).filter(function (m) { return m.id !== id; });
+    if (!!tem !== dasRegras) {
+      if (lista.length >= MAX_PROFICIENCIAS_MANUAIS) return false;
+      lista = normalizarProficienciasManuais(lista.concat([tem ? { texto: texto } : { texto: texto, retirada: true }]));
+    }
+    if (lista.length) ficha.proficienciasManuais = lista; else delete ficha.proficienciasManuais;
+    return true;
+  }
+
+  /* Tira a correção e devolve a proficiência ao que as regras dizem hoje. */
+  function restaurarProficiencia(ficha, texto) {
+    var id = idDeProficiencia(texto);
+    var antes = ficha.proficienciasManuais || [];
+    var lista = antes.filter(function (m) { return m.id !== id; });
+    if (lista.length === antes.length) return false;
+    if (lista.length) ficha.proficienciasManuais = lista; else delete ficha.proficienciasManuais;
+    return true;
+  }
+
+  /* Todas as que a tela de edição lista: as do livro, as das regras desta
+     ficha e as corrigidas à mão, com a origem de cada uma. `correcao` diz
+     se há uma correção guardada — inclusive a que hoje não muda nada (a
+     classe que dava a proficiência retirada mudou): ela ocupa lugar no
+     limite e volta a valer com a fonte, então precisa aparecer. */
+  function proficienciasParaEditar(ficha) {
+    var valem = Object.create(null), saida = [], vistos = Object.create(null), corrigidas = Object.create(null);
+    proficiencias(ficha).forEach(function (p) { valem[idDeProficiencia(p.texto)] = true; });
+    (ficha.proficienciasManuais || []).forEach(function (m) { corrigidas[m.id] = m.retirada ? "retirada" : "adicionada"; });
+    var regras = proficienciasDasRegras(ficha);
+    function por(texto) {
+      var id = idDeProficiencia(texto);
+      if (!id || vistos[id]) return;
+      vistos[id] = true;
+      var fontes = regras.filter(function (p) { return idDeProficiencia(p.texto) === id; }).map(function (p) { return p.fonte; });
+      saida.push({
+        id: id, texto: texto, tem: !!valem[id], fonte: fontes.join(", "), correcao: corrigidas[id] || "",
+        doLivro: PROFICIENCIAS_DO_LIVRO.some(function (t) { return idDeProficiencia(t) === id; }),
+      });
+    }
+    PROFICIENCIAS_DO_LIVRO.forEach(por);
+    regras.forEach(function (p) { por(p.texto); });
+    (ficha.proficienciasManuais || []).forEach(function (m) { por(m.texto); });
+    return saida;
+  }
+
+  /* O ajuste de uma resistência (ou dos testes de resistência) feito no
+     painel é uma operação de somar desta ficha, como as da aba Regras. O
+     id fixo por alvo deixa uma só por valor, também em dois aparelhos.
+     Na aba Regras a mesma operação pode virar outra coisa (multiplicar,
+     fórmula, outro valor): aí ela deixa de ser o ajuste do painel. */
+  function idDoAjusteDeResistencia(alvo) { return "resistencia-manual:" + alvo; }
+
+  function operacaoDeResistencia(ficha, alvo) {
+    var id = idDoAjusteDeResistencia(alvo);
+    return (ficha.ajustes || []).filter(function (x) {
+      return x && (x.id === id || x.id === id + "~2") && x.alvo === alvo && (!x.operacao || x.operacao === "somar");
+    })[0] || null;
+  }
+
+  function ajusteDeResistencia(ficha, alvo) {
+    var a = operacaoDeResistencia(ficha, alvo);
+    return a ? inteiro(a.valor, 0) : 0;
+  }
+
+  /* Devolve false, sem mudar nada, quando o alvo não é uma resistência ou
+     quando a ficha já tem o máximo de operações: uma a mais sumiria ao
+     salvar (normalizarOperacoes corta no mesmo limite). */
+  function definirAjusteDeResistencia(ficha, alvo, valor) {
+    if (!/^(rd:[a-z]{2,40}|resistencia:(testes|paranormal))$/.test(String(alvo || ""))) return false;
+    var v = Math.max(-LIMITE_EXTRA, Math.min(LIMITE_EXTRA, inteiro(valor, 0)));
+    var id = idDoAjusteDeResistencia(alvo);
+    var lista = Array.isArray(ficha.ajustes) ? ficha.ajustes : [];
+    var antes = operacaoDeResistencia(ficha, alvo);
+    /* Lista nova sempre: a memória do cálculo olha a referência dela. */
+    if (!v) ficha.ajustes = lista.filter(function (x) { return x !== antes; });
+    else if (antes) ficha.ajustes = lista.map(function (x) { return x === antes ? Object.assign({}, x, { valor: v }) : x; });
+    else {
+      if (MS() && lista.length >= MS().MAX_OPERACOES) return false;
+      if (lista.some(function (x) { return x && x.id === id; })) id += "~2";
+      ficha.ajustes = lista.concat([{ id: id, alvo: alvo, valor: v, motivo: "Ajuste da ficha", manual: true }]);
+    }
+    return true;
+  }
+
+  /* O que o ajuste do painel faz na conta de hoje, para a tela explicar:
+       ""           não há ajuste, ou ele entra na conta
+       "desligado"  desativado na aba Regras
+       "campanha"   o valor segue só as regras da campanha
+       "formula"    uma fórmula depois dele trocou a conta inteira */
+  function situacaoDoAjusteDeResistencia(ficha, alvo, c) {
+    var op = operacaoDeResistencia(ficha, alvo);
+    if (!op || !inteiro(op.valor, 0)) return "";
+    if (op.ativo === false) return "desligado";
+    var parcela = ((c && c.parcelas) || []).filter(function (p) { return p.mesa && p.mesa.origem === "ficha" && p.mesa.id === op.id; })[0];
+    if (!parcela) return "campanha";
+    return parcela.substituida ? "formula" : "";
   }
 
   /* =================================================================
@@ -3673,6 +3855,17 @@
     return Number.isFinite(n) ? n : padrao;
   }
 
+  /* Fichas que passaram pela missão pronta do AS11 guardavam em `arquivo11`
+     os temporários que ela deu e que acabavam com ela. Sai, uma vez, o menor
+     entre o que ela deu e o que a ficha ainda tem (a regra do fim da missão),
+     e o registro sai junto. */
+  function tirarTemporariosDaMissao(temporarios, velho) {
+    ((velho && Array.isArray(velho.temporarios)) ? velho.temporarios : []).forEach(function (t) {
+      if (!t || t.expirado || t.desfeito || ["pv", "pe", "san"].indexOf(t.recurso) < 0) return;
+      temporarios[t.recurso] -= Math.min(Math.max(0, inteiro(t.valor, 0)), Math.max(0, temporarios[t.recurso]));
+    });
+  }
+
   /* =================================================================
      NORMALIZAÇÃO
      -----------------------------------------------------------------
@@ -3886,6 +4079,10 @@
     var heranca = MS() ? MS().normalizarHeranca(b.heranca) : (b.heranca && typeof b.heranca === "object" ? JSON.parse(JSON.stringify(b.heranca)) : {});
     if (Object.keys(heranca).length) ficha.heranca = heranca;
 
+    /* As proficiências corrigidas à mão: só existe quando há alguma. */
+    var profs = normalizarProficienciasManuais(b.proficienciasManuais);
+    if (profs.length) ficha.proficienciasManuais = profs;
+
     /* Personagens de Idade Variada: só existe quando há algo — uma
        ficha antiga continua sem o campo e mecanicamente igual. Sem o
        módulo, passa como veio. */
@@ -3931,10 +4128,6 @@
     /* Arquivos Secretos 9 (v6.9). Sem o módulo, passa como veio. */
     if (A9()) A9().normalizar(ficha, b);
     else if (b.arquivo9 && typeof b.arquivo9 === "object") ficha.arquivo9 = JSON.parse(JSON.stringify(b.arquivo9));
-    /* Arquivos Secretos 11 (v9.26): os temporários do Sonnenblume com a
-       origem e o Apfelstrudel (escritos pelo servidor, pela aba Viagens).
-       Sem o módulo, passa como veio. */
-    if (b.arquivo11 && typeof b.arquivo11 === "object") ficha.arquivo11 = global.RAMAViagens ? global.RAMAViagens.normalizarArquivo11(b.arquivo11) : JSON.parse(JSON.stringify(b.arquivo11));
     /* Barganha Insana (v2.41): as conjurações e as perdas pendentes. */
     if (b.barganhaInsana && typeof b.barganhaInsana === "object") ficha.barganhaInsana = normalizarBarganha(b.barganhaInsana);
 
@@ -3942,6 +4135,7 @@
     ["pv", "pe", "san", "defesa"].forEach(function (qual) {
       ficha.temporarios[qual] = inteiro(temp[qual], 0);
     });
+    tirarTemporariosDaMissao(ficha.temporarios, b.arquivo11);
     var limiteTemp = global.RAMAOrdemInventario ? global.RAMAOrdemInventario.LIMITES.ajusteTemporario : 99;
     ficha.temporarios.capacidade = Math.max(-limiteTemp, Math.min(limiteTemp, inteiro(temp.capacidade, 0)));
 
@@ -4499,10 +4693,12 @@
     ocupacaoDoInventario: ocupacaoDoInventario,
     itensEfetivos: itensEfetivos,
     protecaoEmUso: protecaoEmUso,
+    estadoDaProtecao: estadoDaProtecao,
     tipoDeProtecao: tipoDeProtecao,
     defesaDaProtecao: defesaDaProtecao,
     ajustesDoItem: ajustesDoItem,
     armaEfetiva: armaEfetiva,
+    criticoDosPoderes: criticoDosPoderes,
     alvosDeVinculo: alvosDeVinculo,
     rolarConta: rolarConta,
     municoesVinculadas: municoesVinculadas,
@@ -4519,6 +4715,14 @@
     rituais: rituais,
     resistencias: resistencias,
     proficiencias: proficiencias,
+    proficienciasParaEditar: proficienciasParaEditar,
+    definirProficiencia: definirProficiencia,
+    temProficiencia: temProficiencia,
+    ajusteDeResistencia: ajusteDeResistencia,
+    definirAjusteDeResistencia: definirAjusteDeResistencia,
+    situacaoDoAjusteDeResistencia: situacaoDoAjusteDeResistencia,
+    restaurarProficiencia: restaurarProficiencia,
+    MAX_PROFICIENCIAS_MANUAIS: MAX_PROFICIENCIAS_MANUAIS,
 
     grauDaPericia: grauDaPericia,
     grauPermanente: grauPermanente,

@@ -105,6 +105,7 @@
 
   function painelDoInventario(ctx) {
     return UI.painel("Inventário", corpo(ctx), {
+      classe: "inventario-painel",
       acoes: [
         el("button.r-botao.r-botao--mini", {
           type: "button", texto: "+ Adicionar", onclick: function (ev) { menuAdicionar(ctx, ev); },
@@ -246,29 +247,36 @@
   /* `visiveis` só vem na ordem personalizada da ficha de Ordem: é a
      lista na tela, para Subir e Descer trocarem com o vizinho visível. */
   function cartao(ctx, item, visiveis, efetivos, arrastar) {
-    var arma = item.tipo === "arma" && !ctx.emEdicao();
+    var alca = arrastar ? global.RAMAArrastar.alca({ id: item.id, rotulo: item.nome || "item" }) : null;
 
-    var perfil = perfilDe(ctx);
+    /* Na ficha de Ordem, o cartão inteiro é do sistema
+       (js/ordem/telas/ficha-item.js): leituras, alertas e conta. Daqui vão
+       só o menu, a imagem e a alça. */
+    if (perfilDe(ctx)) {
+      return global.RAMAFichaItemOrdem.cartao(ctx, item, {
+        efetivos: efetivos, opcoes: opcoesDoItem(ctx, item, visiveis), icone: iconeDoItem(ctx, item), alca: alca,
+      });
+    }
+
+    var arma = item.tipo === "arma" && !ctx.emEdicao();
     var caixa = UI.recolhivel({
       titulo: item.nome || "Sem nome",
       antes: iconeDoItem(ctx, item),
-      subtitulo: resumoDoCartao(ctx, item, perfil, efetivos),
-      classe: [item.tipo === "arma" ? "recolhivel--arma" : "", perfil && perfil.classeDoItem ? perfil.classeDoItem(ctx, item) : ""].join(" ").trim(),
+      subtitulo: resumoDoCartao(item),
+      classe: item.tipo === "arma" ? "recolhivel--arma" : "",
       conteudo: [
-        detalhes(ctx, item, efetivos),
+        detalhes(item),
         item.descricao ? el("p.item__descricao", { texto: item.descricao }) : null,
       ],
       acoes: [UI.menu(opcoesDoItem(ctx, item, visiveis), { rotulo: "Opções de " + item.nome, icone: "tresPontos" })],
-      alca: arrastar ? global.RAMAArrastar.alca({ id: item.id, rotulo: item.nome || "item" }) : null,
+      alca: alca,
       /* Ataque e Dano precisam estar à vista com o item FECHADO. Até a
          v2.2 eles eram pendurados dentro do <details> depois da
          montagem, e um <details> fechado não pinta nada além do
          <summary> — então eles só apareciam depois de abrir a arma,
          que é exatamente o contrário do que o comentário ali embaixo
          promete. A `faixa` do recolhível resolve para os dois casos. */
-      faixa: faixaComAcoes(ctx, item, arma
-        ? (perfil && perfil.botoesDaArma ? perfil.botoesDaArma(ctx, item) : botoesDeArma(ctx, item))
-        : (perfil && perfil.faixaDoItem ? perfil.faixaDoItem(ctx, item) : null)),
+      faixa: faixaComAcoes(ctx, item, arma ? botoesDeArma(ctx, item) : null),
     });
 
     return caixa;
@@ -285,21 +293,14 @@
   }
 
   /* A linha abaixo do nome: o que se consulta sem abrir o item, como
-     rótulo e valor ("Categoria: 0  Espaços: 1"), e o tipo e a gaveta por
-     último, mais apagados. Na ficha de Ordem os pares vêm do perfil. */
-  function resumoDoCartao(ctx, item, perfil, efetivos) {
-    /* Na ficha de Ordem, dano e Defesa vêm do perfil com os valores
-       efetivos (atributo, modificações); na universal, os cadastrados. */
-    var pares = perfil ? perfil.resumoDoCartao(item, efetivos, ctx) : [];
-
-    if (!perfil) {
-      if (item.tipo === "mochila") pares.push(["Reduz", formatarPeso(item.reducaoPeso)]);
-      else pares.push(["Peso", formatarPeso(item.peso)]);
-      if (item.tipo === "arma" && item.dano) pares.push(["Dano", item.dano + (item.danoExtra ? " + " + item.danoExtra : "")]);
-      if (item.tipo === "armadura") pares.push(["Defesa", String(U.inteiro(item.defesa, 0))]);
-    }
-
-    var tipo = item.tipo === "armadura" && perfil ? "Proteção" : F.rotuloDoTipo(item.tipo);
+     rótulo e valor ("Peso: 1  Dano: 1d8"), e o tipo e a gaveta por
+     último, mais apagados. */
+  function resumoDoCartao(item) {
+    var pares = [];
+    if (item.tipo === "mochila") pares.push(["Reduz", formatarPeso(item.reducaoPeso)]);
+    else pares.push(["Peso", formatarPeso(item.peso)]);
+    if (item.tipo === "arma" && item.dano) pares.push(["Dano", item.dano + (item.danoExtra ? " + " + item.danoExtra : "")]);
+    if (item.tipo === "armadura") pares.push(["Defesa", String(U.inteiro(item.defesa, 0))]);
 
     return [
       UI.etiquetaColorida(item.etiqueta),
@@ -309,48 +310,20 @@
           el("span.item-dados__valor", { texto: par[1] }),
         ]);
       })),
-      el("span.item-dados__tipo", { texto: [tipo, item.categoria].filter(Boolean).join(" · ") }),
+      el("span.item-dados__tipo", { texto: [F.rotuloDoTipo(item.tipo), item.categoria].filter(Boolean).join(" · ") }),
     ];
   }
 
-  function detalhes(ctx, item, efetivos) {
-    var linhas = [];
-    var perfil = perfilDe(ctx);
+  function detalhes(item) {
+    var linhas = [["Categoria", item.categoria || "Sem categoria"]];
+    if (item.tipo === "mochila") linhas.push(["Reduz", formatarPeso(item.reducaoPeso) + " de peso"]);
+    else linhas.push(["Peso", formatarPeso(item.peso)]);
 
-    /* Na ficha de Ordem, "Categoria" é a de 0 a IV do livro; a gaveta
-       do inventário ganha outro nome para as duas não se confundirem. */
-    if (!perfil) linhas.push(["Categoria", item.categoria || "Sem categoria"]);
-    else if (item.categoria) linhas.push(["Classificação", item.categoria]);
-
-    if (perfil) {
-      /* Arma e proteção de Ordem: o perfil traz ataque, dano, crítico e
-         Defesa efetivos, com o que as modificações somam. */
-      linhas = linhas.concat(perfil.detalhes(ctx, item, efetivos));
-      /* Arquivos Secretos 1: item que virou mundano, tatuagem, maldição
-         reproduzida (js/ordem/telas/ficha-maldicoes.js). */
-      if (global.RAMAMaldicoesDaFicha) linhas = linhas.concat(global.RAMAMaldicoesDaFicha.observacoes(ctx, item));
-      linhas = linhas.concat(linhasDeEfeitoHomebrew(ctx, item));
-      /* Idade Variada: Pequeno com a arma (o item nunca é apagado). */
-      if (global.RAMAFichaIdade) linhas = linhas.concat(global.RAMAFichaIdade.linhasDoItem(ctx, item));
-      if (global.RAMAFichaArquivo2) linhas = linhas.concat(global.RAMAFichaArquivo2.observacoesDoItem(ctx, item));
-      if (global.RAMAFichaArquivo4) linhas = linhas.concat(global.RAMAFichaArquivo4.observacoesDoItem(ctx, item));
-      if (global.RAMAFichaArquivo5) linhas = linhas.concat(global.RAMAFichaArquivo5.observacoesDoItem(ctx, item));
-      if (global.RAMAFichaArquivo6) linhas = linhas.concat(global.RAMAFichaArquivo6.observacoesDoItem(ctx, item));
-      if (global.RAMAFichaArquivo7) linhas = linhas.concat(global.RAMAFichaArquivo7.observacoesDoItem(ctx, item));
-      if (global.RAMAFichaArquivo9) linhas = linhas.concat(global.RAMAFichaArquivo9.observacoesDoItem(ctx, item));
-    } else {
-      if (item.tipo === "mochila") linhas.push(["Reduz", formatarPeso(item.reducaoPeso) + " de peso"]);
-      else linhas.push(["Peso", formatarPeso(item.peso)]);
-
-      if (item.tipo === "arma") {
-        linhas.push(["Dano", (item.dano || "—") + (item.danoExtra ? " + " + item.danoExtra : "")]);
-        linhas.push(["Crítico", item.critico ? item.critico + " / x" + item.multiplicador : "—"]);
-      }
-
-      if (item.tipo === "armadura") {
-        linhas.push(["Defesa", String(item.defesa)]);
-      }
+    if (item.tipo === "arma") {
+      linhas.push(["Dano", (item.dano || "—") + (item.danoExtra ? " + " + item.danoExtra : "")]);
+      linhas.push(["Crítico", item.critico ? item.critico + " / x" + item.multiplicador : "—"]);
     }
+    if (item.tipo === "armadura") linhas.push(["Defesa", String(item.defesa)]);
     /* Os campos próprios de um item Universal do Homebrew. */
     if (global.RAMAHomebrewFicha && item.universal) linhas = linhas.concat(global.RAMAHomebrewFicha.camposDoItem(item));
 
@@ -361,26 +334,18 @@
     }, []));
   }
 
-  /* Item Homebrew de Ordem com efeito na conta: o que soma e se vale
-     agora; o botão Usar liga e desliga (a proteção usa o próprio). */
+  /* Item Homebrew de Ordem com efeito na conta: Usar liga e desliga (a
+     proteção usa o próprio botão; o que soma aparece no cartão). */
   function efeitosHomebrewDe(item) {
     var d = item && item.ordem;
     return d && Array.isArray(d.efeitos) && d.efeitos.length ? d.efeitos : null;
-  }
-  function linhasDeEfeitoHomebrew(ctx, item) {
-    var efs = efeitosHomebrewDe(item), HO = global.RAMAOrdemHomebrew, R = global.RAMAOrdemRegras;
-    if (!efs || !HO) return [];
-    var texto = efs.map(HO.textoEfeito).filter(Boolean).join("; ");
-    var sempre = item.ordem.efeitosEm === "inventario";
-    var valendo = sempre || (R && R.itemEmUso ? R.itemEmUso(item, ctx.ficha.inventario) : false);
-    return [["Efeito na conta", texto + (sempre ? " — vale enquanto estiver no inventário." : (valendo ? " — valendo (em uso)." : " — só em uso; use o item para somar."))]];
   }
   function opcaoDeUsoHomebrew(ctx, item) {
     var efs = efeitosHomebrewDe(item);
     if (!efs || item.ordem.efeitosEm === "inventario" || item.tipo === "armadura") return [];
     var d = item.ordem;
     var usando = d.emUso === true || d.vestida === true || d.empunhada === true;
-    return [{ rotulo: usando ? "Tirar de uso " + (item.nome || "o item") : "Usar " + (item.nome || "o item") + " (efeito na conta)", aoClicar: function () {
+    return [{ jogo: usando ? "Tirar de uso" : "Usar", rotulo: usando ? "Tirar de uso " + (item.nome || "o item") : "Usar " + (item.nome || "o item") + " (efeito na conta)", aoClicar: function () {
       if (usando) { delete d.emUso; delete d.vestida; delete d.empunhada; }
       else d.emUso = true;
       ctx.alterou();
@@ -568,6 +533,7 @@
     var criando = !item;
     var tipo = item ? item.tipo : tipoNovo;
     var atual = item || F.criarItem(tipo, {});
+    var base = U.copiar(atual);
 
     var nome = UI.campo({ rotulo: "Nome", valor: atual.nome, limite: 80 });
     var descricao = UI.campo({ rotulo: "Descrição", tipo: "area", valor: atual.descricao, linhas: 3, limite: 2000 });
@@ -691,34 +657,47 @@
           rotulo: criando ? "Adicionar" : "Salvar",
           classe: "r-botao--principal",
           aoClicar: async function (fechar) {
+            if (ctx.podeEditar && !ctx.podeEditar()) { UI.avisoAtencao("Você não pode mais editar esta ficha. Nada foi gravado.", { duracao: 12000 }); return; }
+            /* A ficha pode ter sido conciliada com a janela aberta: o item
+               é procurado de novo, e o que mudou nele por fora fica. */
+            var vivo = criando ? null : U.porId(ctx.ficha.inventario.itens, base.id);
+            if (!criando && !vivo) { UI.avisoAtencao("O item foi removido em outro lugar enquanto você editava. Nada foi gravado.", { duracao: 12000 }); return; }
             var montado = coletar(tipo, atual, nome, descricao, extras);
             if (!montado) return;
             if (icone.remover && !icone.nova) delete montado.imagemRef;
 
             /* Inventário em grade (Ordem): só entra o que tem lugar. Num
                item que já existe, só as unidades a mais precisam caber. */
-            var recusa = perfilDoEditor && perfilDoEditor.motivoParaRecusar ? perfilDoEditor.motivoParaRecusar(ctx, criando ? montado : unidadesAMais(item, montado)) : null;
+            var recusa = perfilDoEditor && perfilDoEditor.motivoParaRecusar ? perfilDoEditor.motivoParaRecusar(ctx, criando ? montado : unidadesAMais(vivo, montado)) : null;
             if (recusa) { UI.avisoAtencao(recusa); return; }
             /* O ícone novo sobe antes de mexer na ficha: falhou, o editor
                continua aberto e nada muda. */
             if (icone.nova) {
-              var ref = (!criando && item.imagemRef && !usadaPorOutro(ctx, item.imagemRef, item)) ? item.imagemRef : (global.RAMAImagensFicha ? global.RAMAImagensFicha.novaRef() : U.uuid());
-              var sub = await global.RAMAApi.salvarImagemPersonagem(ctx.personagemId, { ref: ref, tipo: "item", nome: montado.nome, alvo: criando ? montado.id : item.id, imagem: icone.nova });
+              var ref = (!criando && vivo.imagemRef && !usadaPorOutro(ctx, vivo.imagemRef, vivo)) ? vivo.imagemRef : (global.RAMAImagensFicha ? global.RAMAImagensFicha.novaRef() : U.uuid());
+              var sub = await global.RAMAApi.salvarImagemPersonagem(ctx.personagemId, { ref: ref, tipo: "item", nome: montado.nome, alvo: criando ? montado.id : base.id, imagem: icone.nova });
               if (!sub || !sub.ok) { UI.avisoDeFalha(sub, "envio do ícone"); return; }
               if (global.RAMAImagensFicha) global.RAMAImagensFicha.guardar(ctx.personagemId, ref, icone.nova);
               montado.imagemRef = ref;
+              /* O envio leva um tempo: a ficha pode ter mudado de novo. */
+              vivo = criando ? null : U.porId(ctx.ficha.inventario.itens, base.id);
+              if (!criando && !vivo) { UI.avisoAtencao("O item foi removido em outro lugar enquanto você editava. Nada foi gravado.", { duracao: 12000 }); return; }
             }
-            var refAntiga = !criando && item.imagemRef && item.imagemRef !== montado.imagemRef ? item.imagemRef : "";
+            if (!criando) {
+              ["etiqueta", "imagemRef"].forEach(function (k) { if (!(k in montado)) montado[k] = undefined; });
+              montado = U.juntarEdicao(base, montado, vivo);
+              ["etiqueta", "imagemRef"].forEach(function (k) { if (montado[k] === undefined) delete montado[k]; });
+            }
+            var refAntiga = !criando && vivo.imagemRef && vivo.imagemRef !== montado.imagemRef ? vivo.imagemRef : "";
             if (criando) {
               montado.adicionadoEm = U.agoraISO();
               ctx.ficha.inventario.itens.push(montado);
             } else {
               /* Tirar a etiqueta precisa apagar o campo: o item montado
                  simplesmente não o tem, e Object.assign não apaga nada. */
-              delete item.etiqueta;
-              delete item.imagemRef;
-              Object.assign(item, montado, { id: item.id });
-              if (!montado.imagemRef) delete item.imagemRef;
+              delete vivo.etiqueta;
+              delete vivo.imagemRef;
+              Object.assign(vivo, montado, { id: vivo.id });
+              if (!montado.imagemRef) delete vivo.imagemRef;
             }
             if (refAntiga) apagarIconeSeOrfao(ctx, refAntiga);
 
@@ -870,27 +849,31 @@
      fica em origemHomebrewId, que é informação, não vínculo vivo.
      ================================================================= */
 
-  async function paraHomebrew(ctx, item, silencioso) {
+  /* `gravacao`: só pelo botão do aviso (`retomar`, da resposta). Vai o item
+     como está na ficha agora. */
+  async function paraHomebrew(ctx, item, silencioso, gravacao) {
+    var g = gravacao || global.RAMAApi.gravacaoDaFicha(ctx.personagemId + "|item|" + item.id);
+    item = U.porId(ctx.ficha.inventario.itens, item.id) || item;
     var registro = F.normalizarItem(item);
-    registro.id = item.origemHomebrewId || U.uuid();
+    if (item.origemHomebrewId) registro.id = item.origemHomebrewId; else delete registro.id;
     delete registro.origemHomebrewId;
 
-    var r = await global.RAMAApi.salvarHomebrew(registro);
+    var r = await global.RAMAApi.salvarHomebrew(registro, g);
     if (!r.ok) {
-      if (!silencioso) UI.avisoDeFalha(r, "envio para a biblioteca");
+      if (!silencioso || r.gravacaoIncerta) UI.avisoDeFalha(r, "envio para a biblioteca", { daFicha: true, nome: item.nome, tentarDeNovo: function () { paraHomebrew(ctx, item, false, r.retomar); } });
       return;
     }
 
     /* Guarda de onde veio, para a próxima ida atualizar o mesmo
        registro em vez de criar um segundo igual. */
-    var id = (r.dados && r.dados.id) || registro.id;
+    var id = r.dados.id;
     var naFicha = U.porId(ctx.ficha.inventario.itens, item.id);
     if (naFicha && naFicha.origemHomebrewId !== id) {
       naFicha.origemHomebrewId = id;
       ctx.alterou();
     }
 
-    if (!silencioso) UI.avisoOk(item.nome + " foi guardado na biblioteca.");
+    if (!silencioso) UI.avisoDeGuardado(r, item.nome, item.nome + " foi guardado na biblioteca.");
   }
 
   /* A janela "Da biblioteca". Sem o módulo (página sem o arquivo), cai na
@@ -906,6 +889,8 @@
   global.RAMASecaoInventario = {
     aba: aba,
     iconeDoItem: iconeDoItem,
+    /* Para a consulta aberta pela grade ter o mesmo menu da lista. */
+    opcoesDoItem: opcoesDoItem,
     apagarIconeSeOrfao: apagarIconeSeOrfao,
     atacar: atacar,
     rolarDano: rolarDano,

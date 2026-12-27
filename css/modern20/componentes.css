@@ -403,6 +403,7 @@
   }
   & .r-modal__topo .t-secao { font-size: calc(17px * var(--escala)); overflow-wrap: break-word; }
   & .r-modal__corpo { padding: var(--e5); gap: var(--e4); }
+  & .r-modal__recado { padding: var(--e3) var(--e5); background: var(--m20-realce); }
   & .r-modal__rodape {
     padding: var(--e3) var(--e5);
     border-top: 1px solid var(--m20-borda);
@@ -420,6 +421,7 @@
       animation-name: m20-folha;
     }
     & .r-modal__corpo { padding: var(--e4); }
+    & .r-modal__recado { padding: var(--e2) var(--e4); }
     & .r-modal__rodape { padding: var(--e3) var(--e4) calc(var(--e3) + env(safe-area-inset-bottom, 0px)); }
     & .r-modal__rodape .r-botao { min-height: var(--alvo-toque); }
   }
@@ -441,6 +443,7 @@
     box-shadow: var(--m20-sombra-2);
     align-items: center;
   }
+  & .r-avisos__mais { min-height: 36px; background: var(--fundo-superficie); box-shadow: var(--m20-sombra-2); }
   & .r-aviso--ok { border-left-color: var(--cor-ok); }
   & .r-aviso--erro { border-left-color: var(--cor-erro); }
   & .r-aviso--atencao { border-left-color: var(--cor-aviso); }
@@ -752,6 +755,10 @@
 
   /* ---------- ordem das listas, etiqueta colorida, dados do item ---------- */
 
+  /* O seletor tem largura mínima em rem: com o texto ampliado, ao lado do
+     rótulo ele passava da tela. Sem lugar, desce para a linha de baixo. */
+  & .ordenacao { flex-wrap: wrap; max-width: 100%; }
+  & .ordenacao__selecao { max-width: 100%; }
   & .ordenacao__rotulo {
     font-size: var(--m20-texto-apoio);
     letter-spacing: 0;
@@ -869,7 +876,7 @@
      enquadramento dele não muda: aqui só a cor de base, nunca a imagem.
      ================================================================= */
 
-  & .rolagens { gap: var(--e2); width: min(320px, calc(100vw - var(--e6))); }
+  & .rolagens { --rolagem-largura: calc(320px * var(--escala)); gap: var(--e2); }
 
   & .rolagem {
     gap: var(--e2);
@@ -899,6 +906,15 @@
     letter-spacing: -0.02em;
     font-feature-settings: "tnum";
   }
+  & .rolagem__total--longo { font-size: calc(30px * var(--escala)); }
+  & .rolagem__total--texto { font-size: calc(21px * var(--escala)); }
+  & .rolagem--compacta { padding: var(--e1) var(--e3); }
+  & .rolagem__repeticao,
+  & .rolagem__curta,
+  & .rolagem__detalhes { border-radius: var(--m20-raio-controle, 8px); }
+  & .rolagem__selo { border-radius: 999px; }
+  & .com-tema-dados :is(.rolagem__topo, .rolagem__autor, .rolagem__numeros, .rolagem__faces, .rolagem__contagem, .rolagem__marca, .rolagem__parcelas, .rolagem__notas) { border-radius: 8px; }
+  & .rolagem-linha.com-tema-dados .rolagem-linha__corpo { border-radius: 8px; }
   & .rolagem__autor { font-size: var(--texto-mini); font-weight: 550; color: var(--cor-texto-2); }
   & .rolagem__parcelas { border-top-color: var(--m20-borda); }
   & .rolagem__marca {
@@ -1070,6 +1086,8 @@
   & .mesa-modo { border-radius: var(--m20-raio-controle); border-color: var(--m20-borda-controle); transition: border-color var(--tempo-seco) var(--curva), background var(--tempo-seco) var(--curva); }
   & .mesa-modo:has(input:checked) { background: var(--m20-selecao-suave); }
   & .mesa-editor__problemas { border-radius: 0 var(--m20-raio-controle) var(--m20-raio-controle) 0; background: var(--m20-realce); }
+  & .conferir,
+  & .campanhas-saida { border-radius: 0 var(--m20-raio-controle) var(--m20-raio-controle) 0; background: var(--m20-realce); }
 
   & .criacao-opcao,
   & .criacao-pericia {
@@ -1249,31 +1267,6 @@
   & .criatura-faixa { border-top-color: var(--m20-borda); }
 
   /* =================================================================
-     IMPORTAR DO CRIS
-     ================================================================= */
-
-  & .cris-tabela__rolagem { border-radius: var(--m20-raio-controle); }
-  & .cris-tabela th,
-  & .cris-tabela td { border-bottom-color: var(--m20-borda); }
-  & .cris-tabela__grupo th { text-transform: none; letter-spacing: 0; font-weight: 650; color: var(--cor-texto); }
-  & .cris-situacao { padding: 0 6px; border-radius: 5px; }
-  & .cris-passos__botao,
-  & .cris-secoes__botao { border-color: var(--m20-borda); border-radius: 999px; padding-inline: 12px; }
-  & .cris-passos__item--atual .cris-passos__botao,
-  & .cris-secoes__botao--atual { border-color: var(--m20-realce); background: var(--m20-selecao-suave); }
-  & .cris-passos__numero { border-radius: 50%; }
-  & .cris-progresso progress { border-radius: 999px; overflow: hidden; }
-  & .cris-entrada { border-color: var(--m20-borda); border-left-width: 4px; border-radius: var(--m20-raio-cartao); }
-  & .cris-estado { padding: 0 8px; border-radius: 999px; }
-  & .cris-lado__rotulo { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--m20-texto-apoio); }
-  & .cris-destino { border-radius: var(--m20-raio-controle); border-color: var(--m20-borda-controle); background: var(--m20-controle); }
-  & .cris-resultado { border-radius: var(--m20-raio-controle); }
-  & .cris-resultado[aria-pressed="true"] { border-color: var(--m20-realce); background: var(--m20-selecao-suave); }
-  & .cris-lote, & .cris-falta { border-color: var(--m20-borda); border-radius: var(--m20-raio-cartao); }
-  & .cris-voltou { border-radius: var(--m20-raio-cartao); background: var(--m20-erro-suave); }
-  & .cris-secao__topo, & .cris-navegacao { border-color: var(--m20-borda); }
-
-  /* =================================================================
      EDITOR DE TEMAS
      ================================================================= */
 
@@ -1354,8 +1347,6 @@
   & .escolha-cartao,
   & .pasta-lateral,
   & .perfil-nav__aba,
-  & .cris-secoes__botao,
-  & .cris-passos__botao,
   & .feedback-tipo {
     transition-property: background, color, border-color, box-shadow, scale;
     transition-duration: var(--tempo-seco), var(--tempo-seco), var(--tempo-seco), var(--tempo-seco), var(--m20-mov-toque);
@@ -1368,8 +1359,7 @@
   & .criacao-opcao:active,
   & .criacao-pericia:active:not(:disabled),
   & .escolha-cartao:active,
-  & .feedback-tipo:active,
-  & .cris-passos__botao:active:not(:disabled) { scale: var(--m20-pressao); }
+  & .feedback-tipo:active { scale: var(--m20-pressao); }
   /* Ocupado: o botão não "afunda" enquanto espera. */
   & .r-botao--ocupado:active { scale: 1; }
 

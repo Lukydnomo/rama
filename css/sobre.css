@@ -1,0 +1,260 @@
+/* =====================================================================
+   R.A.M.A. — Sobre
+   ---------------------------------------------------------------------
+   O arquivo do próprio projeto: o relato de quem criou, as fichas de
+   identificação da equipe, as ferramentas e as obras de referência.
+   Carregado só por sobre/. O Modern20 refina em css/modern20/sobre.css.
+   ===================================================================== */
+
+/* A cor temática puxada para o texto: letra pequena acima de 4,5:1 nos
+   dois modos e nos temas personalizados. */
+.sobre { --sobre-destaque: color-mix(in srgb, var(--cor-paranormal) 68%, var(--cor-texto)); display: flex; flex-direction: column; gap: var(--e8); min-width: 0; }
+:where(.sobre) p { margin: 0; overflow-wrap: break-word; text-wrap: pretty; }
+:where(.sobre) :is(ul, ol, dl, figure, blockquote) { margin: 0; padding: 0; list-style: none; }
+:where(.sobre) dd { margin: 0; }
+
+/* ---------- apresentação ---------- */
+
+.sobre-capa {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--e6);
+  align-items: center;
+  padding: var(--e6) 0;
+  border-bottom: var(--borda) solid var(--cor-traco-media);
+}
+.sobre-capa__simbolo {
+  display: grid;
+  place-items: center;
+  width: calc(176px * var(--escala));
+  aspect-ratio: 1;
+  color: var(--cor-texto);
+  background-color: var(--cor-superficie);
+  background-image:
+    linear-gradient(var(--cor-traco-fraca) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cor-traco-fraca) 1px, transparent 1px);
+  background-size: 16px 16px;
+  background-position: -1px -1px;
+  border: var(--borda) solid var(--cor-traco-forte);
+}
+.sobre-capa__simbolo svg { width: 68%; height: auto; }
+.sobre-capa__texto { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
+.sobre-capa__titulo { margin: 0; font-size: calc(36px * var(--escala)); line-height: 1.1; letter-spacing: .04em; text-transform: uppercase; overflow-wrap: break-word; }
+.sobre-capa__extenso { font-size: var(--texto-medio); font-weight: 700; color: var(--sobre-destaque); }
+.sobre-capa__resumo { max-width: 96ch; font-size: var(--texto-medio); line-height: 1.6; color: var(--cor-texto-2); }
+
+/* ---------- seções ---------- */
+
+.sobre-secao { display: flex; flex-direction: column; gap: var(--e5); min-width: 0; }
+.sobre-secao__cabeca { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--e2) var(--e3); align-items: baseline; }
+.sobre-secao__numero { font-family: var(--fonte-mini); font-size: var(--texto-medio); font-weight: 700; color: var(--sobre-destaque); }
+.sobre-secao__titulo { margin: 0; font-size: var(--texto-grande); line-height: 1.2; overflow-wrap: break-word; }
+.sobre-secao__intro { grid-column: 2; max-width: 116ch; line-height: var(--altura-linha); color: var(--cor-texto-2); }
+
+/* ---------- o relato ----------
+   Uma folha pautada, com a margem de caderno: os marcos à esquerda, a
+   mensagem à direita, a assinatura no pé. */
+
+.sobre-carta {
+  --margem: calc(168px * var(--escala));
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--margem) minmax(0, 1fr);
+  column-gap: var(--e6);
+  row-gap: var(--e5);
+  max-width: calc(1060px * var(--escala));
+  padding: var(--e6) var(--e6) var(--e6) var(--e5);
+  background: var(--fundo-superficie);
+  border: var(--borda) solid var(--cor-traco-media);
+  box-shadow: 5px 5px 0 var(--cor-superficie-3);
+}
+.sobre-carta::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--e5) + var(--margem) + var(--e4));
+  border-left: 3px double var(--cor-paranormal);
+  opacity: .55;
+}
+.sobre-carta__texto { grid-column: 2; display: flex; flex-direction: column; gap: var(--e4); max-width: 100ch; font-size: calc(15px * var(--escala)); line-height: 1.75; }
+.sobre-carta__texto p:first-child { font-size: calc(18px * var(--escala)); line-height: 1.6; }
+.sobre-carta__assinatura { grid-column: 2; font-size: var(--texto-grande); font-weight: 700; font-style: italic; color: var(--sobre-destaque); }
+
+.sobre-marcos { grid-row: 1 / span 2; display: flex; flex-direction: column; justify-content: space-between; gap: var(--e5); }
+.sobre-marcos li { display: flex; flex-direction: column; gap: 2px; }
+.sobre-marcos__numero { font-size: var(--texto-numero); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.sobre-marcos__codinome { font-size: var(--texto-mini); font-weight: 700; letter-spacing: var(--espaco-letra-titulo); }
+.sobre-marcos__nota { font-size: var(--texto-mini); color: var(--cor-texto-2); }
+
+/* ---------- a equipe ----------
+   Quem criou o projeto ganha a ficha grande, com o retrato ao lado; os
+   demais, uma ficha compacta. A trama atrás das iniciais muda de pessoa
+   para pessoa. */
+
+.sobre-equipe { container: sobre-equipe / inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e4); align-items: start; }
+.sobre-agente {
+  display: grid;
+  grid-template-columns: calc(88px * var(--escala)) minmax(0, 1fr);
+  grid-template-rows: max-content 1fr;
+  gap: var(--e3) var(--e4);
+  align-items: start;
+  padding: 0 var(--e4) var(--e4);
+  background: var(--fundo-superficie);
+  border: var(--borda) solid var(--cor-traco-media);
+  min-width: 0;
+}
+.sobre-agente--nucleo { grid-template-columns: calc(184px * var(--escala)) minmax(0, 1fr); border-color: var(--cor-traco-forte); }
+.sobre-agente__registro {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--e2);
+  margin: 0 calc(-1 * var(--e4));
+  padding: var(--e1) var(--e4);
+  border-bottom: var(--borda) solid var(--cor-traco-media);
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  font-weight: 700;
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-2);
+}
+.sobre-agente--nucleo .sobre-agente__registro { color: var(--cor-selecao-texto); background: var(--fundo-selecao); border-bottom-color: transparent; }
+.sobre-agente__barras { color: var(--sobre-destaque); }
+.sobre-agente--nucleo .sobre-agente__barras { color: inherit; }
+.sobre-agente__dados { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
+.sobre-agente__nome { margin: 0; font-size: calc(20px * var(--escala)); line-height: 1.15; overflow-wrap: break-word; }
+.sobre-agente--nucleo .sobre-agente__nome { font-size: calc(28px * var(--escala)); }
+.sobre-agente__funcoes { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.sobre-agente__funcoes li {
+  padding: 2px var(--e2);
+  font-size: var(--texto-mini);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--cor-texto);
+  background: var(--fundo-superficie-2);
+  border: var(--borda) solid var(--cor-traco-media);
+}
+.sobre-agente__descricao { line-height: var(--altura-linha); color: var(--cor-texto-2); }
+.sobre-agente__links { display: flex; flex-wrap: wrap; gap: var(--e1) var(--e4); }
+.sobre-agente__links a, .sobre-obra__link { display: inline-block; color: var(--cor-link); overflow-wrap: break-word; }
+
+/* O recado é da pessoa: letra maior, aspas e assinatura, separado da
+   descrição por um picote. */
+.sobre-agente__recado { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--e2); padding-top: var(--e3); border-top: var(--borda) dashed var(--cor-traco-media); }
+.sobre-agente__recado blockquote { display: flex; flex-direction: column; gap: var(--e2); font-size: var(--texto-medio); font-style: italic; line-height: 1.6; overflow-wrap: break-word; }
+.sobre-agente__recado blockquote p:first-child::before { content: "“"; }
+.sobre-agente__recado blockquote p:last-child::after { content: "”"; }
+.sobre-agente__recado figcaption { align-self: flex-end; font-weight: 700; color: var(--sobre-destaque); }
+
+.sobre-retrato {
+  --trama: var(--cor-traco-fraca);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background-color: var(--cor-superficie-2);
+  border: var(--borda) solid var(--cor-traco-forte);
+}
+.sobre-agente[data-trama="0"] .sobre-retrato { background-image: repeating-linear-gradient(135deg, var(--trama) 0 1px, transparent 1px 9px); }
+.sobre-agente[data-trama="1"] .sobre-retrato { background-image: radial-gradient(var(--trama) 1.5px, transparent 2px); background-size: 11px 11px; }
+.sobre-agente[data-trama="2"] .sobre-retrato { background-image: repeating-linear-gradient(0deg, var(--trama) 0 1px, transparent 1px 7px); }
+.sobre-agente[data-trama="3"] .sobre-retrato { background-image: linear-gradient(var(--trama) 1px, transparent 1px), linear-gradient(90deg, var(--trama) 1px, transparent 1px); background-size: 11px 11px; }
+.sobre-retrato__iniciais {
+  padding: .1em .3em;
+  font-size: calc(26px * var(--escala));
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--cor-texto);
+  background: var(--cor-superficie-2);
+}
+.sobre-agente--nucleo .sobre-retrato__iniciais { font-size: calc(64px * var(--escala)); }
+/* A imagem aparece inteira, na proporção dela: nada é cortado, e o que
+   sobra é o fundo da moldura (vale também para transparência). */
+.sobre-agente .sobre-retrato.sobre-retrato--imagem { background-image: none; }
+.sobre-retrato img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sobre-retrato__pixel { image-rendering: pixelated; }
+
+/* ---------- ferramentas de IA ----------
+   Registro técnico, não ficha de pessoa: sem número, sem retrato, em
+   tabela e com contorno tracejado. */
+
+.sobre-ferramentas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border: var(--borda) dashed var(--cor-traco-media); }
+.sobre-ferramenta { display: flex; flex-direction: column; gap: var(--e3); padding: var(--e4); min-width: 0; line-height: var(--altura-linha); }
+.sobre-ferramenta + .sobre-ferramenta { border-left: var(--borda) dashed var(--cor-traco-media); }
+.sobre-ferramenta__nome { margin: 0; font-size: var(--texto-medio); }
+.sobre-ferramenta__dados { display: flex; flex-direction: column; border-block: var(--borda) solid var(--cor-traco-fraca); }
+.sobre-ferramenta__dados > div { display: grid; grid-template-columns: calc(72px * var(--escala)) minmax(0, 1fr); gap: var(--e3); padding: var(--e1) 0; }
+.sobre-ferramenta__dados > div + div { border-top: var(--borda) solid var(--cor-traco-fraca); }
+.sobre-ferramenta__dados dt { color: var(--cor-texto-2); }
+.sobre-ferramenta__dados dd { font-weight: 700; overflow-wrap: break-word; }
+.sobre-ferramenta > p { color: var(--cor-texto-2); }
+
+.sobre-autoria { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--e6); align-items: start; }
+.sobre-nota { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; line-height: 1.7; }
+.sobre-nota__titulo { margin: 0; font-size: var(--texto-medio); }
+.sobre-nota--arte { padding: var(--e4); background: var(--fundo-superficie); border: var(--borda) solid var(--cor-paranormal); }
+
+/* ---------- sistemas e materiais ---------- */
+
+.sobre-grupo { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
+.sobre-grupo__titulo { margin: 0; font-size: var(--texto-medio); }
+.sobre-obras { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(34%, calc(420px * var(--escala)))), 1fr)); gap: 0 var(--e5); }
+.sobre-obra { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--e4); align-items: start; padding: var(--e4) 0; border-top: var(--borda) solid var(--cor-traco-fraca); min-width: 0; }
+.sobre-obra > .sobre-obra__dados:only-child { grid-column: 1 / -1; }
+.sobre-obra .capa-sistema { --capa-largura: calc(72px * var(--escala)); }
+.sobre-obra__dados { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
+.sobre-obra__nome { margin: 0; font-size: var(--texto-medio); line-height: 1.25; overflow-wrap: break-word; }
+.sobre-obra__texto { line-height: var(--altura-linha); color: var(--cor-texto-2); }
+.sobre-obra__ficha { display: flex; flex-direction: column; gap: 2px; }
+/* O rótulo ao lado; sem largura para o nome, em cima dele. */
+.sobre-obra__ficha > div { display: flex; flex-wrap: wrap; gap: 0 var(--e2); line-height: 1.5; }
+.sobre-obra__ficha dt { flex: 0 0 calc(84px * var(--escala)); color: var(--cor-texto-2); }
+.sobre-obra__ficha dt::after { content: ":"; }
+.sobre-obra__ficha dd { flex: 1 1 calc(130px * var(--escala)); min-width: 0; overflow-wrap: break-word; }
+.sobre-obra__links { display: flex; flex-wrap: wrap; gap: var(--e2) var(--e4); padding-top: var(--e1); }
+/* Na largura toda, abaixo da grade; aberta, em colunas. */
+.sobre-materiais { padding-top: var(--e3); border-top: var(--borda) solid var(--cor-traco-fraca); }
+.sobre-materiais summary { padding: var(--e2) 0; cursor: pointer; color: var(--cor-texto-2); }
+.sobre-materiais summary:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.sobre-materiais ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(260px * var(--escala))), 1fr)); gap: var(--e2) var(--e5); padding: var(--e2) 0 var(--e2) var(--e4); }
+.sobre-proprios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e5); }
+.sobre-proprios .sobre-obras { grid-template-columns: minmax(0, 1fr); }
+.sobre-independente { max-width: 130ch; font-size: var(--texto-mini); line-height: 1.6; color: var(--cor-texto-2); }
+
+/* ---------- agradecimentos ---------- */
+
+.sobre-fim { display: flex; flex-direction: column; align-items: center; gap: var(--e4); padding: var(--e6) var(--e4); border-block: var(--borda) solid var(--cor-traco-media); text-align: center; }
+.sobre-fim__texto { max-width: 90ch; line-height: 1.7; color: var(--cor-texto-2); }
+.sobre-fim__destaque { max-width: 40ch; font-size: var(--texto-grande); font-weight: 700; line-height: 1.35; }
+.sobre-fim__acoes { justify-content: center; }
+
+/* ---------- telas estreitas e letra grande ---------- */
+
+/* Letra grande numa tela estreita: o retrato sobe, e o nome, as funções e
+   a descrição ficam com a largura toda. */
+@container sobre-equipe (max-width: 20rem) {
+  .sobre-agente { grid-template-columns: minmax(0, 1fr); }
+  .sobre-agente .sobre-retrato { width: calc(88px * var(--escala)); }
+}
+
+@media (max-width: 1000px) {
+  .sobre-equipe { grid-template-columns: minmax(0, 1fr); }
+  .sobre-autoria { grid-template-columns: minmax(0, 1fr); gap: var(--e5); }
+}
+@media (max-width: 760px) {
+  .sobre { gap: var(--e7); }
+  .sobre-capa { grid-template-columns: minmax(0, 1fr); gap: var(--e4); padding: var(--e4) 0 var(--e5); }
+  .sobre-capa__simbolo { width: min(100%, calc(104px * var(--escala))); }
+  .sobre-capa__titulo { font-size: calc(26px * var(--escala)); }
+  .sobre-carta { grid-template-columns: minmax(0, 1fr); padding: var(--e5) var(--e4) var(--e5) var(--e5); }
+  .sobre-carta::before { left: var(--e2); }
+  .sobre-carta__texto, .sobre-carta__assinatura { grid-column: 1; }
+  .sobre-marcos { grid-row: auto; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: var(--e3) var(--e6); padding-bottom: var(--e4); border-bottom: var(--borda) solid var(--cor-traco-fraca); }
+  .sobre-agente--nucleo { grid-template-columns: minmax(0, 1fr); }
+  .sobre-agente--nucleo .sobre-retrato { width: min(100%, calc(200px * var(--escala))); }
+  .sobre-obra .capa-sistema { --capa-largura: calc(56px * var(--escala)); }
+  .sobre-ferramentas, .sobre-proprios { grid-template-columns: minmax(0, 1fr); }
+  .sobre-ferramenta + .sobre-ferramenta { border-left: 0; border-top: var(--borda) dashed var(--cor-traco-media); }
+}

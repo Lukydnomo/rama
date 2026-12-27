@@ -122,6 +122,8 @@
   }
 
   & .home-aviso { border-top-color: var(--m20-borda); }
+  & .home-projeto { padding: var(--e5); border-color: var(--m20-borda); border-radius: var(--m20-raio-cartao); }
+  & .home-projeto__titulo { font-size: calc(17px * var(--escala)); font-weight: 650; }
 
   /* ---------- movimento (v9.17) ----------
      A abertura chega uma vez, curta: o título, o texto e o leque de capas

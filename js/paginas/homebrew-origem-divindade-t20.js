@@ -96,6 +96,8 @@
 
   /* A moldura comum: janela, etapas, rodapé, lado, salvar. */
   function moldura(cfg) {
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(cfg.aoSalvar, cfg.reg);
     var r = cfg.r;
     /* v9.14: a imagem opcional da criação (js/homebrew-imagem.js), na
        etapa da visibilidade; sobe depois que o registro foi gravado. */
@@ -135,13 +137,13 @@
       var def = cfg.paraGravar();
       var g = A().guardar(cfg.sistema || "tormenta20", cfg.grupo || "estrutural", cfg.subtipo, { id: cfg.reg ? cfg.reg.id : undefined, nome: r.nome, descricao: r.descricao, valores: cfg.valores ? cfg.valores() : {}, def: def, visibilidade: r.visibilidade, modeloAnterior: cfg.reg ? cfg.reg.modelo : null });
       if (!g.ok) { UI.avisoErro(g.erro); return; }
-      var resp = await global.RAMAApi.salvarHomebrew(g.registro);
+      var resp = await global.RAMAApi.salvarHomebrew(g.registro, gravacao);
       if (!resp.ok) { UI.avisoDeFalha(resp, "gravação da " + cfg.rotulo); return; }
       if (imagem) await imagem.salvarEm((resp.dados && resp.dados.id) || (cfg.reg && cfg.reg.id));
       r.sujo = false;
       fechar();
       if (cfg.recarregar) cfg.recarregar(); else if (H()) H().carregarBiblioteca(true);
-      UI.avisoOk(cfg.reg ? cfg.okEditar : cfg.okCriar);
+      UI.avisoOk(cfg.reg && !resp.outra ? cfg.okEditar : cfg.okCriar);
       if (cfg.aoSalvar) cfg.aoSalvar(resp.dados && resp.dados.id);
     }
     function visibilidade() {

@@ -367,7 +367,8 @@
       { chave: "habilidade", rotulo: "Habilidade", ajuda: "Habilidade, poder ou ritual experimental de Ordem II." },
       { chave: "criatura", rotulo: "Ameaça", ajuda: "Dados de atributo e perícia, PV, ações com RA + n." },
       { chave: "perfil", rotulo: "Perfil", ajuda: "Nome, texto e a habilidade de perfil (do catálogo). Entra na criação de personagens." },
-      { chave: "ocupacao", rotulo: "Ocupação", ajuda: "Nome, ambientações e a habilidade de ocupação (do catálogo). Entra na criação de personagens." },
+      { chave: "vocacao", rotulo: "Vocação", ajuda: "Nome, texto e o benefício: uma habilidade do catálogo ou o seu texto. Entra na criação de personagens." },
+      { chave: "ocupacao", rotulo: "Ocupação", ajuda: "Nome, ambientações, a habilidade e, se quiser, os dados iniciais da criação rápida." },
     ],
     item: {
       subtipos: [
@@ -410,7 +411,102 @@
       campo("valor", "Valor (reduzir Ferida)", "numero", { min: 1, max: 6, padrao: 1 })] }] },
   };
 
-  var SISTEMAS = { ordem: ORDEM, ordem2: ORDEM2, tormenta20: TORMENTA20, oblivio: OBLIVIO, vampiro: VAMPIRO, goblins: GOBLINS, brutal: BRUTAL, universal: UNIVERSAL };
+  /* Hora de Aventura (schema 42): proeza, objeto, criatura (pelo editor
+     de criaturas nativas) e os estruturais defeito, estado e ação. Só
+     campos declarativos; o motor (js/hda/regras.js) normaliza de novo na
+     hora de usar — e nenhum texto vira código. As listas (atributos,
+     ações, estados) vêm do catálogo quando ele está na página. */
+  function KH() { return global.RAMAHdACatalogo; }
+  function selHda(chave, rotulo, pares, extra) {
+    var c = campo(chave, rotulo, "selecao", extra || {});
+    Object.defineProperty(c, "opcoes", { enumerable: true, configurable: true, get: function () { return pares().map(function (p) { return { valor: p[0], rotulo: p[1] }; }); } });
+    return c;
+  }
+  function atributosHda(vazio) { var k = KH(); return (vazio ? [vazio] : []).concat(k ? k.ATRIBUTOS.map(function (a) { return [a.chave, a.nome]; }) : [["teimosia", "Teimosia"]]); }
+  function acoesHda(vazio) { var k = KH(); return (vazio ? [vazio] : []).concat(k ? k.ACOES.map(function (a) { return [a.chave, a.nome]; }).sort(function (a, b) { return a[1].localeCompare(b[1], "pt-BR"); }) : []); }
+  function estadosHda(vazio) { var k = KH(); return (vazio ? [vazio] : []).concat(k ? k.ESTADOS.map(function (e) { return [e.chave, e.nome]; }) : []); }
+  var EFEITO_HDA = [["nenhum", "Nenhum (a mesa aplica pelo texto)"], ["bonus", "+/− dados"], ["automatico", "Sucessos automáticos"], ["limiar", "Sucesso com 3+ (facilita)"], ["substituir", "Usar outro atributo numa ação"], ["ignoraEstado", "Ignorar um estado"], ["saude", "+ caixas de saúde"], ["protecao", "Reduz o dano"]];
+  var ALCANCE_HDA = [["todas", "Em todos os testes"], ["acao", "Numa ação"], ["atributo", "Em ações de um atributo"], ["fisica", "Em ações físicas"], ["mental", "Em ações mentais"], ["social", "Em ações sociais"]];
+  var APLICACAO_HDA = [["automatico", "Automático (a ficha aplica)"], ["condicional", "Condicional (quem rola marca)"], ["assistido", "Assistido (o mestre decide)"]];
+  var CAMPOS_EFEITO_HDA = [
+    selHda("efeito", "Efeito principal", function () { return EFEITO_HDA; }, { padrao: "nenhum" }),
+    campo("valor", "Valor (dados, sucessos, caixas ou níveis de dano)", "numero", { min: -3, max: 3, padrao: 1 }),
+    selHda("alcance", "Onde vale", function () { return ALCANCE_HDA; }, { padrao: "todas" }),
+    selHda("acao", "Ação", function () { return acoesHda(["", "—"]); }, { padrao: "" }),
+    selHda("atributoAlvo", "Atributo das ações", function () { return atributosHda(["", "—"]); }, { padrao: "" }),
+    selHda("atributoNovo", "Atributo que passa a valer (usar outro atributo)", function () { return atributosHda(["", "—"]); }, { padrao: "" }),
+    selHda("estadoAlvo", "Estado ignorado", function () { return estadosHda(["", "—"]); }, { padrao: "" }),
+    selHda("em", "Em", function () { return [["acoes", "Ações"], ["reacoes", "Reações"], ["ambos", "Ações e reações"]]; }, { padrao: "acoes" }),
+    selHda("aplicacao", "Como se aplica", function () { return APLICACAO_HDA; }, { padrao: "automatico" }),
+    campo("condicao", "Condição (quando vale)", "texto", { limite: 200, exemplo: "quando estiver no escuro" }),
+  ];
+  var HDA = {
+    id: "hda",
+    tipos: [
+      { chave: "habilidade", rotulo: "Proeza", ajuda: "Atributo, normal ou poderosa, mágica, especificação e um efeito que a ficha aplica (dados, automáticos, 3+, outro atributo, estado ignorado, saúde ou proteção). Entra na criação e nas compras com XP." },
+      { chave: "item", rotulo: "Objeto", ajuda: "Objeto com bônus numa ação ou atributo, arma (ação e reação), armadura (proteção) ou objeto narrativo. Entra nos objetos da ficha." },
+      { chave: "criatura", rotulo: "Personagem ou criatura", ajuda: "Classificação, tamanho, atributos e proezas do Catálogo. O mestre põe na Mesa de Ooo." },
+      { chave: "defeito", rotulo: "Defeito", ajuda: "Gatilho, consequência e como enfrentar (+1 ponto de Herói). Escolhido na etapa Defeito da criação." },
+      { chave: "estado", rotulo: "Estado", ajuda: "Um estado novo, com o prejuízo que o motor aplica (−dados ou 5+), dano por turno ou fora de combate. Aplicado pela mesa e pela ficha." },
+      { chave: "acao", rotulo: "Ação", ajuda: "Tipo, atributo, reação, dificuldades e magníficos. Aparece no teste da ficha e da mesa." },
+    ],
+    habilidade: { subtipos: [{ chave: "proeza", rotulo: "Proeza", campos: [
+      selHda("atributo", "Atributo da proeza", function () { return atributosHda(); }, { padrao: "teimosia" }),
+      campo("poderosa", "Poderosa (ocupa 2 espaços)", "booleano"),
+      campo("magica", "Mágica", "booleano"),
+      campo("especificar", "Pede uma especificação (ex.: um elemento)", "booleano"),
+      campo("especificacao", "O que especificar", "texto", { limite: 120 }),
+    ].concat(CAMPOS_EFEITO_HDA), avancado: [campo("narrativo", "Efeito narrativo (o mestre decide)", "area", { limite: 400 })] }] },
+    item: { subtipos: [
+      { chave: "objeto", rotulo: "Objeto", campos: [
+        selHda("atributo", "Atributo", function () { return atributosHda(["", "—"]); }, { padrao: "" }),
+        selHda("acao", "Ação apropriada", function () { return acoesHda(["", "—"]); }, { padrao: "" }),
+        campo("bonus", "Bônus em dados", "numero", { min: 0, max: 3, padrao: 1 }),
+        campo("automaticos", "Sucessos automáticos", "numero", { min: 0, max: 3, padrao: 0 }),
+        campo("especial", "Objeto especial (magia ou tecnologia)", "booleano"),
+      ] },
+      { chave: "arma", rotulo: "Arma", campos: [
+        selHda("acao", "Ação de ataque", function () { return [["atacar", "Atacar"], ["lancar", "Lançar"]]; }, { padrao: "atacar" }),
+        campo("bonus", "Bônus no ataque", "numero", { min: 0, max: 3, padrao: 1 }),
+        campo("reacao", "Bônus nas reações (defender com a arma)", "numero", { min: 0, max: 3, padrao: 0 }),
+      ] },
+      { chave: "armadura", rotulo: "Armadura", campos: [campo("protecao", "Proteção (níveis de dano)", "numero", { min: 1, max: 3, padrao: 1 })] },
+      { chave: "narrativo", rotulo: "Objeto narrativo", campos: [] },
+    ] },
+    estrutural: { subtipos: [
+      { chave: "defeito", rotulo: "Defeito", campos: [
+        campo("parametro", "O que o jogador define (ex.: Medo de…)", "texto", { limite: 80, exemplo: "do que tem medo" }),
+        campo("gatilho", "Gatilho", "area", { limite: 400, obrigatorio: true }),
+        campo("consequencia", "Consequência", "area", { limite: 400, obrigatorio: true }),
+        campo("enfrentamento", "Como enfrentar (+1 ponto de Herói)", "area", { limite: 400 }),
+      ] },
+      { chave: "estado", rotulo: "Estado", campos: [
+        selHda("efeito", "Prejuízo que o motor aplica", function () { return [["nenhum", "Nenhum (a mesa aplica pelo texto)"], ["bonus", "−dados"], ["limiar", "Sucesso só com 5+"]]; }, { padrao: "nenhum" }),
+        campo("valor", "Dados a menos", "numero", { min: 1, max: 3, padrao: 1 }),
+        selHda("alcance", "Onde vale", function () { return ALCANCE_HDA; }, { padrao: "todas" }),
+        selHda("acao", "Ação", function () { return acoesHda(["", "—"]); }, { padrao: "" }),
+        selHda("atributoAlvo", "Atributo das ações", function () { return atributosHda(["", "—"]); }, { padrao: "" }),
+        selHda("em", "Em", function () { return [["acoes", "Ações"], ["reacoes", "Reações"], ["ambos", "Ações e reações"]]; }, { padrao: "acoes" }),
+        campo("danoPorTurno", "Perde 1 nível de saúde no fim de cada turno", "booleano"),
+        campo("foraDeCombate", "Tira de combate", "booleano"),
+      ] },
+      { chave: "acao", rotulo: "Ação", campos: [
+        selHda("tipo", "Tipo", function () { return [["fisica", "Física"], ["mental", "Mental"], ["social", "Social"]]; }, { padrao: "fisica" }),
+        selHda("atributo", "Atributo", function () { return atributosHda(); }, { padrao: "teimosia" }),
+        selHda("reacao", "Reação do alvo", function () { return atributosHda(["", "Sem reação (dificuldade)"]); }, { padrao: "" }),
+        campo("cooperativa", "Cooperativa (outros podem ajudar)", "booleano"),
+        campo("cena", "Dura a cena", "booleano"),
+        campo("sucesso", "O que acontece no sucesso", "area", { limite: 600, obrigatorio: true }),
+      ], avancado: [
+        campo("dif1", "Dificuldade 1", "texto", { limite: 160 }), campo("dif2", "Dificuldade 2", "texto", { limite: 160 }), campo("dif3", "Dificuldade 3", "texto", { limite: 160 }),
+        campo("mag1", "Magnífico 1", "texto", { limite: 200 }), campo("magCusto1", "Custo do magnífico 1", "numero", { min: 1, max: 3, padrao: 1 }),
+        campo("mag2", "Magnífico 2", "texto", { limite: 200 }), campo("magCusto2", "Custo do magnífico 2", "numero", { min: 1, max: 3, padrao: 1 }),
+        campo("mag3", "Magnífico 3", "texto", { limite: 200 }), campo("magCusto3", "Custo do magnífico 3", "numero", { min: 1, max: 3, padrao: 2 }),
+      ] },
+    ] },
+  };
+
+  var SISTEMAS = { ordem: ORDEM, ordem2: ORDEM2, tormenta20: TORMENTA20, oblivio: OBLIVIO, vampiro: VAMPIRO, goblins: GOBLINS, brutal: BRUTAL, hda: HDA, universal: UNIVERSAL };
 
   /* v9.8: tipos estruturais de Ordem. Elemento usa o editor guiado;
      Classe tem editor próprio (js/paginas/homebrew-classe.js). */
@@ -430,7 +526,7 @@
   ] };
 
   /* v9.21: Perfil e Ocupação de Ordem II (js/paginas/homebrew-ordem2.js). */
-  ORDEM2.estrutural = { subtipos: [{ chave: "perfil", rotulo: "Perfil", campos: [] }, { chave: "ocupacao", rotulo: "Ocupação", campos: [] }] };
+  ORDEM2.estrutural = { subtipos: [{ chave: "perfil", rotulo: "Perfil", campos: [] }, { chave: "vocacao", rotulo: "Vocação", campos: [] }, { chave: "ocupacao", rotulo: "Ocupação", campos: [] }] };
   /* v9.20: Clã, Predador, Disciplina e Vantagem/Defeito de Vampiro (js/paginas/homebrew-vampiro.js). */
   VAMPIRO.estrutural = { subtipos: [["cla", "Clã"], ["predador", "Predador"], ["disciplina", "Disciplina"], ["vantagem", "Vantagem / Defeito"], ["conhecimento", "Ficha de Conhecimento"]].map(function (x) { return { chave: x[0], rotulo: x[1], campos: [] }; }) };
   /* v9.19: Papel, Motivação, Mazela e Fardo de Oblívio (js/paginas/homebrew-oblivio.js). */
@@ -468,12 +564,13 @@
      ================================================================= */
   var IMAGEM_ESTRUTURAL = {
     ordem: { classe: "ilustracao", origem: "ilustracao", trilha: "ilustracao", elemento: "simbolo" },
-    ordem2: { perfil: "ilustracao", ocupacao: "ilustracao" },
+    ordem2: { perfil: "ilustracao", vocacao: "ilustracao", ocupacao: "ilustracao" },
     tormenta20: { raca: "ilustracao", origem: "ilustracao", divindade: "ilustracao", classe: "ilustracao" },
     vampiro: { cla: "ilustracao", predador: "ilustracao", conhecimento: "ilustracao", disciplina: "simbolo", vantagem: "simbolo" },
     goblins: { ocupacao: "ilustracao", pokepraga: "retrato", receita: "ilustracao", descritor: "simbolo" },
     oblivio: { papel: "ilustracao", motivacao: "simbolo", mazela: "simbolo", fardo: "simbolo" },
     brutal: { arquetipo: "ilustracao", assassino: "retrato", ameaca: "retrato", estilo: "simbolo", apavoro: "simbolo" },
+    hda: { defeito: "simbolo", estado: "simbolo", acao: "simbolo" },
     universal: { progressao: "ilustracao" },
   };
   var ROTULO_IMAGEM = { retrato: "Retrato", ilustracao: "Ilustração", simbolo: "Símbolo", escolha: "Imagem", icone: "Ícone" };
@@ -526,7 +623,7 @@
   /* =================================================================
      LER UM REGISTRO (o novo e o de antes)
      ================================================================= */
-  var NATIVOS_CRIATURA = ["ordem", "oblivio", "vampiro", "goblins", "tormenta20", "ordem2"];
+  var NATIVOS_CRIATURA = ["ordem", "oblivio", "vampiro", "goblins", "tormenta20", "ordem2", "hda"];
   function sistemaDe(r) {
     var x = obj(r);
     if (x.modelo && SISTEMAS[x.modelo.sistema]) return x.modelo.sistema;
@@ -541,7 +638,7 @@
   function grupoDe(r) {
     var t = obj(r).tipo;
     if (obj(r).modelo && obj(r).modelo.grupo) return obj(r).modelo.grupo;
-    if (t === "classe" || t === "elemento" || t === "origem" || t === "trilha" || t === "raca" || t === "divindade" || t === "ocupacao" || t === "descritor" || t === "arquetipo" || t === "estilo" || t === "papel" || t === "motivacao" || t === "mazela" || t === "fardo" || t === "cla" || t === "predador" || t === "disciplina" || t === "vantagem" || t === "perfil" || ["conhecimento", "assassino", "ameaca", "apavoro", "pokepraga", "receita", "progressao"].indexOf(t) >= 0) return "estrutural";
+    if (t === "classe" || t === "elemento" || t === "origem" || t === "trilha" || t === "raca" || t === "divindade" || t === "ocupacao" || t === "descritor" || t === "arquetipo" || t === "estilo" || t === "papel" || t === "motivacao" || t === "mazela" || t === "fardo" || t === "cla" || t === "predador" || t === "disciplina" || t === "vantagem" || t === "perfil" || ["vocacao", "conhecimento", "assassino", "ameaca", "apavoro", "pokepraga", "receita", "progressao", "defeito", "estado", "acao"].indexOf(t) >= 0) return "estrutural";
     if (t === "criatura") return "criatura";
     if (t === "habilidade" || t === "ritual") return "habilidade";
     return "item";
@@ -607,10 +704,10 @@
       if (subtipo === "elemento") {
         var ELx = global.RAMAOrdemElementos;
         var chaveAntiga = obj(obj(r.modeloAnterior).def).chave;
-        v.chave = chaveAntiga && ELx && ELx.ehHomebrew(chaveAntiga) ? chaveAntiga : (ELx ? ELx.chaveNova(nome, r.id || "") : "");
+        v.chave = chaveAntiga && ELx && ELx.ehHomebrew(chaveAntiga) ? chaveAntiga : (ELx ? ELx.chaveNova(nome, r.id || r.semente || "") : "");
       }
       if (subtipo === "classe" && r.classe) reg.modelo.def = r.classe;
-      if (["origem", "trilha", "raca", "divindade", "classe", "ocupacao", "descritor", "arquetipo", "estilo", "papel", "motivacao", "mazela", "fardo", "cla", "predador", "disciplina", "vantagem", "perfil", "conhecimento", "assassino", "ameaca", "apavoro", "progressao"].indexOf(subtipo) >= 0 && r.def) reg.modelo.def = r.def;
+      if (["origem", "trilha", "raca", "divindade", "classe", "ocupacao", "descritor", "arquetipo", "estilo", "papel", "motivacao", "mazela", "fardo", "cla", "predador", "disciplina", "vantagem", "perfil", "vocacao", "conhecimento", "assassino", "ameaca", "apavoro", "progressao"].indexOf(subtipo) >= 0 && r.def) reg.modelo.def = r.def;
     }
     if (r.universal && sistema === "universal") reg.universal = normalizarUniversal(r.universal);
     /* v9.14: a forma da imagem do modelo "Em branco" (ilustração ou ícone). */
@@ -701,6 +798,12 @@
       return it;
     },
     brutal: function (r) { return { nome: texto(r.nome, 80), texto: texto(r.descricao, 600) }; },
+    /* Hora de Aventura: o objeto da ficha pelo motor (js/hda/homebrew-hda.js). */
+    hda: function (r) {
+      var H = global.RAMAHdAHomebrew, x = H ? H.deRegistro(r) : null;
+      if (x && x.tipo === "objeto" && x.def) { var it = JSON.parse(JSON.stringify(x.def)); delete it.id; return it; }
+      return { nome: texto(r.nome, 120), tipo: "narrativo", origem: "homebrew", notas: notaDe(r) };
+    },
   };
   function paraFicha(r) {
     var s = sistemaDe(r);
@@ -717,9 +820,14 @@
       if (s !== destino) return { modo: "incompativel", texto: "É de " + nomeDoSistema(s) + "." };
       var stE = subtipoDe(r);
       if (s === "universal" && stE === "progressao") return { modo: "nativo", texto: "Usado na aba Progressão da ficha Universal (Usar modelo da biblioteca), com prévia, a escolha do patamar e os alvos ligados pelo nome. A cópia fica na ficha; uma versão nova chega por Procurar atualização, sem reaplicar nada." };
-      if (s === "ordem2") return { modo: "nativo", texto: stE === "perfil" ? "Escolhido na criação de personagens de Ordem II (experimental), com a habilidade de perfil. A cópia fica na ficha." : "Escolhida na criação de personagens de Ordem II (experimental), com a habilidade de ocupação. A cópia fica na ficha." };
+      if (s === "ordem2") return { modo: "nativo", texto: stE === "perfil" ? "Escolhido na criação de personagens de Ordem II (experimental), com a habilidade de perfil. A cópia fica na ficha." : stE === "vocacao" ? "Escolhida na criação de personagens de Ordem II (experimental) ou na ficha, com o benefício dela. A cópia fica na ficha." : "Escolhida na criação de personagens de Ordem II (experimental), com a habilidade de ocupação. A cópia fica na ficha." };
       if (s === "vampiro") return { modo: "nativo", texto: ({ cla: "Escolhido na criação de vampiros; a Compulsão entra pelo mesmo caminho das do livro. A cópia fica na ficha.", predador: "Escolhido na criação: a especialização, a Disciplina e o que ele dá entram na ficha. A cópia fica na ficha.", disciplina: "Aparece na criação (clã e predador) e nas compras com XP; os poderes têm custo, teste e duração. A cópia fica na ficha.", vantagem: "Aparece na criação e nas compras com XP. A cópia fica na ficha.", conhecimento: "Aparece na criação e nas compras com XP (cada nível à parte). A cópia fica na ficha." })[stE] };
       if (s === "oblivio") return { modo: "nativo", texto: ({ papel: "Escolhido na criação de Personas, com a Habilidade Principal; a cópia fica na ficha.", motivacao: "Escolhida na criação de Personas, depois das do livro; a cópia fica na ficha.", mazela: "Aparece em \u201cAplicar mazela\u201d na ficha; a cópia fica na ficha.", fardo: "A mesa aplica na ficha (\u201cAplicar Fardo Homebrew\u201d); a cópia fica na ficha." })[stE] };
+      if (s === "hda") return { modo: "nativo", texto: ({
+        defeito: "Escolhido na criação (etapa Defeito, em \u201cDa sua biblioteca\u201d), com gatilho, consequência e como enfrentar. A cópia fica na ficha.",
+        estado: "Aplicado pela Mesa de Ooo e pela ficha (+ Estado, marcado \u201cHomebrew\u201d na lista), com o prejuízo declarado. A cópia vai junto do estado.",
+        acao: "Aparece na lista de ações do teste, na ficha e na mesa (com reação, dificuldades e magníficos). A cópia fica na resolução.",
+      })[stE] || "Entra na ficha de Hora de Aventura." };
       if (s === "brutal" && ["assassino", "ameaca", "apavoro"].indexOf(stE) >= 0) return { modo: "nativo", texto: "Modelo de mesa: aparece na mesa da Diretora, ao configurar o Assassino; a mesa guarda a cópia." };
       if (s === "brutal") return { modo: "nativo", texto: stE === "arquetipo" ? "Escolhido na criação de Sobreviventes e na troca de Arquétipo; a mesa recebe a cópia pelo resumo da ficha." : "Aparece no editor de Arquétipo e nas listas de Estilo da ficha e da mesa." };
       if (s === "goblins" && stE === "pokepraga") return { modo: "nativo", texto: "Adaptação PokéPragas: a mesa põe à vista na ficha (aba Adaptações, em edição); captura, ataque e evolução seguem a regra. A cópia fica na ficha." };
@@ -739,12 +847,14 @@
       })[stE] || "Aparece nos seletores de elemento (rituais, criaturas, itens e, se permitido, afinidade)." };
     }
     if (s === destino) {
+      if (g === "item" && s === "hda") return { modo: "nativo", texto: subtipoDe(r) === "narrativo" ? "Entra nos objetos da ficha como objeto narrativo (a mesa decide o uso)." : "Entra nos objetos da ficha com o bônus e os efeitos declarados (a cópia fica na ficha)." };
       if (g === "item") return { modo: "nativo", texto: destino === "brutal" ? "Vira o Apego \"item\" da ficha." : (subtipoDe(r) === "outro" ? "Entra no inventário como item narrativo (nome e descrição): as regras ficam com a mesa." : "Entra no inventário com as regras do sistema.") };
       /* v9.36: o Ritual de Ordem entra na aba Rituais. */
       if (s === "ordem" && subtipoDe(r) === "ritual") return { modo: "nativo", texto: "Entra na aba Rituais, com símbolo, círculo, elemento(s) e a conjuração automática." };
       if (s === "ordem" && subtipoDe(r) === "poderClasse") return { modo: "nativo", texto: defDe(r).classeHomebrew ? "Escolhido na vaga de Poder de classe, só pela Classe Homebrew " + (defDe(r).classeHomebrewNome || "dele") + ", com os requisitos e os efeitos configurados. A cópia fica na ficha." : "Escolhido na vaga de Poder de classe da classe dele (e das Classes Homebrew que usam os poderes dela ou que o escolherem), com os requisitos e os efeitos configurados. A cópia fica na ficha." };
       if (s === "ordem" && subtipoDe(r) === "poderParanormal") return { modo: "nativo", texto: "Escolhido nas vagas de poder paranormal da Progressão (Transcender e as demais), como os do livro: requisito de elemento, afinidade e os efeitos configurados. A cópia fica na ficha." };
       if (s === "ordem" || s === "universal" || s === "ordem2") return { modo: "nativo", texto: "Entra nas habilidades da ficha." };
+      if (s === "hda") return { modo: "nativo", texto: "Escolhida como proeza (na criação e nas compras com XP), com o efeito declarado. A cópia fica na ficha; uma versão nova na biblioteca aparece para atualizar." };
       var stH = subtipoDe(r), dH = defDe(r);
       if (s === "brutal" && stH === "vantagem") return { modo: "nativo", texto: "A Diretora traz para a mesa (Vantagens da mesa → Da biblioteca): custo em PT, recarga e o efeito que o motor aplica. A mesa guarda a cópia." };
       if (s === "oblivio" && stH === "habilidade") return { modo: "nativo", texto: "Entra como habilidade Geral: escolhida ao concluir uma Missão ou concedida pela Testemunha (aba Habilidades); o limite de uso é contado pela ficha. A cópia fica na ficha." };
@@ -777,6 +887,7 @@
     oblivio: function (r) { return { chave: "", nome: texto(r.nome, 80), nota: texto("Universal (Manual): " + notaDe(r), 300), qtd: 1 }; },
     ordem2: function (r) { return { nome: texto(r.nome, 120), tipo: "item", descricao: texto("Universal (Manual): " + (r.descricao || ""), 1200) }; },
     brutal: function (r) { return { nome: texto(r.nome, 80), texto: texto(r.descricao, 600) }; },
+    hda: function (r) { return { nome: texto(r.nome, 120), tipo: "narrativo", origem: "homebrew", notas: texto("Universal (Manual): " + notaDe(r), 400) }; },
   };
   function narrativoPara(r, destino) { var f = NARRATIVO[destino]; return f ? f(r) : null; }
 
@@ -796,6 +907,16 @@
     if (s === "brutal" && st === "arquetipo" && Array.isArray(d.estilos)) p.push("Iniciativa " + (d.iniciativa || "?") + "º · " + d.estilos.map(function (k) { var B = global.RAMABrutalCatalogo; return B && B.ESTILOS[k] ? B.ESTILOS[k].nome : k; }).join(" e "));
     if (s === "goblins" && (st === "ocupacao" || st === "descritor") && global.RAMAGoblinsHomebrew) p.push(global.RAMAGoblinsHomebrew.textoMods(d.mod) || (d.escolha ? "+1 à escolha" : "sem modificador"));
     if (s === "goblins" && st === "arma") p.push("bônus +" + (d.bonus || 0));
+    if (s === "hda" && global.RAMAHdAHomebrew && global.RAMAHdA) {
+      var xh = global.RAMAHdAHomebrew.deRegistro(r);
+      if (xh && xh.def) {
+        var linhasHda = global.RAMAHdAHomebrew.previa(xh.tipo, xh.def);
+        p.push(linhasHda[0]);
+        /* O efeito declarado (o que a ficha aplica) também entra no resumo. */
+        var efeitosHda = linhasHda.filter(function (l) { return /^Efeito: /.test(l); }).map(function (l) { return l.slice(8); });
+        if (efeitosHda.length && xh.tipo !== "objeto") p.push(efeitosHda.join("; "));
+      }
+    }
     if (s === "goblins" && st === "protecao") p.push("Durabilidade " + (d.durabilidade || 0));
     if (s === "vampiro" && st === "arma" && d.arma) p.push(((global.RAMAVampiroCatalogo || {}).ARMAS || {})[d.arma] ? global.RAMAVampiroCatalogo.ARMAS[d.arma].nome : d.arma);
     if (s === "oblivio" && st === "equipamento" && d.chave) p.push("base: " + ((((global.RAMAOblivioCatalogo || {}).equipamento || {})[d.chave] || {}).nome || d.chave));
@@ -1015,7 +1136,7 @@
     }
     /* Perfil e Ocupação de Ordem II (v9.21). */
     var O2C = global.RAMAOrdem2Catalogo;
-    if (g === "estrutural" && m.sistema === "ordem2" && O2C && O2C.normalizarHomebrew && (m.subtipo === "perfil" || m.subtipo === "ocupacao")) {
+    if (g === "estrutural" && m.sistema === "ordem2" && O2C && O2C.normalizarHomebrew && (m.subtipo === "perfil" || m.subtipo === "vocacao" || m.subtipo === "ocupacao")) {
       defImportada = O2C.normalizarHomebrew(m.subtipo, Object.assign({}, m.def, { chave: "", id: "", nome: x.nome }));
       ["chave", "id", "homebrewId", "homebrew", "nome", "texto", "vistas"].forEach(function (k) { delete defImportada[k]; });
     }

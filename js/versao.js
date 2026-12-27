@@ -149,6 +149,55 @@
 
   var CHANGELOG = [
     {
+      versao: "11.0",
+      codinome: "CONSTELAÇÃO",
+      data: "27/12/2026",
+      notaDev: "ano novo yay",
+      mudancas: {
+        "Adicionado": [
+          "Hora de Aventura: Roleplaying Game como sistema nativo: criação guiada, ficha temática, rolagem com Pontos de Herói e magníficos, Mesa de Ooo na campanha, catálogo (proezas, ações, objetos, magia, personagens e criaturas), Homebrew, exportação em PDF/PNG e artigo na Ajuda.",
+          "Homebrew com pastas dentro de pastas: Minha biblioteca, Favoritos, Públicas e Pacotes, em lista ou grade, com seleção múltipla, arrastar, “Mover para…”, ordem própria e busca em toda a biblioteca. A estrela guarda uma criação pública de outra conta.",
+          "Personagens no celular, modo Ícones: uma tela inicial com pastas e fichas na ordem que você quiser. Segure para ver as opções ou arrastar, e solte uma ficha sobre outra para criar uma pasta. A fileira Por sistema também chegou ao celular.",
+          "Ordem Paranormal RPG II no Playtest Gamma: criação rápida, por ficha pronta ou livre; vocação, natureza, patamar, riqueza, carga, pontos temporários e condições; combate em três fases; Arsenal; vocações e ocupações Homebrew.",
+          "Ordem II, para o Mestre: perguntas com resposta, efeitos em grupo, encontros em etapas e ondas, e pistas que levam a documentos da campanha.",
+          "Ordem Paranormal: proficiências e resistências editáveis no modo Edição, e a regra opcional “Afinidade pela segunda escolha”.",
+          "Página “Sobre o R.A.M.A.”: a história, a equipe, o uso de IA e os agradecimentos.",
+        ],
+        "Alterado": [
+          "Ficha Universal, modo Edição: cada parte se edita numa janela própria, com Aplicar e Cancelar, e nada muda antes de aplicar. O que outra tela mudou no meio é preservado.",
+          "Ordem Paranormal: o inventário mostra Ataque, Dano, Defesa e cargas já no cartão fechado, e o item aberto explica de onde vêm os números.",
+          "Ordem Paranormal: desenvolvida a afinidade, os poderes do elemento dela recebem a versão com afinidade sozinhos. Golpe de Sorte entra na conta das armas.",
+          "Ordem II: as regras gerais seguem o Gamma, depois o Beta e o Alpha, num conjunto só.",
+          "Resultados de rolagem: as repetidas mostram cada resultado numa casa, e as extensas abrem os detalhes no próprio cartão, sem cortar nada.",
+        ],
+        "Melhorado": [
+          "Ação que uma queda interrompe termina uma vez só ao repetir, sem duplicar nem perder: criar ficha, trocar foto, organizar pastas, excluir campanha e as ações das mesas. Em Ordem II, um uso que parou no meio ganha o botão “Terminar”.",
+          "Campanhas: duas pessoas mexendo ao mesmo tempo não apagam a mudança uma da outra, e a ficha acompanha a mesa desde que abre.",
+          "Vários avisos ao mesmo tempo se organizam numa pilha que recolhe, sem cobrir menus e janelas.",
+        ],
+        "Corrigido": [
+          "Campanha aberta: mudanças que não apareciam depois de uma falha de rede, rolagens que paravam em conexão lenta e imagem antiga de quem está com a vez.",
+          "Histórico de rolagens: o que foi limpo não volta com uma resposta atrasada.",
+          "BRUTAL: seleção vazia de alvos não vira mais “todos”, e quem sai da campanha no meio do Encontro continua na conta.",
+          "Ordem II: itens com cargas e mais de uma unidade rendem todos os usos, e a ação extra acaba com o combate.",
+          "Repetidas com comparação chegam aos outros dizendo quais passaram.",
+          "A exportação de Ordem em PDF/PNG imprime as resistências a dano.",
+        ],
+        "Removido": [
+          "Importador de fichas do CRIS. As fichas já importadas continuam como estão.",
+          "Aventuras e missões prontas. Regras, criaturas e ferramentas continuam, e as campanhas que já usavam uma missão não perdem os dados.",
+        ],
+        "Performance": [
+          "Campanha aberta: as buscas da atualização vão numa requisição só, e imagens e rolagens que não mudaram não são buscadas de novo.",
+        ],
+        "Técnico": [
+          "Textos que a planilha interpretaria como fórmula ou número são gravados como texto; `recuperarTextosDeFormulas()` conserta os antigos. Leituras não trazem mais a linha vizinha quando outra conta exclui algo no meio.",
+          "Console administrativo: trocar nome de exibição e login, tirar a foto e excluir conta; `/manutencao` conta e recolhe sobras de campanhas e Homebrew.",
+          "Ficha no schema 42, sem conversão destrutiva. Backend: apagar `Cris.gs`; criar `HoraDeAventura.gs` e `HomebrewBiblioteca.gs`; atualizar os demais `.gs`; `setupRama()`.",
+        ],
+      },
+    },
+    {
       versao: "10.0",
       codinome: "TRILHA",
       data: "12/12/2026",

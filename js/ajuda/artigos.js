@@ -35,11 +35,13 @@
     EXTRA: { livro: "Ordem Paranormal — conteúdo oficial avulso (Extras)", edicao: "" },
     ALPHA: { livro: "Ordem Paranormal RPG 2 — Playtest Alpha", edicao: "playtest" },
     BETA: { livro: "Ordem 2 — Playtest Beta, Missões 1 e 2", edicao: "playtest" },
+    GAMMA: { livro: "Ordem Paranormal RPG 2 — Playtest Gamma", edicao: "playtest, v1.0" },
     OBLIVIO: { livro: "Oblívio — livro de regras", edicao: "" },
     V5: { livro: "Vampiro: A Máscara — manual básico", edicao: "5ª edição (V5)" },
     GOBLINS: { livro: "Malditos Goblins", edicao: "3ª edição digital" },
     BRUTAL: { livro: "BRUTAL — Corte Rápido", edicao: "Fast Play" },
     T20: { livro: "Tormenta20 — Jogo do Ano", edicao: "2ª edição, 2ª impressão (2023)" },
+    HDA: { livro: "Hora de Aventura: Roleplaying Game", edicao: "RetroPunk, 1ª edição (2017)" },
     MELHOR_AMIGO: { livro: "Melhor Amigo da Ordem", edicao: "suplemento de fã de @_Lesm0_", fa: true },
     AS3: { livro: "Ordem Paranormal — Arquivos Secretos 3", edicao: "v1.0" },
     AS9: { livro: "Ordem Paranormal — Arquivos Secretos 9", edicao: "v1.0" },
@@ -62,7 +64,7 @@
   var SISTEMAS = {
     universal: "Universal", ordem: "Ordem Paranormal", ordem2: "Ordem Paranormal RPG II (Experimental)",
     oblivio: "Oblívio", vampiro: "Vampiro: A Máscara (V5)", goblins: "Malditos Goblins (3ª ed.)",
-    brutal: "BRUTAL (Corte Rápido)", tormenta20: "Tormenta20 (Jogo do Ano)",
+    brutal: "BRUTAL (Corte Rápido)", tormenta20: "Tormenta20 (Jogo do Ano)", hda: "Hora de Aventura (Roleplaying Game)",
   };
 
   /* -----------------------------------------------------------------
@@ -141,14 +143,14 @@
       ], relacionados: ["importar-ficha", "universal-configurar", "personagens-organizar"] },
 
     { id: "importar-ficha", area: "personagens", titulo: "Importar e exportar fichas",
-      resumo: "Trazer uma ficha de outro R.A.M.A. ou do CRIS, e guardar uma cópia em arquivo.",
-      termos: ["importar ficha", "importar", "exportar", "arquivo", "json", "cris", "backup", "cópia", "trazer ficha"],
+      resumo: "Trazer uma ficha de outro R.A.M.A. e guardar uma cópia em arquivo.",
+      termos: ["importar ficha", "importar", "exportar", "arquivo", "json", "backup", "cópia", "trazer ficha"],
       blocos: [
         { titulo: "Importar", passos: [
           "Abra Perfil → Importações.",
           "Ficha do R.A.M.A. → Escolher arquivo: o .json exportado vira um personagem novo seu.",
-          "Ficha do CRIS (Ordem Paranormal) → Colar link: o link público da ficha, revisada seção por seção antes de criar.",
           "Nada é gravado antes de você conferir a prévia, e nenhuma ficha existente é sobrescrita.",
+          "A ficha importada é independente da original e começa sem campanha, mesmo que a original esteja numa. Para vincular: na ficha, modo Edição.",
         ], fonte: RAMA },
         { titulo: "Exportar", texto: ["Na ficha, Opções da ficha (⋯) → Exportar ficha baixa ou copia o arquivo .json. É também a saída de segurança quando o servidor recusa uma gravação.", "Na mesma janela, Baixar PDF e Baixar PNG geram a ficha no modelo visual do sistema (Ordem, Vampiro, Tormenta20…), pronta para imprimir: o PDF é um arquivo com todas as páginas, o PNG baixa uma imagem por página. Sai o que está na tela, mesmo antes de salvar; o que não cabe vai para páginas de continuação. O nome do arquivo leva o personagem, o sistema, a data e os códigos Agente e Registro. PDF e PNG não voltam para o R.A.M.A. — para importar, use o .json."], fonte: RAMA },
       ], relacionados: ["faq-importacao", "criar-personagem"] },
@@ -168,7 +170,7 @@
       resumo: "Tirar e devolver pontos durante o jogo e mudar os máximos.",
       termos: ["pv", "pe", "sanidade", "vida", "dano", "cura", "recurso", "status", "máximo"],
       blocos: [
-        { texto: ["No modo Normal, use − e + ao lado do recurso, ou digite o número no campo (tirar 7 de PV de uma vez não precisa de sete cliques). No modo Edição você muda o máximo e, na ficha Universal, cria, renomeia e apaga status."], fonte: RAMA },
+        { texto: ["No modo Normal, use − e + ao lado do recurso, ou digite o número no campo (tirar 7 de PV de uma vez não precisa de sete cliques). No modo Edição você muda o máximo e, na ficha Universal, cria (+ Status), renomeia (Editar) e apaga (⋯) cada um."], fonte: RAMA },
         { texto: ["Em Ordem Paranormal, os máximos de PV, PE e Sanidade são calculados pela classe, atributos e NEX; a ficha mostra a composição de cada número."], fonte: de("OPRPG", { secao: "Capítulo 1 — classes" }) },
       ], relacionados: ["ficha-modos", "rolagens"] },
 
@@ -223,7 +225,19 @@
       blocos: [
         { texto: [
           "A ficha Universal não impõe regra: você monta a ficha do jeito do livro que a mesa usa. No modo Edição, Configurar módulos liga e desliga seções (Perícias, Rituais, Inventário, Aliados…).",
-          "Atributos, perícias e status são criados, renomeados e apagados no modo Edição. Cada atributo tem valor e dado (um atributo 2 pode rolar 3d20); cada perícia usa um atributo, um bônus e, se quiser, dados extras ou uma fórmula própria.",
+          "Cada atributo tem valor e dado (um atributo 2 pode rolar 3d20); cada perícia usa um atributo, um bônus e, se quiser, dados extras ou uma fórmula própria.",
+        ], fonte: RAMA },
+        { titulo: "Mudar uma parte de cada vez", texto: [
+          "No modo Edição a ficha continua com a mesma cara. Os números do dia a dia (valor do atributo, atual e máximo do status, bônus da perícia, contadores) mudam ali mesmo e valem na hora.",
+          "Editar abre a janela daquela parte. O que você muda nela só vale em Aplicar; Cancelar deixa tudo como estava, inclusive as fórmulas que citam um atributo renomeado. O que está ligado de avançado (fórmula, automação, padrão) aparece escrito no resumo.",
+          "O menu ⋯ guarda o que se usa menos: mudar de lugar, duplicar, remover. Em perícias, com muitas na lista, Localizar perícia filtra pelo nome.",
+          "Se outra pessoa mudar a ficha enquanto a janela está aberta, o que não se cruza é juntado ao aplicar. Se os dois mudaram a mesma coisa, a ficha pergunta qual fica.",
+        ], fonte: RAMA },
+        { titulo: "Defesa e campos personalizados", lista: [
+          "DT, Esquiva, Bloqueio e Resistência podem ser escondidos: o valor fica guardado e volta em Mostrar.",
+          "Um campo que você criou na Defesa é excluído de vez, com confirmação.",
+          "+ Campo, na aba Geral, pergunta primeiro para que ele serve: rolagem por fórmula, rolável, contador, recurso, anotação ou marcador.",
+          "Trocar o tipo de um campo avisa antes o que o tipo novo não guarda.",
         ], fonte: RAMA },
       ], relacionados: ["tutorial-universal", "ficha-modos", "universal-testes"] },
 
@@ -233,8 +247,8 @@
       blocos: [
         { texto: ["Para uma perícia funcionar basta escolher o atributo e, se quiser, o bônus. O resto é opcional. Com uma descrição, aparece um “?” ao lado dela no modo Normal: ele mostra o texto e como a perícia rola, sem rolar nada."], fonte: RAMA },
         { titulo: "Subperícias", passos: [
-          "No modo Edição, use + Subperícia na perícia principal.",
-          "Cada parte (atributo, bônus, dados extras, rolagem) pode herdar da principal, somar ao dela ou usar só a da subperícia.",
+          "No modo Edição, use Criar subperícia… no menu ⋯ da principal, ou + Subperícia na janela dela.",
+          "Cada parte (atributo, bônus, dados extras, rolagem) pode herdar da principal, somar ao dela ou usar só a da subperícia. A janela mostra de onde vem o que vale agora.",
           "Mudar a principal muda o que está herdado; o que foi personalizado fica.",
         ], fonte: RAMA },
         { titulo: "Citar atributos numa fórmula", lista: [
@@ -243,8 +257,8 @@
           "ultimo(@FOR): o último resultado de Força desde que a ficha foi aberta, sem rolar de novo.",
           "@ATRIBUTO: o atributo vinculado à perícia.",
         ], fonte: RAMA },
-        { titulo: "Regras, campos e padrões (Avançado…)", texto: [
-          "Em Avançado… você cria campos com os nomes da sua mesa e regras em blocos: SE uma condição vale, acontece algo; SENÃO SE outra vale, outra coisa; SENÃO, o resto. Só um bloco de cada regra roda, e a regra só vale depois de ativada.",
+        { titulo: "Regras, campos e padrões", texto: [
+          "Na janela da perícia ou do atributo, em Automação, Regras, campos e padrões… (ou Regras em blocos…) cria campos com os nomes da sua mesa e regras em blocos: SE uma condição vale, acontece algo; SENÃO SE outra vale, outra coisa; SENÃO, o resto. Só um bloco de cada regra roda, e a regra só vale depois de ativada.",
           "Um padrão guarda fórmula, bônus, dados e regras para várias perícias. Vinculada, a perícia acompanha as mudanças do padrão; copiada, fica independente.",
         ], fonte: RAMA },
       ], relacionados: ["universal-configurar", "tutorial-universal"] },
@@ -266,10 +280,11 @@
       ], relacionados: ["vincular-personagem", "faq-ficha-compartilhada", "faq-nao-consigo-editar"] },
 
     { id: "personagens-organizar", area: "personagens", titulo: "Organizar personagens em pastas",
-      resumo: "Pastas, exibição em abas ou pastas laterais e agrupar por sistema.",
-      termos: ["pasta", "pastas", "organizar personagens", "agrupar", "mover para pasta", "duplicar", "excluir personagem"],
+      resumo: "Pastas, exibição em abas, ícones ou pastas laterais e atalhos por sistema.",
+      termos: ["pasta", "pastas", "organizar personagens", "agrupar", "por sistema", "ícones", "mover para pasta", "duplicar", "excluir personagem"],
       blocos: [
-        { texto: ["Em Personagens, + Nova pasta cria uma pasta. No menu de cada personagem: Mover para pasta…, Duplicar, Renomear e Excluir. Em Exibição você escolhe Abas ou Pastas laterais, e há a opção de Agrupar por sistema."], fonte: RAMA },
+        { texto: ["Em Personagens, + Nova pasta cria uma pasta. No menu de cada personagem: Mover para pasta…, Duplicar, Renomear e Excluir. No computador, em Exibição você escolhe Abas ou Pastas laterais; no celular, Abas ou Ícones. Nas Abas, Agrupar por sistema separa a lista em blocos por sistema.", "Por sistema mostra todas as fichas de um sistema, de qualquer pasta: no celular é a fileira de capas, nas Abas e nos Ícones; no computador, a seção das Pastas laterais. No celular, toque de novo na capa para voltar. É só um filtro: ninguém muda de pasta. Quem tem fichas de um sistema só não vê a fileira."], fonte: RAMA },
+        { titulo: "Ícones, no celular", texto: ["Pastas e personagens ficam juntos numa tela só, na ordem que você quiser. Toque para abrir. Segure para ver as opções; segure e arraste para mudar de lugar, pôr numa pasta ou tirar dela. Solte um personagem sobre outro para criar uma pasta com os dois. Esc, ou soltar fora da grade, desiste.", "Sem arrastar: segure o ícone, ou toque em Organizar e depois nele, e use Mover de lugar, Mover para pasta…, Criar pasta com… ou Retirar da pasta. No teclado, Shift+F10 abre as mesmas opções.", "A pasta abre numa janela, e Expandir mostra a tela cheia, com busca e filtro só dela. Buscar na tela inicial procura em todas as pastas e diz onde cada um está. A ordem fica na sua conta e vale em qualquer aparelho. Excluir uma pasta não exclui ninguém: os personagens ocupam o lugar dela."], fonte: RAMA },
       ], relacionados: ["criar-personagem"] },
 
     { id: "aliados", area: "personagens", titulo: "Aliados e criaturas na ficha",
@@ -389,7 +404,7 @@
       blocos: [
         { lista: [
           "Universal: Combate com ordem, turnos e rodadas.",
-          "Ordem Paranormal: Combate com condições e efeitos por turno, recursos no painel e as mecânicas opcionais Hexatombe, Hacking, Perigos complexos e Viagens nas estradas (com Carcaças Vermelhas).",
+          "Ordem Paranormal: Combate com condições e efeitos por turno, recursos no painel e as mecânicas opcionais Hexatombe, Hacking, Perigos complexos e Viagens nas estradas.",
           "Ordem Paranormal RPG II: a Mesa do Mestre (missão, testes pedidos, investigação, combate em fases).",
           "Oblívio: a Mesa da Testemunha (cenas, Farol, Ameaças e Buracos).",
           "Vampiro V5: a Crônica do Narrador (noites, cenas, coterie, Domínio, conflitos).",
@@ -401,11 +416,11 @@
 
     { id: "viagens-estradas", area: "campanhas", sistema: "ordem", titulo: "Viagens nas estradas (Ordem Paranormal)",
       resumo: "Preparar e conduzir uma viagem: itinerário, veículos, navegação, encontros aleatórios e acidentes — com ou sem Veículos Operacionais.",
-      termos: ["viagem", "viagens", "estrada", "estradas", "itinerário", "encontro aleatório", "acidente", "veículo de viagem", "autonomia", "navegação", "gaudérios", "arquivos secretos 11", "comboio"],
+      termos: ["viagem", "viagens", "estrada", "estradas", "itinerário", "encontro aleatório", "acidente", "veículo de viagem", "autonomia", "navegação", "gaudérios", "arquivos secretos 11", "comboio", "bruna", "nicole", "rômulo"],
       blocos: [
         { titulo: "Ligar e preparar", passos: [
           "Em Configurações da campanha, deixe o Arquivos Secretos 11 permitido em Suplementos e ligue Mecânicas opcionais → Viagens nas estradas. Liberar o suplemento sozinho não liga nada.",
-          "Na aba Viagens, use Nova viagem livre…: origem, destino, condução (por itinerário ou trecho a trecho), módulo e velocidade.",
+          "Na aba Viagens, use Nova viagem…: origem, destino, condução (por itinerário ou trecho a trecho), módulo e velocidade.",
           "Em Veículos e ocupantes, acrescente o veículo de viagem (ou vincule um veículo operacional de uma ficha) e defina ocupantes, motorista, navegador e como ele navega.",
           "No Itinerário, acrescente encontros fixos (escondidos até você revelar) ou troque um encontro aleatório por um fixo.",
         ], fonte: RAMA },
@@ -431,34 +446,8 @@
           "Onze regalias para Veículos Operacionais; as menores ocupam um terço de vaga (três completam uma). Estepe e extintor trazem uma unidade de reserva cada, gasta e reposta à mão. Painéis Solares Avançados evitam as falhas elétrica e eletrônica e dobram a autonomia do carro elétrico. Num veículo de viagem, as mesmas regalias descrevem o equipamento.",
         ], fonte: de("AS11", { paginas: "p. 56–57" }) },
         { texto: ["Equipamento de série dos veículos de viagem: estepe em todo veículo motorizado que não é moto, extintor nesses mesmos menos o carro velho (a fonte só diz que carros velhos e motos não têm extintor de série e trata o estepe como o normal). A primeira aquisição de estepe ou extintor já conta no limite de 3. Onde a fonte não dá número (o airbag), fica a decisão da mesa."], fonte: { interpretacao: true, livro: "Leitura do RAMA para o Arquivos Secretos 11" } },
-      ], relacionados: ["carcacas-vermelhas", "limite-de-dados", "mestre-ferramentas"] },
-
-    { id: "carcacas-vermelhas", area: "campanhas", sistema: "ordem", titulo: "Carcaças Vermelhas: os controles da missão",
-      resumo: "Contador de perseguição, dados de caçada, as cenas, o Sonnenblume, a explosão e o confronto final com os reféns.",
-      termos: ["carcaças vermelhas", "carcacas", "perseguição", "contador de perseguição", "dado de caçada", "dados de caçada", "reféns", "sonnenblume", "confronto final", "pessoa querida", "bruna", "nicole", "rômulo"],
-      blocos: [
-        { titulo: "Iniciar e conduzir", passos: [
-          "Com Viagens nas estradas ligada, use Iniciar Carcaças Vermelhas… e escolha a velocidade (padrão: cenas 1 a 7; imprudente: 1, 2, 3, 4 e 7) e os agentes.",
-          "No painel da missão, escolha a Cena atual e registre o que a mesa decidiu: cada escolha aplica os efeitos uma vez (contador e dados de caçada) e pode ser desfeita no Histórico.",
-          "Os jogadores gastam os dados de caçada no resultado de um teste, na própria ficha (o servidor rola os d4 ou d6 e grava junto com a rolagem), escolhem o prato do Sonnenblume e registram os próprios testes de passageiro.",
-          "No confronto final, Preparar o confronto define os reféns pelo contador, uma vez só. Depois, passageiros, motoristas e Fim da rodada.",
-        ], fonte: RAMA },
-        { lista: [
-          "Missão para quatro agentes de NEX 20%, com 20 pontos de prestígio.",
-          "Contador de perseguição: começa em 6, fica entre 1 e 10. Dado de caçada: +1d4 num teste (+1d6 contra um Carcaça Vermelha); vários se somam.",
-          "Explosão da viatura (Cena 4): contador 10, ação padrão ou de movimento –1, completa –2; ao zerar, 12d6 (fogo e impacto) e em chamas num raio de 6 m, Reflexos DT 25 reduz à metade e evita.",
-          "Sonnenblume: Apfelstrudel (+1d4 nas resistências até o fim da missão), biscoito (1d4 PE temporários), cuca (2d4 PV temporários), Torta Marta Rocha (1d4 SAN temporários).",
-          "Confronto: passageiros primeiro, DT 35, sem repetir a perícia da rodada anterior; cada sucesso tira 5 da DT do motorista naquela rodada; motorista: DT 25, 7 sucessos antes de 3 falhas. Falha de passageiro: d12 num alvo aleatório.",
-          "Reféns: 14 ao preparar (Nicole já foi resgatada); o contador decide as mortes anteriores e o dado da pessoa querida; com sacrifícios ativos, morre um refém no fim de cada rodada (25% de ser a pessoa querida).",
-        ], fonte: de("AS11", { paginas: "p. 60–91" }) },
-        { texto: [
-          "A Pilotagem do confronto final usa DT 25 (a regra da p. 86 separa a DT do motorista da DT 35 dos passageiros; o exemplo que vai de 35 para 20 levou a base dos passageiros para a conta). Três sucessos de passageiros levam o motorista a DT 10.",
-          "Ignorar a fumaça na Cena 4 segue para a Cena 5 (padrão) ou a Cena 7 (imprudente): a volta à Cena 3 indicada na p. 79 contradiz o itinerário e a conclusão da p. 82.",
-          "Com várias pessoas queridas vivas, a que morre no 1 do d4 é sorteada entre elas.",
-          "Os pontos temporários do Sonnenblume expiram no fim da missão: sai o menor entre o que o prato deu e os temporários daquele recurso que a ficha ainda tem.",
-        ], fonte: { interpretacao: true, livro: "Leitura do RAMA para Carcaças Vermelhas (Arquivos Secretos 11)" } },
         { titulo: "Aliados", texto: ["Bruna Machado e Rômulo Machado (iguais de propósito): treinado em Pilotagem, ou +1d20 se já for; Troca Tiro e Dá Porrada, +1d6 por 1 PE num teste de Luta ou Pontaria. Nicole Oliva da Silva: treinada em Artes, ou +1d20 se já for; Ajuda Como Dá, 1 PE para ela fazer algo simples (o mestre decide se dá). Os três estão na biblioteca de criaturas de Ordem como aliados."], fonte: de("AS11", { paginas: "p. 92, 96 e 97" }) },
-      ], relacionados: ["viagens-estradas", "aliados"] },
+      ], relacionados: ["aliados", "limite-de-dados", "mestre-ferramentas"] },
 
     { id: "historico-rolagens", area: "campanhas", titulo: "Rolagens no histórico da mesa",
       resumo: "Quem manda rolagens para a campanha e onde vê-las.",
@@ -503,6 +492,26 @@
         ], fonte: RAMA },
         { texto: ["A cópia na ficha é independente: editar o modelo depois não muda as fichas que já o usam."], fonte: RAMA },
       ], relacionados: ["homebrew-pacotes", "catalogo-consultar"] },
+
+    { id: "homebrew-organizar", area: "homebrew", titulo: "Organizar a biblioteca de Homebrew",
+      resumo: "Pastas e subpastas, lista ou grade, marcar vários, mover e excluir.",
+      termos: ["pasta", "pastas", "subpasta", "organizar homebrew", "biblioteca", "minha biblioteca", "mover para pasta", "selecionar vários", "lista", "grade", "sem pasta", "árvore", "excluir pasta"],
+      blocos: [
+        { texto: ["Em Homebrew → Minha biblioteca, Nova pasta cria uma pasta onde você está, também dentro de outra (até 8 níveis). As pastas são só suas e misturam tipos e sistemas. Não têm a ver com as de Personagens nem com Pacotes: guardar numa pasta não publica nem compartilha."], fonte: RAMA },
+        { titulo: "No computador", texto: ["A árvore ao lado e o caminho no alto levam a qualquer pasta; Pastas ao lado esconde a árvore. Arraste um item para uma pasta, para a árvore ou para o caminho. Solto entre dois itens, ele muda de lugar.", "Para marcar vários, use a caixa de cada item, Ctrl ou Shift. O botão direito e o ⋯ abrem as opções. Pelo teclado: setas andam, Enter abre, Espaço marca, F2 renomeia a pasta e Ctrl+Shift+↑ ou ↓ muda de lugar."], fonte: RAMA },
+        { titulo: "No celular", texto: ["Toque para abrir. Segure para ver as opções; segure e arraste para mover. Selecionar marca vários. A seta no alto e o Voltar do aparelho sobem uma pasta.", "Sem arrastar: Mover para… e Mudar a posição…, nas opções."], fonte: RAMA },
+        { titulo: "Buscar e ordenar", texto: ["Lista ou Grade é uma escolha para o computador e outra para o celular. A Ordem personalizada é a que você arruma; Nome, Tipo, Sistema e Atualização só mudam o que está na tela. Busca e filtros valem na pasta aberta, com as subpastas ou em toda a biblioteca, e cada resultado diz onde está."], fonte: RAMA },
+        { titulo: "Excluir uma pasta", texto: ["Você escolhe: Excluir só a pasta (o que há nela sobe um nível e fica no lugar dela) ou Excluir a pasta e tudo o que há nela. Na segunda, a janela mostra o que sai antes de pedir a confirmação, e não dá para desfazer. Fichas e pacotes guardam a própria cópia e não mudam."], fonte: RAMA },
+        { titulo: "Com duas telas abertas", texto: ["Se outra aba ou outro aparelho mudar o que você ia excluir, renomear ou salvar, nada é gravado: a janela diz o que mudou e pergunta de novo. O que foi excluído não volta sozinho."], fonte: RAMA },
+      ], relacionados: ["homebrew-criar", "homebrew-favoritos", "personagens-organizar"] },
+
+    { id: "homebrew-favoritos", area: "homebrew", titulo: "Favoritar criações de outras pessoas",
+      resumo: "Guardar uma criação pública na sua biblioteca sem copiar.",
+      termos: ["favorito", "favoritos", "favoritar", "estrela", "públicas", "criação de outra pessoa", "criação indisponível", "indisponível"],
+      blocos: [
+        { texto: ["Em Homebrew → Públicas, a estrela guarda a criação em Favoritos. O favorito também pode ir para as suas pastas, ao lado do que é seu.", "Ele é um atalho para o original. Se quem criou mudar alguma coisa, você vê a mudança. Se a tornar privada ou a excluir, o favorito vira Criação indisponível; se ela voltar a ser pública, ele funciona de novo no mesmo lugar. Quem criou não recebe aviso, e só essa pessoa pode editar."], fonte: RAMA },
+        { texto: ["Para mudar a criação, ou para não depender do original, use Copiar para minha biblioteca: a cópia é sua e não acompanha mais o original. Numa ficha também entra uma cópia."], fonte: RAMA },
+      ], relacionados: ["homebrew-organizar", "homebrew-criar"] },
 
     { id: "homebrew-pacotes", area: "homebrew", titulo: "Pacotes de Homebrew",
       resumo: "Juntar criações num pacote e compartilhar com a mesa por código.",
@@ -581,13 +590,13 @@
       ], relacionados: ["tutorial-universal", "criar-personagem"] },
 
     { id: "faq-importacao", area: "faq", titulo: "A importação deu erro",
-      resumo: "Arquivo de outro formato, ficha de versão mais nova ou link do CRIS fechado.",
-      termos: ["importação", "erro ao importar", "arquivo inválido", "cris", "link", "não importa"],
+      resumo: "Arquivo de outro formato, incompleto ou de uma versão mais nova.",
+      termos: ["importação", "erro ao importar", "arquivo inválido", "não importa"],
       blocos: [
         { lista: [
           "Arquivo inválido: use o .json gerado por Exportar ficha (não o PDF nem uma captura).",
           "Ficha de versão mais nova: atualize a página (o site pode estar em cache) e tente de novo.",
-          "CRIS: o link precisa ser o público da ficha. Fichas privadas não são lidas.",
+          "Arquivo incompleto: escolha o arquivo inteiro ou cole todo o conteúdo dele. Um pedaço copiado não é lido.",
         ], fonte: RAMA },
       ], relacionados: ["importar-ficha", "faq-feedback"] },
 
@@ -628,18 +637,24 @@
           "Recomeçar um capítulo não apaga os outros nem a conclusão já registrada.",
         ], fonte: RAMA },
         { texto: ["Trilha em NEX 10%, poderes da trilha em 40%, 65% e 99%; graus de treinamento veterano a partir de NEX 35% e expert a partir de 70%."], fonte: de("OPRPG", { paginas: "p. 24, 26, 28, 30, 33 e 34" }) },
-        { texto: ["Em NEX 50% o personagem se conecta a um elemento; a afinidade se desenvolve na primeira vez que transcender depois."], fonte: de("OPRPG", { paginas: "p. 110 e 114" }) },
+        { texto: ["Em NEX 50% o personagem se conecta a um elemento; a afinidade se desenvolve na primeira vez que transcender depois.",
+          "Com a afinidade, os poderes paranormais do elemento passam sozinhos para a versão com afinidade. No livro, cada poder precisa ser escolhido uma segunda vez: para jogar assim, ligue Afinidade pela segunda escolha (aba Regras, Poderes e trilhas). Um poder Homebrew que pode ser escolhido várias vezes tem a afinidade de cada aquisição: com a regra ligada, a Progressão pergunta se a escolha é mais uma aquisição ou qual delas desenvolve."], fonte: de("OPRPG", { paginas: "p. 110 e 114" }) },
       ], relacionados: ["companheiro-animal", "inventario-grade", "regras-opcionais"] },
 
     { id: "tutorial-ordem2", area: "sistemas", sistema: "ordem2", tipo: "tutorial", titulo: "Tutorial: Ordem Paranormal RPG II (Experimental)",
       resumo: "Atributo + perícia por degrau, PD, investigação e combate em fases — dos playtests.",
-      termos: ["ordem 2", "ordem ii", "ordem paranormal 2", "playtest", "degrau", "pd", "pavor", "experimental"],
+      termos: ["ordem 2", "ordem ii", "ordem paranormal 2", "playtest", "gamma", "vocação", "natureza", "patamar", "riqueza", "degrau", "pd", "pavor", "pista", "documento", "investigação", "experimental"],
       acoes: [{ rotulo: "Abrir percurso com ficha de exemplo", href: "ficha/?demo=ordem2", principal: true }],
       blocos: [
         { texto: ["Ordem II é um sistema à parte, experimental: nada de Ordem Paranormal (1ª edição) é convertido. A ficha rola atributo + perícia por degraus de dado (d4 a d12) e gasta PD nas habilidades."], fonte: RAMA },
-        { texto: ["Ficha, perícias, testes e investigação do Playtest Alpha."], fonte: de("ALPHA", { paginas: "p. 14–26" }) },
-        { texto: ["Ficha, testes, combate, dano, lesões, traumas, pavor e relações do Playtest Beta."], fonte: de("BETA", { paginas: "p. 6–25" }) },
-        { texto: ["Onde os playtests divergem entre si (nomes de perícia, valores de habilidades), o R.A.M.A. adota regras unificadas e registra cada escolha em docs/ORDEM2.md."], fonte: { interpretacao: true, livro: "Regras unificadas do R.A.M.A. para os playtests de Ordem II" } },
+        { texto: ["Valem as regras do Playtest Gamma, o mais recente: testes, cenas, combate, dano, condições, furtividade, investigação, desafios, perseguição e equipamentos."], fonte: de("GAMMA", { paginas: "p. 50–87" }) },
+        { texto: ["Há três jeitos de criar. A criação rápida pede perfil, vocação e ocupação, três escolhas que não dependem uma da outra, e os pontos de relação. A ficha pronta copia um personagem dos playtests. A ficha livre deixa preencher tudo à mão."], fonte: de("GAMMA", { paginas: "p. 88–105" }) },
+        { texto: ["Do 2º nível em diante, a natureza diz quantos PV e PD você ganha, e os níveis 3, 6 e 9 mudam o patamar. O playtest ainda não publicou os poderes gerais nem as especializações: essas escolhas ficam pendentes ou entram como conteúdo seu."], fonte: de("GAMMA", { paginas: "p. 106–110" }) },
+        { texto: ["O que o Gamma não substituiu continua valendo: os Contos da Vigília e as habilidades das fichas deles."], fonte: de("BETA", { paginas: "p. 6–25" }) },
+        { texto: ["As ferramentas da Ordo Realitas e a sobrecarga mental vêm do primeiro playtest e servem em qualquer cena."], fonte: de("ALPHA", { paginas: "p. 65–77" }) },
+        { texto: ["Na mesa da campanha, o Mestre monta os próprios pontos de interesse, pistas, desafios e encontros. O R.A.M.A. não traz missões prontas."], fonte: RAMA },
+        { texto: ["Uma pista pode levar a um documento da campanha. Quem a descobre abre o documento pela ficha, desde que já possa vê-lo. Ao revelar, o Mestre pode compartilhar o documento e escolhe quem passa a ver."], fonte: RAMA },
+        { texto: ["Uma ficha de antes abre como está. Nada é escolhido por você: a aba Ficha oferece uma revisão para definir vocação, natureza e riqueza quando quiser."], fonte: { interpretacao: true, livro: "Adaptação do R.A.M.A. para fichas dos playtests anteriores" } },
       ], relacionados: ["faq-sistemas"] },
 
     { id: "tutorial-oblivio", area: "sistemas", sistema: "oblivio", tipo: "tutorial", titulo: "Tutorial: Oblívio",
@@ -692,6 +707,21 @@
         { texto: ["Apegos: Item Icônico e Relação Afetiva rendem +2 Pontos de Tensão, uma vez por sessão; o Desejo Obscuro, +3, uma vez só. Vantagens custam Pontos de Tensão, voltam pela recarga e valem só fora do Encontro."], fonte: de("BRUTAL", { paginas: "p. 7, 8 e 21" }) },
         { texto: ["Encontro: Iniciativa pelo Arquétipo, com o Assassino por último; uma Ação de Encontro por vez; as falhas são descartadas; completar a Pilha de Fuga é escapar."], fonte: de("BRUTAL", { paginas: "p. 21–23" }) },
         { texto: ["Onde o Corte Rápido não traz número (o tamanho da Pilha de Fuga, o custo de Tratar Feridas, a recarga de Planejar Fuga), a Diretora decide nas Lacunas da Mesa. O R.A.M.A. não inventa custos: até lá, o que depende do número fica indisponível, com o motivo."], fonte: { interpretacao: true, livro: "Leitura do RAMA para as lacunas do Corte Rápido" } },
+      ], relacionados: ["faq-sistemas"] },
+
+    { id: "tutorial-hda", area: "sistemas", sistema: "hda", tipo: "tutorial", titulo: "Tutorial: Hora de Aventura (Roleplaying Game)",
+      resumo: "Reserva de d6, sucessos e magníficos, reações, estados, pontos de Herói, magia e a Mesa de Ooo.",
+      termos: ["hora de aventura", "ooo", "proeza", "magnífico", "magnificos", "ponto de herói", "estado", "reação", "mesa de ooo", "encantamento", "poção", "d6"],
+      acoes: [{ rotulo: "Abrir percurso com ficha de exemplo", href: "ficha/?demo=hda", principal: true }],
+      blocos: [
+        { texto: ["O que muda: o atributo é a quantidade de d6; cada 4, 5 ou 6 é um sucesso e cada 6 também é um magnífico. A ficha monta a reserva com proezas, objetos e estados (mostrando de onde vem cada dado), e o teste continua na mesa: reações, cooperação, magníficos e efeitos. Sem campanha, a ficha tem a própria mesa local."], fonte: RAMA },
+        { texto: ["Testes, dificuldade, sucessos e magníficos."], fonte: de("HDA", { paginas: "p. 62–67" }) },
+        { texto: ["Criação: atributos em destaque, proezas, defeito e objetos iniciais."], fonte: de("HDA", { paginas: "p. 19–30" }) },
+        { titulo: "Na mesa", lista: [
+          "A Mesa de Ooo (campanha) é do mestre: turnos, áreas, reações, estados, personagens do mestre, pontos de Herói (inclusive a regra do mestre, p. 212) e experiência.",
+          "O jogador age pela ficha: a ação vai para a mesa, que confere permissão, a versão do teste e não rola de novo o que já foi rolado.",
+          "Proezas, estados, ações, defeitos, objetos e criaturas Homebrew entram como cópia: mudar a biblioteca depois não muda o que está em jogo sem atualizar.",
+        ], fonte: RAMA },
       ], relacionados: ["faq-sistemas"] },
 
     { id: "tutorial-tormenta20", area: "sistemas", sistema: "tormenta20", tipo: "tutorial", titulo: "Tutorial: Tormenta20 (Jogo do Ano)",

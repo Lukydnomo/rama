@@ -35,7 +35,7 @@
 
   function aba(ctx) {
     var alvo = el("div.pilha.t20-mesa", {}, [UI.carregando("Abrindo a mesa", { forma: "mesa", recursos: 2 })]);
-    var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, ocupado: false, personagens: [], tesouroAtual: null, distribuicao: null, filtro: { busca: "", ndMax: "" } };
+    var mem = { estado: null, vista: null, mestre: ctx.ehMestre(), rev: 0, personagens: [], tesouroAtual: null, distribuicao: null, filtro: { busca: "", ndMax: "" } };
 
     /* Leituras em ordem (U.ordemDeLeituras): a atrasada não volta a tela,
        a revisão nem o papel. */
@@ -43,9 +43,11 @@
     async function carregar(segundoPlano) {
       var vez = leituras.pedir();
       var r = await global.RAMAApi.lerTormenta20(ctx.campanhaId, { segundoPlano: !!segundoPlano });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.rev)) return;
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.rev)) return r;
       receber(r); if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      mesa.conferir();
+      return r;
     }
     function receber(r) {
       mem.rev = U.inteiro(r.rev, 0);
@@ -54,56 +56,52 @@
       mem.vista = mem.mestre ? null : r.dados.vista;
       if (r.dados && Array.isArray(r.dados.personagens)) mem.personagens = r.dados.personagens;
     }
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return mesa.ocupada() ? global.RAMASincronia.OCUPADA : carregar(true); }
     if (ctx.aoAtualizar) {
-      ctx.aoAtualizar("mesaT20", function () { if (!mem.ocupado) carregar(true); });
-      ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) carregar(true); });
+      ctx.aoAtualizar("mesaT20", reler);
+      ctx.aoAtualizar("fichas", reler);   /* os números delas vêm nesta leitura */
     }
     function pc(id) { return mem.personagens.filter(function (p) { return p.id === id; })[0]; }
 
+    /* A gravação do estado inteiro, e o que ela faz sem resposta (js/fila.js). */
+    var mesa = global.RAMAFila.mesa({
+      chave: "t20:" + ctx.campanhaId, raiz: alvo, contexto: "gravação da mesa",
+      outra: "A mesa mudou em outra janela (um ataque de jogador, talvez). A tela foi atualizada: confira e refaça.",
+      rev: function () { return mem.rev; }, novoId: function () { return opId("t20m"); },
+      salvar: function (rev, id, estado) { return global.RAMAApi.salvarTormenta20(ctx.campanhaId, rev, id, estado); },
+      /* Só uma revisão mais nova já aceita fica no lugar do estado desta resposta. */
+      receber: function (g) { if (leituras.gravou(g.rev)) receber(g); },
+      reler: function () { return carregar(true); }, pintar: pintar,
+      antes: function (p) { if (p.r.eventos && p.r.eventos.length) narrar(p.r.eventos); },
+    });
+
     /* Uma mudança na mesa: cópia → regra → gravação (rev + opId). */
-    async function operar(fn) {
-      /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
-      U.tentarGravar(alvo);
-      if (mem.ocupado) return false;
-      /* Restaurar rascunhos não grava; o envio é o formulário de onde a
-         ação partiu. */
-      if (U.restaurandoRascunhos()) return false;
-      var envio = U.prepararEnvio(alvo);
-      var copia = MS().normalizar(U.copiar(mem.estado));
-      var r = fn(copia) || { ok: true };
-      if (r.ok === false) { UI.avisoAtencao(r.motivo || "Não deu para aplicar."); return false; }
-      mem.ocupado = true;
-      try {
-        var g = await global.RAMAApi.salvarTormenta20(ctx.campanhaId, mem.rev, opId("t20m"), copia);
-        if (!g.ok) {
-          if (g.erro === "conflito" && g.dados) { if (leituras.gravou(g.rev)) receber(g); U.manterRascunhos(alvo, pintar); UI.avisoAtencao("A mesa mudou em outra janela (um ataque de jogador, talvez). A tela foi atualizada: confira e refaça."); return false; }
-          UI.avisoDeFalha(g, "gravação da mesa"); return false;
-        }
-        /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
-        if (leituras.gravou(g.rev)) receber(g);
-        U.confirmarEnvio(envio);
-        if (r.eventos && r.eventos.length) narrar(r.eventos);
-        U.manterRascunhos(alvo, pintar, { envio: envio });
-        return r;
-      } finally { mem.ocupado = false; }
+    function operar(fn) {
+      return mesa.operar(function () {
+        var copia = MS().normalizar(U.copiar(mem.estado));
+        var r = fn(copia) || { ok: true };
+        if (r.ok === false) { UI.avisoAtencao(r.motivo || "Não deu para aplicar."); return null; }
+        return { estado: copia, r: r };
+      });
     }
-    /* Uma operação que toca fichas (e talvez a mesa): o servidor aplica
-       uma vez por id. `id` fixo permite repetir sem duplicar. */
-    /* Clique repetido enquanto o pedido não voltou: a mesma operação não
-       sai de novo (cada saída teria um id novo e rolaria outra vez). */
-    var emAndamento = {};
+    /* Uma operação que toca fichas (e talvez a mesa): o servidor aplica uma vez
+       por id. `id`: o da janela de onde sai. → { ok: true, dados } quando foi
+       feito agora; numa repetição, o que a primeira deu não volta. */
     async function operarFichas(operacao, id) {
-      var chave = JSON.stringify(operacao);
-      if (emAndamento[chave]) return { ok: false, ocupado: true };
-      emAndamento[chave] = true;
-      try {
-        var r = await global.RAMAApi.tormenta20Operar(ctx.campanhaId, id || opId("t20o"), operacao);
-        if (!r.ok) { UI.avisoDeFalha(r, "aplicar nas fichas"); return r; }
-        if (r.repetida) UI.aviso("Essa operação já tinha sido aplicada; nada foi repetido.");
-        if (ctx.sincronizarAgora) ctx.sincronizarAgora();
-        await carregar(true);
-        return r;
-      } finally { delete emAndamento[chave]; }
+      var r = await global.RAMAApi.tormenta20Operar(ctx.campanhaId, id || opId("t20o"), operacao);
+      if (!r.ok) { UI.avisoDeFalha(r, "aplicar nas fichas"); return r; }
+      /* As recompensas têm o próprio aviso: a mesa guarda o que foi levado. */
+      if (operacao.tipo !== "recompensa") UI.avisoDeRepetida(r);
+      if (ctx.sincronizarAgora) ctx.sincronizarAgora();
+      await carregar(true);
+      return r.repetida ? { ok: false, repetida: true } : r;
+    }
+    /* A janela fica até o servidor aceitar: repetir por ela é o mesmo pedido. */
+    async function naFicha(fechar, operacao, id) {
+      var r = await operarFichas(operacao, id);
+      if (r.ok || r.repetida) fechar();
+      return r;
     }
     function narrar(eventos) {
       var f = eventos.map(function (e) {
@@ -295,10 +293,9 @@
       var alvos = mem.personagens;
       if (!alvos.length) { UI.aviso("Nenhum personagem de Tormenta20 na campanha."); return; }
       var alvoSel = selecao("Personagem", alvos.map(function (x) { return { valor: x.id, rotulo: x.nome + (x.resumo ? " (Defesa " + x.resumo.defesa + ")" : "") }; }), alvos[0].id);
-      var bonus = numero("Bônus do momento", 0), dist = { v: false };
+      var bonus = numero("Bônus do momento", 0), dist = { v: false }, id = opId("atq");
       UI.modal({ titulo: p.nome + " ataca", conteudo: [ataque, alvoSel, bonus, marca("Ataque à distância (Defesa contra distância)", false, function (v) { dist.v = v; }), linha("O servidor rola contra a Defesa da ficha, resolve o crítico e aplica o dano com a RD do personagem (uma vez por operação).")], botoes: [{ rotulo: "Cancelar" }, { rotulo: "Atacar", classe: "r-botao--principal", aoClicar: function (f) {
-        f();
-        return operarFichas({ tipo: "ataqueAmeaca", participante: p.id, ataque: ataque.entrada.value, personagem: alvoSel.entrada.value, bonus: ler(bonus, 0), distancia: dist.v }).then(function (r) {
+        return naFicha(f, { tipo: "ataqueAmeaca", participante: p.id, ataque: ataque.entrada.value, personagem: alvoSel.entrada.value, bonus: ler(bonus, 0), distancia: dist.v }, id).then(function (r) {
           if (!r.ok || !r.dados) return;
           var at = r.dados.resultado.ataque;
           UI.aviso(p.nome + ": " + at.teste.total + (at.acertou ? (at.critico ? " — crítico!" : " — acertou") : " — errou") + (r.dados.resultado.dano ? " · " + r.dados.resultado.dano.dano + " de dano (PV " + r.dados.resultado.dano.pv + ")" : ""), { duracao: 9000 });
@@ -314,10 +311,9 @@
       var mb = MS().manobraDaAmeaca(mem.estado, p.id) || { total: 0, parcelas: [] };
       var sel = selecao("Manobra", D().MANOBRAS.map(function (m) { return { valor: m.id, rotulo: m.nome }; }), "agarrar");
       var alvoSel = selecao("Personagem", alvos.map(function (x) { return { valor: x.id, rotulo: x.nome }; }), alvos[0].id);
-      var bonus = numero("Bônus do momento", 0);
+      var bonus = numero("Bônus do momento", 0), id = opId("mnb");
       UI.modal({ titulo: p.nome + " · manobra", conteudo: [linha("Bônus de manobra de " + p.nome + ": " + T().sinal(mb.total) + " (" + mb.parcelas.map(function (x) { return x.rotulo + " " + T().sinal(x.valor); }).join(", ") + ")."), sel, alvoSel, bonus], botoes: [{ rotulo: "Cancelar" }, { rotulo: "Rolar", classe: "r-botao--principal", aoClicar: function (f) {
-        f();
-        return operarFichas({ tipo: "manobraDeAmeaca", participante: p.id, personagem: alvoSel.entrada.value, manobra: sel.entrada.value, bonus: ler(bonus, 0) }).then(function (r) {
+        return naFicha(f, { tipo: "manobraDeAmeaca", participante: p.id, personagem: alvoSel.entrada.value, manobra: sel.entrada.value, bonus: ler(bonus, 0) }, id).then(function (r) {
           if (!r.ok || !r.dados) return;
           var m = r.dados.resultado.manobra;
           if (m) UI.aviso(p.nome + " · " + m.nome + ": " + m.oposto.totalA + " × " + m.oposto.totalB + " — " + (m.venceu ? m.consequencia : "falhou."), { duracao: 9000 });
@@ -342,6 +338,10 @@
     function dialogoEncontro(enc) {
       var grupos = enc ? U.copiar(enc.grupos) : [];
       var nome = UI.campo({ rotulo: "Nome", valor: enc ? enc.nome : "" });
+      nome.chave = "nome";
+      var edicao = enc && UI.edicao(enc, [nome, { chave: "grupos", rotulo: "Ameaças", valor: function () { return U.copiar(grupos); }, mostrar: function (gs) {
+        return gs.map(function (g) { return g.quantidade + "× " + ((A().AMEACA[g.ameacaId] || {}).nome || g.ameacaId); }).join(", ");
+      } }]);
       var area = el("div.pilha"), info = el("p", { role: "status" });
       var lista = A().listar({});
       function pintarG() {
@@ -351,7 +351,12 @@
       }
       var sel = selecao("Ameaça", lista.map(function (a) { return { valor: a.id, rotulo: a.nome + " · ND " + a.nd }; }), lista[0].id);
       pintarG();
-      UI.modal({ titulo: enc ? "Editar encontro" : "Montar encontro", largo: true, conteudo: [nome, el("div.faixa", {}, [sel, mini("Somar", function () { var g = grupos.filter(function (x) { return x.ameacaId === sel.entrada.value; })[0]; if (g) g.quantidade++; else grupos.push({ ameacaId: sel.entrada.value, quantidade: 1 }); pintarG(); })]), area, info], botoes: [{ rotulo: "Cancelar" }, { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (f) { var dados = { id: enc ? enc.id : undefined, nome: nome.entrada.value || "Encontro", grupos: grupos }; operar(function (x) { return MS().salvarEncontro(x, dados); }); f(); } }] });
+      UI.modal({ titulo: enc ? "Editar encontro" : "Montar encontro", largo: true, conteudo: [nome, el("div.faixa", {}, [sel, mini("Somar", function () { var g = grupos.filter(function (x) { return x.ameacaId === sel.entrada.value; })[0]; if (g) g.quantidade++; else grupos.push({ ameacaId: sel.entrada.value, quantidade: 1 }); pintarG(); })]), area, info], botoes: [{ rotulo: "Cancelar" }, { rotulo: "Salvar", classe: "r-botao--principal", aoClicar: function (f) {
+        var dados = { nome: nome.entrada.value, grupos: grupos };
+        if (enc) dados = edicao.conferir(edicao.valores(), mem.estado.encontros.filter(function (x) { return x.id === enc.id; })[0]);
+        if (!dados) return;
+        return operar(function (x) { return MS().salvarEncontro(x, { id: enc ? enc.id : undefined, nome: dados.nome || "Encontro", grupos: dados.grupos }); }).then(function (r) { if (r) f(); });
+      } }] });
     }
 
     /* ------------------------------------------------ recompensas */
@@ -432,7 +437,14 @@
         Object.keys(campos).filter(function (k) { return k.indexOf("item") === 0; }).forEach(function (k) { var v = campos[k].sel.entrada.value; if (v) itens.push({ alvo: v, item: itemParaFicha(campos[k].item) }); });
         var resumo = c.ids.map(function (id) { return pc(id).nome + ": " + xp[id] + " XP, T$ " + tibar[id]; }).join("; ") + (itens.length ? "; " + itens.length + " item(ns)" : "");
         var operacao = { tipo: "recompensa", personagens: c.ids, xp: xp, tibar: tibar, itens: itens, desafios: Object.keys(selDes).filter(function (k) { return selDes[k]; }), tesouros: Object.keys(selTes).filter(function (k) { return selTes[k]; }), resumo: resumo };
-        return operarFichas(operacao, dist.id).then(function (r) { if (r.ok) { mem.distribuicao = null; UI.avisoOk("Recompensas aplicadas: " + resumo); f(); } });
+        return naFicha(f, operacao, dist.id).then(function (r) {
+          if (!r.ok && !r.repetida) return;
+          mem.distribuicao = null;
+          /* Numa repetição vale o que a primeira levou, e não o que ficou escrito aqui. */
+          var feita = r.repetida && mem.estado.distribuicoes.filter(function (x) { return x.id === dist.id; })[0];
+          if (feita && feita.resumo !== resumo) UI.avisoAtencao("As recompensas já tinham sido aplicadas por um envio anterior desta janela: " + feita.resumo + ". O que mudou nela depois não entrou.", { duracao: 14000 });
+          else UI.avisoOk("Recompensas aplicadas: " + resumo);
+        });
       } }] });
     }
 
@@ -454,17 +466,17 @@
       var v = numero("Dano"), tipo = selecao("Tipo", [{ valor: "", rotulo: "Sem tipo" }].concat(D().TIPOS_DANO.map(function (x) { return { valor: x[0], rotulo: x[1] }; })), "");
       var op = { metade: false, naoLetal: false, perdaDeVida: false };
       var id = opId("dano");
-      UI.modal({ titulo: "Dano em " + p.nome, conteudo: [v, tipo, marca("Metade (resistiu)", false, function (x) { op.metade = x; }), marca("Não letal", false, function (x) { op.naoLetal = x; }), marca("Perda de vida", false, function (x) { op.perdaDeVida = x; })], botoes: [{ rotulo: "Cancelar" }, { rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: function (f) { f(); return operarFichas(Object.assign({ tipo: "dano", personagem: p.id, valor: ler(v, 0), tipoDano: tipo.entrada.value }, op), id).then(function (r) { if (r.ok && r.dados && r.dados.resultado) UI.aviso(p.nome + ": " + r.dados.resultado.dano + " de dano, PV " + r.dados.resultado.pv + (r.dados.resultado.estado !== "ok" ? " (" + r.dados.resultado.estado + ")" : "")); }); } }] });
+      UI.modal({ titulo: "Dano em " + p.nome, conteudo: [v, tipo, marca("Metade (resistiu)", false, function (x) { op.metade = x; }), marca("Não letal", false, function (x) { op.naoLetal = x; }), marca("Perda de vida", false, function (x) { op.perdaDeVida = x; })], botoes: [{ rotulo: "Cancelar" }, { rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: function (f) { return naFicha(f, Object.assign({ tipo: "dano", personagem: p.id, valor: ler(v, 0), tipoDano: tipo.entrada.value }, op), id).then(function (r) { if (r.ok && r.dados && r.dados.resultado) UI.aviso(p.nome + ": " + r.dados.resultado.dano + " de dano, PV " + r.dados.resultado.pv + (r.dados.resultado.estado !== "ok" ? " (" + r.dados.resultado.estado + ")" : "")); }); } }] });
     }
     function dialogoCondicaoPC(ids) {
       var sel = selecao("Condição", D().CONDICOES.map(function (c) { return { valor: c.id, rotulo: c.nome }; }), D().CONDICOES[0].id);
-      var rem = { v: false };
-      UI.modal({ titulo: "Condição", conteudo: [sel, marca("Remover em vez de aplicar", false, function (v) { rem.v = v; })], botoes: [{ rotulo: "Cancelar" }, { rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: function (f) { f(); return operarFichas({ tipo: "condicao", personagens: ids, condicao: sel.entrada.value, remover: rem.v }); } }] });
+      var rem = { v: false }, id = opId("cond");
+      UI.modal({ titulo: "Condição", conteudo: [sel, marca("Remover em vez de aplicar", false, function (v) { rem.v = v; })], botoes: [{ rotulo: "Cancelar" }, { rotulo: "Aplicar", classe: "r-botao--principal", aoClicar: function (f) { return naFicha(f, { tipo: "condicao", personagens: ids, condicao: sel.entrada.value, remover: rem.v }, id); } }] });
     }
     function dialogoDescanso() {
       var cond = selecao("Condição de descanso", D().DESCANSO.map(function (d) { return { valor: d.chave, rotulo: d.nome + " (×" + d.fator + ")" }; }), "normal");
-      var alvos = {}; mem.personagens.forEach(function (p) { alvos[p.id] = true; });
-      UI.modal({ titulo: "Descanso", conteudo: [cond].concat(mem.personagens.map(function (p) { return marca(p.nome, true, function (v) { alvos[p.id] = v; }); })), botoes: [{ rotulo: "Cancelar" }, { rotulo: "Descansar", classe: "r-botao--principal", aoClicar: function (f) { f(); return operarFichas({ tipo: "descanso", condicao: cond.entrada.value, personagens: Object.keys(alvos).filter(function (k) { return alvos[k]; }) }); } }] });
+      var alvos = {}, id = opId("desc"); mem.personagens.forEach(function (p) { alvos[p.id] = true; });
+      UI.modal({ titulo: "Descanso", conteudo: [cond].concat(mem.personagens.map(function (p) { return marca(p.nome, true, function (v) { alvos[p.id] = v; }); })), botoes: [{ rotulo: "Cancelar" }, { rotulo: "Descansar", classe: "r-botao--principal", aoClicar: function (f) { return naFicha(f, { tipo: "descanso", condicao: cond.entrada.value, personagens: Object.keys(alvos).filter(function (k) { return alvos[k]; }) }, id); } }] });
     }
 
     /* ------------------------------------------------ perigos */
@@ -480,7 +492,7 @@
     }
     function cartaoPerigo(e, p) {
       var def = A().PERIGO[p.perigoId];
-      var quem = selecao("Quem", mem.personagens.map(function (x) { return { valor: x.id, rotulo: x.nome }; }).concat([{ valor: "grupo", rotulo: "O grupo" }]), mem.personagens[0] ? mem.personagens[0].id : "grupo");
+      var quem = U.campoDeAlvo(selecao("Quem", mem.personagens.map(function (x) { return { valor: x.id, rotulo: x.nome }; }).concat([{ valor: "grupo", rotulo: "O grupo" }]), mem.personagens[0] ? mem.personagens[0].id : "grupo"));
       var acao = selecao("Ação", (def.acoes || []).map(function (a, i) { return { valor: String(i), rotulo: a.n + (a.pericia ? " (" + a.pericia + (a.cd ? " CD " + a.cd : "") + ")" : "") }; }), "0");
       var total = numero("Total do teste"), nat = numero("d20 natural");
       var res = MS().resultadoDoPerigo(e, p.id);
@@ -488,6 +500,7 @@
         el("strong", { texto: def.nome + " · rodada " + p.rodada + (def.rodadas ? " de " + def.rodadas : "") }), el("p.t-mini", { texto: def.objetivo + " " + (def.efeito || "") }),
         el("p", { texto: "Sucessos: " + (Object.keys(p.sucessos).map(function (k) { var x = pc(k); return (x ? x.nome : k) + " " + p.sucessos[k]; }).join(", ") || "nenhum") + " · falhas: " + p.falhas }),
         el("div.faixa", {}, [quem, acao, total, nat, mini("Registrar teste", function () {
+          if (!U.alvoDe(quem)) return;
           var a = def.acoes[Number(acao.entrada.value)] || {};
           var cdv = a.cd || (def.cdPorTerreno ? 20 : 15);
           operar(function (x) { return MS().testeDePerigo(x, p.id, quem.entrada.value, a.n, ler(total, 0), cdv, { natural: ler(nat, null), dobraCom10: a.n === "Correr", compartilhado: !!def.sucessosPor }); });

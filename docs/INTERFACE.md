@@ -252,12 +252,16 @@ não é:
   "Limpar filtros" ao lado só quando há o que limpar. Três estados distintos:
   busca sem correspondência (com "Limpar busca e filtros"), categoria sem
   conteúdo e falha de carregamento (com "Tentar de novo").
+- **Não saber não é não ter**: uma imagem só some quando o servidor diz que não
+  há. Se ele não conseguiu ler naquela hora (`ocupado`, `servidor_falhou`), a
+  foto é pedida de novo no próximo desenho, e a imagem de um documento diz o
+  motivo com "Tentar novamente".
 - **Voltar sem perder o lugar**: no Catálogo, voltar pelo navegador
   reencontra busca, filtros, entradas abertas e a rolagem (sessão da aba, só
   em voltar/avançar; entrar pelo menu começa do zero). No Homebrew, salvar,
   duplicar ou excluir recarrega a mesma área sem o esqueleto: a lista fica à
   vista, a rolagem e o foco voltam ao lugar. Trocar de área — inclusive a ida a
-  Minhas criações depois de criar a partir de Públicas ou Pacotes — começa do
+  Minha biblioteca depois de criar a partir de Públicas ou Pacotes — começa do
   topo, com os filtros zerados. A biblioteca de criaturas embutida no
   Catálogo devolve o mesmo (busca, livro, natureza, elementos, VD, entradas
   abertas, limite) pela `consulta()` dela, e a rolagem só depois que a lista
@@ -289,6 +293,47 @@ não é:
 - **Contexto implícito não se repete**: num pacote de um sistema, a entrada
   não repete o sistema ("Criatura", não "Criatura · Ordem Paranormal").
 
+### A biblioteca de Homebrew (entrega em desenvolvimento)
+
+Um gerenciador de arquivos com a cara do R.A.M.A.: no Legacy, um diretório de terminal com dossiês; no Modern20, superfícies e cantos do resto do site. As duas usam a mesma
+estrutura (`js/homebrew-biblioteca.js`), e só as folhas mudam.
+
+- **Áreas**: Minha biblioteca, Favoritos, Públicas e Pacotes. Em Minha biblioteca a pessoa está num diretório (a raiz ou uma pasta) ou numa consulta que atravessa as
+  pastas (Todas as criações, Sem pasta, ou uma busca).
+- **Computador**: atalhos e árvore ao lado, caminho clicável, ferramentas (Nova pasta, ordem, lista ou grade, Pastas ao lado). Escondida a árvore, os atalhos viram um segmento sobre
+  a lista: nada depende dela. Um caminho comprido dobra o meio num “…”.
+- **Celular (até 760 px)**: uma pasta por vez, com a seta, o caminho e “+” no alto. Filtros numa janela; a barra da seleção no pé da tela, com o espaço dela
+  reservado para a lista não andar.
+- **Lista ou grade**: uma preferência para cada tamanho de tela. A lista tem colunas (nome, tipo, sistema, atualização) no computador; no celular, nome, tipo e sistema, e o resumo.
+- **O estado de cada item** tem símbolo e nome, nunca só cor: cadeado (privada), globo (pública), estrela (favorito), círculo cortado (indisponível). O leitor de tela ouve tudo numa frase.
+- **Uma conta só diz o que cada item permite** (`acoes` e `acoesDoConjunto` em `js/homebrew-itens.js`): o ⋯, o botão direito, o toque longo e a barra da seleção oferecem o
+  mesmo, e o que não se aplica não aparece.
+- **Arrastar**: a sombra leva quantos vão e o destino diz o que vai acontecer; o que não serve diz por quê. No meio de uma pasta entra nela; na beirada, cai entre dois itens, só na
+  Ordem personalizada. Parar sobre um ramo fechado da árvore o abre. Esc, segundo dedo ou soltar fora desistem.
+- **Teclado**: a lista e a árvore têm um ponto de Tab cada. Setas, Home, End e as letras do nome andam; Enter abre; Espaço marca; Shift com setas estende; Ctrl+A marca tudo; Ctrl+Shift+↑/↓
+  muda de lugar (Enter conclui); F2 renomeia; Delete exclui; Backspace sobe; Shift+F10 abre as opções; Esc larga.
+- **O Voltar** fecha primeiro o que está por cima (arraste, menu, janela, seleção no celular) e depois sai da pasta. O endereço leva o lugar e os filtros; a rolagem e a busca
+  ficam no histórico da aba.
+- **Excluir** é o único gesto que não aparece antes de o servidor confirmar. Os outros aparecem na hora, e voltam, com um aviso, se forem recusados.
+- **A janela de excluir só mostra o que o servidor respondeu**: nomes, lugar, quem é público, quem usa, pacotes. Nada vem da lista da tela. Se a tela estava atrasada, ou se algo mudou com
+  a janela aberta, a primeira caixa (`.hbb-impacto__mudou`, `role="alert"`) diz o quê, uma mudança por linha, e afirma que nada foi excluído só quando isso é certo. A caixa “Entendi” volta
+  desmarcada, a palavra digitada volta vazia, e o foco vai para Cancelar. Mudar de novo pergunta de novo.
+- **Decidir outra vez** é a mesma regra nas outras janelas: renomear, tornar pública ou privada, mover e o editor dizem o que está lá agora e o que a pessoa tinha escolhido.
+- **O favorito que saiu do ar** perde nome, autor, resumo, imagem e ações em todo lugar ao mesmo tempo (as quatro áreas, busca, prévia de pasta, menu e consulta abertos, imagem ampliada). Sem
+  conexão é outra coisa: nada some, e há Tentar de novo.
+- **Um aviso com botão vale para o que ele mostrou.** Quando a gravação termina, é refeita ou passa a pedir outra decisão, `RAMAUI.avisoDeFalha` fecha o aviso, e o botão antigo não faz nada. Passe
+  `r.retomar` ao botão (nunca a gravação) e `nome`, para o aviso dizer de qual item fala: dois podem estar na tela.
+- **Os avisos dividem a tela com a página.** Os que não cabem vão para “Mais N avisos”; à vista ficam sempre a decisão mais nova e a resposta mais nova. **Recolher não é fechar**: não chama `aoDispensar` nem mexe na operação. Um menu
+  embaixo deles os esconde até fechar, e uma janela os recolhe. Tudo isso é de `RAMAUI.aviso`: nenhuma tela precisa se ajustar, nem subir o `z-index` de nada.
+- **O botão de origem retoma ou faz outra?** `avisoDeFalha` diz “faz outra”. Onde ele retoma a mesma operação (as cópias de ficha), passe `origemRetoma: true`.
+- **“Atualizando…”** aparece no canto. Uma página que tenha um controle ali põe `data-selo-de-atividade` onde ele deve ficar, com o lugar reservado (o console).
+- **Uma janela sabe o que ela mesma mandou.** Enquanto um envio dela não tem resposta, encontrar aqueles valores no registro não é “mudou em outra tela”: é o envio que chegou (`RAMAUI.edicao`, `perdidos`). E fechar a janela não solta uma ação da mesa: a mesma tabela, aberta em
+  dois lugares, tem uma ação presa só (`RAMAFila.mesa`, `chave`).
+- **O que uma janela precisa dizer, ela diz dentro dela** (`RAMAUI.recado`, `.r-modal__recado`): “mudou em outra tela enquanto você editava” fica acima dos botões, com `role="alert"`, e sai na tentativa seguinte.
+  Num aviso por cima, no celular, ele cobria o próprio Salvar.
+- **Quando é a janela que está esperando** (o botão do rodapé com `aria-busy`), `RAMAUI.mostrarFalha` diz dentro dela a falta de resposta de uma ação que se soma e a ação que parou no meio.
+  Sem janela, é um aviso comum. Repetir a ação fecha o que se disse da tentativa anterior.
+
 ### Fichas em uso (Universal e Ordem I)
 
 A ficha é lida no meio da sessão: o que se usa agora vem antes do que se
@@ -313,6 +358,25 @@ consulta de vez em quando, e consultar nunca age.
 - **Campos lado a lado**: na Universal, os campos personalizados ficam em
   colunas (`.campos-pers--grade`, ~24rem × escala); a anotação ocupa a linha
   toda. O nome fica perto do valor e da ação.
+- **Edição por componente** (só a Universal; `js/paginas/ficha-edicao.js`,
+  `css/edicao-universal.css`): a ficha continua reconhecível e nenhum
+  formulário fica aberto. Quatro lugares, sempre os mesmos: o **número do dia
+  a dia** muda no cartão e vale na hora; **Editar** abre a janela daquela
+  parte; o menu **⋯** guarda mover, duplicar, esconder e remover; **+** cria.
+  O que está ligado de avançado (fórmula, automação, padrão, "não rola")
+  aparece escrito no resumo.
+- **A janela é um rascunho** (`RAMAEdicaoUniversal.editar`): trabalha numa
+  cópia da ficha e só entra em Aplicar, numa gravação; janela aberta de dentro
+  de outra usa o rascunho dela. Ao aplicar, a cópia é mesclada com a ficha de
+  agora (`RAMASync.mesclar`): o que não se cruza se junta, o que se cruza
+  pergunta. Seções compartilhadas (habilidades, rituais, inventário) juntam por
+  campo com `U.juntarEdicao`.
+- **Decisão que falta não é gravada**: o conflito de valores e as fórmulas que
+  perderam o atributo (`RAMAReferencias.resolver`) usam a mesma sequência de
+  janelas (`RAMASync.decidir`). Cada opção mostra a fórmula e a conta; nada vem
+  marcado; "Resolver depois" mantém a tela, em Conflito, com Resolver no aviso.
+- **Tela estreita com texto ampliado**: as quebras da edição usam consulta de
+  contêiner em `em`, que acompanha o tamanho do texto; largura em px não.
 - **Modo Edição por fora**: a moldura de aviso fica do lado de fora da ficha
   (`outline-offset` positivo); por dentro, ela riscava rótulos e campos.
 - **Botões de item quebram inteiros**: Ataque, Dano e um terceiro ("Dano ·
@@ -350,6 +414,13 @@ No celular (≤ 560 px, inclusive o painel do combate, que é a mesma ficha em
   abas para baixo, "Ir para as seções ↓" no fim da identidade rola até a aba
   aberta (descontando o topo fixo, sem animação com movimento reduzido) e põe
   o foco nela.
+- **Recolher o resumo (Universal, até 900 px)**: "Recolher resumo" / "Mostrar
+  resumo", ao lado desse atalho, esconde Atributos, Status e Defesa de uma vez e
+  deixa a foto pequena; nome, classe e origem continuam no cabeçalho, e o Editar
+  da identidade, no lugar. É um botão só, não um por painel: três controles a
+  mais ocupariam o espaço que se quer ganhar. O estado fica no aparelho
+  (`rama.ficha.resumo`), sobrevive a troca de aba, redesenho e recarga, e não
+  grava nada na ficha. Num tutorial o resumo aparece sempre.
 - **Cartão fechado responde o essencial**: o ritual fechado mostra o que se
   consulta antes de usar — custo, execução, alcance, "+ N formas avançadas" —
   e o valor desta ficha como etiqueta separada ("DT N nesta ficha", "Retido ·
@@ -413,6 +484,93 @@ de Oblívio). O que esta rodada acrescentou:
   coluna própria (10em) e os pontos vêm logo depois — não no outro extremo de
   uma coluna de 400 px. Barras de leitura (Estresse do Oblívio) têm largura
   máxima (34em); esticadas a ~900 px perdem a proporção.
+
+### Hora de Aventura: identidade, organização e folha impressa
+
+Três camadas, que não se confundem.
+
+**Identidade artística** (`css/hda-ficha.css`, `css/hda.css`, `assets/hda/`):
+- **A plataforma cuida da interface; a obra, da arte.** Painéis, abas, botões, campos, fundo, cores
+  e letra de leitura são os do site, em cada estilo e tema. A série entra por peças do livro, cada
+  uma presa a uma informação: emblema no atributo, nuvem no retrato, coração, escudo e medalha nos
+  recursos, cena da carta no estado, divisória no diário.
+- **Sem o cabeçalho do site, ainda se vê o R.A.M.A.; sem o nome do sistema, ainda se vê a série.**
+  Se uma mudança quebra uma das duas, está errada.
+- **O ouro da folha é a única cor a mais** (`--hf-ouro`): o que está escolhido e o que espera
+  decisão. O botão principal é o do site.
+- **A letra feita à mão** (`--hf-letra`) é só para nome da personagem, atributos em destaque, número
+  do emblema, título do momento no painel, veredito e títulos do diário, da escola e da situação na
+  Mesa. Regra, controle, campo e número de recurso usam a letra do site.
+- **Caixa só no primeiro nível** (o painel do site). Dentro dele, linha divisória e espaço: nada de
+  cartão dentro de cartão, etiqueta para texto comum nem sombra embaixo de componente.
+- **Desenho só o oficial.** Onde o livro não tem arte para aquilo, vale a linguagem do site, sem
+  ícone nem ilustração feita por script. Personagens da série aparecem em três lugares: Jake no
+  retrato, BMO no começo do painel de ações e da criação, o biscoito no diário.
+- Como liga: `.hda-tema` na raiz da ficha, nas janelas do sistema e na Mesa de Ooo. Nada alcança o
+  cabeçalho do site nem os outros sistemas.
+- `:root[data-hda-apresentacao="rama"]` troca `.hda-tema` por `.hda-rama`: mesma organização, sem
+  arte, ouro nem letra da série (fica só o crédito). O seletor global ainda não existe.
+- **Painel** de HdA: `T().painel(titulo, conteudo)`, que põe o espaçamento num `div.hda-corpo` de
+  dentro. Não mude o `display` de `.r-painel`: o Modern20 desenha o título com a grade dele.
+
+**Organização funcional** (`js/hda/telas/ficha-hda.js`, `hda-painel.js`, `hda-rolagem.js`,
+`campanha-hda.js`):
+- **Abas pelo uso**: Aventura, Proezas, Equipamento e magia, Personagem e diário, Experiência,
+  Anotações.
+- **Cabeçalho de identidade e recursos**, igual em todas as abas.
+- **Painel de ação**:
+  - um só, para a ficha e para a Mesa;
+  - ao lado e fixo no computador (≥960 px), abaixo do que foi tocado no celular.
+- **Teste em etapas**:
+  - antes de rolar, o custo fica escrito (ou o que falta para poder rolar);
+  - nada se aplica sem “Ao aplicar”; quando nada muda em ficha nenhuma, selo, frase, prévia e botão
+    dizem “concluir” (`verboDoFim`);
+  - etapa em que ninguém tem o que decidir não pede clique.
+- **Avisos no celular**: em Hora de Aventura eles aparecem no alto, porque no pé ficam “Rolar” e
+  “Aplicar”. O painel para abaixo do aviso de decisão, sem encostar.
+- **Nome comprido**: entre 58 e 68em, os recursos descem para a linha de baixo. Seis ou mais
+  atributos em destaque ocupam mais de uma linha.
+- **Modo Edição**: a mesma organização, com as ações de edição. No celular, a faixa não repete o
+  botão de sair, que está no seletor logo acima.
+- **Quem recebe vem antes da dificuldade**, e nada é marcado sozinho além da dificuldade que o livro
+  tira da ficha (com o motivo escrito).
+- **A frase do momento** diz só o que dá para fazer agora: sem 6 não fala em converter, sem ponto de
+  Herói não fala em repetir, sem dados não fala em rolar. A ficha e a Mesa usam a mesma frase
+  (`RAMAHdARolagem.quemAge` e `oQueFalta`).
+- **Cabeçalho no celular**: enquanto salva bem, o selo divide uma linha com o que couber; uma falha
+  ganha linha própria, na parte que fica presa à tela.
+- **Quatro atributos em destaque**: 2×2 abaixo de 23em, com o nome ao lado do emblema; abaixo de
+  16,6em, o nome vai para baixo. As medidas são em letra, então 320 px e 150% se resolvem juntos.
+- A organização vale com ou sem a identidade.
+
+**Reprodução impressa** (`js/exportar/modelo-hda.js`):
+- As duas páginas da folha original (Aventureiro e Diário), desenhadas no canvas da exportação
+  PDF/PNG.
+- É o único lugar com paginação física: a tela não tem “página 1/2”.
+
+### Identidade própria de um sistema
+
+Não há infraestrutura genérica de temas: um sistema que queira arte própria declara quatro campos
+opcionais em `js/sistemas.js`, dentro de `ficha`. Quem não declara fica como sempre foi.
+
+| Campo | O que faz em `js/paginas/ficha.js` |
+|---|---|
+| `apresentacao: "Modulo"` | A raiz da ficha ganha `Modulo.classeTema()` e `data-sistema` |
+| `abas[].curto` | O nome curto da aba (entra quando a letra não cabe) |
+| `rolagemLivre: "propria"` | A barra de rolagem livre sai do topo; o sistema a põe onde fizer sentido |
+| `topoSegueAba: true` | Trocar de aba também refaz o bloco do topo; o contexto diz qual está aberta em `ctx.aba()` |
+| `modoSoNaFaixa: true` | Entrar no modo Edição não abre mais um aviso flutuante: a faixa e o seletor já dizem, e o leitor de tela ouve por `#ficha-dito`. Usam Hora de Aventura e a Universal (nela, o aviso cobria o Aplicar das janelas); vale considerar para todos |
+
+Para um sistema novo ganhar a própria arte:
+1. **Organização primeiro**, lendo só variáveis (`--xx-*`) que no `:root` apontam para os tokens do
+   site. Assim a ficha funciona inteira sem tema.
+2. **Identidade depois**, numa classe só (`.xx-tema`), com poucas variáveis próprias. Ela não
+   repinta fundo, painel, botão nem letra de leitura: esses são da plataforma.
+3. **Arte da obra em `assets/<sistema>/`**, servida pelo próprio site, com a procedência escrita na
+   documentação do sistema e o crédito na ficha. Poucas peças, cada uma dizendo alguma coisa.
+
+O que ainda não é compartilhado, de propósito: os componentes de HdA (emblema, painel de ação,
+faixa de decisões) têm nomes `hda-*`. Vale extraí-los quando um segundo sistema precisar deles.
 
 ### Campanhas: listagem, navegação e mesas
 
@@ -492,6 +650,13 @@ configuração, e nenhum redesenho tira da pessoa o que ela está fazendo.
   não passa o texto a ninguém. Para conferir uma tela:
   `U.diagnosticoDeRascunhos(raiz, botão)` lista as chaves, as repetidas (não
   se restauram) e o que um botão mandaria.
+- **Quem recebe a ação não muda sozinho** (`U.campoDeAlvo`, `U.alvoDe`): um
+  seletor de personagem mostra alguém mesmo sem a pessoa tocar nele. Marcado
+  com `U.campoDeAlvo(campo)`, ele continua no mesmo id quando a lista muda; se
+  a ficha saiu, mostra "Escolha (Alice saiu)", e `U.alvoDe(campo)` devolve ""
+  e pede a escolha. A caixa de uma pessoa leva `data-rascunho="de:<id>"`; numa
+  lista que nasce toda marcada, também `data-todos`, e quem chega depois de a
+  pessoa ter mexido nela entra desmarcado.
 - **A própria ação limpa só o que mandou** (`U.prepararEnvio`,
   `U.confirmarEnvio`): manda o próprio campo (se é a mudança dele que grava),
   o `data-formulario` do botão ou, sem ele, o grupo mais próximo com campos —
@@ -546,8 +711,9 @@ apresentação, cada escolha diz onde vale e cada falha diz o que resolve.
 - **Coleção por origem**: temas de dados em "Desbloqueados nesta conta"
   (ou o caminho para resgatar um código) e "Públicos · de todas as contas".
 - **Escolha pelo que a pessoa tem**: Importações em cartões com o nome do
-  formato ("Ficha do R.A.M.A.", "Item para o Homebrew", "Ficha do CRIS"), uma
-  linha "Tenho …" e o verbo do botão ("Escolher arquivo", "Colar link").
+  formato ("Ficha do R.A.M.A.", "Item para o Homebrew"), uma linha "Tenho …" e o
+  verbo do botão ("Escolher arquivo"). Dois lado a lado quando cabem, um
+  embaixo do outro quando não.
 - **A busca mora no endereço (Ajuda)**: cada digitação e cada sugestão fazem
   `replaceState` com `?busca=`; abrir um resultado guarda no estado da
   entrada o guia aberto (`history.state.resultado`). Voltar devolve o termo,
@@ -586,6 +752,75 @@ apresentação, cada escolha diz onde vale e cada falha diz o que resolve.
 - **Histórico em camadas**: "Versão atual" aberta no alto; "Versões
   anteriores" por série (`details.versao-serie`, a série atual aberta, as
   antigas recolhidas); os títulos quebram a linha no celular.
+
+## Resultado de rolagem
+
+Um componente só (`js/paginas/ficha-rolagens.js`) para a rolagem local, a recebida, a rolagem
+livre da campanha, os detalhes do histórico e as prévias de tema.
+
+- **Três formas.** Simples: total grande e faces, sem nada a abrir. Repetida: uma casa numerada
+  por resultado (`#1 7`), na ordem, em linhas iguais (2 × 3, nunca 5 + 1); a soma só aparece nos
+  detalhes. Extensa (mais de 15 faces, conta ou nota longa): total e resumo.
+- **Nada some sem consulta.** O que o resumo encurta (nome em duas linhas, expressão, notas,
+  faces) está inteiro em “Ver detalhes”, dentro do cartão, sem janela por cima.
+- **Cabeçalho e rodapé fixos.** Só o miolo e os detalhes rolam. Identificação, fechar e
+  “Recolher” estão sempre ao alcance.
+- **Altura.** O limite é o `max-height` de `.rolagens`, sem `overflow: hidden`. Falta de altura
+  se resolve em `arrumar()`: antigas em uma linha → consulta encolhe até 320 px → mais velhas
+  saem → consulta e mais nova no mínimo. A consulta aberta nunca é removida; uma por vez.
+- **Tempo.** 5 s sem interação. Mouse em cima, foco de teclado (`:focus-visible`), dedo na tela,
+  rolagem interna e detalhes abertos suspendem; depois, recomeça inteiro. Um toque não prende.
+- **Foco.** O cartão nunca pega o foco. Esc recolhe os detalhes; dispensar pelo teclado devolve
+  o foco para onde estava.
+- **Contraste com a arte do tema.** Texto sempre sobre uma placa da superfície do tema:
+  `--placa-dados` (62%) atrás do nome, do total e das faces; `--placa-dados-densa` (74%) atrás de
+  conta, notas e detalhes, onde a letra é miúda. A arte aparece em volta e através da placa.
+  Medido contra os pixels da arte dos 11 temas, com o texto de apoio: 5,8:1 no pior caso a 62%,
+  7,9:1 a 74%. Tema novo com arte muito clara: escureça pelo `veu` do tema, não pela placa. Texto
+  novo no cartão entra na lista de placas de `css/componentes.css`.
+- **Estado nunca só por cor.** Descartado: riscado e tracejado. Falha: ✗ e tracejado. Fome e
+  explosão: borda dupla e texto de leitor de tela.
+- **Transporte.** Campo novo do resultado que apareça na tela entra em `RAMAHistorico.dadosDe` e
+  em `paraExibir`, juntos. Sempre opcional: registro antigo não o tem.
+- **O veredito de cada repetição** viaja em `vereditos`, calculado no dispositivo que rolou, e
+  sobrevive ao resumo da conta. A tela nunca o recalcula pela fórmula. Sem comparação, não
+  existe e nenhuma marca aparece.
+
+## Página Sobre
+
+`sobre/index.html`, `js/paginas/sobre.js`, `css/sobre.css` e `css/modern20/sobre.css`. Chega-se
+pela última seção da Home, pelo menu do agente e pelo “Sobre” do rodapé; não entra na navegação
+principal. Exige sessão, como as outras páginas.
+
+Os créditos ficam **num lugar só**: `js/creditos.js`. É texto escrito à mão; a página não lê
+conta, cadastro nem perfil.
+
+- **Pessoa nova**: um item em `EQUIPE`, com `id` inédito e o próximo número de `ordem`.
+
+  ```js
+  {
+    id: "exemplo", ordem: 5, nome: "Exemplo",
+    funcoes: ["Beta tester"],
+    descricao: "O que a pessoa faz no projeto.",
+    imagem: { arquivo: "exemplo.webp", alt: "O que a imagem mostra" },
+    mensagem: "Recado escrito pela própria pessoa.",
+    links: [{ rotulo: "Portfólio", url: "https://…" }],
+  },
+  ```
+
+- **Função**: texto a mais em `funcoes`. `nucleo: true` dá o cartão maior.
+- **Imagem**: arquivo em `assets/equipe/` (formato e tamanho no `LEIA-ME.md` de lá) e `imagem` na
+  pessoa. Pixel art leva `pixel: true`. Sem imagem, ou se ela não abrir, aparecem as iniciais.
+- **Recado e links**: só com o que a pessoa escreveu ou autorizou. Link só `https`. Sem eles, a
+  região não existe.
+- **Ferramentas de IA**: `FERRAMENTAS`, sem número de versão de modelo.
+- **Sistemas**: a lista vem de `RAMASistemas`. `REFERENCIAS`, pelo id do sistema, acrescenta
+  `criacao`, `autores`, `arte`, `publicacao`, `edicao` e `links`. Os nomes seguem a página de
+  créditos do próprio material; o que faltar não aparece. Os suplementos ficam abaixo da grade, na
+  largura toda, para a lista aberta não esticar a linha das outras obras.
+
+Os textos fixos (história, IA, agradecimentos) estão em `js/paginas/sobre.js`. Depois de mudar:
+`deno run --allow-read testes/executar-sobre.js`.
 
 ## Densidade — Confortável ou Compacta (v5.2)
 
@@ -725,7 +960,7 @@ mutações — e só agem no Modern20 com movimento liberado:
 | Perfil | troca de seção e blocos que abrem pelo `entrar` |
 | Personagens / Campanhas | troca de pasta pelo `entrar`; primeira apresentação da lista pelo `apresentar` |
 | Ficha | `atualizar` lembra e continua barras e números; o ajuste manual destaca o número do resumo; as barras deslizam por transição de largura |
-| Criação de Ordem e importação do CRIS | só a troca de etapa (e de seção, no CRIS) anima: avançar entra da direita, voltar da esquerda; recalcular não anima |
+| Criação de Ordem | só a troca de etapa anima: avançar entra da direita, voltar da esquerda; recalcular não anima |
 | Home e novidades | abertura em escada curta; o aviso de versão nova usa `--m20-mov-especial` |
 | Troca de estilo | `interface.js` chama `pararTudo()` e marca só o que está à vista com `.interface-entrou` |
 
@@ -828,14 +1063,17 @@ das folhas. Cada linha diz onde o Modern20 a trata.
 | Home | abertura (ações e outros destinos antes do texto), seções com miniaturas, aviso | home.css |
 | Casca | cabeçalho, marca, navegação (desktop e celular), agente, menu da conta (com ícones; Feedback desde a v2.50), rodapé, versão, histórico de versões | layout.css |
 | Feedback (v2.50) | janela do menu da conta: três tipos em cartões (uma coluna no celular), campos com contador, detalhes do bug, nome opcional, faixa de falha com "Tentar novamente", confirmação de sucesso | componentes.css |
-| Personagens | título e trilha, abas Meus/Compartilhados, pastas em abas e em ícones, painel da pasta, ajuda recolhida de mover, filtros, busca, sistema, agrupar, lista de registros em linhas (identidade e contexto), alça de arrastar, estados (pasta, compartilhado, papel) | layout.css, personagens.css, componentes.css |
+| Personagens | título e trilha, abas Meus/Compartilhados, estante de sistemas do celular (`.estante-pessoal`: capa, nome e contagem; a aberta tem borda, × e `aria-pressed`), pastas em abas e em ícones (`.pasta-icone`: pasta com aba e retratos, pilha de Todos, vazia só no contorno; **no Legacy são dossiês** — silhueta e aba recortadas em pixel, contagem com sinal de estado na aba, fotos quadradas, marcas `.pasta-icone__marca` —, tudo no fim de personagens.css sob `html:not([data-interface="modern20"])`; `.pastas-celular--fila` com sistema aberto ou busca), painel da pasta, ajuda recolhida de mover, filtros, busca, sistema, agrupar (só nas Abas), lista de registros em linhas (identidade e contexto), alça de arrastar, estados (pasta, compartilhado, papel) | layout.css, personagens.css, componentes.css |
+| Tela inicial de Personagens (entrega em desenvolvimento) | o modo Ícones de Meus personagens até 760 px: `.tela-icones` (`.icone-lugar` com `.icone` ou `.pasta-icone`), janela da pasta (`.r-modal--janela-pasta`, `--janela-expandida`), menu junto do ícone (`.menu-icone` sobre um véu, com uma cópia do ícone), o que segue o dedo (`.icone-fantasma` e o rótulo que diz o que vai acontecer), destinos (`--vaga` tracejado, `--recebe`, `--junta`, `--recusa`) e a barra Mover de lugar (`.icones-barra`). Legacy: cantos em degrau de pixel, passos secos. Modern20: retratos arredondados, fundo desfocado, movimento contínuo; com movimento reduzido, nada anima | personagens-icones.css (as duas) |
+| Biblioteca de Homebrew (entrega em desenvolvimento) | `.hbb`: áreas (`.hb-abas`), árvore ao lado (`.hbb-lateral`, `.hbb-no`), caminho (`.hbb-caminho`, `.hbb-migalhas`; no celular `.hbb-onde`), busca e filtros (`.hbb-filtros`; janela `.hbb-filtragem` no celular), a faixa que conta ou mostra a seleção (`.hbb-faixa`, `--selecao`; no pé da tela no celular), itens em lista (`.hbb-linha`) e em grade (`.hbb-quadro`), com o selo do estado (`.hbb-selo`), menu, fantasma do arraste, faixa de pastas de cima (`.hbb-destinos`), barra de posição (`.hbb-passo`), janelas de destino, nomes e exclusão (`.hbb-destino`, `.hbb-nomes`, `.hbb-excluir`). As pastas da grade são as de Personagens (dossiês no Legacy) | homebrew-biblioteca.css, personagens.css, personagens-icones.css |
 | Criação de ficha | tipo de ficha (cartões com a capa do sistema, v3.0, aviso antes da grade), criação guiada de Ordem (trilha numerada; no celular, "Etapa N de 6" e seletor com o nome das etapas; atributos, opções, perícias, mensagem no rodapé), revisão (faixas, indicadores, legenda recolhida das siglas, ações de texto com área de toque, conferência com uma linha de situação), ajuda recolhida comum (`.r-ajuda-recolhida`) | componentes.css |
 | Sistema da campanha (v4.0) | escolha do sistema na criação da campanha (rádios com a capa e o que a mesa oferece, `.escolha-sistema`), painel "Sistema da campanha" em Configurações (o atual com a capa, a troca e a janela de impactos, `.sistema-atual`, `.impacto-troca`), sistema na lista de campanhas, no topo da campanha e no seletor de campanha da ficha | componentes.css |
 | Oblívio (v3.0) | capa do sistema (`js/capa-sistema.js`: volume com lombada, três tamanhos, lombada desenhada sem capa), criação guiada em 8 etapas (Papéis em cartões, atributos, especializações, corpo, catálogo de equipamentos, Motivação, revisão), bloco da Persona (fixos, mutáveis, Coragem, pendências, faixa "Na mesa"), diagrama do corpo (figura `aria-hidden` + lista de botões com tudo em texto), Conhecimentos, ataque com resolução pendente e dados por resultado, inventário, habilidades, Mazelas, aba Oblívio da campanha (Ordem de Ação, fileiras, Farol, Ameaças, mapa do Buraco) | oblivio.css |
 | Vampiro (v5.0) | criação guiada em 12 etapas (trilha de passos com ✓ e "pendente", cartões de clã, idade e Predador, pontos ●○ clicáveis, contadores ao vivo, pendências por etapa), bloco superior (trilhas de Vitalidade e Força de Vontade com "/" e "X", Fome em losangos, Humanidade com Máculas tracejadas, Potência), atributos e Habilidades com composição, janela da rolagem pendente (dado de Fome em losango com símbolo ◆ ☠ ✶ e rótulo de leitor; seleção de até 3 dados para rerrolar), Disciplinas e poderes em cartões, Sangue, Humanidade, Vantagens, Experiência, Equipamento, aba Crônica da campanha (tempo, fichas, coterie e Domínio, PNs, Mapa de Relacionamentos em lista, conflitos, testes estendidos, Memoriam, favores, registro) | vampiro.css |
 | Ficha (todas) | topo fixo, modo Normal/Edição, estado do salvamento, avisos (edição, mestre, acesso, leitura), foto, abas | ficha.css |
-| Ficha universal | atributos, status com barra, defesa, perícias, edição de perícia, inventário, anotações (árvore e editor), habilidades (árvore e pastas) | ficha.css, componentes.css |
+| Ficha universal | atributos, status com barra, defesa, perícias, inventário, anotações (árvore e editor), habilidades (árvore e pastas) | ficha.css, componentes.css |
 | Ficha de Ordem (v6.4: ver FICHA-ORDEM.md) | bloco compacto com resumo de sessão, tira em grupos, Geral em duas colunas, pentagrama de atributos, ataques e perícias rápidas na Geral, condições críticas no topo, atributos, recursos (PV, PE, SAN, PD com cor), calculados e composição, perícias em tabela (desktop e celular), progressão, pendências e escolhas, poderes, condições e efeitos, consumo, carga, aba Regras (categorias, busca, filtro, interruptor), Arquivos Secretos 2–5, aliados | ficha.css, componentes.css |
+| Item do inventário de Ordem I (entrega em desenvolvimento) | `js/ordem/telas/ficha-item.js`: faixa fechada com nome, tipo, avisos curtos, categoria e espaços; leituras do tipo (Ataque, Dano, Crítico, Alcance; Defesa e Uso; capacidade, cargas), em que Ataque e Dano são os botões; símbolo pelo dado do item (`visualDe`), com a imagem própria antes; botões de jogo dos módulos (`jogo`); aberto, avisos com tom (restrição, condição, ativo) e aplicação, modificações e maldições separando “Já na conta” de “Na mesa”, características, e recolhidos “De onde vêm os números” (categoria e carga em conta) e a descrição com as regras gerais. Os degraus de largura são da lista (container `oi-lista`). A consulta da grade usa o mesmo cartão numa janela | ordem-item.css |
 | Rituais e inventário | cartões de ritual (marcas, conjuração, formas, complemento), danos, versões, itens e armas, biblioteca "Da biblioteca" | componentes.css, ficha.css |
 | Campanhas | lista em linhas (`.registros--campanhas`: nome, sistema e papel, contexto, descrição em duas linhas, data e código), tira de abas com a aberta à vista e bordas esmaecidas, capa (com imagem; sem, uma linha com o convite), descrição na Visão geral, mesa (participantes), personagens da mesa (cartões, recursos, estatísticas, condições, ocultação), rolagens (histórico, rolagem livre), documentos (quem recebe pelo nome), notas, combate (nota de consulta no painel e na gaveta), configurações (alcance de cada Salvar, troca de sistema recolhida) | layout.css, campanha.css |
 | Combate | turno e rodada, pendências, linhas de iniciativa (vez, selecionada, pendente), recursos, condições, painel da ficha (iframe) e da criatura, gaveta no celular, Hexatombe, Hacking, Perigos (quando ligados) | campanha.css, componentes.css |
@@ -844,8 +1082,8 @@ das folhas. Cada linha diz onde o Modern20 a trata.
 | Criaturas (v6.6) | seletor de sistema, Catálogo (a biblioteca embutida em Ordem; catálogos nativos em Oblívio, Vampiro e Goblins) e Geradores (js/geradores-criaturas.js) | componentes.css |
 | Portão: pedido de acesso (v6.6) | link abaixo do login, janela com campos e prévia (lado a lado no PC, embaixo no celular) | componentes.css |
 | Perfil | identidade, temas de dados (desbloqueados e públicos) e resgate, aparência (o editor com o alcance de cada valor; tamanho e densidade deste navegador), importações por formato, sessão | perfil.css, componentes.css |
-| Editores | editor de temas (escolhas, estilo da interface, personalizar, gradiente, contraste, prévia, exportar/importar), editor de imagem (palco, controles, GIF), importação do CRIS (tabela) | componentes.css, interface.css |
-| Janelas e avisos | modal (e folha no celular), confirmação, pedir texto, menu suspenso, aviso passageiro, notificação de rolagem, barra de atividade, selo de sincronia, botão ocupado | componentes.css |
+| Editores | editor de temas (escolhas, estilo da interface, personalizar, gradiente, contraste, prévia, exportar/importar), editor de imagem (palco, controles, GIF) | componentes.css, interface.css |
+| Janelas e avisos | modal (e folha no celular), confirmação, pedir texto, menu suspenso, aviso passageiro (com botão, os dois ficam lado a lado enquanto o texto couber; senão o botão desce. O que espera uma decisão fica na tela até a pessoa fechar: `RAMAUI.aviso`, `fixo`), notificação de rolagem, barra de atividade, selo de sincronia, botão ocupado | componentes.css |
 | Estados | vazio, carregando, erro de tela, leitura, desabilitado, foco, arraste (alvo, recusado) | componentes.css, base.css |
 
 ## Verificação

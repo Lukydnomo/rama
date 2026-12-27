@@ -59,7 +59,7 @@
     return est ? est.adquiridos.filter(function (a) { return a.chave === chave && a.valido !== false; }) : [];
   }
   function tem(o, chave) { return aquisicoes(o, chave).length > 0; }
-  function comAfinidade(o, chave) { return aquisicoes(o, chave).some(function (a) { return a.afinidade; }); }
+  function comAfinidade(o, chave) { return aquisicoes(o, chave).some(function (a) { return a.afinidade || a.comAfinidade; }); }
 
   function gastar(ctx, quanto) {
     var o = ordemDe(ctx);
@@ -1480,7 +1480,7 @@
     var o = ordemDe(ctx);
     var l = [];
     if (doCatalogo(item, "as3.geral.pacoca")) {
-      l.push({ rotulo: "Comer (prato rápido)", aoClicar: function () { gastarUnidade(ctx, item); salvar(ctx); UI.aviso("Paçoca comida: conta como prato rápido (OPRPG p. 93)."); } });
+      l.push({ jogo: "Comer", rotulo: "Comer (prato rápido)", aoClicar: function () { gastarUnidade(ctx, item); salvar(ctx); UI.aviso("Paçoca comida: conta como prato rápido (OPRPG p. 93)."); } });
       l.push({ rotulo: "Comer em ocasião especial (mestre: 1d8+1 PV, PE e SAN)…", aoClicar: function () {
         var r = A3().usarPacoca(o);
         if (!r.ok) { UI.avisoAtencao(r.motivo); return; }
@@ -1492,7 +1492,7 @@
       } });
     }
     if (doCatalogo(item, "as3.geral.bloody-mary-batizada")) {
-      l.push({ rotulo: "Beber (tira uma condição mental e/ou de medo; 2d4 mental)", aoClicar: function () {
+      l.push({ jogo: "Beber", rotulo: "Beber (tira uma condição mental e/ou de medo; 2d4 mental)", aoClicar: function () {
         var v = rolar("2d4");
         gastarUnidade(ctx, item);
         salvar(ctx);
@@ -1502,7 +1502,7 @@
     }
     if (doCatalogo(item, "as3.paranormal.cranio-dominador")) {
       var disp = A3().cranioDisponivel(o);
-      l.push({ rotulo: disp ? "Invocar correntes (ação padrão, 2 " + sigla(o) + ")" : "Crânio: só no próximo dia da campanha", aoClicar: function () {
+      l.push({ jogo: disp ? "Invocar" : "", rotulo: disp ? "Invocar correntes (ação padrão, 2 " + sigla(o) + ")" : "Crânio: só no próximo dia da campanha", aoClicar: function () {
         if (!A3().cranioDisponivel(o)) { UI.avisoAtencao("O crânio só volta a ser útil depois de 24 horas (no próximo dia da campanha)."); return; }
         if (!gastar(ctx, 2)) return;
         A3().usarCranio(o);
@@ -1513,12 +1513,12 @@
     }
     if (doCatalogo(item, "as3.paranormal.gaiola-do-corvo")) {
       var aberta = A3().dados(o).itens.gaiolaAberta;
-      l.push({ rotulo: aberta ? "Fechar a gaiola (ação padrão)" : "Abrir a gaiola (ação padrão)", aoClicar: function () {
+      l.push({ jogo: aberta ? "Fechar" : "Abrir", rotulo: aberta ? "Fechar a gaiola (ação padrão)" : "Abrir a gaiola (ação padrão)", aoClicar: function () {
         A3().dados(o).itens.gaiolaAberta = !aberta;
         salvar(ctx);
         if (!aberta) UI.avisoOk("Lodo num raio de 18 m (terreno difícil). No começo de toda rodada: 3d10 de Morte (Fortitude DT " + dtDe(o, "vig") + " reduz à metade). Quem ficar morrendo no Lodo é consumido e a gaiola se fecha.", { duracao: 9000 });
       } });
-      if (aberta) l.push({ rotulo: "Rodada no Lodo: rolar 3d10 de Morte", aoClicar: function () { mostrarRolagem("3d10", "Gaiola do Corvo · Lodo (Fortitude DT " + dtDe(o, "vig") + " reduz à metade)"); } });
+      if (aberta) l.push({ jogo: "Rodada no Lodo", rotulo: "Rodada no Lodo: rolar 3d10 de Morte", aoClicar: function () { mostrarRolagem("3d10", "Gaiola do Corvo · Lodo (Fortitude DT " + dtDe(o, "vig") + " reduz à metade)"); } });
     }
     if (doCatalogo(item, "as3.amaldicoado.armadura-dos-couracas")) {
       var c = A3().couraca(o, item.id);

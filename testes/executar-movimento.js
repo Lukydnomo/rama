@@ -267,7 +267,7 @@ t.grupo("As folhas e as telas");
   t.ok("nenhum observador de mutações e nenhuma chamada de API no módulo", !/MutationObserver/.test(mov) && !/RAMAApi|fetch\(|salvar|alterou\(/.test(mov));
   const util = await ler("js/util.js");
   t.ok("U.trocar continua síncrono (limpa e anexa, e a transição do esqueleto não segura nada)", /function trocar\(node, filhos\) \{[\s\S]{0,400}?limpar\(node\);\s*var r = anexar\(node, filhos\);\s*if \(depois\) depois\(\);\s*return r;\s*\}/.test(util) && !/function trocar[\s\S]{0,500}?(await|Promise|setTimeout)[\s\S]{0,50}?return r;/.test(util));
-  const PAGINAS = ["index.html", "personagens/index.html", "campanhas/index.html", "campanha/index.html", "ficha/index.html", "homebrew/index.html", "perfil/index.html", "catalogo/index.html"];
+  const PAGINAS = ["index.html", "personagens/index.html", "campanhas/index.html", "campanha/index.html", "ficha/index.html", "homebrew/index.html", "perfil/index.html", "catalogo/index.html", "sobre/index.html"];
   const sem = [];
   for (const p of PAGINAS) {
     const html = await ler(p);
@@ -298,8 +298,8 @@ t.grupo("As folhas e as telas");
   t.ok("Skeleton: o brilho para com movimento reduzido", /prefers-reduced-motion: reduce\)[\s\S]*\.r-esq__b::after \{ animation: none; display: none; \}/.test(comp));
   t.ok("Skeleton: trocar de estilo readapta os carregamentos à vista", /RAMAUI\.readaptarCarregamentos\(\)/.test(iface));
   t.ok("Skeleton: o botão ocupado continua o de sempre (ocupar não monta esqueleto)", !/function ocupar[\s\S]{0,1500}carregando\(/.test(uiJs));
-  const pers = await ler("js/paginas/personagens.js");
-  t.ok("Personagens: trocar a exibição (Abas, Pastas laterais, Ícones) passa pelo rearranjo", /function trocarExibicao\(valor\) \{[\s\S]{0,200}rearranjarExibicao\(/.test(pers) && /rearranjarExibicao\(desenhar\)/.test(pers));
+  const pers = await ler("js/pastas-tela.js");
+  t.ok("Personagens: trocar a exibição (Abas, Pastas laterais, Ícones) passa pelo rearranjo", /function trocarExibicao\(valor\) \{[\s\S]{0,200}rearranjarExibicao\(/.test(pers) && /rearranjarExibicao\(c\.desenhar\)/.test(pers));
 }
 
 console.log(`\n${FORTE}${passaram + falharam} verificações${FIM} · ${VERDE}${passaram} ok${FIM} · ${falharam ? VERMELHO : CINZA}${falharam} falhas${FIM}`);

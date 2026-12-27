@@ -1007,7 +1007,7 @@
   }
 
   function temPoder(o, chave) { return aquisicoesDe(o, chave).length > 0; }
-  function comAfinidade(o, chave) { return aquisicoesDe(o, chave).some(function (a) { return a.afinidade; }); }
+  function comAfinidade(o, chave) { return aquisicoesDe(o, chave).some(function (a) { return a.afinidade || a.comAfinidade; }); }
 
   function usadoNaCena(o, chave) {
     var cena = cenaAtual(o);

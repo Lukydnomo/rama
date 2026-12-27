@@ -1158,8 +1158,8 @@
     function feito(msg) { salvar(ctx); if (msg) UI.aviso(msg, { duracao: 7000 }); }
     if (id === A7().ID_CARRANCA) {
       var guiando = (s.guiadas || []).filter(function (g) { return !g.terminado; })[0];
-      if (guiando) l.push({ rotulo: "Os 10 minutos passaram (" + guiando.criatura + ")", aoClicar: function () { var r = A7().carrancaTerminar(item); if (r.ok) feito("A carranca consumiu o material de " + r.criatura + ": nunca mais guia até ela."); } });
-      else l.push({ rotulo: "Guiar até uma criatura…", aoClicar: function () {
+      if (guiando) l.push({ jogo: "Passaram 10 min", rotulo: "Os 10 minutos passaram (" + guiando.criatura + ")", aoClicar: function () { var r = A7().carrancaTerminar(item); if (r.ok) feito("A carranca consumiu o material de " + r.criatura + ": nunca mais guia até ela."); } });
+      else l.push({ jogo: "Guiar", rotulo: "Guiar até uma criatura…", aoClicar: function () {
         var c = campoTexto("A criatura ligada ao material", "", 120);
         UI.modal({ titulo: "Carranca Caçadora", conteudo: [c.no, linha("Os olhos apontam o caminho até a criatura (ou o último lugar onde esteve). O caminho é sempre o mais perigoso — quem o determina é o mestre. Dura 10 minutos.")],
           botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Guiar", classe: "r-botao--principal", aoClicar: function (fechar) {
@@ -1170,19 +1170,19 @@
       } });
     }
     if (id === A7().ID_CAJADO) {
-      l.push({ rotulo: d.empunhada ? "Soltar o cajado" : "Empunhar o cajado", aoClicar: function () {
+      l.push({ jogo: d.empunhada ? "Soltar" : "Empunhar", rotulo: d.empunhada ? "Soltar o cajado" : "Empunhar o cajado", aoClicar: function () {
         if (!item.ordem) item.ordem = {};
         if (d.empunhada) delete item.ordem.empunhada; else item.ordem.empunhada = true;
         feito(d.empunhada ? "" : (A7().cajadoAtivo(o, ctx.ficha.inventario, rituaisDaFicha(ctx)) ? "Cajado empunhado: rituais de Sangue –1 PE, DT +1 e +1 dado de dano." : "Cajado empunhado. Os poderes de conjurador pedem um ocultista que conheça um ritual de Sangue."));
       } });
     }
     if (id === A7().ID_PE) {
-      l.push({ rotulo: d.vestida ? "Tirar o Pé de Coelho" : "Vestir o Pé de Coelho", aoClicar: function () {
+      l.push({ jogo: d.vestida ? "Tirar" : "Vestir", rotulo: d.vestida ? "Tirar o Pé de Coelho" : "Vestir o Pé de Coelho", aoClicar: function () {
         if (!item.ordem) item.ordem = {};
         if (d.vestida) delete item.ordem.vestida; else item.ordem.vestida = true;
         feito("");
       } });
-      if (d.vestida) l.push({ rotulo: s.ativadoCena === cena ? "Pé de Coelho: ativo nesta cena" : "Esfregar e soprar (movimento, uma vez por cena)", aoClicar: function () {
+      if (d.vestida) l.push({ jogo: s.ativadoCena === cena ? "" : "Ativar", rotulo: s.ativadoCena === cena ? "Pé de Coelho: ativo nesta cena" : "Esfregar e soprar (movimento, uma vez por cena)", aoClicar: function () {
         var r = A7().peAtivar(item, cena);
         if (!r.ok) { UI.avisoAtencao(r.motivo); return; }
         feito("Pé de Coelho: +1d4 em todos os testes até o fim da cena. d4 ímpar num teste: acidente no pé (outro 1d4 de PV).");
@@ -1190,7 +1190,7 @@
     }
     if (id === A7().ID_SAL && (s.usados || 0) < 3) {
       ["linha", "circulo"].forEach(function (forma) {
-        l.push({ rotulo: forma === "linha" ? "Fazer uma linha (porta ou janela, 1 de 3 usos)…" : "Fazer um círculo (esvazia o saleiro)…", aoClicar: function () {
+        l.push({ jogo: forma === "linha" ? "Fazer linha" : "Fazer círculo", rotulo: forma === "linha" ? "Fazer uma linha (porta ou janela, 1 de 3 usos)…" : "Fazer um círculo (esvazia o saleiro)…", aoClicar: function () {
           var c = campoTexto("Onde", "", 120);
           UI.modal({ titulo: "Sal Dourado", conteudo: [c.no, linha("Criatura de Sangue com VD 80 ou menos que tente cruzar faz Vontade (DT 20): passando, frustrada até o fim da cena, mas cruza; falhando, frustrada e não atravessa até o fim da cena.")],
             botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Fazer", classe: "r-botao--principal", aoClicar: function (fechar) {
@@ -1202,7 +1202,7 @@
       });
     }
     if (id === A7().ID_TERCO) {
-      if (!s.preso && !s.fim) l.push({ rotulo: "Vestir (herda a súplica)…", aoClicar: function () {
+      if (!s.preso && !s.fim) l.push({ jogo: "Vestir", rotulo: "Vestir (herda a súplica)…", aoClicar: function () {
         var c = campoTexto("A súplica (definida pelo mestre)", "", 300);
         UI.modal({ titulo: "Terço Maculado", conteudo: [c.no, linha("Vestido, não sai mais enquanto você viver.")],
           botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Vestir", classe: "r-botao--principal", aoClicar: function (fechar) {
@@ -1237,18 +1237,18 @@
     var id = item.origemCatalogoId;
     if (id === A7().ID_CARRANCA && (s.guiadas || []).length) {
       var g = s.guiadas.filter(function (x) { return !x.terminado; })[0];
-      if (g) l.push(["Guiando", g.criatura + " (10 minutos)"]);
+      if (g) l.push(["Guiando", g.criatura + " (10 minutos)", { tom: "ativo", curto: "Guiando" }]);
       var usadas = s.guiadas.filter(function (x) { return x.terminado; }).map(function (x) { return x.criatura; });
       if (usadas.length) l.push(["Não guia mais até", usadas.join(", ")]);
     }
-    if (id === A7().ID_CAJADO) l.push(["Conjurador", A7().cajadoAtivo(o, ctx.ficha.inventario, rituaisDaFicha(ctx)) ? "Ativo: rituais de Sangue –1 PE, DT +1, +1 dado de dano." : (d.empunhada ? "Empunhado, mas só vale para um ocultista que conheça um ritual de Sangue." : "Guardado.")]);
-    if (id === A7().ID_PE && s.ativadoCena === A7().cenaDe(o) && d.vestida) l.push(["Nesta cena", "+1d4 em todos os testes; d4 ímpar: 1d4 de PV."]);
+    if (id === A7().ID_CAJADO) l.push(["Conjurador", A7().cajadoAtivo(o, ctx.ficha.inventario, rituaisDaFicha(ctx)) ? "Ativo: rituais de Sangue –1 PE, DT +1, +1 dado de dano." : (d.empunhada ? "Empunhado, mas só vale para um ocultista que conheça um ritual de Sangue." : "Guardado."), { tom: A7().cajadoAtivo(o, ctx.ficha.inventario, rituaisDaFicha(ctx)) ? "ativo" : "condicao", curto: d.empunhada ? "Empunhado" : "" }]);
+    if (id === A7().ID_PE && s.ativadoCena === A7().cenaDe(o) && d.vestida) l.push(["Nesta cena", "+1d4 em todos os testes; d4 ímpar: 1d4 de PV.", { tom: "ativo", curto: "Ativo nesta cena" }]);
     if (id === A7().ID_SAL) {
-      l.push(["Usos", (3 - (s.usados || 0)) + " de 3" + ((s.usados || 0) >= 3 ? " (vazio)" : "")]);
+      l.push(["Usos", (3 - (s.usados || 0)) + " de 3" + ((s.usados || 0) >= 3 ? " (vazio)" : ""), { leitura: { valor: (3 - (s.usados || 0)) + " de 3", nota: (s.usados || 0) >= 3 ? "saleiro vazio" : "restantes" } }]);
       (s.barreiras || []).slice(-3).forEach(function (b) { l.push([b.forma === "circulo" ? "Círculo" : "Linha", b.local || "—"]); });
     }
     if (id === A7().ID_TERCO) {
-      if (s.suplica) l.push(["Súplica", s.suplica]);
+      if (s.suplica) l.push(["Súplica", s.suplica, s.fim ? null : { tom: "ativo", curto: "Vestido" }]);
       if (s.fim) l.push(["Encerrado", s.fim === "cumprido" ? "súplica cumprida: item mundano" : "decepado"]);
     }
     return l;

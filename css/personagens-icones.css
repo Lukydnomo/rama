@@ -1,0 +1,358 @@
+/* =====================================================================
+   R.A.M.A. — a tela inicial de Personagens (modo Ícones, no celular)
+   ---------------------------------------------------------------------
+   A grade única de pastas e personagens, a janela da pasta, o menu do
+   toque longo e o que aparece durante um arraste. O ícone da pasta é o
+   de sempre: css/layout.css e, no Legacy, os dossiês de
+   css/personagens.css. O Modern20 completa em
+   css/modern20/personagens-icones.css.
+
+   A sequência é uma só e quem quebra as linhas é a grade: quatro colunas
+   num celular comum, três num estreito, mais num tablet em pé.
+   ===================================================================== */
+
+.tela-inicial__cab { margin: 0; }
+.tela-inicial { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
+.tela-inicial__conta { margin: 0; color: var(--cor-texto-3); }
+
+.tela-icones {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(74px * var(--escala)), 1fr));
+  gap: 14px 8px;
+  align-items: start;
+}
+.icone-lugar {
+  position: relative;
+  min-width: 0;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: pan-y;
+}
+.icone-lugar .pasta-icone { padding: 0; gap: 5px; }
+.icone-lugar .pasta-icone__nome { padding-inline: 0; }
+
+.icone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--cor-texto);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.icone__foto {
+  position: relative;
+  width: calc(100% - 6px);
+  max-width: 7rem;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 1;
+  margin-top: 3px;
+  border-color: var(--cor-traco-media);
+  font-size: calc(20px * var(--escala));
+  pointer-events: none;
+}
+.icone__foto img { -webkit-user-drag: none; }
+.icone__nome {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 1px 2px;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: 0;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+/* O sistema, só quando a conta tem mais de um; nos achados, a pasta. */
+.icone__sub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  max-width: 100%;
+  margin-top: -4px;
+  color: var(--cor-texto-3);
+  font-family: var(--fonte-mini);
+  font-size: calc(9px * var(--escala));
+  line-height: 1.3;
+}
+.icone__sub:not(.icone__sub--pasta), .icone__sub > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icone__sub svg { flex: 0 0 auto; }
+.icone--nova { color: var(--cor-texto-2); }
+.icone--nova .icone__foto { display: grid; place-items: center; border: var(--borda) dashed var(--cor-traco-media); background: none; }
+
+.icone:focus-visible { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
+.icone:active .icone__foto { border-color: var(--cor-traco-forte); }
+.icone-lugar--com-menu .icone__foto { border-color: var(--cor-selecao); box-shadow: 0 0 0 1px var(--cor-selecao); }
+.icone-lugar--com-menu .pasta-icone { --pasta-traco: var(--cor-selecao); }
+.icone-lugar--com-menu :is(.icone, .pasta-icone):focus-visible { outline: none; }
+
+/* Organizando: tocar abre as opções, e o ícone diz isso no canto. */
+.tela-icones--organizando .icone-lugar[data-icone]::after {
+  content: "⋯";
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: var(--borda) solid var(--cor-traco-forte);
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  font-size: 13px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* ---------- o arraste ---------- */
+
+html.arrastando-icone, html.arrastando-icone body { cursor: grabbing; overscroll-behavior: none; }
+/* O vago: onde o ícone vai cair. */
+.icone-lugar--vaga > * { opacity: .16; }
+.icone-lugar--vaga::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  right: 3px;
+  aspect-ratio: 1;
+  border: 2px dashed var(--cor-selecao);
+}
+.icone-lugar--vaga[hidden] { display: none; }
+/* Entrar numa pasta, juntar com alguém e não poder são três marcas. */
+.icone-lugar--recebe .pasta-icone, .icone-lugar--recusa .pasta-icone { --traco: 3px; --etiqueta: var(--pasta-traco); --etiqueta-texto: var(--cor-fundo); }
+.icone-lugar--recebe .pasta-icone { --pasta-traco: var(--cor-selecao); }
+.icone-lugar--recusa .pasta-icone { --pasta-traco: var(--cor-erro); }
+.icone-lugar--perto .icone__foto { border-color: var(--cor-selecao); }
+.icone-lugar--junta::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  right: -3px;
+  aspect-ratio: 1;
+  border: 3px solid var(--cor-selecao);
+  background: color-mix(in srgb, var(--cor-selecao) 18%, transparent);
+}
+.icone-lugar--junta .icone__foto { transform: scale(.74); }
+
+.icone-fantasma {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: calc(var(--z-aviso) + 1);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+/* Acima do dedo: ele não esconde o destino. */
+.icone-fantasma__corpo {
+  position: absolute;
+  left: -34px;
+  bottom: 14px;
+  width: 68px;
+  opacity: .94;
+  filter: drop-shadow(3px 3px 0 var(--cor-traco-media));
+}
+.icone-fantasma .icone__foto { width: 100%; margin: 0; }
+.icone-fantasma__rotulo {
+  position: absolute;
+  bottom: 88px;
+  left: 0;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 62vw;
+  padding: 3px 7px;
+  border: var(--borda) solid var(--cor-traco-forte);
+  background: var(--cor-texto);
+  color: var(--cor-fundo);
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  line-height: 1.35;
+  text-align: center;
+}
+.icone-fantasma__rotulo:empty { display: none; }
+.icone-fantasma .pasta-icone__nome { display: none; }
+.icone-fantasma--baixo .icone-fantasma__corpo { bottom: auto; top: 26px; }
+.icone-fantasma--baixo .icone-fantasma__rotulo { bottom: auto; top: 104px; }
+.icone-fantasma--recusado .icone-fantasma__rotulo { background: var(--cor-erro); border-color: var(--cor-erro); }
+
+/* ---------- a janela da pasta ---------- */
+
+.r-fundo.fundo-janela-pasta { padding: var(--e4); align-items: center; background: color-mix(in srgb, var(--cor-fundo) 62%, transparent); }
+.r-modal.r-modal--janela-pasta {
+  position: relative;
+  width: calc(var(--colunas-janela, 3) * calc(84px * var(--escala)) + 40px);
+  min-width: min(100%, calc(264px * var(--escala)));
+  max-width: 100%;
+  max-height: 75vh;
+  max-height: 75dvh;
+  border: var(--borda) solid var(--cor-traco-forte);
+  overflow: hidden;
+  animation: janela-pasta-abrir 150ms steps(4, end);
+}
+.fundo-janela-pasta--parada .r-modal.r-modal--janela-pasta { animation: none; }
+.r-fundo--saindo .r-modal.r-modal--janela-pasta { animation: janela-pasta-fechar 110ms steps(3, end) forwards; }
+@keyframes janela-pasta-abrir { from { transform: scale(.3); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes janela-pasta-fechar { to { transform: scale(.4); opacity: 0; } }
+
+.r-modal--janela-pasta .r-modal__topo { flex: 0 0 auto; gap: var(--e2); padding: var(--e2) var(--e2) var(--e2) var(--e4); }
+.janela-pasta__nome { min-width: 0; }
+.janela-pasta__nome h2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+.janela-pasta__conta { display: block; color: var(--cor-texto-3); }
+.janela-pasta__acoes { display: flex; flex: 0 0 auto; }
+.r-modal--janela-pasta .r-modal__corpo { flex: 1 1 auto; min-height: 0; padding: var(--e4); overscroll-behavior: contain; }
+.janela-pasta__corpo { min-width: 0; }
+.janela-pasta__corpo .tela-icones { grid-template-columns: repeat(auto-fill, minmax(calc(72px * var(--escala)), 1fr)); }
+.janela-pasta__vazia { display: flex; flex-direction: column; align-items: center; gap: var(--e3); padding: var(--e5) 0; text-align: center; color: var(--cor-texto-2); }
+.janela-pasta__vazia p { margin: 0; }
+.janela-pasta__barra { display: flex; flex-wrap: wrap; gap: var(--e2); }
+.janela-pasta__barra .r-busca { flex: 1 1 11rem; min-width: 0; }
+.janela-pasta__barra .r-selecao { flex: 1 1 8rem; min-width: 0; width: auto; }
+.janela-pasta__barra .r-selecao[hidden] { display: none; }
+
+/* Expandida: a área útil inteira. */
+.fundo-janela-pasta.fundo-janela-pasta--expandida { padding: 0; }
+.r-modal.r-modal--janela-expandida {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+}
+
+/* A faixa por onde se sai com o ícone na mão. */
+.janela-pasta__saida {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: none;
+  place-items: center;
+  height: calc(var(--alvo-toque) + 14px);
+  padding: 0 var(--e3);
+  border-bottom: 2px dashed var(--cor-traco-forte);
+  background: var(--fundo-superficie-2);
+  color: var(--cor-texto);
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  text-align: center;
+}
+html.arrastando-icone .janela-pasta__saida { display: grid; }
+.janela-pasta__saida--sobre { background: var(--fundo-selecao); color: var(--cor-selecao-texto); }
+/* Saiu: a janela dá lugar à tela inicial até o gesto acabar. */
+.r-fundo.fundo-janela-pasta--recolhida { background: transparent; pointer-events: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.r-fundo.fundo-janela-pasta--recolhida .r-modal { opacity: 0; transition: opacity 90ms steps(3, end); }
+
+/* ---------- o menu do toque longo ---------- */
+
+.menu-icone__camada { position: fixed; inset: 0; z-index: var(--z-modal); }
+.menu-icone__veu { position: absolute; inset: 0; background: color-mix(in srgb, var(--cor-fundo) 58%, transparent); }
+.menu-icone__copia { position: absolute; pointer-events: none; }
+.menu-icone__copia .icone__foto { --moldura: var(--cor-selecao); border-color: var(--cor-selecao); }
+.menu-icone__copia .pasta-icone { --pasta-traco: var(--cor-selecao); }
+.menu-icone {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 13rem;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  border: var(--borda) solid var(--cor-traco-forte);
+  background: var(--fundo-superficie);
+  animation: menu-icone-abrir 90ms steps(3, end);
+}
+@keyframes menu-icone-crescer { from { transform: scale(.86); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes menu-icone-abrir { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.menu-icone__cab { display: flex; flex-direction: column; gap: 2px; max-width: 19rem; padding: var(--e2) var(--e3); border-bottom: var(--borda) solid var(--cor-traco-fraca); overflow-wrap: break-word; }
+.menu-icone__cab .t-mini { color: var(--cor-texto-3); }
+.menu-icone .menu-icone__lista { position: static; min-width: 0; width: auto; max-height: none; overflow-y: auto; border: 0; box-shadow: none; animation: none; }
+.menu-icone .r-menu__item { min-height: var(--alvo-toque); }
+
+/* ---------- mover de lugar pelas setas ---------- */
+
+.icones-barra {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: var(--z-flutuante);
+  display: flex;
+  flex-direction: column;
+  gap: var(--e2);
+  padding: var(--e3) var(--e4) calc(var(--e3) + env(safe-area-inset-bottom, 0px));
+  border-top: 2px solid var(--cor-traco-forte);
+  background: var(--fundo-superficie);
+}
+.r-modal--janela-pasta .icones-barra { position: static; }
+.icones-barra__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icones-barra__acoes { display: grid; grid-template-columns: var(--alvo-toque) var(--alvo-toque) 1fr 1fr; gap: var(--e2); }
+.icones-barra .r-botao { min-width: 0; min-height: var(--alvo-toque); padding-inline: var(--e2); }
+.icone-lugar--movendo .icone__foto { border-color: var(--cor-selecao); box-shadow: 0 0 0 2px var(--cor-selecao); }
+.icone-lugar--movendo .pasta-icone { --pasta-traco: var(--cor-selecao); --traco: 3px; }
+
+.pasta-opcao--pessoa { display: flex; align-items: center; justify-content: flex-start; gap: var(--e3); }
+.pasta-opcao--pessoa .r-avatar { flex: 0 0 auto; width: 36px; height: 36px; }
+.pasta-opcao--pessoa input { margin-left: auto; width: 20px; height: 20px; }
+.pasta-opcao__nome { display: flex; flex-direction: column; min-width: 0; text-align: left; overflow-wrap: break-word; }
+.pasta-opcao__nome .t-mini { color: var(--cor-texto-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .r-modal.r-modal--janela-pasta, .r-fundo--saindo .r-modal.r-modal--janela-pasta, .menu-icone { animation: none; }
+  .r-fundo.fundo-janela-pasta--recolhida .r-modal { transition: none; }
+}
+@media (forced-colors: active) {
+  .icone__foto { border: 1px solid; }
+}
+
+/* Legacy: a foto de identificação, com os degraus de pixel dos dossiês. */
+html:not([data-interface="modern20"]) .icone__foto {
+  --p: 3px;
+  border: 0;
+  padding: 1px;
+  background: var(--moldura, var(--cor-traco-media));
+  clip-path: polygon(
+    0 var(--p), var(--p) var(--p), var(--p) 0, calc(100% - var(--p)) 0, calc(100% - var(--p)) var(--p), 100% var(--p),
+    100% calc(100% - var(--p)), calc(100% - var(--p)) calc(100% - var(--p)), calc(100% - var(--p)) 100%,
+    var(--p) 100%, var(--p) calc(100% - var(--p)), 0 calc(100% - var(--p)));
+  box-shadow: inset 0 0 0 2px var(--moldura, var(--cor-traco-media));
+  isolation: isolate;
+}
+/* O papel por dentro da moldura, com o mesmo recorte: sem foto, as linhas
+   de monitor e as iniciais. */
+html:not([data-interface="modern20"]) .icone__foto::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  clip-path: inherit;
+  background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--cor-texto) 6%, transparent) 0 1px, transparent 1px 3px), var(--cor-fundo);
+}
+html:not([data-interface="modern20"]) .icone__foto { box-shadow: none; }
+html:not([data-interface="modern20"]) .icone--nova .icone__foto { border: 0; background: repeating-conic-gradient(var(--cor-traco-media) 0 25%, transparent 0 50%) 0 0 / 6px 6px; }
+html:not([data-interface="modern20"]) .icone--nova .icone__foto::before { background: var(--cor-fundo); }
+html:not([data-interface="modern20"]) .icone:hover .icone__foto { --moldura: var(--cor-traco-forte); }
+html:not([data-interface="modern20"]) :is(.icone-lugar--com-menu, .icone-lugar--movendo, .icone-lugar--perto) .icone__foto { --moldura: var(--cor-selecao); padding: 3px; box-shadow: none; }

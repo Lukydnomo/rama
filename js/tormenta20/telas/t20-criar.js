@@ -519,32 +519,38 @@
       if (principal) principal.textContent = estado.passo === PASSOS.length - 1 ? (ctx ? "Concluir" : "Criar ficha") : "Avançar";
     }
 
-    function concluir(fechar) {
-      b.recursos.pv = null; b.recursos.pm = null;
-      if (!b.inventario.itens.length) {
-        ((EQ().ITENS_INICIAIS || {}).sempre || []).forEach(function (ref) { b.inventario.itens.push(R().normalizarItem({ ref: ref, estado: ref === "trajeDeViajante" ? "vestido" : "mochila" })); });
+    var envio = UI().criacaoDeFicha({ janela: function () { return janela; }, contexto: "criação da ficha" });
+    /* O bloco pronto, com o equipamento inicial, numa cópia: se o envio
+       falhar, o rascunho ainda pode mudar de classe sem levar o da outra. */
+    function blocoFinal() {
+      var p = JSON.parse(JSON.stringify(b));
+      p.recursos.pv = null; p.recursos.pm = null;
+      if (!p.inventario.itens.length) {
+        ((EQ().ITENS_INICIAIS || {}).sempre || []).forEach(function (ref) { p.inventario.itens.push(R().normalizarItem({ ref: ref, estado: ref === "trajeDeViajante" ? "vestido" : "mochila" })); });
         var ini = estado.inicial, cl = classe();
         if (!ctx && cl) {
           var c0 = calc() || { proficiencias: {} };
           var mao = "principal";
-          [ini.marcial && c0.proficiencias.marciais ? ini.marcial : "", ini.simples].filter(Boolean).forEach(function (ref) { b.inventario.itens.push(R().normalizarItem({ ref: ref, estado: mao ? "empunhado" : "mochila", mao: mao || undefined })); mao = ""; });
-          if (cl.id !== "arcanista" && ini.armadura) b.inventario.itens.push(R().normalizarItem({ ref: ini.armadura, estado: "vestido" }));
-          if (cl.id !== "arcanista" && c0.proficiencias.escudos && ini.escudo !== false) b.inventario.itens.push(R().normalizarItem({ ref: "escudoLeve", estado: "empunhado", mao: "secundaria" }));
+          [ini.marcial && c0.proficiencias.marciais ? ini.marcial : "", ini.simples].filter(Boolean).forEach(function (ref) { p.inventario.itens.push(R().normalizarItem({ ref: ref, estado: mao ? "empunhado" : "mochila", mao: mao || undefined })); mao = ""; });
+          if (cl.id !== "arcanista" && ini.armadura) p.inventario.itens.push(R().normalizarItem({ ref: ini.armadura, estado: "vestido" }));
+          if (cl.id !== "arcanista" && c0.proficiencias.escudos && ini.escudo !== false) p.inventario.itens.push(R().normalizarItem({ ref: "escudoLeve", estado: "empunhado", mao: "secundaria" }));
         }
       }
-      var final = R().normalizar(b);
+      return R().normalizar(p);
+    }
+    function concluir(fechar) {
+      if (envio.ocupado()) return;
       if (ctx) {
+        var final = blocoFinal();
         T().operar(ctx, function (bl) { Object.keys(final).forEach(function (k) { if (k !== "operacoes") bl[k] = final[k]; }); return { ok: true }; });
         if (estado.nome && estado.nome !== ctx.ficha.nome && ctx.renomear) ctx.renomear(estado.nome);
         fechar();
         return;
       }
-      var F = global.RAMAFicha;
-      var nova = F.criarFicha({ nome: estado.nome.trim(), tipoFicha: "tormenta20", campanhaId: estado.campanhaId || null, tormenta20: final });
-      return global.RAMAApi.criarPersonagem(nova).then(function (r) {
-        if (!r.ok) { UI().avisoDeFalha(r, "criação da ficha"); return; }
-        fechar();
-        location.href = U.url("ficha/?id=" + encodeURIComponent(r.dados.id));
+      return envio.enviar({
+        botao: "Criar ficha",
+        rascunho: function () { return [b, estado.nome, estado.campanhaId, estado.classe, estado.inicial]; },
+        montar: function () { return global.RAMAFicha.criarFicha({ nome: estado.nome.trim(), tipoFicha: "tormenta20", campanhaId: estado.campanhaId || null, tormenta20: blocoFinal() }); },
       });
     }
 

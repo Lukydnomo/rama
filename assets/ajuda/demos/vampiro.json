@@ -1,17 +1,17 @@
 {
  "gerado": "testes/gerar-demos-ajuda.js",
  "ficha": {
-  "schemaVersion": 41,
+  "schemaVersion": 42,
   "tipoFicha": "vampiro",
   "nome": "Rita Valença",
   "campanhaId": null,
   "classe": "",
   "origem": "",
   "criadoEm": "2026-11-28T04:02:19.494Z",
-  "atualizadoEm": "2026-12-11T16:25:33.259Z",
+  "atualizadoEm": "2026-12-18T22:36:28.817Z",
   "atributos": [
    {
-    "id": "fcf8b890-01dc-45b3-8539-2ad1fdc1c052",
+    "id": "d01a2937-7b85-4d3c-8df4-714a2501cc50",
     "natureza": "rolavel",
     "nome": "Força",
     "sigla": "FOR",
@@ -21,7 +21,7 @@
     "contagem": "maior"
    },
    {
-    "id": "69d88ab5-c6c1-4f89-a70d-249b8e2d6caf",
+    "id": "13574492-a9d5-4c83-bbf1-c1fcfbe651e4",
     "natureza": "rolavel",
     "nome": "Agilidade",
     "sigla": "AGI",
@@ -31,7 +31,7 @@
     "contagem": "maior"
    },
    {
-    "id": "a766aa26-93f8-4bdf-8bdc-3fa5a18c56aa",
+    "id": "0ec9a43f-f98c-4b3f-bbfd-dbb9bde065fe",
     "natureza": "rolavel",
     "nome": "Presença",
     "sigla": "PRE",
@@ -41,7 +41,7 @@
     "contagem": "maior"
    },
    {
-    "id": "3ea1ba00-a69e-49e7-8350-945ab6688b44",
+    "id": "79aa1c45-1b65-4f9c-98e6-17e11940f3b2",
     "natureza": "rolavel",
     "nome": "Intelecto",
     "sigla": "INT",
@@ -51,7 +51,7 @@
     "contagem": "maior"
    },
    {
-    "id": "a6b1bf73-4178-451e-923d-180e9933c81d",
+    "id": "b886d3f5-25dc-479c-8b57-97bc9bd44f84",
     "natureza": "rolavel",
     "nome": "Vigor",
     "sigla": "VIG",
@@ -63,19 +63,19 @@
   ],
   "status": [
    {
-    "id": "9981fde8-fcb1-44d4-a104-c9570764d49a",
+    "id": "ab60f2a8-cb79-4f65-87f1-c76e20ae355b",
     "nome": "PV",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "82ad91b5-191c-47fc-86e3-214ceea6eaec",
+    "id": "84a7f333-f5fc-4a8d-8ac7-d1f2a27557a7",
     "nome": "PE",
     "atual": 0,
     "maximo": 0
    },
    {
-    "id": "35f92494-e148-4149-bbb7-8a7e32846a89",
+    "id": "7da49728-6e23-4748-a435-cfb9f3105966",
     "nome": "Sanidade",
     "atual": 0,
     "maximo": 0

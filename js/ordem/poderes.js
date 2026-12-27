@@ -129,6 +129,9 @@
     resTestes: function (v) { return { tipo: "resistenciaTestes", valor: v }; },
     prof: function (t, armas) { return armas ? { tipo: "proficiencia", texto: t, armas: armas } : { tipo: "proficiencia", texto: t }; },
     danoArma: function (v, armas) { return { tipo: "danoArma", valor: v, armas: armas }; },
+    /* No crítico de todos os ataques com arma do personagem. */
+    margem: function (v) { return { tipo: "margemAmeaca", valor: v }; },
+    multiplicador: function (v) { return { tipo: "multiplicadorCritico", valor: v }; },
     pericia: function (lista, v) { return { tipo: "bonusPericia", pericias: lista, valor: v }; },
     treinarOuBonus: function (p) { return { tipo: "treinarOuBonus", pericia: p, bonus: 2 }; },
     desloc: function (v) { return { tipo: "deslocamento", valor: v }; },
@@ -153,6 +156,9 @@
       geral: d.geral || null,
       resumo: d.resumo || "",
       afinidade: d.afinidade || "",
+      /* A linha "Afinidade" que é uma ESCOLHA nova (Expansão de
+         Conhecimento): a entrada da vaga que ela abre. */
+      vagaDaAfinidade: d.vagaDaAfinidade || "",
       requisitos: d.requisitos || [],
       repetivel: !!d.repetivel,
       repeticaoPorOpcao: d.repeticaoPorOpcao || "",
@@ -944,7 +950,9 @@
      "a menos que o texto indique o contrário, só pode escolher cada
      poder uma vez" (OPRPG p.114). Com afinidade, um poder do seu
      elemento pode ser escolhido uma segunda vez para receber a linha
-     "Afinidade" — é por isso que existem `efeitosAfinidade`.
+     "Afinidade" — é por isso que existem `efeitosAfinidade`. No padrão
+     do R.A.M.A. essa linha vem sozinha com a afinidade; a segunda
+     escolha é a regra opcional `afinidadeSegundaEscolha`.
 
      Efeitos "por NEX" de poder paranormal olham o NEX de EXPOSIÇÃO,
      não o nível: com NEX & Experiência, o NEX "continua sendo usado
@@ -1000,7 +1008,7 @@
       "Aprende um segundo poder de classe de fora da sua classe.",
       { requisitos: [req.elem("conhecimento", 1)],
         opcoes: [{ chave: "poder", tipo: "poderOutraClasse", rotulo: "Poder de outra classe" }],
-        automacao: "calculo" }),
+        automacao: "calculo", vagaDaAfinidade: "expansaoDeConhecimento.afinidade" }),
     paranormal("percepcaoParanormal", "Percepção Paranormal", "conhecimento", OPRPG, 114,
       "Procurando pistas, pode rolar de novo um dado abaixo de 10, ficando com a segunda rolagem.",
       "Rola de novo até dois dados abaixo de 10."),
@@ -1031,7 +1039,8 @@
     paranormal("golpeDeSorte", "Golpe de Sorte", "energia", OPRPG, 115,
       "Seus ataques recebem +1 na margem de ameaça.",
       "Seus ataques recebem +1 no multiplicador de crítico.",
-      { requisitos: [req.elem("energia", 1)] }),
+      { requisitos: [req.elem("energia", 1)], efeitos: [ef.margem(1)], efeitosAfinidade: [ef.multiplicador(1)], automacao: "calculo",
+        nota: "Entra no crítico de todas as suas armas: a margem com o poder, o multiplicador com a afinidade." }),
     paranormal("manipularEntropia", "Manipular Entropia", "energia", OPRPG, 115,
       "2 PE fazem um alvo em alcance curto rolar de novo um dos dados de um teste de perícia.",
       "O alvo rola de novo todos os dados que você escolher.",
@@ -2049,6 +2058,16 @@
   var POR_CHAVE = {};
   TODOS.forEach(function (p) { POR_CHAVE[p.chave] = p; });
 
+  /* A segunda metade de Expansão de Conhecimento, com a afinidade
+     automática: não é um poder que se escolhe numa lista (por isso fica
+     fora de TODOS), é a vaga que a afinidade abre. */
+  POR_CHAVE["expansaoDeConhecimento.afinidade"] = entrada({
+    chave: "expansaoDeConhecimento.afinidade", nome: "Expansão de Conhecimento (afinidade)", tipo: "afinidade", fonte: OPRPG, pagina: 114,
+    resumo: "Com a afinidade com Conhecimento, você aprende um segundo poder de classe de fora da sua classe.",
+    opcoes: [{ chave: "poder", tipo: "poderOutraClasse", rotulo: "Segundo poder de outra classe" }],
+    automacao: "calculo",
+  });
+
   function poder(chave) { return POR_CHAVE[chave] || null; }
 
   /* =================================================================
@@ -2307,6 +2326,23 @@
     return PODERES_PARANORMAIS.concat(Object.keys(PARANORMAIS_HOMEBREW).map(function (k) { return PARANORMAIS_HOMEBREW[k]; }));
   }
 
+  /* A versão com afinidade de um poder existe pelo TEXTO da linha
+     "Afinidade", pelos EFEITOS dela ou pela escolha nova que ela abre —
+     qualquer um basta. Um poder Homebrew pode ter só os efeitos (sem
+     texto) ou só o texto (aplicado pela mesa). */
+  function temAfinidade(e) {
+    return !!e && !!(e.afinidade || (e.efeitosAfinidade && e.efeitosAfinidade.length) || e.vagaDaAfinidade);
+  }
+  /* O que a tela mostra dela: o texto cadastrado ou, sem ele, os efeitos
+     por extenso. "" quando não há versão com afinidade. */
+  function textoDaAfinidade(e) {
+    if (!e) return "";
+    if (e.afinidade) return e.afinidade;
+    var H = global.RAMAOrdemHomebrew;
+    var partes = (e.efeitosAfinidade || []).map(function (x) { return H && H.textoEfeito ? H.textoEfeito(x) : ""; }).filter(Boolean);
+    return partes.length ? partes.join(", ") + ", na conta da ficha." : (temAfinidade(e) ? "Efeito automático na conta da ficha." : "");
+  }
+
   /* As habilidades de uma trilha de Sobrevivente, pelo estágio. */
   function habilidadesDaTrilhaSobrevivente(chaveTrilha) {
     return HABILIDADES_SOBREVIVENTE.filter(function (h) { return h.trilhaSobrevivente === chaveTrilha; })
@@ -2353,6 +2389,7 @@
     TODOS: TODOS,
 
     poder: poder,
+    temAfinidade: temAfinidade, textoDaAfinidade: textoDaAfinidade,
     GRUPO_MODULAR: GRUPO_MODULAR,
     AMBIGUOS_MODULARES: AMBIGUOS,
     grupoModular: grupoModular,

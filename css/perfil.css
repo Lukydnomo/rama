@@ -153,11 +153,14 @@
 .perfil-vazio__icone svg { width: 100%; height: 100%; }
 
 /* ------------------------------------------------------- importações */
-.perfil-imports { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--e2); }
+/* Lado a lado quando cabem, um embaixo do outro quando não; o botão fica
+   sempre no pé do cartão, na mesma linha do vizinho. */
+.perfil-imports { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--e3); }
 .perfil-import {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--e3);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: start; gap: var(--e3);
   padding: var(--e3); border: var(--borda) solid var(--cor-traco-media); background: var(--fundo-pagina);
 }
+.perfil-import > .r-botao { grid-column: 2; justify-self: start; }
 .perfil-import__icone { width: 1.6rem; height: 1.6rem; color: var(--cor-texto-2); }
 .perfil-import__icone svg { width: 100%; height: 100%; }
 .perfil-import__textos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -181,6 +184,4 @@
   .perfil-nav__aba[aria-selected="true"] .perfil-nav__rotulo::before { content: none; }
   .perfil-cab { padding: var(--e2); }
   .perfil-bloco, .perfil-destaque { padding: var(--e3); }
-  .perfil-import { grid-template-columns: auto minmax(0, 1fr); }
-  .perfil-import > .r-botao { grid-column: 1 / -1; justify-self: start; }
 }

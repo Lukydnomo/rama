@@ -50,7 +50,6 @@
   var DIFICULDADES = [{ valor: "", rotulo: "Normal" }, { valor: "facil", rotulo: "Fácil (+1 dado)" }, { valor: "dificil", rotulo: "Difícil (−1 dado)" }];
   var SITUACAO_ICONE = { ativo: "", morto: "☠", explodiu: "💥", explodiuDeAlegria: "🎉", louco: "🌀", sumiu: "⌛", mortoVivo: "💀" };
 
-  function nomeItem(k) { var c = C().itemDoCatalogo(k); return c ? c.def.nome : k; }
 
   /* ---------------------------------------------------------------
      FERIMENTOS: caixas iguais à Vitalidade; o que passa dela, além
@@ -88,18 +87,22 @@
     M().naMesa(ctx);
     var c = R().calcular(o);
     var geral = global.RAMASecaoGeral;
-    var oc = R().nomeDaOcupacao(o);
-    var de = C().DESCRITORES[o.descritor];
-    var nivel = "Nível " + o.nivel + o.epicas.map(function (x) { return " · " + R().nomeDaOcupacao(o, x.ocupacao) + " " + x.nivel; }).join("");
-    var carac = o.caracteristicas.map(function (x) { return C().CARACTERISTICAS[x.chave].nome + (x.quantidade ? " (" + x.quantidade + ")" : ""); }).join(", ");
+    var oc = R().nomeDaOcupacao(o) || (o.ocupacao ? "ocupação desconhecida" : "");
+    var nivel = "Nível " + o.nivel + o.epicas.map(function (x) { return " · " + (R().nomeDaOcupacao(o, x.ocupacao) || "ocupação desconhecida") + " " + x.nivel; }).join("");
+    var carac = o.caracteristicas.map(function (x) { return R().nomeDaCaracteristica(x) + (x.quantidade ? " (" + x.quantidade + ")" : ""); }).join(", ");
     var pend = R().pendencias(o);
+    var foraDoCatalogo = R().escolhasIndisponiveis(o);
+    var quantas = function (l, uma, varias) { return l.length ? [l.length > 1 ? l.length + " " + varias : uma] : []; };
+    var semDefinicao = (foraDoCatalogo.descritor ? ["o descritor"] : []).concat(quantas(foraDoCatalogo.caracteristicas, "uma característica", "características"),
+      foraDoCatalogo.arma ? ["a arma favorita"] : [], quantas(foraDoCatalogo.magias, "uma magia", "magias"),
+      foraDoCatalogo.turminha ? ["a turminha do WarGoblin"] : [], quantas(foraDoCatalogo.equipamentoWar, "um equipamento inicial do WarGoblin", "equipamentos iniciais do WarGoblin"), foraDoCatalogo.inicialCthulin ? ["o item inicial do Cthulin"] : []);
     return el("div.gob-bloco", { dataset: { situacao: o.estado.situacao } }, [
       el("div.gob-bloco__identidade", {}, [
         global.RAMACapaSistema ? global.RAMACapaSistema.elemento("goblins", { tamanho: "p" }) : null,
         geral && geral.foto ? geral.foto(ctx) : null,
         el("div.gob-bloco__textos", {}, [
           geral && geral.campoNome ? geral.campoNome(ctx) : el("h1.t-titulo", { texto: ctx.ficha.nome }),
-          el("p.gob-bloco__linha", { texto: [oc || "sem ocupação", de ? de.nome : "", nivel].filter(Boolean).join(" · ") + (o.nomeDeFamilia ? " · família " + o.nomeDeFamilia : "") }),
+          el("p.gob-bloco__linha", { texto: [oc || "sem ocupação", R().nomeDoDescritor(o), nivel].filter(Boolean).join(" · ") + (o.nomeDeFamilia ? " · família " + o.nomeDeFamilia : "") }),
           carac ? el("p.t-mini", { texto: "Característica: " + carac }) : null,
           el("p.gob-bloco__estado", { role: "status" }, etiquetas(o, c).map(function (x) { return el("span.r-etiqueta" + (x.aviso ? ".r-etiqueta--aviso" : ""), { texto: x.t }); })),
         ]),
@@ -127,6 +130,13 @@
       !o.criacao.concluida ? el("div.gob-pendencias", { role: "status" }, [
         el("p", { texto: "A criação ainda tem pendências" + (pend.length ? ": " + pend[0] : ".") }),
         ctx.podeEditar() && global.RAMAGoblinsCriar ? botao("Continuar a criação", function () { global.RAMAGoblinsCriar.abrir({ ctx: ctx }); }) : null,
+      ]) : !R().defDaOcupacao(o.ocupacao) ? el("div.gob-pendencias", { role: "status" }, [
+        el("p", { texto: o.ocupacao ? "A ocupação guardada nesta ficha não existe mais. Ela continua anotada até você escolher outra." : "Este goblin ainda não tem ocupação." }),
+        ctx.podeEditar() && global.RAMAGoblinsCriar ? botao("Escolher a ocupação", function () { global.RAMAGoblinsCriar.abrir({ ctx: ctx }); }) : null,
+      ]) : null,
+      semDefinicao.length ? el("div.gob-pendencias", { role: "status" }, [
+        el("p", { texto: "Não existe mais no catálogo: " + semDefinicao.join(", ").replace(/, ([^,]*)$/, " e $1") + ". Continua na ficha, sem efeito, até você trocar ou tirar." }),
+        ctx.podeEditar() && o.criacao.concluida && global.RAMAGoblinsCriar ? botao("Rever as escolhas", function () { global.RAMAGoblinsCriar.abrir({ ctx: ctx, etapa: foraDoCatalogo.descritor || foraDoCatalogo.turminha ? "ocupacao" : foraDoCatalogo.caracteristicas.length ? "caracteristica" : "equipamento" }); }) : null,
       ]) : null,
       o.estado.pendenteEpico && ctx.podeEditar() ? painelEpico(ctx) : null,
     ]);
@@ -251,14 +261,15 @@
 
   function identidade(ctx, edicao) {
     var o = ctx.ficha.goblins;
-    var oc = C().OCUPACOES[o.ocupacao];
-    var de = C().DESCRITORES[o.descritor];
+    var oc = R().defDaOcupacao(o.ocupacao);
+    var de = R().defDoDescritor(o.descritor);
     return el("div.pilha.pilha--curta", {}, [
       el("p", {}, [el("strong", { texto: "Ocupação: " }), el("span", { texto: R().nomeDaOcupacao(o) || "—" }), oc ? T().fonte(oc.pagina) : null]),
       oc && oc.mod ? linha(Object.keys(oc.mod).map(function (k) { return T().nomeAtr(k) + " " + (oc.mod[k] > 0 ? "+" : "") + oc.mod[k]; }).join(", ")) : null,
-      el("p", {}, [el("strong", { texto: "Descritor: " }), el("span", { texto: de ? de.nome + (de.escolha && o.supimpa ? " (+1 em " + T().nomeAtr(o.supimpa) + ")" : "") : "—" }), T().fonte(de && de.homebrew ? 0 : 5)]),
+      el("p", {}, [el("strong", { texto: "Descritor: " }), el("span", { texto: de ? de.nome + (de.escolha && o.supimpa ? " (+1 em " + T().nomeAtr(o.supimpa) + ")" : "") : R().nomeDoDescritor(o) || "—" }), de || !o.descritor ? T().fonte(de && de.homebrew ? 0 : 5) : null]),
       el("div", {}, [el("strong", { texto: "Característica" + (o.caracteristicas.length > 1 ? "s" : "") + ":" })].concat(o.caracteristicas.map(function (x) {
-        var d = C().CARACTERISTICAS[x.chave];
+        var d = R().defDaCaracteristica(x.chave);
+        if (!d) return el("p.gob-caracteristica", {}, [el("span.gob-caracteristica__nome", { texto: R().nomeDaCaracteristica(x) + (x.quantidade ? " (" + x.quantidade + ")" : "") }), el("span.t-mini", { texto: " — não existe mais no catálogo: fica guardada, sem efeito." })]);
         return el("p.gob-caracteristica", {}, [el("span.gob-caracteristica__nome", { texto: d.nome + (x.quantidade ? " (" + x.quantidade + " " + (d.unidade || "") + ")" : "") }), el("span.t-mini", { texto: " — " + d.texto }), T().fonte(6)]);
       }))),
       edicao ? UI().campo({ rotulo: "Nome de família (opcional, p. 4)", valor: o.nomeDeFamilia, limite: 60, aoMudar: function (v) { op(ctx, function (b) { b.nomeDeFamilia = String(v).slice(0, 60); return ok(); }, { silencioso: true, regioes: ["bloco"] }); } }) : (o.nomeDeFamilia ? linha("Família: " + o.nomeDeFamilia) : null),
@@ -278,6 +289,8 @@
       el("ul.gob-lista", {}, linhas),
       linha("Ao derrotar um oponente, role 1 dado: com 6, sobe um nível. No nível 4 o goblin explode de alegria" + (o.opcoes.niveisEpicos ? " — ou, com Níveis Épicos, escolhe outra ocupação." : ".")),
       pode(ctx) && !o.estado.pendenteEpico ? botao("Derrotei um oponente", function () {
+        var impede = R().impedimentoDeProgredir(o);
+        if (impede) { UI().avisoAtencao(impede); return; }
         UI().pedirTexto({ titulo: "Derrotou quem?", rotulo: "Oponente (opcional)", valor: "", rotuloConfirmar: "Rolar 1 dado" }).then(function (nome) {
           if (nome === null) return;
           var r = op(ctx, function (b) { return R().derrotouOponente(b, { oponente: nome }, T().rolador); }, { silencioso: true });
@@ -569,13 +582,19 @@
     var p = pode(ctx), muda = ctx.podeEditar() && ctx.emEdicao();
     var lista = o.tecnicasHb.map(function (k) {
       var t = C().tecnica(k);
+      function tirar() { op(ctx, function (b) { b.tecnicasHb = b.tecnicasHb.filter(function (x) { return x !== k; }); return ok(); }); }
+      if (!t) return el("li.gob-tecnica", {}, [
+        el("strong", { texto: "Técnica Homebrew (indisponível)" }),
+        el("p.t-mini", { texto: "Sem definição aqui (" + k + "): fica guardada, sem valer nada nem poder ser usada." }),
+        muda ? botao("Tirar", tirar, { rotulo: "Tirar a técnica indisponível " + k }) : null,
+      ]);
       var usada = t.uso === "dia" && R().usoDiario(o, k);
       return el("li.gob-tecnica", {}, [
         el("strong", { texto: t.nome + " (Homebrew)" }),
         t.uso === "dia" ? el("span.r-etiqueta" + (usada ? ".r-etiqueta--aviso" : ""), { texto: usada ? "usada hoje" : "1×/dia" }) : null,
         el("p.t-mini", { texto: t.texto }),
         p ? acaoDaTecnica(ctx, t, usada, M().naMesa(ctx)) : null,
-        muda ? botao("Tirar", function () { op(ctx, function (b) { b.tecnicasHb = b.tecnicasHb.filter(function (x) { return x !== k; }); return ok(); }); }) : null,
+        muda ? botao("Tirar", tirar) : null,
       ]);
     });
     var livres = C().tecnicasHomebrew().filter(function (t) { return o.tecnicasHb.indexOf(t.chave) < 0; });
@@ -585,7 +604,11 @@
       lista.length ? el("ul.gob-lista", {}, lista) : linha("Nenhuma."),
       sel ? el("div.faixa", {}, [sel, botao("Conceder", function () {
         var k = sel.entrada.value; if (!k) return;
-        op(ctx, function (b) { if (b.tecnicasHb.indexOf(k) < 0) b.tecnicasHb.push(k); return ok(); });
+        op(ctx, function (b) {
+          if (b.tecnicasHb.length >= R().LIMITE_TECNICAS_HB) return { ok: false, motivo: "Cabem " + R().LIMITE_TECNICAS_HB + " técnicas concedidas. Tire uma para conceder outra." };
+          if (b.tecnicasHb.indexOf(k) < 0) b.tecnicasHb.push(k);
+          return ok();
+        });
       })]) : null,
     ]);
   }
@@ -613,7 +636,7 @@
     if (t.chave === "roubar") return botao("Roubar (teste de Habilidade)", function () { T().rolagem(ctx, function (b, z) { return R().usarTecnica(b, "roubar", { seZero: z }, T().rolador); }, { notas: function (res) { return [res.rolagem.classificacao.sucesso ? "Roubou sem que percebessem." : "Não conseguiu."]; } }); });
     if (t.chave === "rastrear") return botao("Rastrear", function () { UI().pedirTexto({ titulo: "Rastrear", rotulo: "Que pegadas?", valor: "", rotuloConfirmar: "Anotar" }).then(function (q) { if (q !== null) op(ctx, function (b) { return R().usarTecnica(b, "rastrear", { alvo: q }, T().rolador); }); }); });
     if (t.chave === "ataqueBrutal" || t.chave === "tiroCerteiro") return botao(t.nome, function () { abrirAtaque(ctx, {}); }, { motivo: motivo, dica: "Marque a opção na janela de ataque" });
-    if (t.chave === "implacavel") return botao("Conjurar escolhendo o resultado", function () { abrirConjurar(ctx, null, { implacavel: true }); }, { motivo: motivo });
+    if (t.chave === "implacavel") return botao("Conjurar escolhendo o resultado", function () { abrirConjurar(ctx, null, { implacavel: true }); }, { motivo: motivo || (R().magiasDisponiveis(o).length ? "" : "Nenhuma magia para conjurar.") });
     /* v9.17: técnica Homebrew de 1 vez por dia: marca o uso (o efeito é o do texto). */
     if (/^hb(go|gt)-/.test(t.chave) && t.uso === "dia") return botao("Usar (1 vez por dia)", function () { op(ctx, function (b) { return R().usarTecnica(b, t.chave, {}, T().rolador); }); }, { motivo: motivo });
     return null;
@@ -621,29 +644,20 @@
 
   function escolhas(ctx) {
     var o = ctx.ficha.goblins;
-    var oc = C().OCUPACOES[o.ocupacao];
+    var oc = R().defDaOcupacao(o.ocupacao);
     var muda = ctx.podeEditar() && (ctx.emEdicao() || !o.criacao.concluida);
     var partes = [];
     var todas = R().ocupacoesDe(o).map(function (x) { return C().OCUPACOES[x.ocupacao]; });
     var precisa = function (k) { return todas.some(function (d) { return d.escolhas.indexOf(k) >= 0; }); };
-    if (precisa("armaFavorita")) partes.push(muda
-      ? selecao("Arma favorita (Mestre de Armas)", [{ valor: "", rotulo: "—" }].concat(Object.keys(C().ARMAS).filter(function (k) { var a = C().ARMAS[k]; return !a.adaptacao || o.opcoes.adaptacoes[a.adaptacao]; }).map(function (k) { return { valor: k, rotulo: C().ARMAS[k].nome }; })), o.escolhas.armaFavorita, function (v) { op(ctx, function (b) { b.escolhas.armaFavorita = v; R().registrar(b, "escolha", "Arma favorita: " + (C().ARMAS[v] ? C().ARMAS[v].nome : "—")); return ok(); }, { silencioso: true }); })
-      : linha("Arma favorita: " + (C().ARMAS[o.escolhas.armaFavorita] ? C().ARMAS[o.escolhas.armaFavorita].nome : "—")));
+    if (precisa("armaFavorita")) partes = partes.concat(muda
+      ? T().escolhaDaArma(o, function (v) { op(ctx, function (b) { b.escolhas.armaFavorita = v; R().registrar(b, "escolha", "Arma favorita: " + (R().nomeDaArma(b) || "—")); return ok(); }, { silencioso: true }); })
+      : linha("Arma favorita: " + (R().nomeDaArma(o) || "—")));
     if (precisa("especieInimiga")) partes.push(muda
       ? UI().campo({ rotulo: "Espécie inimiga (Inimigo)", valor: o.escolhas.especieInimiga, limite: 60, aoMudar: function (v) { op(ctx, function (b) { b.escolhas.especieInimiga = String(v).slice(0, 60); return ok(); }, { silencioso: true }); } })
       : linha("Espécie inimiga: " + (o.escolhas.especieInimiga || "—")));
-    if (precisa("magias")) partes.push(muda
-      ? el("fieldset.gob-flags", {}, [el("legend", { texto: "Magias do Bruxo (escolha 3)" })].concat(C().magiasDoBruxo().map(function (k) {
-        var marcada = o.escolhas.magias.indexOf(k) >= 0;
-        return marcaCaixa(C().MAGIAS[k].nome + (C().MAGIAS[k].homebrew ? " (Homebrew)" : ""), marcada, function (v) {
-          op(ctx, function (b) {
-            var l = b.escolhas.magias.filter(function (x) { return x !== k; });
-            if (v) { if (l.length >= 3) return { ok: false, motivo: "São 3 magias." }; l.push(k); }
-            b.escolhas.magias = l; return ok();
-          }, { silencioso: true });
-        });
-      })))
-      : linha("Magias: " + (o.escolhas.magias.map(function (k) { return C().MAGIAS[k].nome; }).join(", ") || "—")));
+    if (precisa("magias")) partes = partes.concat(muda
+      ? T().escolhaDasMagias(o, "Magias do Bruxo (escolha 3)", function (l) { op(ctx, function (b) { b.escolhas.magias = l; return ok(); }, { silencioso: true }); })
+      : linha("Magias: " + (o.escolhas.magias.map(R().nomeDaMagia).join(", ") || "—")));
     if (!partes.length) partes.push(linha("Esta ocupação não pede escolhas" + (oc ? "" : " (sem ocupação ainda)") + "."));
     return el("div.pilha.pilha--curta", {}, partes);
   }
@@ -651,7 +665,8 @@
   function magias(ctx) {
     var o = ctx.ficha.goblins;
     var lista = R().magiasDisponiveis(o);
-    if (!lista.length) return linha("Só o Bruxo conjura (ou quem tem o Necronomicon, um Livro Estranho de magia ou, no Cthulin, um Livro Especial).");
+    var antigas = R().temTecnica(o, "magias") ? R().escolhasIndisponiveis(o).magias : [];
+    if (!lista.length && !antigas.length) return linha("Só o Bruxo conjura (ou quem tem o Necronomicon, um Livro Estranho de magia ou, no Cthulin, um Livro Especial).");
     return el("ul.gob-lista", {}, lista.map(function (x) {
       var def = C().MAGIAS[x.magia];
       return el("li.gob-magia", {}, [
@@ -659,7 +674,9 @@
         el("details.gob-composicao", {}, [el("summary", { texto: "Resultados" }), el("ol.gob-resultados", { start: 0 }, def.resultados.map(function (r, i) { return el("li", { texto: (i === 3 ? "3+" : i) + " hit(s): " + r.texto }); }))]),
         pode(ctx) ? botao("Conjurar", function () { abrirConjurar(ctx, x, {}); }) : null,
       ]);
-    }));
+    }).concat(antigas.map(function (nome) {
+      return el("li.gob-magia", {}, [el("strong", { texto: nome }), el("span.t-mini", { texto: " — não existe mais no catálogo: fica guardada, sem poder ser conjurada." })]);
+    })));
   }
 
   function abrirConjurar(ctx, escolha, opcoes) {
@@ -951,6 +968,7 @@
         p ? botao("Investigação (Noção)", function () { abrirTeste(ctx, { atributo: "nocao", rotulo: "Investigação" }); }) : null,
       ]),
       p ? el("div.faixa", {}, [horror, botao("Viu o Horror: rolar o Terror", function () { var r = op(ctx, function (b) { return R().verHorror(b, horror.entrada.value, T().rolador); }); if (r && r.quantidade) UI().aviso("Terror: " + r.quantidade.dados.join("+") + " = " + r.quantidade.total + " Medo"); })]) : null,
+      o.escolhas.inicialCthulin ? linha("Começou com: " + R().nomeDoInicialDoCthulin(o.escolhas.inicialCthulin) + ".") : null,
       linha("Todo teste com 3 hits rola um Evento Sobrenatural sozinho. Queimar um Livro Especial (Equipamento) elimina todo o Medo."),
     ]);
   }
@@ -1017,10 +1035,10 @@
 
   function wargoblin(ctx) {
     var o = ctx.ficha.goblins;
-    var g = C().WARGOBLIN.grupos[o.escolhas.grupoWar];
+    var g = R().defDaTurminha(o.escolhas.grupoWar);
     return el("div.pilha.pilha--curta", {}, [
-      el("p", { texto: g ? g.nome + " (igual ao " + C().OCUPACOES[g.ocupacao].nome + ")" : "Sem turminha: escolha na criação." }),
-      linha("Equipamento inicial (dois): " + (o.escolhas.equipamentoWar.map(nomeItem).join(", ") || "—") + ". As armas e proteções do futuro aparecem em “Ganhar item”."),
+      el("p", { texto: g ? g.nome + " (igual ao " + C().OCUPACOES[g.ocupacao].nome + ")" : R().nomeDaTurminha(o.escolhas.grupoWar) || "Sem turminha: escolha na criação." }),
+      linha("Equipamento inicial (dois): " + (o.escolhas.equipamentoWar.map(R().nomeDoEquipamentoDaGuerra).join(", ") || "—") + ". As armas e proteções do futuro aparecem em “Ganhar item”."),
     ]);
   }
 
@@ -1176,21 +1194,63 @@
 
   /* Morreu, explodiu, enlouqueceu: um parente de nível 1, com as mesmas
      regras ligadas, na mesma campanha. A ficha antiga não muda (só ganha
-     o apontamento para o novo). */
+     o apontamento para o novo).
+
+     Um sucessor por goblin: a identificação da criação sai do id da ficha
+     antiga, e é a mesma em toda tentativa, até depois de recarregar a página.
+     Sem resposta, vai o MESMO parente, sem sorteio novo; antes de confirmar,
+     cancelar e pedir de novo sorteia outro. */
+  var sucessores = {};
   function novoParente(ctx) {
-    var o = ctx.ficha.goblins;
-    var bloco = R().novoParente(o, { id: ctx.personagemId, nome: ctx.ficha.nome }, T().rolador);
-    var F = global.RAMAFicha;
-    var nova = F.criarFicha({ nome: bloco.criacao.nomeSugerido || "Novo goblin", tipoFicha: "goblins", campanhaId: ctx.ficha.campanhaId || null, goblins: bloco });
-    UI().confirmar({ titulo: "O próximo goblin", texto: "Um parente de " + ctx.ficha.nome + " chega: " + (bloco.criacao.nomeSugerido || "(nome a escolher)") + ", " + R().nomeDaOcupacao(bloco) + " " + C().DESCRITORES[bloco.descritor].nome.toLowerCase() + ". A criação continua na ficha nova (equipamento e escolhas).", rotuloConfirmar: "Criar a ficha nova" }).then(function (s) {
-      if (!s) return;
-      global.RAMAApi.criarPersonagem(nova).then(function (r) {
-        if (!r.ok) { UI().avisoDeFalha(r, "criação do próximo goblin"); return; }
-        op(ctx, function (b) { b.linhagem.seguinte = { id: r.dados.id, nome: nova.nome }; R().registrar(b, "linhagem", "Veio vingar: " + nova.nome); return ok(); });
-        var salvar = global.RAMAFichaPainel && global.RAMAFichaPainel.salvarAgora ? global.RAMAFichaPainel.salvarAgora() : Promise.resolve();
-        Promise.resolve(salvar).then(function () { location.href = U.url("ficha/?id=" + encodeURIComponent(r.dados.id)); });
-      });
+    var de = ctx.personagemId, s = sucessores[de];
+    if (s && s.ocupado) return;
+    if (s && s.criado) { ligarSucessor(ctx, s); return; }
+    var repetir = !!(s && s.gravacao.incerta);
+    if (!repetir) {
+      var bloco = R().novoParente(ctx.ficha.goblins, { id: de, nome: ctx.ficha.nome }, T().rolador);
+      s = { gravacao: { operacao: "op-seguinte-" + de }, ficha: global.RAMAFicha.criarFicha({ nome: bloco.criacao.nomeSugerido || "Novo goblin", tipoFicha: "goblins", campanhaId: ctx.ficha.campanhaId || null, goblins: bloco }) };
+      s.quem = (bloco.criacao.nomeSugerido || "(nome a escolher)") + ", " + R().nomeDaOcupacao(bloco) + " " + C().DESCRITORES[bloco.descritor].nome.toLowerCase();
+    }
+    UI().confirmar({
+      titulo: "O próximo goblin",
+      texto: repetir ? "O pedido para criar " + s.quem + ", ficou sem resposta. Vai o mesmo de novo: sem outro sorteio e sem criar um segundo parente."
+        : "Um parente de " + ctx.ficha.nome + " chega: " + s.quem + ". A criação continua na ficha nova (equipamento e escolhas).",
+      rotuloConfirmar: repetir ? "Repetir o pedido" : "Criar a ficha nova",
+    }).then(function (sim) {
+      if (!sim) return;
+      sucessores[de] = s;
+      criarSucessor(ctx, s);
     });
+  }
+
+  async function criarSucessor(ctx, s, deAviso) {
+    if (s.ocupado) return;
+    s.ocupado = true;
+    try {
+      var r = await global.RAMAApi.criarPersonagem(s.ficha, deAviso || s.gravacao);
+      if (!r.ok) {
+        UI().avisoDeFalha(r, "criação do próximo goblin", { origemRetoma: "Fazer o próximo goblin", tentarDeNovo: function () { criarSucessor(ctx, s, r.retomar); } });
+        return;
+      }
+      s.criado = { id: r.dados.id, nome: s.ficha.nome };
+      /* Já existia: vale o nome que ele tem agora. */
+      if (r.repetida) {
+        var atual = await global.RAMAApi.lerPersonagem(r.dados.id);
+        if (atual.ok && atual.dados) s.criado.nome = atual.dados.nome;
+      }
+      await ligarSucessor(ctx, s);
+    } finally { s.ocupado = false; }
+  }
+
+  /* O apontamento na ficha antiga. Se ele não chegar a ser salvo, não se sai
+     daqui: o goblin novo já existe, e o botão só liga os dois. */
+  async function ligarSucessor(ctx, s) {
+    function abrir() { location.href = U.url("ficha/?id=" + encodeURIComponent(s.criado.id)); }
+    var r = ctx.ficha.goblins.linhagem.seguinte ? { ok: true } : op(ctx, function (b) { b.linhagem.seguinte = { id: s.criado.id, nome: s.criado.nome }; R().registrar(b, "linhagem", "Veio vingar: " + s.criado.nome); return ok(); });
+    var painelDaFicha = global.RAMAFichaPainel;
+    if (r.ok && painelDaFicha && painelDaFicha.esperarGravacao) r = await painelDaFicha.esperarGravacao();
+    if (r.ok) { abrir(); return; }
+    UI().avisoAtencao("“" + s.criado.nome + "” foi criado, mas a ligação com ele ainda não foi salva nesta ficha. Espere esta ficha salvar antes de sair.", { fixo: true, acao: { rotulo: "Abrir o goblin novo", aoClicar: abrir } });
   }
 
   /* v9.22: o painel "Homebrew desta ficha" (js/homebrew-versoes.js) no fim da aba. */

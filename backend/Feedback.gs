@@ -6,7 +6,7 @@
    tudo de novo, monta a mensagem e a entrega por um webhook do Discord.
    Nada é gravado na planilha: o canal é o registro.
 
-   Este arquivo é opcional, como o Cris.gs: sem ele instalado, o
+   Este arquivo é opcional: sem ele instalado, o
    Codigo.gs continua funcionando e a ação responde `acao_desconhecida`.
 
    ---------------------------------------------------------------------
@@ -236,7 +236,7 @@ var RamaFeedbackCore = (function () {
 /* ---------------------------------------------------------------------
    O FREIO
    ---------------------------------------------------------------------
-   Contagens no CacheService (descartáveis, como as do CRIS e do resgate
+   Contagens no CacheService (descartáveis, como as do resgate
    de código). A trava do script fica só pelo instante de ler e reservar
    — nunca durante a ida ao Discord, que não pode segurar quem está
    salvando ficha. A reserva é o que impede dois pedidos simultâneos da

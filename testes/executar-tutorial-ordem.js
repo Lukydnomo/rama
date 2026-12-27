@@ -191,7 +191,7 @@ t.grupo("Nada sai do exercício");
   const proibidas = ["criarPersonagem", "salvarPersonagem", "salvarPlanosEvolucao(", "criarHomebrew", "publicarRolagem"];
   t.ok("o roteiro não chama nenhuma gravação da conta", proibidas.every((x) => !fonte.includes("RAMAApi." + x) && !fonte.includes("Api()." + x)));
   const criar = await ler("js/ordem/telas/ordem-criar.js");
-  const ex = criar.indexOf("aoCriar("), cria = criar.indexOf("criarPersonagem(");
+  const ex = criar.indexOf("aoCriar("), cria = criar.indexOf("envio.enviar(");
   t.ok("a criação em exercício entrega a ficha antes de chegar à gravação", ex > 0 && cria > 0 && /if \(EX\)[\s\S]{0,400}aoCriar\(/.test(criar));
   const api = await ler("js/api.js");
   t.ok("a demonstração continua recusando as outras gravações", /concluir_tutorial/.test(api) && /salvar_progresso_tutorial/.test(api) && !/salvar_planos_evolucao["'][^;]*demonstr/i.test(api));

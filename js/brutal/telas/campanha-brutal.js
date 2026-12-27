@@ -35,7 +35,8 @@
   function botao(t, fn, o) { return T().botao(t, fn, o); }
   function linha(t) { return el("p.t-mini", { texto: t }); }
   function selecao(rotulo, opcoes, valor, aoMudar) { return UI.campo({ rotulo: rotulo, tipo: "selecao", valor: valor, opcoes: opcoes, aoMudar: aoMudar }); }
-  function marca(rotulo, marcado, aoMudar) { return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: !!marcado, onchange: function (ev) { aoMudar(ev.currentTarget.checked); } }), el("span", { texto: rotulo })]); }
+  /* `dados`: de quem é a caixa (U.manterRascunhos). */
+  function marca(rotulo, marcado, aoMudar, dados) { return el("label.r-marca", {}, [el("input", { type: "checkbox", checked: !!marcado, dataset: dados || {}, onchange: function (ev) { aoMudar(ev.currentTarget.checked); } }), el("span", { texto: rotulo })]); }
   var COM_REV = ["configurarAssassino", "configurarLacunas", "vantagemDaMesa", "novoThriller"];
 
   /* ctx.fonte (o curso de BRUTAL, js/brutal/telas/brutal-comum.js): a
@@ -52,20 +53,25 @@
     async function carregar(segundoPlano) {
       var vez = leituras.pedir();
       var r = local ? await local.ler() : await global.RAMAApi.lerBrutal(ctx.campanhaId, { segundoPlano: !!segundoPlano });
-      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return; }
-      if (!leituras.aceitar(vez, r.dados && r.dados.rev)) return;
+      if (!r.ok) { if (!segundoPlano) U.trocar(alvo, UI.erroDeTela(r, function () { carregar(); })); return r; }
+      if (!leituras.aceitar(vez, r.dados && r.dados.rev)) return r;
       mem.dados = r.dados;
+      T().avisarFichas(r.dados);
       if (segundoPlano) U.manterRascunhos(alvo, pintar); else pintar();
+      return r;
     }
+    /* Uma ação daqui em andamento: a leitura fica para depois dela. */
+    function reler() { return mem.ocupado ? global.RAMASincronia.OCUPADA : carregar(true); }
     if (ctx.aoAtualizar) {
-      ctx.aoAtualizar("diretora", function () { if (!mem.ocupado) carregar(true); });
-      ctx.aoAtualizar("personagens", function () { if (!mem.ocupado) carregar(true); });
+      ctx.aoAtualizar("diretora", reler);
+      ctx.aoAtualizar("fichas", reler);   /* os números delas vêm nesta leitura */
     }
 
     function estado() { return mem.dados ? (mem.dados.estado || mem.dados.vista) : null; }
     function diretora() { return !!(mem.dados && mem.dados.mestre); }
 
-    async function operar(op) {
+    /* `rev`: a da mesa quando a pergunta abriu; sem ela, a de agora. */
+    async function operar(op, rev) {
       /* Antes de recusar: o campo que pediu a gravação grava sozinho. */
       U.tentarGravar(alvo);
       if (mem.ocupado) return { ok: false };
@@ -75,7 +81,7 @@
       var envio = U.prepararEnvio(alvo);
       mem.ocupado = true;
       try {
-        var r = local ? await local.operar(op) : await global.RAMAApi.brutalOperar(ctx.campanhaId, T().novaOperacao(), op, COM_REV.indexOf(op.tipo) >= 0 ? mem.dados.rev : undefined);
+        var r = local ? await local.operar(op) : await global.RAMAApi.brutalOperar(ctx.campanhaId, T().novaOperacao(), op, COM_REV.indexOf(op.tipo) >= 0 ? (rev === undefined ? mem.dados.rev : rev) : undefined);
         if (!r.ok) {
           if (r.erro === "conflito" && r.dados) { if (leituras.gravou(r.dados && r.dados.rev)) mem.dados = r.dados; U.manterRascunhos(alvo, pintar); UI.avisoAtencao("O Thriller mudou em outra janela. A tela foi atualizada: confira e refaça."); return r; }
           if (r.motivo) UI.avisoAtencao(r.motivo); else UI.avisoDeFalha(r, "ação na Mesa da Diretora");
@@ -84,12 +90,15 @@
         /* Só uma revisão mais nova já aceita fica no lugar do estado desta confirmação. */
         if (leituras.gravou(r.dados && r.dados.rev)) mem.dados = r.dados;
         U.confirmarEnvio(envio);
-        if (r.resultado) T().narrar(r.resultado.eventos);
+        if (r.repetida) UI.avisoDeRepetida(r); else if (r.resultado) T().narrar(r.resultado.eventos);
+        T().avisarFichas(r.dados);
         if (ctx.sincronizarAgora) ctx.sincronizarAgora();
         U.manterRascunhos(alvo, pintar, { envio: envio });
         return Object.assign({ ok: true }, r.resultado || {});
       } finally { mem.ocupado = false; }
     }
+    /* A janela só fecha quando a ação valeu: o que se escolheu nela fica. */
+    function naJanela(fechar, op) { return operar(op).then(function (r) { if (r && r.ok) fechar(); return r; }); }
 
     function pintar() {
       /* O escopo dos rascunhos: outra campanha, outra ferramenta ou outro
@@ -101,6 +110,8 @@
       if (alvo.isConnected) global.scrollTo(0, y);
     }
 
+    /* Quem saiu da campanha no meio do Encontro: o lugar dela fica, sem ninguém esperar. */
+    function saiu(e, id) { return !!(e.sobreviventes[id] || {}).foraDaCampanha; }
     function nome(e, id) { return id === "assassino" ? "Assassino" : (e.sobreviventes[id] || {}).nome || "?"; }
     function arq(s) { return (K().ARQUETIPOS[s.arquetipo] || {}).nome || "sem Arquétipo"; }
     function elenco(e) { return M().elenco(e); }
@@ -138,8 +149,8 @@
               return el("button.r-botao.r-botao--mini" + (sel ? ".r-botao--principal" : ""), { type: "button", role: "radio", "aria-checked": String(sel), texto: K().CENAS[c].nome, onclick: function () { if (!sel) operar({ tipo: "mudarCena", cena: c }); } });
             })),
           el("span.t-mini", { texto: "Sessão " + e.sessao }),
-          botao("Nova sessão", function () { operar({ tipo: "novaSessao" }); }, { motivo: e.encontro ? "Encerre o Encontro antes." : "", dica: "Recarrega o que é por sessão (Apegos, Carência, Memória Fotográfica, Arriscar Tudo)" }),
-          botao("Novo Thriller", function () { UI.confirmar({ titulo: "Novo Thriller", texto: "Todas voltam a 6 dados e 0 PT, sem Feridas, Sequelas nem Marcadores; a Pilha da Diretora volta aos dados e PH iniciais do Assassino. O Assassino, as lacunas e as Vantagens da mesa ficam.", rotuloConfirmar: "Começar" }).then(function (s) { if (s) operar({ tipo: "novoThriller" }); }); }, { classe: "r-botao--fantasma" }),
+          botao("Nova sessão", function () { operar({ tipo: "novaSessao", de: e.sessao }); }, { motivo: e.encontro ? "Encerre o Encontro antes." : "", dica: "Recarrega o que é por sessão (Apegos, Carência, Memória Fotográfica, Arriscar Tudo)" }),
+          botao("Novo Thriller", function () { var rev = mem.dados.rev; UI.confirmar({ titulo: "Novo Thriller", texto: "Todas voltam a 6 dados e 0 PT, sem Feridas, Sequelas nem Marcadores; a Pilha da Diretora volta aos dados e PH iniciais do Assassino. O Assassino, as lacunas e as Vantagens da mesa ficam.", rotuloConfirmar: "Começar" }).then(function (s) { if (s) operar({ tipo: "novoThriller" }, rev); }); }, { classe: "r-botao--fantasma" }),
         ]),
         el("div.brt-mesa__recursos", {}, [
           contador("Pilha da Diretora", e.diretora.pilha, "pilha", true),
@@ -177,7 +188,7 @@
 
     function painelSemEncontro(e) {
       var vivas = M().naCena(e).filter(function (s) { return s.situacao === "viva"; });
-      var mot = M().motivoDoEncontro(e, []);
+      var mot = M().motivoDoEncontro(e);
       var a = e.assassino;
       return UI.painel("Encontro", el("div.pilha", {}, [
         linha("A Diretora decide quando; o R.A.M.A. confere a condição (a Pilha dela precisa superar a de alguma Sobrevivente — p. 21)."),
@@ -214,8 +225,9 @@
       UI.modal({ titulo: "Iniciar um Encontro", classe: "brt-janela", conteudo: [corpo], botoes: [
         { rotulo: "Cancelar", classe: "r-botao--fantasma" },
         { rotulo: "Começar o Encontro", classe: "r-botao--principal", aoClicar: function (f) {
+          if (!st.ids.length) { UI.avisoAtencao(M().motivoDoEncontro(e, st.ids)); return; }
           var p = st.hora ? st.hora.split("|") : null;
-          operar({ tipo: "iniciarEncontro", participantes: st.ids, meta: st.meta, dificultar: st.dificultar, buh: st.buh, suaHora: p ? { alvo: p[0], marcador: p[1] } : null }).then(function (r) { if (r && r.ok) f(); });
+          return operar({ tipo: "iniciarEncontro", participantes: st.ids, meta: st.meta, dificultar: st.dificultar, buh: st.buh, suaHora: p ? { alvo: p[0], marcador: p[1] } : null }).then(function (r) { if (r && r.ok) f(); });
         } },
       ] });
     }
@@ -234,23 +246,24 @@
         ]),
         el("ol.brt-iniciativa.brt-iniciativa--mesa", {}, en.ordem.map(function (id) {
           var s = e.sobreviventes[id];
-          var sit = s ? (s.situacao === "morta" ? " ☠" : s.situacao === "fugiu" ? " 🏃 escapou" : "") : "";
-          var extra = s && s.situacao === "viva" ? " · " + s.pilha + " dados · Fuga " + s.fuga + "/" + en.meta + (s.ferida ? " · Ferida " + s.ferida : "") + (s.segurada ? " · SEGURADA" : "") : "";
+          var sit = s ? (s.situacao === "morta" ? " ☠" : s.situacao === "fugiu" ? " 🏃 escapou" : saiu(e, id) ? " · saiu da campanha" : "") : "";
+          var extra = M().emEncontro(e, s) ? " · " + s.pilha + " dados · Fuga " + s.fuga + "/" + en.meta + (s.ferida ? " · Ferida " + s.ferida : "") + (s.segurada ? " · SEGURADA" : "") : "";
           return el("li" + (vez === id ? ".brt-iniciativa--vez" : ""), { texto: nome(e, id) + (s ? " (" + arq(s) + ")" : "") + sit + extra + (vez === id ? " ◀ vez" : "") });
         })),
-        e.seis ? el("div.brt-decisao.brt-decisao--seis", { role: "alert" }, [
+        e.seis && !M().seisAberto(e) ? linha("6 no " + e.seis.origem + ": " + nome(e, e.seis.alvo) + " saiu da campanha antes da decisão. Ela espera pela volta, e a mesa segue.") : null,
+        M().seisAberto(e) ? el("div.brt-decisao.brt-decisao--seis", { role: "alert" }, [
           el("strong", { texto: "6 no " + e.seis.origem + " contra " + nome(e, e.seis.alvo) + "!" }),
           botao("Morte instantânea", function () { operar({ tipo: "resolverSeis", escolha: "matar" }); }, { classe: "r-botao--principal" }),
           botao("MUTILAR (+3 Sequelas, +4 PH)", function () { operar({ tipo: "resolverSeis", escolha: "mutilar" }); }),
         ]) : null,
         vezDoAssassino ? turnoDoAssassino(e) : el("div.faixa", {}, [
-          el("span.t-mini", { texto: "Vez de " + nome(e, vez) + ": ela age pela ficha (ou você, abrindo a ficha dela)." }),
-          botao("Passar a vez dela", function () { operar({ tipo: "passarVez" }); }, { motivo: e.seis ? "Resolva o 6 antes." : "" }),
+          el("span.t-mini", { texto: saiu(e, vez) ? nome(e, vez) + " saiu da campanha: passe a vez dela para o Encontro seguir." : "Vez de " + nome(e, vez) + ": ela age pela ficha (ou você, abrindo a ficha dela)." }),
+          botao("Passar a vez dela", function () { operar({ tipo: "passarVez", de: vez }); }, { motivo: M().seisAberto(e) ? "Resolva o 6 antes." : "" }),
         ]),
         possuidasEm6(e, vez),
         en.cheiro ? el("div.faixa", {}, [el("span.t-mini", { texto: "Primeira morte do Encontro!" }), botao("SINTO CHEIRO DE SANGUE! (" + (2 * elenco(e).length) + " PH): vivas descartam 1 dado", function () { operar({ tipo: "sintoCheiro" }); })]) : null,
         el("div.faixa", {}, [
-          botao("Encerrar o Encontro", function () { UI.confirmar({ titulo: "Encerrar o Encontro", texto: "Os dados das Pilhas de Fuga voltam às Pilhas Comuns, as recargas de Fim de Encontro voltam e a cena fica Livre.", rotuloConfirmar: "Encerrar" }).then(function (s) { if (s) operar({ tipo: "encerrarEncontro", motivo: "decisão da Diretora." }); }); }, { classe: "r-botao--fantasma" }),
+          botao("Encerrar o Encontro", function () { UI.confirmar({ titulo: "Encerrar o Encontro", texto: "Os dados das Pilhas de Fuga voltam às Pilhas Comuns, as recargas de Fim de Encontro voltam e a cena fica Livre.", rotuloConfirmar: "Encerrar" }).then(function (s) { if (s) operar({ tipo: "encerrarEncontro", de: M().qualEncontro(e), motivo: "decisão da Diretora." }); }); }, { classe: "r-botao--fantasma" }),
         ]),
         restantes.length ? null : linha("Ninguém mais no Encontro."),
       ]));
@@ -261,28 +274,29 @@
       var mot = M().motivoDoTurnoDoAssassino(e);
       var alvos = M().restantesNoEncontro(e);
       var st = { alvo: alvos[0] ? alvos[0].id : "" };
-      var a = e.assassino;
-      var alvoSel = selecao("Alvo", opcoesDe(alvos), st.alvo, function (v) { st.alvo = v; });
+      var ninguem = alvos.length ? "" : "Ninguém mais no Encontro.";
+      var alvoSel = U.campoDeAlvo(selecao("Alvo", opcoesDe(alvos), st.alvo, function (v) { st.alvo = v; }));
+      function noAlvo(tipo) { if (U.alvoDe(alvoSel)) operar({ tipo: tipo, alvo: st.alvo }); }
       var ferido = en.ferido ? e.sobreviventes[en.ferido] : null;
       var podeMatar = function () { var s = e.sobreviventes[st.alvo]; return s && s.pilha < e.diretora.pilha; };
       return el("div.brt-turno", { role: "group", "aria-label": "Turno do Assassino" }, [
         el("strong", { texto: "Vez do Assassino — uma Ação." }),
         alvos.length ? alvoSel : null,
         el("div.faixa", {}, [
-          botao("FERIR (gasta 1 dado)", function () { operar({ tipo: "ferir", alvo: st.alvo }); }, { motivo: mot || (e.diretora.pilha < 1 ? "Sua Pilha está vazia." : "") }),
-          botao("MATAR", function () { if (!podeMatar()) { UI.avisoAtencao("MATAR exige que ela tenha menos dados que a sua Pilha (" + e.diretora.pilha + ")."); return; } operar({ tipo: "matar", alvo: st.alvo }); }, { motivo: mot }),
-          botao("ASSUSTAR (Teste de Susto)", function () { operar({ tipo: "assustar" }); }, { motivo: mot || (en.sustos < 1 ? "Sem Testes de Susto restantes." : "") }),
-          M().temAcao(e, "possuir") ? botao("POSSUIR", function () { operar({ tipo: "possuir", alvo: st.alvo }); }, { motivo: mot }) : null,
-          M().temAcao(e, "restringir") ? botao("RESTRINGIR", function () { operar({ tipo: "restringir", alvo: st.alvo }); }, { motivo: mot }) : null,
-          botao("ESCAPAR (+1 dado, encerra)", function () { operar({ tipo: "escapar" }); }, { motivo: mot }),
+          botao("FERIR (gasta 1 dado)", function () { noAlvo("ferir"); }, { motivo: mot || ninguem || (e.diretora.pilha < 1 ? "Sua Pilha está vazia." : "") }),
+          botao("MATAR", function () { if (!U.alvoDe(alvoSel)) return; if (!podeMatar()) { UI.avisoAtencao("MATAR exige que ela tenha menos dados que a sua Pilha (" + e.diretora.pilha + ")."); return; } operar({ tipo: "matar", alvo: st.alvo }); }, { motivo: mot || ninguem }),
+          botao("ASSUSTAR (Teste de Susto)", function () { operar({ tipo: "assustar" }); }, { motivo: mot || ninguem || (en.sustos < 1 ? "Sem Testes de Susto restantes." : "") }),
+          M().temAcao(e, "possuir") ? botao("POSSUIR", function () { noAlvo("possuir"); }, { motivo: mot || ninguem }) : null,
+          M().temAcao(e, "restringir") ? botao("RESTRINGIR", function () { noAlvo("restringir"); }, { motivo: mot || ninguem }) : null,
+          botao("ESCAPAR (+1 dado, encerra)", function () { operar({ tipo: "escapar", de: M().qualEncontro(e) }); }, { motivo: mot }),
         ]),
         T().motivo(mot),
-        ferido && ferido.situacao === "viva" && (M().temAcao(e, "incapacitar") || M().temAcao(e, "segurar")) ? el("div.faixa", {}, [
+        ferido && !ferido.foraDaCampanha && ferido.situacao === "viva" && (M().temAcao(e, "incapacitar") || M().temAcao(e, "segurar")) ? el("div.faixa", {}, [
           el("span.t-mini", { texto: "Logo depois de FERIR " + ferido.nome + ":" }),
           M().temAcao(e, "incapacitar") ? el("span.faixa", {}, ferido.estilos.filter(function (k) { return ferido.incapacitados.indexOf(k) < 0; }).map(function (k) { return botao("INCAPACITAR " + T().nomeEstilo(k) + " (4 PH)", function () { operar({ tipo: "incapacitar", alvo: ferido.id, estilo: k }); }); })) : null,
           M().temAcao(e, "segurar") && !ferido.segurada ? botao("SEGURAR (5 PH)", function () { operar({ tipo: "segurar", alvo: ferido.id }); }) : null,
         ]) : null,
-        botao("Fim do turno do Assassino", function () { operar({ tipo: "fimDoTurno" }); }, { classe: "r-botao--principal", motivo: e.seis ? "Resolva o 6 antes." : "" }),
+        botao("Fim do turno do Assassino", function () { operar({ tipo: "fimDoTurno" }); }, { classe: "r-botao--principal", motivo: M().seisAberto(e) ? "Resolva o 6 antes." : "" }),
       ]);
     }
 
@@ -293,10 +307,11 @@
         var vitimas = elenco(e).filter(function (s) { return s.id !== p.id && s.situacao !== "morta"; });
         var st = { alvo: vitimas[0] ? vitimas[0].id : "" };
         var motv = e.encontro && M().emEncontro(e, p) && vez !== p.id ? "Num Encontro, na vez da possuída." : "";
+        var vitima = U.campoDeAlvo(selecao("Vítima", opcoesDe(vitimas), st.alvo, function (v) { st.alvo = v; }));
         return el("div.brt-decisao", { dataset: { registro: "possessao:" + p.id } }, [
           el("span", { texto: "Possessão de " + p.nome + " em 6: MATAR por meio dela." }),
-          selecao("Vítima", opcoesDe(vitimas), st.alvo, function (v) { st.alvo = v; }),
-          botao("Matar pela possuída", function () { operar({ tipo: "matarPorPossessao", possuida: p.id, alvo: st.alvo }); }, { motivo: motv }),
+          vitima,
+          botao("Matar pela possuída", function () { if (U.alvoDe(vitima)) operar({ tipo: "matarPorPossessao", possuida: p.id, alvo: st.alvo }); }, { motivo: motv }),
         ]);
       }));
     }
@@ -319,8 +334,8 @@
         ]),
         el("div.brt-mesa__sob-marcadores", {}, s.marcadores.map(function (m) {
           return el("span.brt-marcador", {}, [T().dado(m.valor, { estado: m.tipo, pequeno: true, rotulo: m.nome + " " + m.valor }), el("span", { texto: m.nome }),
-            botao("−", function () { operar({ tipo: "marcador", alvo: s.id, acao: "ajustar", marcador: m.id, valor: m.valor - 1 }); }, { rotulo: m.nome + " −1" }),
-            botao("+", function () { operar({ tipo: "marcador", alvo: s.id, acao: "ajustar", marcador: m.id, valor: m.valor + 1 }); }, { rotulo: m.nome + " +1", motivo: m.valor >= 6 ? "Máximo 6." : "" }),
+            botao("−", function () { operar({ tipo: "marcador", alvo: s.id, acao: "ajustar", marcador: m.id, de: m.valor, valor: m.valor - 1 }); }, { rotulo: m.nome + " −1" }),
+            botao("+", function () { operar({ tipo: "marcador", alvo: s.id, acao: "ajustar", marcador: m.id, de: m.valor, valor: m.valor + 1 }); }, { rotulo: m.nome + " +1", motivo: m.valor >= 6 ? "Máximo 6." : "" }),
             botao("×", function () { operar({ tipo: "marcador", alvo: s.id, acao: "remover", marcador: m.id }); }, { rotulo: "Remover " + m.nome })]);
         }).concat([botao("+ Marcador", function () { darMarcador(s); })])),
         el("div.faixa", {}, [
@@ -339,7 +354,7 @@
         linha("Desafios: um shot, uma ação clichê arriscada (p. 5). Máximo de 10 PT."),
         UI.campo({ rotulo: "Quantos", tipo: "numero", valor: 1, aoMudar: function (v) { st.valor = U.inteiro(v, 1); } }),
         UI.campo({ rotulo: "Motivo", valor: "Desafio", limite: 80, aoMudar: function (v) { st.motivo = v; } }),
-      ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Dar PT", classe: "r-botao--principal", aoClicar: function (f) { f(); operar({ tipo: "darPt", alvo: s.id, valor: st.valor, motivo: st.motivo }); } }] });
+      ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Dar PT", classe: "r-botao--principal", aoClicar: function (f) { return naJanela(f, { tipo: "darPt", alvo: s.id, valor: st.valor, motivo: st.motivo }); } }] });
     }
     function darMarcador(s) {
       var st = { nome: "", valor: 1 };
@@ -347,13 +362,15 @@
         linha("Uma condição (infecção, possessão…). A mesma condição substitui o marcador antigo (p. 3)."),
         UI.campo({ rotulo: "Condição", limite: 60, aoMudar: function (v) { st.nome = v; } }),
         UI.campo({ rotulo: "Valor (1 a 6)", tipo: "numero", valor: 1, aoMudar: function (v) { st.valor = U.inteiro(v, 1); } }),
-      ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Dar", classe: "r-botao--principal", aoClicar: function (f) { f(); operar({ tipo: "marcador", alvo: s.id, nome: st.nome, valor: st.valor }); } }] });
+      ])], botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }, { rotulo: "Dar", classe: "r-botao--principal", aoClicar: function (f) { return naJanela(f, { tipo: "marcador", alvo: s.id, nome: st.nome, valor: st.valor }); } }] });
     }
 
     /* ---------- testes pedidos ---------- */
     function painelDePedidos(e) {
       var candidatas = elenco(e).filter(function (s) { return s.situacao !== "morta" && (!e.encontro || M().emEncontro(e, s)); });
       var st = { tipo: "comum", rotulo: "", destino: "auto", alvos: candidatas.map(function (s) { return s.id; }) };
+      /* Ninguém marcado é ninguém: não vira "todas" no servidor, nem vai para lá. */
+      function comAlguem(fazer) { if (st.alvos.length) fazer(); else UI.avisoAtencao("Marque ao menos uma Sobrevivente em “Quem testa”."); }
       var abertos = e.pedidos.filter(function (p) { return p.aberto || p.falharam.length; }).slice(-6).reverse();
       return UI.painel("Testes", el("div.pilha", {}, [
         /* Um formulário, dois botões: "Pedir o teste" manda tudo;
@@ -363,10 +380,10 @@
           selecao("Tipo", [{ valor: "comum", rotulo: "Comum (1 sucesso)" }, { valor: "complexo", rotulo: "Complexo (exatamente 2)" }, { valor: "susto", rotulo: "Teste de Susto (1 dado)" }], st.tipo, function (v) { st.tipo = v; }),
           UI.campo({ rotulo: "O quê (opcional)", limite: 120, aoMudar: function (v) { st.rotulo = v; } }),
           selecao("Destino das falhas", [{ valor: "auto", rotulo: "Pela cena (" + (e.encontro ? "descartar" : "sacrificar") + "; Susto descarta)" }, { valor: "sacrificar", rotulo: "Sacrificar" }, { valor: "descartar", rotulo: "Descartar" }, { valor: "manter", rotulo: "Manter (exceção)" }], "auto", function (v) { st.destino = v; }),
-          el("fieldset.brt-recursos-teste", {}, [el("legend", { texto: "Quem testa" })].concat(candidatas.map(function (s) { return marca(s.nome, true, function (v) { var i = st.alvos.indexOf(s.id); if (v && i < 0) st.alvos.push(s.id); if (!v && i >= 0) st.alvos.splice(i, 1); }); }))),
+          el("fieldset.brt-recursos-teste", {}, [el("legend", { texto: "Quem testa" })].concat(candidatas.map(function (s) { return marca(s.nome, true, function (v) { var i = st.alvos.indexOf(s.id); if (v && i < 0) st.alvos.push(s.id); if (!v && i >= 0) st.alvos.splice(i, 1); }, { rascunho: "de:" + s.id, todos: "" }); }))),
           el("div.faixa", {}, [
-            botao("Pedir o teste", function () { operar({ tipo: "pedirTeste", teste: st.tipo, alvos: st.alvos, rotulo: st.rotulo, destino: st.destino }); }, { motivo: candidatas.length ? "" : "Ninguém para testar." }),
-            !e.encontro ? botao("ASSUSTAR (ação do Assassino)", function () { operar({ tipo: "assustar", alvos: st.alvos }); }, { motivo: e.cena === "suspense" ? "ASSUSTAR é de Livre e Encontro (p. 13)." : "", dataset: { envia: ".brt-recursos-teste" } }) : null,
+            botao("Pedir o teste", function () { comAlguem(function () { operar({ tipo: "pedirTeste", teste: st.tipo, alvos: st.alvos, rotulo: st.rotulo, destino: st.destino }); }); }, { motivo: candidatas.length ? "" : "Ninguém para testar." }),
+            !e.encontro ? botao("ASSUSTAR (ação do Assassino)", function () { comAlguem(function () { operar({ tipo: "assustar", alvos: st.alvos }); }); }, { motivo: e.cena === "suspense" ? "ASSUSTAR é de Livre e Encontro (p. 13)." : "", dataset: { envia: ".brt-recursos-teste" } }) : null,
           ]),
         ]),
         abertos.length ? el("div.pilha", {}, abertos.map(function (p) {
@@ -374,9 +391,9 @@
             el("strong", { texto: p.rotulo + (p.aberto ? "" : " (encerrado)") }),
             el("ul", {}, p.alvos.map(function (id) {
               var r = p.respostas[id];
-              return el("li", { texto: nome(e, id) + ": " + (!r ? "esperando" : r.semDados ? "sem dados" : (r.superado ? "superou" : "falhou") + " (" + r.sucessos + ")") });
+              return el("li", { texto: nome(e, id) + ": " + (!r ? (saiu(e, id) ? "saiu da campanha" : "esperando") : r.semDados ? "sem dados" : (r.superado ? "superou" : "falhou") + " (" + r.sucessos + ")") });
             })),
-            p.assustar && !e.encontro && M().temAcao(e, "acidentar") && p.falharam.length ? el("div.faixa", {}, p.falharam.map(function (id) { return botao("ACIDENTAR " + nome(e, id) + " (4 PH)", function () { operar({ tipo: "acidentar", alvo: id, pedido: p.id }); }); })) : null,
+            p.assustar && !e.encontro && M().temAcao(e, "acidentar") && p.falharam.length ? el("div.faixa", {}, p.falharam.filter(function (id) { return !saiu(e, id); }).map(function (id) { return botao("ACIDENTAR " + nome(e, id) + " (4 PH)", function () { operar({ tipo: "acidentar", alvo: id, pedido: p.id }); }); })) : null,
             p.aberto ? botao("Encerrar", function () { operar({ tipo: "encerrarPedido", pedido: p.id }); }, { classe: "r-botao--fantasma" }) : null,
           ]);
         })) : null,
@@ -561,7 +578,7 @@
         ])),
         v.encontro ? UI.painel("Iniciativa", el("ol.brt-iniciativa.brt-iniciativa--mesa", {}, v.encontro.ordem.map(function (id) {
           var s = v.sobreviventes[id];
-          return el("li" + (vez === id ? ".brt-iniciativa--vez" : ""), { texto: nome(v, id) + (s && s.situacao !== "viva" ? (s.situacao === "morta" ? " ☠" : " 🏃") : "") + (vez === id ? " ◀ vez" : "") });
+          return el("li" + (vez === id ? ".brt-iniciativa--vez" : ""), { texto: nome(v, id) + (s && s.situacao !== "viva" ? (s.situacao === "morta" ? " ☠" : " 🏃") : saiu(v, id) ? " · saiu da campanha" : "") + (vez === id ? " ◀ vez" : "") });
         }))) : null,
         UI.painel("Sobreviventes", el("div.brt-mesa__sobreviventes", {}, elenco(v).map(function (s) {
           return el("article.brt-mesa__sob", { style: "--brt-cor: " + ((K().ARQUETIPOS[s.arquetipo] || {}).cor || "#888") }, [

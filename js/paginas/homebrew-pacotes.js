@@ -337,11 +337,13 @@
       });
       if (!sim) return;
       var r = await API().excluirPacote(p.id);
-      if (!r.ok) { UI.avisoDeFalha(r, "exclusão do pacote"); return; }
+      /* Não achar também é ter saído: num pedido cuja resposta se perdeu, ou
+         em outra tela. */
+      if (!r.ok && r.erro !== "nao_encontrado") { UI.avisoDeFalha(r, "exclusão do pacote"); return; }
       janela.fechar();
       delete capas[p.id];
       recarregarTudo();
-      UI.avisoOk("Pacote excluído.");
+      UI.avisoOk(r.ok ? "Pacote excluído." : "Este pacote já não está entre os seus.");
     }
 
     /* ---------- o conteúdo (com a seleção de quem importa) ---------- */
@@ -460,7 +462,7 @@
 
   function resultadoDaImportacao(d) {
     var linhas = [];
-    if (d.copiados.length) linhas.push(el("p", { texto: d.copiados.length + (d.copiados.length === 1 ? " criação copiada" : " criações copiadas") + " para Minhas criações: " + d.copiados.map(function (x) { return x.nome; }).join(", ") + "." }));
+    if (d.copiados.length) linhas.push(el("p", { texto: d.copiados.length + (d.copiados.length === 1 ? " criação copiada" : " criações copiadas") + " para a sua biblioteca: " + d.copiados.map(function (x) { return x.nome; }).join(", ") + "." }));
     if (d.existentes.length) linhas.push(el("p", { texto: d.existentes.length + (d.existentes.length === 1 ? " já estava" : " já estavam") + " na sua biblioteca (nada foi duplicado)." }));
     if (d.falhas.length) linhas.push(el("div.pilha--curta", { class: "pilha" }, [
       el("p.t-erro", { texto: d.falhas.length + " não " + (d.falhas.length === 1 ? "entrou" : "entraram") + ":" }),
@@ -472,7 +474,7 @@
       conteudo: el("div.pilha--curta", { class: "pilha" }, linhas.concat([el("p.t-mini", { texto: "As cópias são privadas e editáveis. Mudar ou excluir o pacote não muda o que você copiou." })])),
       botoes: [
         { rotulo: "Continuar no pacote", classe: "r-botao--fantasma" },
-        { rotulo: "Ver Minhas criações", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); fecharJanelasDePacote(); if (opcoes.irParaMinhas) opcoes.irParaMinhas(); } },
+        { rotulo: "Ver na biblioteca", classe: "r-botao--principal", aoClicar: function (fechar) { fechar(); fecharJanelasDePacote(); if (opcoes.irParaMinhas) opcoes.irParaMinhas(d.copiados.concat(d.existentes).map(function (x) { return x.homebrewId || x.id; }).filter(Boolean)); } },
       ],
     });
   }
@@ -674,7 +676,7 @@
       function pintarLista() {
         var ch = U.chaveDeBusca(r.buscaBib);
         var vis = biblioteca.filter(function (h) { return (!r.tipoBib || h.tipo === r.tipoBib) && (!ch || U.chaveDeBusca(h.nome).indexOf(ch) >= 0); });
-        U.trocar(lista, vis.length ? vis.map(linhaBib) : [el("li.t-mini", { texto: biblioteca.length ? "Nada com esse filtro." : "Sua biblioteca está vazia: crie algo em Minhas criações primeiro." })]);
+        U.trocar(lista, vis.length ? vis.map(linhaBib) : [el("li.t-mini", { texto: biblioteca.length ? "Nada com esse filtro." : "Sua biblioteca está vazia: crie algo nela primeiro." })]);
       }
       function linhaBib(h) {
         var c = r.sistema ? P().compatibilidade(h, r.sistema) : { ok: true };
@@ -808,7 +810,13 @@
         if (resp.erro === "conflito") { r.opId = null; UI.avisoErro("Este pacote foi salvo em outra aba depois que você abriu o editor. Feche, abra de novo e refaça a mudança."); return; }
         if (resp.erro === "incompativel") { r.opId = null; UI.avisoErro("Não cabem no sistema: " + (resp.itens || []).map(function (x) { return x.nome; }).join(", ") + "."); return; }
         if (resp.erro === "limite") { r.opId = null; UI.avisoErro(resp.detalhe === "entradas" ? "Até " + L.entradas + " criações por pacote." : "Você chegou ao limite de " + L.pacotes + " pacotes. Exclua um para criar outro."); return; }
-        if (resp.erro === "nao_encontrado") { r.opId = null; UI.avisoErro("Uma criação escolhida não está mais na sua biblioteca. Revise o conteúdo."); return; }
+        if (resp.erro === "nao_encontrado") {
+          r.opId = null;
+          UI.avisoErro(resp.detalhe === "criacao" ? "Uma criação escolhida não está mais na sua biblioteca. Revise o conteúdo."
+            : resp.detalhe === "pacote_excluido" ? "Este pacote chegou a ser criado e foi excluído depois. Para criar outro igual, salve de novo."
+            : "Este pacote foi excluído em outra tela. As criações originais continuam na sua biblioteca.");
+          return;
+        }
         UI.avisoDeFalha(resp, "gravação do pacote");
         return;
       }

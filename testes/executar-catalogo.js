@@ -26,7 +26,8 @@ for (const c of ["js/config.js", "js/util.js", "js/sistemas.js", "js/suplementos
   "js/vampiro/catalogo.js", "js/vampiro/disciplinas-dados.js", "js/vampiro/antagonistas-dados.js",
   "js/oblivio/catalogo.js", "js/oblivio/ameacas-dados.js", "js/oblivio/buraco-dados.js", "js/oblivio/regras.js", "js/oblivio/buraco.js",
   "js/goblins/catalogo.js", "js/goblins/dados.js", "js/goblins/mesa.js",
-  "js/brutal/catalogo.js", "js/brutal/regras.js", "js/brutal/mesa.js"].concat(["dados", "expressao", "racas", "classes-a", "classes-b", "classes-c", "origens", "deuses", "poderes", "equipamento", "magias", "magias-1", "magias-2", "magias-3", "magias-4", "magias-5", "ameacas", "ameacas-1", "ameacas-2", "ameacas-3", "ameacas-4", "ameacas-5", "ameacas-6", "ameacas-7", "parceiros", "itens-magicos", "itens-magicos-2", "mesa-dados", "regras"].map((a) => "js/tormenta20/" + a + ".js"))) {
+  "js/brutal/catalogo.js", "js/brutal/regras.js", "js/brutal/mesa.js"].concat(["dados", "expressao", "racas", "classes-a", "classes-b", "classes-c", "origens", "deuses", "poderes", "equipamento", "magias", "magias-1", "magias-2", "magias-3", "magias-4", "magias-5", "ameacas", "ameacas-1", "ameacas-2", "ameacas-3", "ameacas-4", "ameacas-5", "ameacas-6", "ameacas-7", "parceiros", "itens-magicos", "itens-magicos-2", "mesa-dados", "regras"].map((a) => "js/tormenta20/" + a + ".js"),
+  ["catalogo", "acoes", "proezas", "bestiario", "motor", "regras", "homebrew-hda"].map((a) => "js/hda/" + a + ".js"))) {
   (0, eval)(await ler(c));
 }
 const U0 = globalThis.RAMAUtil;
@@ -71,8 +72,10 @@ t.grupo("Categorias · só as que têm conteúdo");
   t.igual("Malditos Goblins", ids("goblins"), ["criaturas", "armas", "protecoes", "equipamentos", "magicos", "magias", "ocupacoes", "caracteristicas", "adaptacoes", "aventuras", "geradores"]);
   t.igual("BRUTAL (Corte Rápido)", ids("brutal"), ["arquetipos", "estilos", "vantagens", "acoes", "assassinos"]);
   t.igual("Tormenta20 (Jogo do Ano)", ids("tormenta20"), ["racas", "classes", "origens", "divindades", "pericias", "poderes", "magias", "equipamento", "itensMagicos", "ameacas", "perigos", "regras"]);
+  t.igual("Hora de Aventura (com as proezas: uma exceção no texto dos efeitos escondia a aba)", ids("hda"), ["proezas", "acoes", "estados", "defeitos", "equipamento", "objetos", "magia", "regras", "criaturas"]);
+  t.igual("Hora de Aventura: as 182 proezas", PC.entradasDe("hda", "proezas").length, 182);
   const erros = [];
-  for (const s of ["ordem", "oblivio", "vampiro", "goblins", "brutal", "tormenta20"]) {
+  for (const s of ["ordem", "oblivio", "vampiro", "goblins", "brutal", "tormenta20", "hda"]) {
     for (const c of PC.categoriasDe(s)) {
       if (c.tipo) continue;
       const l = PC.entradasDe(s, c.id);

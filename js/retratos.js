@@ -30,6 +30,7 @@
      vampiro     Vitalidade Debilitada (ou torpor)
      goblins     um ferimento ou mais
      tormenta20  PV abaixo da metade do máximo
+     hda         dano em metade da saúde ou mais, ou fora de combate
      universal   um status PV/Vida/HP com máximo: abaixo da metade
      brutal      as Feridas vivem no Thriller da campanha, não na ficha:
                  sem sinal confiável — fica a troca manual
@@ -127,6 +128,15 @@
               e.machucado = abaixoDaMetade(t.pv.atual, t.pv.max);
               e.motivo = "PV " + t.pv.atual + " de " + t.pv.max;
             }
+          }
+          break;
+        }
+        case "hda": {
+          var RH = global.RAMAHdA;
+          if (ficha.hda && RH && RH.derivados) {
+            var dh = RH.derivados(ficha.hda), cap = U.inteiro(dh.saude && dh.saude.capacidade, 0), dano = U.inteiro(ficha.hda.estado && ficha.hda.estado.dano, 0);
+            e.machucado = !!dh.foraDeCombate || (cap > 0 && dano * 2 >= cap);
+            e.motivo = dh.foraDeCombate ? "fora de combate" : "Saúde " + Math.max(0, cap - dano) + " de " + cap;
           }
           break;
         }
@@ -301,13 +311,11 @@
 
   /* Sem a biblioteca (servidor antigo): a troca de sempre. */
   async function trocarFotoSimples(ctx) {
-    var r = await global.RAMAEditorImagem.escolher("retrato", {
+    var foi = null, r = await global.RAMAEditorImagem.escolher("retrato", {
       contexto: "envio da foto",
-      aoUsar: function (img) { return global.RAMAApi.salvarFoto(ctx.personagemId, img.imagem); },
+      aoUsar: async function (img) { foi = await ctx.salvarFoto(img.imagem); return foi.resolvida ? { ok: true } : foi; },
     });
-    if (!r.ok) return;
-    ctx.definirFoto(r.imagem);
-    UI().avisoOk("Foto atualizada.");
+    if (r.ok && foi && foi.ok) UI().avisoOk("Foto atualizada.");
   }
 
   function mudou(st) {
@@ -564,10 +572,9 @@
     if (!ref) return;
     var a = await IF().obter(ctx.personagemId, [ref]);
     var img = a[ref];
-    if (!img || img === ctx.foto) return;
-    var r = await global.RAMAApi.salvarFoto(ctx.personagemId, img);
-    if (!r.ok) { UI().avisoDeFalha(r, "A foto das listas não foi atualizada"); return; }
-    ctx.definirFoto(img);
+    if (!img || (img === ctx.foto && !global.RAMAApi.fotoEmDuvida(ctx.personagemId))) return;
+    var r = await ctx.salvarFoto(img, true);
+    if (!r.ok && !r.resolvida) UI().avisoDeFalha(r, "A foto das listas não foi atualizada");
   }
 
   /* ---- biblioteca: enviar, renomear, excluir ---- */

@@ -52,10 +52,14 @@
     { chave: "ameaca", rotulo: "Ameaças", um: "Ameaça" },
     { chave: "apavoro", rotulo: "Apavoros", um: "Apavoro" },
     { chave: "perfil", rotulo: "Perfis", um: "Perfil" },
+    { chave: "vocacao", rotulo: "Vocações", um: "Vocação" },
     { chave: "progressao", rotulo: "Modelos de progressão", um: "Modelo de progressão" },
+    { chave: "defeito", rotulo: "Defeitos", um: "Defeito" },
+    { chave: "estado", rotulo: "Estados", um: "Estado" },
+    { chave: "acao", rotulo: "Ações", um: "Ação" },
   ];
   var GENERICOS = ["item", "arma", "armadura", "mochila", "habilidade"];
-  var NATIVOS = ["oblivio", "vampiro", "goblins", "tormenta20", "ordem2"];
+  var NATIVOS = ["oblivio", "vampiro", "goblins", "tormenta20", "ordem2", "hda"];
   var ALFABETO = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
   function S() { return global.RAMASistemas; }

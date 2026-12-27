@@ -337,12 +337,18 @@
     return linhas;
   }
   function nomeDoElem(k) { return EL() ? EL().nome(k) : k; }
+  /* Quando a versão com afinidade vale: o padrão e a regra opcional. */
+  var QUANDO_AFINIDADE = "Quando a afinidade com o elemento se desenvolve, o poder passa sozinho para a versão com afinidade. Na ficha com a regra opcional “Afinidade pela segunda escolha” ligada, ela vem ao escolher o poder de novo.";
   function previaPoder(d) {
     var linhas = [];
     linhas.push((d.elemento ? "Poder paranormal de " + nomeDoElem(d.elemento) : "Poder paranormal sem elemento fixo") + (d.requisitoElemento ? " · requisito: " + nomeDoElem(d.elemento) + " " + d.requisitoElemento : "") + (d.repetivel ? " · pode ser escolhido várias vezes" : "") + ".");
     linhas.push(d.efeitos.length ? "Na conta da ficha: " + d.efeitos.map(textoEfeito).join(", ") + "." : (d.escolhaHb ? "Sem efeito fixo." : "Informativo: a ficha mostra o poder; o efeito é aplicado pela mesa."));
     if (d.escolhaHb) linhas.push("Escolha (na Progressão): " + textoEscolha(d.escolhaHb) + ".");
-    if (d.afinidade || d.efeitosAfinidade.length) linhas.push("Afinidade: " + (d.afinidade || "—") + (d.efeitosAfinidade.length ? " (na conta: " + d.efeitosAfinidade.map(textoEfeito).join(", ") + ")" : ""));
+    var naConta = d.efeitosAfinidade.map(textoEfeito).join(", ");
+    if (d.afinidade || naConta) {
+      linhas.push("Com afinidade: " + [d.afinidade, naConta ? "na conta da ficha, também " + naConta + "." : "aplicado pela mesa, sem efeito automático."].filter(Boolean).join(" — "));
+      linhas.push(QUANDO_AFINIDADE + (d.repetivel ? " Como pode ser escolhido várias vezes, cada aquisição tem a afinidade dela: com a regra ligada, a escolha diz qual delas desenvolve." : ""));
+    } else if (d.elemento) linhas.push("Sem versão com afinidade: a afinidade não muda este poder.");
     return linhas;
   }
 
@@ -629,6 +635,24 @@
     return carga;
   }
 
+  /* Só os elementos, para uma tela que mostra e filtra criações: os nomes
+     deles entram nos resumos e nos seletores. O resto (classes, trilhas e
+     poderes inteiros) fica para quando alguém for usá-lo. */
+  var cargaElementos = null;
+  function carregarElementos() {
+    if (biblioteca) return Promise.resolve(biblioteca.elementos);
+    var API = global.RAMAApi;
+    if (!API || !API.listarHomebrew) return Promise.resolve([]);
+    if (!cargaElementos) cargaElementos = API.listarHomebrew({ escopo: "todos", tipos: ["elemento"] }).then(function (r) {
+      if (!r || !r.ok) { cargaElementos = null; return []; }
+      return (r.dados || []).map(deRegistro).filter(function (x) { return x && x.def; }).map(function (x) {
+        if (EL()) EL().registrar(x.def, { biblioteca: true });
+        return x.def;
+      });
+    }, function () { cargaElementos = null; return []; });
+    return cargaElementos;
+  }
+
   /* v9.15: as cópias da ficha e as versões novas da biblioteca (classe,
      origem, trilha; o elemento tem chave estável e não versiona). */
   var CAMPOS_VERSAO = [["classes", "classes", "classe"], ["origens", "origens", "origem"], ["trilhas", "trilhas", "trilha"], ["poderes", "poderes", "poder"], ["poderesClasse", "poderesClasse", "poderClasse"]];
@@ -652,6 +676,13 @@
   }
   function atualizarVersao(ordem, item) {
     var def = JSON.parse(JSON.stringify(item.def)); delete def.meu;
+    /* Mudar de definição não muda o que cada escolha é. O poder passa a se
+       repetir: a segunda escolha que era afinidade continua sendo, presa à
+       primeira. Deixa de se repetir: as aquisições continuam aquisições, e
+       a Progressão diz quais a definição nova não aceita. */
+    var E = global.RAMAOrdemProgressao;
+    if (item.tipo === "poder" && def.repetivel && E && E.vincularSegundasEscolhas) E.vincularSegundasEscolhas(ordem, item.chave);
+    if (item.tipo === "poder" && !def.repetivel && E && E.declararIndependentes) E.declararIndependentes(ordem, item.chave);
     trocarChave(ordem, item.chave, def.chave);
     guardarNaFicha(ordem, item.tipo, def);
     return true;
@@ -659,12 +690,12 @@
 
   global.RAMAOrdemHomebrew = {
     copiasDaFicha: copiasDaFicha, versoesNovas: versoesNovas, atualizarVersao: atualizarVersao,
-    carregarBiblioteca: carregarBiblioteca,
+    carregarBiblioteca: carregarBiblioteca, carregarElementos: carregarElementos,
     NEX: NEX, ESCOLHAS: ESCOLHAS, ESCOLHAS_PATENTE: ESCOLHAS_PATENTE, OFICIAIS: OFICIAIS,
     normalizarClasse: normalizarClasse, chaveDaClasse: chaveDaClasse, disponivelNoTrilho: disponivelNoTrilho, faltas: faltas,
     normalizarBloco: normalizarBloco, registrar: registrar, deRegistro: deRegistro, guardarNaFicha: guardarNaFicha,
     previa: previa, modeloDeOficial: modeloDeOficial, circulosPorNex: circulosPorNex, CIRCULOS_DO_OCULTISTA: CIRCULOS_DO_OCULTISTA,
-    NEX_TRILHA: NEX_TRILHA, EFEITOS: EFEITOS, DANOS: DANOS, NOMES_ATRIBUTO: NOMES_ATRIBUTO, MODOS_ESCOLHA: MODOS_ESCOLHA, escolhaDoPoder: escolhaDoPoder, textoEscolha: textoEscolha, normalizarOrigem: normalizarOrigem, normalizarTrilha: normalizarTrilha, normalizarPoder: normalizarPoder, previaPoder: previaPoder, normalizarPoderClasse: normalizarPoderClasse, previaPoderClasse: previaPoderClasse,
+    NEX_TRILHA: NEX_TRILHA, EFEITOS: EFEITOS, DANOS: DANOS, NOMES_ATRIBUTO: NOMES_ATRIBUTO, MODOS_ESCOLHA: MODOS_ESCOLHA, escolhaDoPoder: escolhaDoPoder, textoEscolha: textoEscolha, normalizarOrigem: normalizarOrigem, normalizarTrilha: normalizarTrilha, normalizarPoder: normalizarPoder, previaPoder: previaPoder, QUANDO_AFINIDADE: QUANDO_AFINIDADE, normalizarPoderClasse: normalizarPoderClasse, previaPoderClasse: previaPoderClasse,
     normalizarEfeitos: efeitos, EFEITOS_DE_ITEM: EFEITOS_DE_ITEM, normalizarEfeitosDeItem: efeitosDeItem, efeitosDaArvore: efeitosDaArvore, normalizarIndiceDeHabilidades: normalizarIndiceDeHabilidades,
     textoEfeito: textoEfeito, previaOrigem: previaOrigem, previaTrilha: previaTrilha, embutir: embutir, tipoDaChave: tipoDaChave,
   };

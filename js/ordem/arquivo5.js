@@ -109,7 +109,7 @@
     if (qual === "aliados") return a.recebidos.length > 0;
     return false;
   }
-  function comAfinidade(ordem, chave) { return aquisicoes(ordem, chave).some(function (a) { return a.afinidade; }); }
+  function comAfinidade(ordem, chave) { return aquisicoes(ordem, chave).some(function (a) { return a.afinidade || a.comAfinidade; }); }
   /* Idade Variada: sem o poder da origem (benefício não escolhido por
      Criança/Adolescente), o poder dela não vale. */
   function temOrigem(ordem, chave) {

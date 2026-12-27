@@ -90,12 +90,14 @@
           if (t.chave === "classe") { if (global.RAMAHomebrewClasse) global.RAMAHomebrewClasse.editor({ aoSalvar: o.aoSalvar }); return; }
           if (t.chave === "elemento") { editor({ sistema: sistema, grupo: "estrutural", subtipo: "elemento", aoSalvar: o.aoSalvar }); return; }
           if (sistema === "universal" && t.chave === "progressao") { if (global.RAMAHomebrewProgressao) global.RAMAHomebrewProgressao.editor({ aoSalvar: o.aoSalvar }); return; }
-          if (sistema === "ordem2" && (t.chave === "perfil" || t.chave === "ocupacao") && global.RAMAHomebrewOrdem2) { global.RAMAHomebrewOrdem2[t.chave]({ aoSalvar: o.aoSalvar }); return; }
+          if (sistema === "ordem2" && (t.chave === "perfil" || t.chave === "vocacao" || t.chave === "ocupacao") && global.RAMAHomebrewOrdem2) { global.RAMAHomebrewOrdem2[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "brutal" && ["assassino", "ameaca", "apavoro"].indexOf(t.chave) >= 0 && global.RAMAHomebrewBrutal && global.RAMAHomebrewBrutal[t.chave]) { global.RAMAHomebrewBrutal[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "vampiro" && ["cla", "predador", "disciplina", "vantagem", "defeito", "conhecimento"].indexOf(t.chave) >= 0 && global.RAMAHomebrewVampiro) { global.RAMAHomebrewVampiro[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "oblivio" && ["papel", "motivacao", "mazela", "fardo"].indexOf(t.chave) >= 0 && global.RAMAHomebrewOblivio) { global.RAMAHomebrewOblivio[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "brutal" && (t.chave === "arquetipo" || t.chave === "estilo") && global.RAMAHomebrewBrutal) { global.RAMAHomebrewBrutal[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "goblins" && (t.chave === "pokepraga" || t.chave === "receita")) { editor({ sistema: sistema, grupo: "estrutural", subtipo: t.chave, aoSalvar: o.aoSalvar }); return; }
+          /* Hora de Aventura (schema 42): defeito, estado e ação no editor de campos. */
+          if (sistema === "hda" && ["defeito", "estado", "acao"].indexOf(t.chave) >= 0) { editor({ sistema: sistema, grupo: "estrutural", subtipo: t.chave, aoSalvar: o.aoSalvar }); return; }
           if (sistema === "goblins" && (t.chave === "ocupacao" || t.chave === "descritor") && global.RAMAHomebrewGoblins) { global.RAMAHomebrewGoblins[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "tormenta20" && (t.chave === "origem" || t.chave === "divindade") && global.RAMAHomebrewT20Estruturais) { global.RAMAHomebrewT20Estruturais[t.chave]({ aoSalvar: o.aoSalvar }); return; }
           if (sistema === "ordem" && (t.chave === "origem" || t.chave === "trilha") && global.RAMAHomebrewOrigemTrilha) { global.RAMAHomebrewOrigemTrilha[t.chave]({ aoSalvar: o.aoSalvar }); return; }
@@ -137,6 +139,9 @@
   function editor(opcoes) {
     var o = opcoes || {};
     var reg = o.registro || null;
+    /* Esta gravação: a mesma a cada tentativa (js/api.js). */
+    var gravacao = global.RAMAApi.gravacaoDe(o.aoSalvar, reg);
+    var semente = U.uuid(); // a chave de um elemento novo não muda entre as tentativas
     var sistema = reg ? A().sistemaDe(reg) : o.sistema;
     var grupo = reg ? A().grupoDe(reg) : o.grupo;
     var subs = A().subtipos(sistema, grupo);
@@ -178,7 +183,10 @@
     var HI = global.RAMAHomebrewImagem;
     var imagem = HI ? HI.campo({ registro: reg, sistema: sistema, grupo: grupo, subtipo: r.subtipo,
       modeloUniversal: r.universal ? A().modeloUniversalDe({ universal: r.universal }) : "", aoMudar: function () { r.sujo = true; } }) : null;
-    var titulo = (reg ? "Editar " : "Novo · ") + (grupo === "item" ? "item" : grupo === "estrutural" ? subs[0].rotulo.toLowerCase() : "habilidade") + " · " + nome(sistema);
+    /* O nome do grupo é o do sistema (a proeza e o objeto de Hora de
+       Aventura); sem rótulo próprio, "item" e "habilidade". */
+    var tipoDoGrupo = ((A().adaptador(sistema) || {}).tipos || []).filter(function (t) { return t.chave === grupo; })[0];
+    var titulo = (reg ? "Editar " : "Novo · ") + (grupo === "estrutural" ? subs[0].rotulo.toLowerCase() : tipoDoGrupo ? tipoDoGrupo.rotulo.toLowerCase() : grupo === "item" ? "item" : "habilidade") + " · " + nome(sistema);
     var janela = UI.modal({
       titulo: titulo, largo: true, classe: "hbe-janela",
       conteudo: el("div.hbe-grade", {}, [form, lado]),
@@ -412,17 +420,17 @@
     }
 
     async function salvar(fechar) {
-      var g = A().guardar(sistema, grupo, r.subtipo, { id: reg ? reg.id : undefined, nome: r.nome, descricao: r.descricao, origem: r.origem, valores: r.valores, universal: r.universal, visibilidade: r.visibilidade, imagemForma: imagem ? imagem.imagemForma() : undefined, etiqueta: reg ? reg.etiqueta : undefined, modeloAnterior: reg ? reg.modelo : null });
+      var g = A().guardar(sistema, grupo, r.subtipo, { id: reg ? reg.id : undefined, semente: semente, nome: r.nome, descricao: r.descricao, origem: r.origem, valores: r.valores, universal: r.universal, visibilidade: r.visibilidade, imagemForma: imagem ? imagem.imagemForma() : undefined, etiqueta: reg ? reg.etiqueta : undefined, modeloAnterior: reg ? reg.modelo : null });
       if (!g.ok) { r.erros = g.campos || {}; pintar(); var p = form.querySelector(".r-ajuda--erro"); if (p && p.previousElementSibling) (p.parentNode.querySelector("input, select, textarea") || p).focus(); UI.avisoErro(g.erro); return; }
-      var resp = await global.RAMAApi.salvarHomebrew(g.registro);
+      var resp = await global.RAMAApi.salvarHomebrew(g.registro, gravacao);
       /* Falhou: o rascunho continua aberto, igual. */
       if (!resp.ok) { UI.avisoDeFalha(resp, "gravação na biblioteca"); return; }
       if (imagem) await imagem.salvarEm((resp.dados && resp.dados.id) || (reg && reg.id));
       r.sujo = false;
       /* Um elemento novo já vale nos seletores desta página. */
-      if (grupo === "estrutural" && r.subtipo === "elemento" && global.RAMAOrdemElementos) global.RAMAOrdemElementos.registrar(Object.assign({}, g.registro.modelo.def, { nome: g.registro.nome, descricao: g.registro.descricao, homebrewId: resp.dados && resp.dados.id }), { biblioteca: true });
+      if (grupo === "estrutural" && r.subtipo === "elemento" && !resp.editada && global.RAMAOrdemElementos) global.RAMAOrdemElementos.registrar(Object.assign({}, g.registro.modelo.def, { nome: g.registro.nome, descricao: g.registro.descricao, homebrewId: resp.dados && resp.dados.id }), { biblioteca: true });
       fechar();
-      UI.avisoOk(reg ? "Registro atualizado." : "Criado em Minhas criações.");
+      UI.avisoOk(reg && !resp.outra ? "Registro atualizado." : "Criado na sua biblioteca.");
       if (o.aoSalvar) o.aoSalvar(resp.dados && resp.dados.id);
     }
 
@@ -470,7 +478,7 @@
       if (x && x.def && st === "trilha") x.def.poderes.forEach(function (p) { if (p.resumo) pares.push(["NEX " + p.nex + "% · " + p.nome, p.resumo]); });
     }
     /* Raça Homebrew de Tormenta20 (v9.10): a prévia e o texto das habilidades. */
-    if (s === "ordem2" && (st === "perfil" || st === "ocupacao") && global.RAMAOrdem2Homebrew) {
+    if (s === "ordem2" && (st === "perfil" || st === "vocacao" || st === "ocupacao") && global.RAMAOrdem2Homebrew) {
       var HO3 = global.RAMAOrdem2Homebrew, xo3 = HO3.deRegistro(reg);
       if (xo3 && xo3.def) HO3.previa(st, xo3.def).forEach(function (t, i) { pares.push([i ? "" : "Regras", t]); });
     }
@@ -489,6 +497,10 @@
     if (s === "goblins" && ["ocupacao", "descritor", "magia", "tecnica", "pokepraga", "receita"].indexOf(st) >= 0 && global.RAMAGoblinsHomebrew) {
       var HG = global.RAMAGoblinsHomebrew, xg = HG.deRegistro(reg);
       if (xg && xg.def) ({ ocupacao: HG.previaOcupacao, descritor: HG.previaDescritor, magia: HG.previaMagia, tecnica: HG.previaTecnica, pokepraga: HG.previaPraga, receita: HG.previaReceita })[xg.tipo](xg.def).forEach(function (t, i) { pares.push([i ? "" : "Regras", t]); });
+    }
+    if (s === "hda" && global.RAMAHdAHomebrew && global.RAMAHdA) {
+      var HHd = global.RAMAHdAHomebrew, xh = HHd.deRegistro(reg);
+      if (xh && xh.def) HHd.previa(xh.tipo, xh.def).forEach(function (t, i) { pares.push([i ? "" : "Regras", t]); });
     }
     if (s === "tormenta20" && (st === "magia" || st === "poder") && global.RAMATormenta20Homebrew) {
       var HT4 = global.RAMATormenta20Homebrew, xm = HT4.deRegistro(reg);

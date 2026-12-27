@@ -369,13 +369,19 @@
   }
   & .exibicao__opcao[aria-pressed="true"] { background: var(--m20-selecao-suave); color: var(--cor-texto); font-weight: 650; }
 
+  & .pasta-icone { --pasta-raio: 9px; --pasta-traco: var(--cor-traco-fraca); }
+  & .pasta-icone[aria-current="true"] { --pasta-traco: var(--cor-selecao); }
+  & .pasta-icone--nova { --pasta-traco: var(--cor-traco-media); }
+  /* Como as abas de pasta: a escolhida é um estado, em fundo suave. */
+  & .pasta-icone[aria-current="true"] .pasta-icone__nome { background: var(--m20-selecao-suave); color: var(--cor-texto); font-weight: 650; }
   & .pasta-icone__nome {
+    border-radius: 5px;
     font-size: var(--texto-mini);
     font-weight: 550;
-    letter-spacing: 0;
     text-transform: none;
   }
-  & .pasta-icone__caixa { box-shadow: var(--m20-sombra-1); }
+  & .pasta-icone__mini { border-radius: 6px; }
+  & .pasta-icone__n { border-radius: 999px; font-weight: 650; }
 
   /* =================================================================
      HISTÓRICO DE VERSÕES

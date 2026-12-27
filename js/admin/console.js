@@ -85,7 +85,11 @@
     nos.bloquear = el("button.console-adm__botao", { type: "button", texto: "Bloquear", title: "Bloquear o console sem sair da conta", onclick: function () { bloquear(); } });
     nos.raiz = el("section.console-adm", { "aria-labelledby": "console-titulo" }, [
       el("header.console-adm__topo", {}, [
-        el("h1.console-adm__titulo", { id: "console-titulo", texto: "Console administrativo" }), nos.tempo,
+        el("div.console-adm__frente", {}, [
+          el("h1.console-adm__titulo", { id: "console-titulo", texto: "Console administrativo" }),
+          /* “Atualizando…” (js/ui.js): no canto da tela ele cobriria o comando. */
+          el("span.console-adm__atividade", { dataset: { seloDeAtividade: "" } }),
+        ]), nos.tempo,
         nos.ajuda, nos.bloquear,
       ]),
       nos.saida, nos.novas, nos.cartao,
@@ -706,6 +710,8 @@
     nos.rotulo.hidden = false;
     nos.sim.dataset.palavra = d.palavra;
     nos.sim.textContent = d.palavra === "sim" ? "Confirmar" : "Sim, " + d.palavra;
+    /* O que não tem volta não sai com um toque. */
+    nos.sim.hidden = !!d.digitar;
     nos.entrada.value = "";
     nos.entrada.placeholder = "Digite “" + d.palavra + "” ou “não”";
     pintar();
@@ -746,6 +752,9 @@
     pendente = null;
     if (!r.ok) {
       falhou(r);
+      /* O que se confirmava mudou no meio: a pergunta volta na hora, com o
+         impacto de agora, e a palavra é digitada outra vez. */
+      if (r.revisar) { dizer("Veja como ficou:", "fraco", { seguir: true }); await prepararEExecutar(pedido); return; }
       if (r.erro === "confirmacao") dizer("Revisar e confirmar de novo", "aviso", { aoClicar: function () { retomarPedido(pedido); } });
       return;
     }
@@ -837,15 +846,17 @@
     if (rotina) { dizer("Já há uma rotina andando nesta página.", "aviso"); return; }
     rotina = { id: d.operacaoId, parar: false };
     var minha = rotina;
-    var nome = C.porId(d.comando).nome;
+    var nome = d.rotina.nome;
     var barra = el("progress.console-adm__barra", { "aria-label": nome });
     var texto = el("span");
     var linha = dizer("", "fraco", { seguir: true });
     por(linha, [barra, texto]);
-    function mostrar() {
+    function mostrar(mais) {
+      var segue = noFim();
       barra.max = d.rotina.total || 1;
       barra.value = d.rotina.feitos;
-      texto.textContent = " " + nome + " · " + d.rotina.feitos + " de " + d.rotina.total;
+      texto.textContent = " " + nome + " · " + d.rotina.feitos + " de " + d.rotina.total + (mais || "");
+      if (segue) irParaOFim();
     }
     mostrar();
     dizer("Interromper as próximas etapas", "fraco", { aoClicar: function () { LOCAIS["rotina.parar"]({}); } });
@@ -853,7 +864,16 @@
     while (d.estado === "em_andamento" && !minha.parar && chave) {
       var r = await chamar("admin_lote", { operacaoId: d.operacaoId, passo: d.rotina.passo }, { segundoPlano: true });
       if (!chave) break;
-      if (r.ok) { d = r.dados; esperas = 0; mostrar(); continue; }
+      if (r.ok) {
+        d = r.dados; esperas = 0; mostrar();
+        if (r.mudou) delete remotos[r.mudou];
+        if (r.espere) {
+          /* O servidor pediu um intervalo: esperar aqui não ocupa ninguém. */
+          mostrar(" · falta a última conferência, em " + Math.ceil(r.espere / 1000) + " s");
+          for (var ate = Date.now() + r.espere; Date.now() < ate && !minha.parar && chave;) await U.esperar(500);
+        }
+        continue;
+      }
       if ((r.erro === "ocupado" || semResposta(r)) && esperas < 4) {
         /* Sem resposta: o lote pode ter terminado. O passo gravado diz. */
         await U.esperar(2000 * ++esperas);

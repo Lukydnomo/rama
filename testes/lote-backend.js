@@ -81,7 +81,7 @@ export function testarLoteBackend({ t, preparar, novaConta, comoFn, ambiente }) 
   t.ok("linhas espalhadas (várias faixas) iguais, com conteúdo grande", blocos.padrao === blocos.lote && blocos.lote.length > 1000);
 
   const espalhadas = pelosDois(() => {
-    const linhas = lerLeves(ABAS.PERSONAGENS).map((r) => r._linha);
+    const linhas = lerLeves(ABAS.PERSONAGENS);
     return JSON.stringify(lerCelulas(ABAS.PERSONAGENS, [linhas[0], linhas[linhas.length - 1]], "fichaJson"));
   });
   t.ok("células pesadas espalhadas iguais", espalhadas.padrao === espalhadas.lote);
@@ -97,7 +97,8 @@ export function testarLoteBackend({ t, preparar, novaConta, comoFn, ambiente }) 
     () => A({ acao: "resumo" }),
   ];
   acoes.forEach((fn, i) => {
-    const r = pelosDois(() => JSON.stringify(fn()));
+    /* A hora de cada resposta é de cada uma. */
+    const r = pelosDois(() => JSON.stringify(fn(), (k, v) => k === "hora" ? undefined : v));
     t.ok("ação " + (i + 1) + ": mesma resposta com e sem o lote", r.padrao === r.lote, r.padrao.slice(0, 120) + " ≠ " + r.lote.slice(0, 120));
   });
 

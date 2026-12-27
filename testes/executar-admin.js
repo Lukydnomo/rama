@@ -62,7 +62,7 @@ t.iguais("o que se põe entre aspas volta igual", ['Lia Prado', 'a"b c', "simple
 t.iguais("acento e maiúscula no nome do comando", ler1("/Código Listar ativos"), ["codigo.listar", { situacao: "ativos" }]);
 t.iguais("falta argumento", ler1("/conta bloquear")[0], "incompleto");
 t.iguais("aspas abertas", ler1('/conta ver "Ana')[0], "incompleto");
-t.iguais("o trecho inválido é apontado", [ler1("/conta apagar ana"), ler1("/skin acesso elemento-sangue secreto"), ler1("/nada")], [["invalido", "apagar"], ["invalido", "secreto"], ["invalido", "nada"]]);
+t.iguais("o trecho inválido é apontado", [ler1("/conta sumir ana"), ler1("/skin acesso elemento-sangue secreto"), ler1("/nada")], [["invalido", "sumir"], ["invalido", "secreto"], ["invalido", "nada"]]);
 t.iguais("sobra é recusada", ler1("/conta ver ana souza")[0], "invalido");
 t.iguais("texto de planilha não vira fórmula", ler1('/codigo observacao 3fa8c2d1 "=1+1"')[0], "invalido");
 t.iguais("login que a planilha leria como número", ler1('/conta criar 12345 "Ana"')[0], "invalido");

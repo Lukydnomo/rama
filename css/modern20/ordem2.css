@@ -78,4 +78,10 @@
   & .o2-assist__modo--destaque, & .o2-evo-topo, & .o2-evo-escolha { border-color: var(--o2-acento); }
   & .o2-assist__atributo-nome, & .o2-evo-nivel__rotulo { text-transform: none; letter-spacing: 0; font-weight: 600; }
   & .o2-assist__rodape { box-shadow: var(--m20-sombra-1); }
+  /* Playtest Gamma */
+  & .o2-assist__produto,
+  & .o2-evo-previa,
+  & .o2-evo-aberta,
+  & .o2-carga { border-radius: var(--m20-raio-controle); }
+  & .o2-assist__produto, & .o2-carga { border-color: var(--m20-borda); }
 }

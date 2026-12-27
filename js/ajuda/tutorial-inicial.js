@@ -147,7 +147,7 @@
             "Normal é para jogar: gastar recursos, rolar, consultar.",
             "Edição é para montar a ficha: criar, apagar e mudar nomes e valores.",
           ],
-          tarefa: function () { return entrou ? "Veja os campos que apareceram e volte para Normal." : "Entre no modo Edição, no topo da ficha."; },
+          tarefa: function () { return entrou ? "Veja o que mudou na ficha e volte para Normal." : "Entre no modo Edição, no topo da ficha."; },
           feitoTexto: "Durante o jogo, deixe em Normal: a estrutura fica protegida.",
           dica: function () { return entrou ? "O botão Normal fica ao lado de Edição, no topo da ficha." : "São dois botões lado a lado no topo da ficha: Normal e Edição."; },
           alvo: function () { return entrou ? botaoNormal() : $(".modo__opcao--edicao"); },

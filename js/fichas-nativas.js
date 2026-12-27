@@ -272,7 +272,7 @@
     var A = global.RAMAOrdem2Ameacas;
     var x = A ? A.normalizar(d) : d;
     var nomeP = function (k) { var K0 = global.RAMAOrdem2Catalogo; return K0 ? K0.nomeDaPericia("beta-vigilia", k, "vigilia") : humanizar(k); };
-    var fonte = x.fonte && x.fonte.pagina ? (x.fonte.doc === "alpha" ? "Playtest Alpha" : "Playtest Beta") + ", p. " + x.fonte.pagina + (x.fonte.paginaNoTexto && x.fonte.paginaNoTexto !== x.fonte.pagina ? " (o texto remete à p. " + x.fonte.paginaNoTexto + ")" : "") : "";
+    var fonte = x.fonte && x.fonte.pagina ? ({ alpha: "Playtest Alpha", gamma: "Playtest Gamma" }[x.fonte.doc] || "Playtest Beta") + ", p. " + x.fonte.pagina + (x.fonte.paginaNoTexto && x.fonte.paginaNoTexto !== x.fonte.pagina ? " (o texto remete à p. " + x.fonte.paginaNoTexto + ")" : "") : "";
     return ficha("ordem2", [
       x.semFicha ? el("p.t-mini", { texto: "Sem ficha de combate nos arquivos: só efeitos." }) : destaques([["PV", x.pv === null ? "—" : x.pv], ["RD", x.rd === null ? "não impressa" : x.rd], ["Armadura", x.armadura || ""]].concat(x.atributos ? Object.keys(NOMES_O2).map(function (k) { return [NOMES_O2[k], "d" + x.atributos[k]]; }) : [])),
       pares([["Natureza", (A && A.NATUREZAS[x.natureza]) || x.natureza], ["Elementos", (x.elementos || []).join(", ")], ["Perícias", Object.keys(x.pericias || {}).map(function (k) { return nomeP(k) + " d" + x.pericias[k]; }).join(", ")], ["Fonte", fonte]]),
@@ -283,7 +283,38 @@
     ]);
   }
 
+  /* Hora de Aventura (schema 42): classificação, tamanho, atributos
+     (2 = sem destaque) e proezas do Catálogo. Os nomes vêm do catálogo
+     de Hora de Aventura quando ele está na página. */
+  var NOMES_HDA = { jeitinho: "Jeitinho", confusao: "Confusão", musculos: "Músculos", cachola: "Cachola", contatos: "Contatos", esperteza: "Esperteza", falastrice: "Falastrice", maneirice: "Maneirice", teimosia: "Teimosia" };
+  var CLASSES_HDA = { principal: "Personagem principal", secundaria: "Personagem secundário", figurante: "Figurante" };
+  var TAMANHOS_HDA = { diminuto: "Diminuto", pequeno: "Pequeno", medio: "Médio", grande: "Grande", gigante: "Gigante" };
+  function linhaHda(d) {
+    var R = global.RAMAHdA, saude = R && R.saudeDoModelo ? R.saudeDoModelo(d) : (d.saude || null);
+    return (CLASSES_HDA[d.tipo] || "Figurante") + " · " + (TAMANHOS_HDA[d.tamanho] || "Médio") + (saude !== null ? " · Saúde " + saude : "");
+  }
+  function hda(d) {
+    var K = global.RAMAHdACatalogo;
+    var at = d.atributos || {};
+    var celulas = Object.keys(NOMES_HDA).map(function (a) {
+      var v = at[a] === undefined ? 2 : at[a];
+      return el("div.ficha-goblin__celula" + (v > 2 ? ".ficha-hda__destaque" : ""), {}, [el("span.ficha-goblin__rotulo", { texto: NOMES_HDA[a] }), el("span.ficha-goblin__valor", { texto: String(v) })]);
+    });
+    var proezas = (d.proezas || []).map(function (p) {
+      var x = K && K.PROEZA_POR_CHAVE ? K.PROEZA_POR_CHAVE[p.proeza] : null;
+      return efeito((x ? x.nome : p.proeza) + (p.especificacao ? " (" + p.especificacao + ")" : ""), x && x.pagina ? "p. " + x.pagina : "", "", x ? x.resumo || "" : "");
+    });
+    return ficha("hda", [
+      el("p.t-mini", { texto: linhaHda(d) }),
+      el("div.ficha-goblin", { role: "group", "aria-label": "Atributos" }, celulas),
+      proezas.length ? painel("Proezas", proezas) : null,
+      d.defeito ? el("p.t-mini", { texto: "Defeito: " + d.defeito }) : null,
+      d.resumo ? el("p.t-mini", { texto: d.resumo }) : null,
+    ]);
+  }
+
   global.RAMAFichasNativas = {
+    hda: hda, linhaHda: linhaHda,
     ordem2: ordem2, linhaOrdem2: linhaOrdem2,
     oblivio: oblivio, vampiro: vampiro, goblins: goblins, tormenta20: tormenta20, linhaTormenta20: linhaTormenta20,
     vampiroCompleto: vampiroCompleto, valorGoblin: valorGoblin, linhaGoblin: linhaGoblin, itemDeRecompensa: itemDeRecompensa,

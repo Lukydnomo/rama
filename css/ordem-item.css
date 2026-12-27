@@ -1,0 +1,418 @@
+/* =====================================================================
+   R.A.M.A. — Ordem Paranormal · o item do inventário
+   ---------------------------------------------------------------------
+   O desenho de js/ordem/telas/ficha-item.js. Três regras:
+
+     1. Número de jogo é grande e fica no mesmo lugar em todos os itens.
+     2. Rótulo ao lado do valor só para valor CURTO. Texto corrido usa a
+        largura inteira; nunca divide a linha com o nome do campo.
+     3. Caixa só no que se aperta e no que avisa. O resto se separa por
+        espaço, letra e linha fina.
+
+   As larguras são da LISTA (container), em em: o mesmo molde responde à
+   tela, à janela da grade e ao tamanho de letra da pessoa. O que é do
+   Modern20 está em css/modern20/ordem-item.css.
+   ===================================================================== */
+
+:has(> .itens > .oi-item) { container: oi-lista / inline-size; }
+.itens:has(> .oi-item) { grid-template-columns: minmax(0, 1fr); gap: var(--e1); }
+.oi-consulta { container: oi-lista / inline-size; }
+
+/* ---------- a moldura ---------- */
+
+.oi-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  min-width: 0;
+  border: var(--borda) solid var(--cor-traco-fraca);
+  background: var(--fundo-superficie);
+}
+.oi-item:has(> .oi-gaveta[open]) { border-color: var(--cor-traco-media); }
+.oi-item--em-uso { box-shadow: inset 3px 0 0 var(--cor-paranormal); }
+
+.oi-gaveta.recolhivel { border: 0; background: none; }
+.oi-menu { grid-column: 2; grid-row: 1; padding: var(--e1); }
+.oi-jogo { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+.oi-corpo { grid-column: 1 / -1; grid-row: 3; min-width: 0; }
+
+/* ---------- identificação ---------- */
+
+.oi-topo {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0;
+  min-width: 0;
+  padding: var(--e1) 0 var(--e1) var(--e3);
+}
+.oi-topo > .recolhivel__alca { grid-column: 1; margin-right: var(--e2); }
+.oi-topo > .recolhivel__seta { grid-column: 2; margin: 2px var(--e2) 0 0; }
+.oi-topo > .item-icone,
+.oi-topo > .oi-tipo { grid-column: 3; margin-right: var(--e3); }
+.oi-topo > .oi-cabeca { grid-column: 4; }
+
+.oi-tipo {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-style: solid;
+  border-width: 0;
+  background: var(--fundo-superficie-2);
+  color: var(--cor-texto-2);
+}
+/* O nome na primeira linha; depois, o que é, o registro e as marcas
+   correm juntos e só quebram quando a largura acaba. */
+.oi-cabeca { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e2); min-width: 0; }
+.oi-cabeca > .recolhivel__titulo {
+  flex: 1 0 100%;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  white-space: normal;
+  font-size: calc(var(--texto-base) * 1.15);
+  line-height: 1.3;
+}
+.oi-quantidade { font-weight: 400; color: var(--cor-texto-2); }
+.oi-apoio,
+.oi-marcas { display: contents; }
+.oi-linha-tipo,
+.oi-lugar,
+.oi-registro { min-width: 0; font-size: var(--texto-base); line-height: 1.4; color: var(--cor-texto-3); overflow-wrap: break-word; }
+.oi-linha-tipo { order: 1; }
+.oi-registro { order: 2; color: var(--cor-texto-2); }
+.oi-lugar { order: 3; }
+
+/* O que pesa na decisão, sem abrir: o sinal e poucas palavras. */
+.oi-marca { order: 4; display: inline-flex; align-items: baseline; gap: var(--e1); min-width: 0; line-height: 1.4; color: var(--cor-texto-2); }
+.oi-marca > span:last-child { min-width: 0; overflow-wrap: break-word; }
+.oi-sinal { flex: 0 0 auto; font-size: 0.85em; }
+.oi-marca--restricao .oi-sinal,
+.oi-alerta--restricao .oi-sinal { color: var(--cor-aviso); }
+.oi-marca--ativo .oi-sinal,
+.oi-mod__parte--ativo .oi-sinal,
+.oi-alerta--ativo .oi-sinal { color: var(--cor-paranormal); }
+.oi-marca--condicao .oi-sinal,
+.oi-mod__parte--condicao .oi-sinal,
+.oi-alerta--condicao .oi-sinal { color: var(--cor-texto-3); }
+
+/* ---------- leituras e ações: o que se joga ---------- */
+
+.oi-jogo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1) var(--e3);
+  padding: 0 var(--e3) var(--e2);
+  cursor: pointer;
+}
+.oi-item--consulta > .oi-jogo { cursor: default; }
+
+.oi-leituras {
+  flex: 1 1 16em;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--e1) var(--e2);
+  min-width: 0;
+}
+/* Fora das armas, cada item tem as leituras que tem: em fila. */
+.oi-leituras:not(.oi-leituras--arma) { display: flex; flex-wrap: wrap; }
+.oi-leituras:not(.oi-leituras--arma) > .oi-leitura { flex: 0 1 auto; flex-flow: row wrap; align-items: baseline; gap: 0 var(--e2); padding-inline: 0; }
+.oi-leituras:not(.oi-leituras--arma) { flex-basis: auto; gap: 0 var(--e4); }
+.oi-leitura {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--e1) var(--e2);
+  border: var(--borda) solid transparent;
+  color: var(--cor-texto);
+  font: inherit;
+  text-align: left;
+}
+.oi-leitura__rotulo {
+  display: flex;
+  align-items: center;
+  gap: var(--e1);
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-3);
+}
+.oi-leitura__valor {
+  max-width: 100%;
+  font-size: var(--texto-medio);
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+/* "17–20/x3" partido em duas linhas vira outro número. */
+.oi-leitura--ataque > .oi-leitura__valor,
+.oi-leitura--critico > .oi-leitura__valor,
+.oi-junto { white-space: nowrap; }
+.oi-leitura__nota { max-width: 100%; font-size: var(--texto-base); line-height: 1.35; color: var(--cor-texto-2); overflow-wrap: break-word; }
+.oi-leitura__nota--base { color: var(--cor-texto-3); }
+.oi-leitura--apagada .oi-leitura__valor,
+.oi-leitura--guardada .oi-leitura__valor { font-weight: 400; color: var(--cor-texto-2); }
+.oi-leitura--superada .oi-leitura__valor { color: var(--cor-aviso); }
+
+.oi-leitura--acao {
+  min-height: var(--alvo-toque);
+  border-color: var(--cor-traco-media);
+  background: var(--fundo-botao-comum);
+  cursor: pointer;
+}
+.oi-leitura--acao:hover:not(:disabled) { border-color: var(--cor-traco-forte); background: var(--fundo-superficie-3, var(--cor-superficie-3)); }
+.oi-leitura--acao:disabled { border-style: dashed; border-color: var(--cor-traco-fraca); cursor: not-allowed; }
+
+.oi-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); min-width: 0; }
+.oi-acoes .r-botao { min-height: var(--alvo-toque); padding-inline: var(--e3); }
+
+/* ---------- o corpo ---------- */
+
+.oi-corpo { display: none; }
+.oi-gaveta[open] ~ .oi-corpo,
+.oi-item--consulta > .oi-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e3) var(--e6);
+  align-items: start;
+  padding: var(--e3);
+  border-top: var(--borda) solid var(--cor-traco-fraca);
+}
+.oi-corpo > div { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
+.oi-corpo p { margin: 0; white-space: pre-line; overflow-wrap: break-word; line-height: 1.55; }
+
+.oi-secao { display: flex; flex-direction: column; gap: var(--e2); min-width: 0; }
+.oi-secao__titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  margin: 0;
+  font-family: var(--fonte-mini);
+  font-size: var(--texto-mini);
+  font-weight: 400;
+  letter-spacing: var(--espaco-letra-titulo);
+  text-transform: uppercase;
+  color: var(--cor-texto-3);
+}
+.oi-secao__titulo::after { content: ""; flex: 1; border-top: var(--borda) solid var(--cor-traco-fraca); }
+
+/* ---------- alertas ---------- */
+
+.oi-alertas { display: grid; gap: var(--e1); margin: 0; padding: 0; list-style: none; }
+.oi-alerta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--e2);
+  min-width: 0;
+  padding: var(--e1) var(--e2);
+  border: var(--borda) solid var(--cor-traco-fraca);
+}
+.oi-alerta--restricao { border-color: var(--cor-aviso); }
+.oi-alerta--condicao { border-style: dashed; }
+.oi-alerta__corpo { min-width: 0; line-height: 1.5; overflow-wrap: break-word; }
+.oi-alerta__aplicacao { color: var(--cor-texto-3); }
+.oi-alerta--restricao .oi-alerta__aplicacao { color: var(--cor-texto-2); }
+
+/* ---------- fatos curtos ---------- */
+
+.oi-fatos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.8em), 1fr));
+  gap: var(--e2) var(--e3);
+  margin: 0;
+}
+.oi-fato { min-width: 0; border-style: solid; border-width: 0; }
+.oi-fato dt { font-family: var(--fonte-mini); font-size: var(--texto-mini); letter-spacing: var(--espaco-letra-titulo); text-transform: uppercase; color: var(--cor-texto-3); overflow-wrap: break-word; }
+.oi-fato dd { margin: 0; line-height: 1.4; color: var(--cor-texto); overflow-wrap: break-word; }
+.oi-base { display: block; color: var(--cor-texto-3); }
+
+.oi-lista { display: flex; flex-direction: column; gap: var(--e1); margin: 0; padding: 0; list-style: none; line-height: 1.5; }
+.oi-lista > li { position: relative; padding-left: 1.2em; overflow-wrap: break-word; }
+.oi-lista > li::before { content: "·"; position: absolute; left: 0.3em; font-weight: 700; color: var(--cor-texto-3); }
+
+/* ---------- a conta de um valor ---------- */
+
+.oi-conta { display: flex; flex-direction: column; }
+.oi-conta__linha { display: grid; grid-template-columns: 3.5em minmax(0, 1fr); gap: var(--e2); align-items: baseline; padding: 2px 0; line-height: 1.4; }
+.oi-conta__valor { font-weight: 700; overflow-wrap: break-word; }
+.oi-conta__rotulo { min-width: 0; overflow-wrap: break-word; }
+.oi-conta__origem { color: var(--cor-texto-3); }
+.oi-conta__linha--base { color: var(--cor-texto-2); }
+.oi-conta__linha--base .oi-conta__valor { font-weight: 400; }
+.oi-conta__linha--total { margin-top: var(--e1); padding-top: var(--e1); border-top: var(--borda) solid var(--cor-traco-media); }
+.oi-conta__linha--total .oi-conta__valor { font-size: var(--texto-medio); }
+
+/* ---------- modificações e maldições ---------- */
+
+.oi-mods { display: flex; flex-direction: column; gap: var(--e3); margin: 0; padding: 0; list-style: none; }
+.oi-mod { display: flex; flex-direction: column; min-width: 0; border-style: solid; border-width: 0; }
+.oi-mod__topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e2); }
+.oi-mod__natureza,
+.oi-mod__informa,
+.oi-mod__rotulo { color: var(--cor-texto-3); }
+.oi-mod__parte .oi-sinal { margin-right: var(--e1); }
+
+/* A faixa do elemento é a mesma da biblioteca (css/componentes.css). */
+.oi-mod.bib-elemento,
+.oi-fato.bib-elemento { grid-column: span 2; border-left-width: 3px; padding-left: var(--e2); }
+.oi-tipo.bib-elemento { border-left-width: 3px; }
+.oi-item .bib-elemento--homebrew:not(.bib-elemento--com-cor) { border-left-style: dashed; }
+.oi-item .bib-elemento--transmissao { border-right-width: 3px; }
+
+/* ---------- textos ---------- */
+
+.oi-textos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24em), 1fr)); gap: var(--e3) var(--e6); }
+.oi-texto { min-width: 0; }
+.oi-texto__titulo { margin: 0 0 2px; font-size: var(--texto-base); font-weight: 700; color: var(--cor-texto); }
+.oi-secao--texto > *,
+.oi-mod > p,
+.oi-texto > p { max-width: 60em; }
+.oi-secao--texto > .oi-secao__titulo { max-width: none; }
+.oi-fonte { color: var(--cor-texto-3); }
+
+.oi-mais > summary { min-height: var(--alvo-toque); width: fit-content; max-width: 100%; display: flex; align-items: center; gap: var(--e2); cursor: pointer; list-style: none; color: var(--cor-texto-2); }
+.oi-mais > summary::-webkit-details-marker { display: none; }
+.oi-mais > summary::before { content: "\25B8"; color: var(--cor-texto-3); }
+.oi-mais[open] > summary::before { content: "\25BE"; }
+.oi-mais > summary:hover { color: var(--cor-texto); text-decoration: underline; }
+.oi-mais__corpo { display: flex; flex-direction: column; gap: var(--e3); }
+
+/* ---------- a janela aberta pela grade ---------- */
+
+.oi-item--consulta { border: 0; background: none; box-shadow: none; }
+.oi-item--consulta > .oi-topo { padding: 0; }
+.oi-item--consulta > .oi-jogo { padding: var(--e3) 0; }
+.oi-item--consulta > .oi-corpo { padding: var(--e3) 0 0; }
+.oi-item--consulta > .oi-menu { grid-column: 2; grid-row: 1; padding: 0; }
+
+/* ---------- larguras ---------- */
+
+/* Fechado, o que vale basta; o valor-base aparece com o item aberto. */
+.oi-gaveta:not([open]) + .oi-jogo .oi-leitura__nota--base { display: none; }
+
+/* No celular, só o que se aperta é grande: o resto põe rótulo, valor e
+   nota na mesma linha enquanto couber. */
+@container oi-lista (max-width: 35.99em) {
+  .oi-leitura { flex-flow: row wrap; align-items: baseline; align-content: flex-start; gap: 0 var(--e2); }
+  .oi-leitura:not(.oi-leitura--acao) { padding-block: 0; }
+  .oi-leitura--acao { padding-block: 2px; }
+  .oi-leitura--acao > .oi-leitura__rotulo { flex: 1 0 100%; }
+  .oi-topo { padding-left: var(--e2); }
+  .oi-item:not(.oi-item--consulta) > .oi-menu { padding-inline: 0; }
+  .oi-topo > .oi-tipo { width: 24px; height: 24px; margin-right: var(--e2); }
+}
+/* Um botão só e nenhum valor: ele cabe ao lado do nome. */
+@container oi-lista (min-width: 23em) and (max-width: 63.99em) {
+  .oi-item--uma-acao:not(.oi-item--consulta) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .oi-item--uma-acao:not(.oi-item--consulta) > .oi-menu { grid-column: 3; }
+  .oi-item--uma-acao:not(.oi-item--consulta) > .oi-jogo { grid-column: 2; grid-row: 1; padding: var(--e1) 0 var(--e1) var(--e2); }
+}
+
+/* Quatro leituras numa linha só, com valor e nota lado a lado; o registro
+   vai para a direita, na mesma coluna em todos os itens, e os avisos
+   começam uma linha própria. */
+@container oi-lista (min-width: 36em) {
+  .oi-leitura { flex-flow: row wrap; align-items: baseline; column-gap: var(--e2); }
+  .oi-leituras--arma > .oi-leitura > .oi-leitura__rotulo { flex: 1 0 100%; }
+  .oi-topo > .oi-tipo { width: 26px; height: 26px; }
+  .oi-item--com-apoio .oi-cabeca::before { content: ""; order: 3; flex: 1 0 100%; }
+  .oi-leituras--arma { flex-basis: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
+  .oi-cabeca > .recolhivel__titulo { flex: 0 1 auto; }
+  .oi-cabeca { column-gap: var(--e3); }
+  .oi-cabeca > .oi-registro { margin-left: auto; text-align: right; }
+}
+
+/* Tela estreita com letra ampliada: o desenho do tipo sai e o texto do
+   aviso passa por baixo do sinal, para a largura ficar com as palavras. */
+@container oi-lista (max-width: 20em) {
+  .oi-topo > .oi-tipo { display: none; }
+  .oi-leituras { gap: var(--e1); }
+  .oi-leitura { padding-inline: var(--e1); }
+  .oi-leitura .oi-leitura__valor { font-size: calc(var(--texto-base) * 1.1); }
+  .oi-fatos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .oi-fato dt { letter-spacing: 0; }
+  .oi-alerta { display: block; }
+  .oi-alerta > .oi-sinal { float: left; margin-right: var(--e2); line-height: 1.75; }
+  .oi-gaveta[open] ~ .oi-corpo,
+  .oi-item--consulta > .oi-corpo { padding-inline: var(--e2); }
+}
+
+@container oi-lista (min-width: 32em) {
+  .oi-fatos { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8em), 1fr)); }
+}
+/* Modern20 com letra de 150% em 320 px: duas colunas partiriam
+   "Equipamento" e "amaldiçoado" no meio. */
+@container oi-lista (max-width: 13.5em) {
+  .oi-fatos { grid-template-columns: minmax(0, 1fr); }
+  .oi-fato.bib-elemento { grid-column: auto; }
+}
+
+/* O corpo em duas colunas: o que o item faz, e as características e as
+   somas. Com uma parte só, ela usa a largura toda. */
+@container oi-lista (min-width: 50em) {
+  .oi-fatos { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9em), 1fr)); }
+  .oi-gaveta[open] ~ .oi-corpo,
+  .oi-item--consulta > .oi-corpo { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .oi-corpo > .oi-corpo__alertas,
+  .oi-corpo > div:last-child:not(.oi-corpo__frente + .oi-corpo__lado) { grid-column: 1 / -1; }
+  .oi-corpo > .oi-corpo__alertas { grid-template-columns: repeat(auto-fit, minmax(22em, 1fr)); }
+}
+
+/* Uma linha por item: identificação, registro, leituras e menu sempre
+   nas mesmas colunas e na mesma largura, para comparar de cima a baixo.
+   Item simples cabe em uma linha de texto; arma usa duas. */
+@container oi-lista (min-width: 64em) {
+  .oi-item:not(.oi-item--consulta) { grid-template-columns: minmax(0, 1fr) minmax(0, 34em) auto; }
+  .oi-item:not(.oi-item--consulta) > :is(.oi-gaveta, .oi-jogo, .oi-menu) { align-self: center; }
+  .oi-item:not(.oi-item--consulta) > .oi-menu { grid-column: 3; grid-row: 1; padding-block: 2px; }
+  .oi-item:not(.oi-item--consulta) > .oi-jogo { grid-column: 2; grid-row: 1; gap: 2px var(--e2); padding: 2px 0 2px var(--e4); }
+  .oi-item:not(.oi-item--consulta) > .oi-gaveta > .oi-topo { align-items: center; padding-block: 2px; }
+  .oi-item--item:not(.oi-item--consulta) > .oi-jogo { justify-content: flex-end; }
+  .oi-topo > .recolhivel__seta { margin-top: 0; }
+  .oi-item:not(.oi-item--consulta) .oi-leitura { padding-block: 1px; }
+  /* Arma e item com aviso têm duas linhas: em cima o nome e o registro,
+     embaixo o resto. */
+  .oi-item--com-apoio .oi-cabeca::before { content: none; }
+  .oi-item--com-apoio .oi-cabeca > .recolhivel__titulo { flex: 1 1 0; }
+  .oi-item--com-apoio .oi-apoio { order: 3; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e3); min-width: 0; }
+}
+/* Com mouse, a linha não precisa da altura de um dedo. */
+@media (pointer: fine) {
+  @container oi-lista (min-width: 64em) {
+    .oi-item:not(.oi-item--consulta) :is(.oi-acoes .r-botao, .oi-menu .r-icone, .oi-leitura--acao) { min-height: 32px; }
+    .oi-item:not(.oi-item--consulta) > .oi-menu .r-icone { height: 32px; }
+    .oi-item:not(.oi-item--consulta) .oi-acoes .r-botao { padding-block: 0; }
+  }
+}
+@container oi-lista (min-width: 80em) {
+  .oi-item:not(.oi-item--consulta) { grid-template-columns: minmax(0, 1fr) minmax(0, 46em) auto; }
+  .oi-leituras--arma { grid-template-columns: 1.25fr 1.15fr 0.85fr 1fr; }
+}
+
+/* ---------- densidade compacta ---------- */
+
+:root[data-densidade="compacta"] .itens:has(> .oi-item) { gap: 0; }
+:root[data-densidade="compacta"] .itens > .oi-item + .oi-item { margin-top: calc(-1 * var(--borda)); }
+:root[data-densidade="compacta"] .oi-topo { padding-block: 2px; }
+:root[data-densidade="compacta"] .oi-cabeca > .recolhivel__titulo { line-height: 1.2; }
+:root[data-densidade="compacta"] :is(.oi-linha-tipo, .oi-registro, .oi-lugar, .oi-marca) { line-height: 1.25; }
+:root[data-densidade="compacta"] .oi-menu { padding-block: 0; }
+:root[data-densidade="compacta"] .oi-jogo { gap: 2px var(--e2); padding-bottom: var(--e1); }
+:root[data-densidade="compacta"] .oi-leituras { gap: 2px var(--e1); }
+:root[data-densidade="compacta"] .oi-leitura { padding: 0 var(--e2); }
+:root[data-densidade="compacta"] .oi-corpo { gap: var(--e2) var(--e5); padding: var(--e2) var(--e3); }
+:root[data-densidade="compacta"] .oi-corpo > div { gap: var(--e2); }
+:root[data-densidade="compacta"] .oi-mods { gap: var(--e2); }
+:root[data-densidade="compacta"] .oi-corpo p { line-height: 1.45; }
+@media (pointer: fine) {
+  :root[data-densidade="compacta"] .oi-item :is(.oi-acoes .r-botao, .oi-menu .r-icone, .oi-leitura--acao) { min-height: 26px; }
+  :root[data-densidade="compacta"] .oi-item > .oi-menu .r-icone { height: 26px; }
+}
+@container oi-lista (min-width: 64em) {
+  :root[data-densidade="compacta"] .oi-item:not(.oi-item--consulta) > :is(.oi-jogo, .oi-menu) { padding-block: 1px; }
+  :root[data-densidade="compacta"] .oi-item:not(.oi-item--consulta) > .oi-gaveta > .oi-topo { padding-block: 0; }
+  :root[data-densidade="compacta"] .oi-topo > .oi-tipo { width: 22px; height: 22px; }
+}

@@ -14,8 +14,8 @@
       personagem porque o arquivo trazia o mesmo identificador seria a
       forma mais rápida de perder uma campanha inteira.
 
-   3. Dono, identificadores, revisão e qualquer coisa parecida com
-      credencial são ARRANCADOS do arquivo. Um JSON que declara
+   3. Dono, campanha, identificadores, revisão e qualquer coisa parecida
+      com credencial são ARRANCADOS do arquivo. Um JSON que declara
       ownerId está tentando escrever no arquivo de outra pessoa; o
       RAMAValidacao remove esses campos, e o servidor os ignora de
       novo, derivando o dono da sessão e nunca do que foi enviado.
@@ -30,10 +30,13 @@
   var V = global.RAMAValidacao;
   var el = U.el;
 
-  /* abrir({ tipo, aoConfirmar(dados) → Promise<bool> }) */
+  /* abrir({ tipo, aoConfirmar(dados, gravacao) → Promise<bool> }) —
+     `gravacao`: a mesma enquanto a janela traz o mesmo arquivo, para
+     repetir uma importação sem resposta não criar outra (js/api.js). */
   function abrir(opcoes) {
     var o = opcoes || {};
     var validado = null;
+    var gravacoes = new Map();
 
     var area = el("textarea.r-area", {
       rows: 8,
@@ -54,7 +57,10 @@
         if (!validado) return;
         confirmar.disabled = true;
         confirmar.textContent = "Importando…";
-        var deuCerto = await o.aoConfirmar(validado.dados);
+        /* Outros espaços no mesmo arquivo não fazem dele outra ficha. */
+        var texto = o.tipo === "personagem" ? JSON.stringify(JSON.parse(area.value.trim())) : area.value.trim();
+        if (!gravacoes.has(texto)) gravacoes.set(texto, {});
+        var deuCerto = await o.aoConfirmar(validado.dados, gravacoes.get(texto));
         confirmar.disabled = false;
         confirmar.textContent = "Importar";
         if (deuCerto !== false) m.fechar();
@@ -153,7 +159,8 @@
         previa,
         el("p.t-mini", {
           texto: "O registro entra como novo, com identificador próprio e sob a sua conta. " +
-                 "Dono, identificadores e credenciais que venham no arquivo são descartados.",
+                 "Dono, identificadores e credenciais que venham no arquivo são descartados." +
+                 (o.tipo === "personagem" ? " A nova ficha é independente e começa sem campanha, mesmo que a original esteja numa." : ""),
         }),
       ],
       botoes: [{ rotulo: "Cancelar", classe: "r-botao--fantasma" }],
@@ -214,8 +221,7 @@
     var o2 = a2 ? { nome: K2.AMBIENTACOES[a2].nome } : null;
     return el("dl.r-dados", {}, [
       linha("Nome", ficha.nome),
-      /* v9.0: o sistema escrito (Ordem II nunca passa pelo conversor do
-         CRIS, que é de Ordem I). */
+      /* v9.0: o sistema escrito. */
       linha("Sistema", sistema ? sistema.nome + (sistema.edicao ? " · " + sistema.edicao : "") + (o2 ? " — " + o2.nome : "") : "—"),
       linha("Classe", ficha.classe || "—"),
       linha("Origem", ficha.origem || "—"),
@@ -224,7 +230,7 @@
       linha("Perícias", String(ficha.pericias.length)),
       linha("Inventário", itens.length + " item(ns), peso " + F.pesoAtual(ficha.inventario)),
       linha("Anotações", String(notas)),
-      linha("Campanha", "não vem junto — vincule depois"),
+      linha("Campanha", "nenhuma — a ficha começa sem campanha, e você pode vincular depois"),
     ].reduce(function (saida, par) { return saida.concat(par); }, []));
   }
 
